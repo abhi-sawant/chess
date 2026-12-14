@@ -2,6 +2,7 @@
   "version": "0.0.1",
   "configurations": [
     { "name": "chess-stats", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "--", "--port", "5173"], "port": 5173 },
+    { "name": "chess-stats-preview", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "preview", "--port", "4173", "--strictPort"], "port": 4173 },
     { "name": "chess-stats-api", "runtimeExecutable": "C:/xampp/php/php.exe", "runtimeArgs": ["-S", "localhost:8080", "-t", "backend/public", "backend/public/index.php"], "port": 8080 }
   ]
 }

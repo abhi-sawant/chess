@@ -383,7 +383,10 @@ The app itself is a static site. It needs to know the API address at build time.
    (replace old files when updating).
 5. `dist/.htaccess` is included automatically (it comes from `public/.htaccess` in the project). It sends the
    `Cross-Origin-Opener-Policy` / `Cross-Origin-Embedder-Policy` headers the multi-thread engine needs, the right type
-   for `.wasm` files, an HTTPS redirect, and tells browsers not to cache `index.html` so new builds show up. Without it the app still works, with the slower single-thread engine.
+   for `.wasm` files, an HTTPS redirect, and tells browsers not to cache `index.html` so new builds show up. It also
+   serves `index.html` for app paths such as `/games`, so links and page refreshes work, and keeps `sw.js` and
+   `manifest.webmanifest` uncached so installed copies of the app pick up new versions. Without it, opening any page
+   other than `/` directly gives a 404.
 6. Puzzles: run `npm run puzzles` before `npm run build` to include them (about 280 MB download and a large
    `dist/puzzles`). Check your hosting plan's disk and file-count limits (inodes) first.
 
@@ -433,6 +436,7 @@ Do **not** run `tools/smoke-test.php` against the live server: it needs the `log
 | `{"error":"not_configured", … config.php is missing}` | `config/config.php` not created or in the wrong folder (4.7). |
 | `{"error":"db_unavailable"}` | Wrong DB name/user/password, or the user lacks privileges. Remember the `CPUSER_` prefix. Temporarily set `'env' => 'development'` to see the exact MySQL error, then set it back. |
 | **500** with no JSON | A PHP error before the app starts, usually an old PHP version. Check cPanel → **Errors** or the `error_log` file in `public/`, and the PHP version (4.1). |
+| App: refreshing a page like `/games` gives the host's **404** | `dist/.htaccess` is missing (hidden file not uploaded) or `mod_rewrite` is off. Re-upload it. |
 | Browser console: *blocked by CORS policy* | The page's origin is not in `cors_origins` (exact match: `https://`, no trailing slash, no `www` unless you serve `www`). |
 | Browser console: *ERR_BLOCKED_BY_RESPONSE.NotSameOriginAfterDefaultedToSameOriginByCoep* | An old copy of `Http.php` without the `Cross-Origin-Resource-Policy` header. Re-upload `src/`. |
 | `/me` says *Sign in first* even with a token | The host strips the `Authorization` header. `public/.htaccess` normally fixes this; make sure it was uploaded (hidden files!). If it still fails, ask MilesWeb support to enable passing the Authorization header to PHP (`CGIPassAuth On`). |

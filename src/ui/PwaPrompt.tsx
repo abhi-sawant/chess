@@ -1,0 +1,38 @@
+import { useEffect } from 'react';
+import { applyUpdate, dismissOfflineReady, dismissUpdate, usePwa } from '../pwa/pwa';
+import { useBulkReview } from '../review/bulkReview';
+import Icon from './Icon';
+
+/** Bottom pill for service worker events: a new version waiting, or the app becoming available offline. */
+export default function PwaPrompt() {
+  const pwa = usePwa();
+  const bulk = useBulkReview();
+  const busy = bulk.status !== 'idle';
+
+  useEffect(() => {
+    if (!pwa.offlineReady) return;
+    const t = setTimeout(dismissOfflineReady, 6000);
+    return () => clearTimeout(t);
+  }, [pwa.offlineReady]);
+
+  if (pwa.needRefresh) {
+    return (
+      <div className="pwabar" role="status">
+        <Icon name="retry" />
+        <span>A new version is ready.{busy && <small>Reloading stops the bulk review in progress.</small>}</span>
+        <button onClick={dismissUpdate}>Later</button>
+        <button className="primary" onClick={applyUpdate}>Reload</button>
+      </div>
+    );
+  }
+  if (pwa.offlineReady) {
+    return (
+      <div className="pwabar" role="status">
+        <Icon name="check" />
+        <span>Ready to work offline.</span>
+        <button className="iconbtn" onClick={dismissOfflineReady} aria-label="Dismiss"><Icon name="x" /></button>
+      </div>
+    );
+  }
+  return null;
+}

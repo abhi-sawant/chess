@@ -197,6 +197,8 @@ files grouped by 50-point rating band. The browser fetches them on demand and ca
 
 - **Your usernames** per platform (Chess.com, Lichess, other). Changing them re-matches every game to your side.
 - **Appearance**: system, light or dark theme.
+- **App**: install Chess Stats as an app, see offline status, and ask the browser to keep your data from being cleared
+  when the device is low on space (see [Install and offline](#install-and-offline)).
 - **Game review**:
   - move sounds,
   - best-move arrows,
@@ -231,6 +233,18 @@ The backend is a small PHP + MySQL app in `backend/`; see [backend/SETUP.md](bac
 
 ---
 
+### Install and offline
+
+Chess Stats is a Progressive Web App. In Chrome, Edge and other Chromium browsers, use **Install app** in the sidebar
+or in Settings, or the install icon in the address bar. On iPhone and iPad, tap Share, then **Add to Home Screen** in
+Safari. The installed app opens in its own window, with shortcuts to To review, Puzzles and Import.
+
+A service worker saves the app and the Lite engines (about 5 MB) on first visit. After that, games, stats, openings and
+reviews work with no connection. Puzzle shards you have played and the Full engine, once downloaded, are cached too.
+When a new version is deployed, a prompt offers to reload; it never reloads on its own, so a bulk review is not
+interrupted. Installing also asks the browser to keep the app's storage persistent, so your games are not cleared under
+storage pressure.
+
 ## Privacy and network use
 
 Without an account, your games never leave the browser. The only network requests are:
@@ -243,7 +257,8 @@ Without an account, your games never leave the browser. The only network request
 | Same origin `/puzzles/` (or `VITE_PUZZLES_BASE`) | Opening puzzle pages | Nothing |
 | Sync API (`VITE_API_BASE`, `api.chess.slowatcoding.com`) | Only if you sign in to an account | Your email to sign in; then your games, reviews, annotations, usernames and puzzle progress |
 
-Fonts are self-hosted, and there is no telemetry.
+Fonts are self-hosted, and there is no telemetry. The service worker only caches the app's own files and makes no other
+requests.
 
 ---
 
@@ -259,6 +274,7 @@ npx vitest run -t "winPct"                 # tests matching a name
 npm run openings     # regenerate src/openings/openings.json from lichess-org/chess-openings (network)
 npm run engines      # re-copy Stockfish into public/engines/ (also runs on install, dev and build)
 npm run puzzles      # build the puzzle shards (network)
+npm run icons        # regenerate the PWA icons in public/ from public/favicon.svg
 ```
 
 The optional sync backend runs on PHP 8.1+ and MySQL; for local work use XAMPP (see `backend/SETUP.md`):
@@ -295,8 +311,9 @@ scripts/
   build-openings.ts    build src/openings/openings.json from lichess-org/chess-openings
   build-puzzles.ts     stream the lichess puzzle dump into rating-band shards + meta.json
 src/
-  App.tsx, main.tsx    shell (sidebar, top bar, routes), HashRouter entry
+  App.tsx, main.tsx    shell (sidebar, top bar, routes), router entry
   db/schema.ts         Dexie database and all data types
+  pwa/                 service worker registration, update prompt state, install prompt, persistent storage
   import/              format detection, PGN normalization, fingerprinting, Chess.com client + sync, import worker
   openings/            position-based opening detection and the opening dataset
   stats/               pure stat functions over games
@@ -310,8 +327,8 @@ src/
   styles.css, theme.ts design tokens, light/dark theme
 ```
 
-Routes use hash URLs (`#/games`, `#/game/<id>/review`, `#/puzzles/...`), so the app works from any static host
-without server rewrites.
+Routes are plain paths (`/games`, `/game/<id>/review`, `/puzzles/...`) using the History API. The host must serve
+`index.html` for any path that is not a file (see Deployment). Old hash links (`/#/games`) are redirected on load.
 
 ---
 
@@ -328,11 +345,17 @@ without server rewrites.
 - **Puzzles**: run `npm run puzzles` before building so `public/puzzles/` is copied into `dist/`. Or host the shards
   elsewhere and set `VITE_PUZZLES_BASE` at build time. A cross-origin puzzle host must send CORS and
   `Cross-Origin-Resource-Policy: cross-origin` headers, because the app runs with COEP `require-corp`.
-- **Apache / LiteSpeed hosts** (e.g. cPanel): `public/.htaccess` is copied into `dist/` and sends the headers above.
+- **Service worker**: serve `sw.js` and `manifest.webmanifest` with `Cache-Control: no-cache` (like `index.html`),
+  so installed apps see new versions. Installing needs HTTPS (or `localhost`).
+- **SPA fallback**: serve `index.html` for any request that is not a file, so deep links and refreshes work
+  (Netlify `_redirects`, nginx `try_files $uri /index.html`, and so on). `npm run dev` and `npm run preview` do this
+  already.
+- **Apache / LiteSpeed hosts** (e.g. cPanel): `public/.htaccess` is copied into `dist/`. It sends the headers above and
+  does the SPA fallback.
 - **Sync API**: set `VITE_API_BASE` at build time (`.env.production` has the live URL) and add the app's origin to
   `cors_origins` in the backend config. See `backend/SETUP.md`.
-- **Sub-paths**: for a host under a sub-path, set Vite's `base` in the config; engine and puzzle URLs follow
-  `BASE_URL`.
+- **Sub-paths**: for a host under a sub-path, set Vite's `base` in the config; the router basename, engine and puzzle
+  URLs follow `BASE_URL`.
 
 ---
 

@@ -9,11 +9,14 @@ import Settings from './views/Settings';
 import Puzzles, { PuzzleDaily, PuzzleRun, PuzzleSingle, PuzzleTrain } from './views/Puzzles';
 import PuzzleThemes, { PuzzleOpenings } from './views/PuzzleThemes';
 import PuzzleDashboard, { PuzzleHistory } from './views/PuzzleDashboard';
+import NotFound from './views/NotFound';
 import { usePuzzleProfile } from './puzzles/store';
 import Icon, { type IconName } from './ui/Icon';
 import Search from './ui/Search';
 import BulkReviewStatus from './ui/BulkReviewStatus';
 import SyncStatus from './ui/SyncStatus';
+import PwaPrompt from './ui/PwaPrompt';
+import { promptInstall, usePwa } from './pwa/pwa';
 import { useAccount } from './sync/account';
 import { reviewQueue, useReviewedIds } from './ui/reviewQueue';
 import { useGames } from './useGames';
@@ -41,6 +44,7 @@ export default function App() {
   const puzzleRating = usePuzzleProfile();
   const theme = useTheme();
   const account = useAccount();
+  const pwa = usePwa();
   const loc = useLocation();
   const [menu, setMenu] = useState(false);
   useEffect(() => setMenu(false), [loc.pathname, loc.search]);
@@ -48,10 +52,15 @@ export default function App() {
   const mine = useMemo(() => (games ?? []).filter((g) => g.myResult), [games]);
   const queue = useMemo(() => (reviewed ? reviewQueue(mine, reviewed) : []), [mine, reviewed]);
   const openingCount = useMemo(() => openingTree(mine).length, [mine]);
-  const inReview = loc.pathname.startsWith('/game/');
+  const inReview = /^\/game\/[^/]+\/review\/?$/.test(loc.pathname);
   const inPuzzles = loc.pathname.startsWith('/puzzles');
   const title = inReview ? 'Game review' : TITLES[loc.pathname] ?? (loc.pathname.startsWith('/puzzles/train/') ? 'Training' : loc.pathname.startsWith('/puzzles/p/') ? 'Puzzle' : '');
   const n = (v: number) => <span className="n">{v.toLocaleString()}</span>;
+  const known = inReview || title !== '';
+
+  useEffect(() => { document.title = known ? `${title} · Chess Stats` : 'Page not found · Chess Stats'; }, [title, known]);
+  // A new page starts at the top; a #fragment (e.g. /settings#account) is scrolled to by the page itself.
+  useEffect(() => { if (!loc.hash) window.scrollTo(0, 0); }, [loc.pathname]);
 
   return (
     <div className="shell">
@@ -75,6 +84,9 @@ export default function App() {
         <nav style={{ display: 'grid', gap: 3 }}>
           <NavItem to="/import" icon="import" label="Import" />
           <NavItem to="/settings" icon="settings" label="Settings" />
+          {pwa.canInstall && (
+            <button className="nav" onClick={() => void promptInstall()}><span className="tile"><Icon name="down" /></span>Install app</button>
+          )}
         </nav>
         <div className="privacy">
           <span className="t"><Icon name="lock" /></span>
@@ -93,7 +105,7 @@ export default function App() {
           <div className="crumb">
             {inReview ? <><Link to="/games">Games</Link><Icon name="chevron" size="sm" /><b>Review</b></>
               : inPuzzles && loc.pathname !== '/puzzles' ? <><Link to="/puzzles">Puzzles</Link><Icon name="chevron" size="sm" /><b>{title}</b></>
-                : <b>{title}</b>}
+                : <b>{known ? title : 'Not found'}</b>}
           </div>
           <Search />
           <BulkReviewStatus />
@@ -122,8 +134,10 @@ export default function App() {
           <Route path="/puzzles/rush" element={<PuzzleRun kind="rush" />} />
           <Route path="/puzzles/dashboard" element={<PuzzleDashboard />} />
           <Route path="/puzzles/history" element={<PuzzleHistory />} />
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </div>
+      <PwaPrompt />
     </div>
   );
 }

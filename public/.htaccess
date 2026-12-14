@@ -8,14 +8,15 @@ Options -Indexes
   Header always set Cross-Origin-Embedder-Policy "require-corp"
   Header always set X-Content-Type-Options "nosniff"
 
-  # index.html must not be cached, so a new build is picked up straight away.
-  <FilesMatch "^index\.html$">
+  # index.html, the service worker and the manifest must not be cached, so a new build is picked up straight away.
+  <FilesMatch "^(index\.html|sw\.js|manifest\.webmanifest)$">
     Header set Cache-Control "no-cache"
   </FilesMatch>
 </IfModule>
 
 AddType application/wasm .wasm
 AddType application/javascript .js .mjs
+AddType application/manifest+json .webmanifest
 
 <IfModule mod_rewrite.c>
   RewriteEngine On
@@ -23,4 +24,11 @@ AddType application/javascript .js .mjs
   RewriteCond %{HTTP:X-Forwarded-Proto} !=https
   RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:\d+)?$
   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+  # The app routes on real paths (/games, /game/<id>/review). Serve index.html for any path that is not a file or
+  # folder, so deep links and refreshes load the app. Missing assets (anything with an extension) still 404.
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteCond %{REQUEST_URI} !\.[a-zA-Z0-9]+$
+  RewriteRule ^ index.html [L]
 </IfModule>

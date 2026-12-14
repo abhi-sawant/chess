@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useGames, useUsernames } from '../useGames';
 import {
   applyFilters, endings, monthly, ratingDaily, ratingSummary, splits, summary,
@@ -108,6 +108,7 @@ function ContinueCard({ mine, reviewed, queue }: { mine: Game[]; reviewed: Set<s
 
 export default function Dashboard() {
   const all = useGames();
+  const nav = useNavigate();
   const usernames = useUsernames();
   const reviewed = useReviewedIds();
   const [f, setF] = useState<Filters>({});
@@ -234,7 +235,7 @@ export default function Dashboard() {
               <div className="tw"><table>
                 <thead><tr><th>Opening</th><th>Games</th><th>Win rate</th><th className="hide-sm">Last played</th></tr></thead>
                 <tbody>{topOpenings(games, 6).map((o) => (
-                  <tr key={o.name} className="clickrow" onClick={() => { location.hash = `#/openings?sel=${encodeURIComponent(o.name)}`; }}>
+                  <tr key={o.name} className="clickrow" onClick={() => nav(`/openings?sel=${encodeURIComponent(o.name)}`)}>
                     <td><span className="eco">{o.eco || '—'}</span>{o.name}</td>
                     <td>{int(o.games)}</td>
                     <td><div className="prog"><span className="tr"><i className={o.winPct < 45 ? 'low' : ''} style={{ width: `${o.winPct}%` }} /></span>{pct(o.winPct)}</div></td>

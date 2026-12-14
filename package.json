@@ -13,7 +13,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "openings": "tsx scripts/build-openings.ts",
-    "puzzles": "tsx scripts/build-puzzles.ts"
+    "puzzles": "tsx scripts/build-puzzles.ts",
+    "icons": "pwa-assets-generator"
   },
   "dependencies": {
     "@fontsource-variable/onest": "^5.3.2",
@@ -31,11 +32,14 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@vite-pwa/assets-generator": "^2.0.0",
     "@vitejs/plugin-react": "^6.3.1",
     "fake-indexeddb": "^6.2.9",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
-    "vitest": "^5.1.2"
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2",
+    "workbox-window": "^7.4.1"
   }
 }

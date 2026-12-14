@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useGames } from '../useGames';
 import Icon from './Icon';
 
@@ -57,12 +57,12 @@ export default function Search() {
         <div className="searchpop" role="listbox">
           {hits.length === 0 && <p className="muted empty">No opponent or opening matches “{q.trim()}”.</p>}
           {hits.map((h, i) => (
-            <a key={h.kind + h.label} href={`#${h.to}`} className={i === idx ? 'on' : ''} role="option" aria-selected={i === idx}
+            <Link key={h.kind + h.label} to={h.to} className={i === idx ? 'on' : ''} role="option" aria-selected={i === idx}
               onMouseDown={(e) => { e.preventDefault(); go(h); }}>
               <Icon name={h.kind === 'opening' ? 'openings' : 'games'} size="sm" />
               {h.label}
               <small>{h.kind === 'opening' ? 'Opening' : 'Opponent'} · {h.count.toLocaleString()} games</small>
-            </a>
+            </Link>
           ))}
         </div>
       )}

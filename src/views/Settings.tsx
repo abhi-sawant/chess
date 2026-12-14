@@ -10,6 +10,7 @@ import { useGames, useUsernames } from '../useGames';
 import { getThemePref, setThemePref, useTheme, type ThemePref } from '../theme';
 import Icon from '../ui/Icon';
 import AccountCard from '../ui/AccountCard';
+import InstallCard from '../ui/InstallCard';
 import { useAccount } from '../sync/account';
 import { PLATFORM_LABEL } from '../ui/reviewQueue';
 
@@ -27,7 +28,7 @@ export default function Settings() {
   const account = useAccount();
   const loc = useLocation();
   useEffect(() => {
-    if (loc.hash === '#data' || loc.hash === '#account') document.getElementById(loc.hash.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (loc.hash === '#data' || loc.hash === '#account' || loc.hash === '#app') document.getElementById(loc.hash.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [loc.hash]);
   const themePref = getThemePref();
 
@@ -112,6 +113,8 @@ export default function Settings() {
       </section>
 
       <AccountCard />
+
+      <InstallCard />
 
       <section className="card">
         <h2>Appearance</h2>

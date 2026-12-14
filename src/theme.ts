@@ -16,8 +16,13 @@ export function resolvedTheme(pref = getThemePref()): 'light' | 'dark' {
   return pref === 'system' ? (media?.matches ? 'dark' : 'light') : pref;
 }
 
+/** Page background (--bg) per theme, used for the browser / installed-app title bar. index.html repeats these. */
+const BAR: Record<'light' | 'dark', string> = { light: '#F4F6F4', dark: '#090D0C' };
+
 export function applyTheme() {
-  document.documentElement.dataset.theme = resolvedTheme();
+  const t = resolvedTheme();
+  document.documentElement.dataset.theme = t;
+  document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute('content', BAR[t]);
   subs.forEach((f) => f());
 }
 

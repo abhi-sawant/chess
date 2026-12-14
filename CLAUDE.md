@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A local-first chess stats app (React 19 + Vite 8 + TypeScript 7, routing via `HashRouter`). Games, settings, engine
+A local-first chess stats app (React 19 + Vite 8 + TypeScript 7, path routing via `BrowserRouter`). Games, settings, engine
 reviews, annotations, Chess.com sync state and puzzle progress live in IndexedDB via Dexie. Game review runs Stockfish
 19 WASM in Web Workers in the browser. An **optional** account syncs data through a small PHP backend in `backend/`;
 the app must keep working fully offline and signed out, and analysis never moves to the server.
@@ -13,7 +13,8 @@ Network calls the app makes:
 - **lichess opening explorer and tablebase**: opt-in in Settings. They send the position FEN only, plus the user's
   optional Lichess API token as a Bearer header when one is set.
 - **Chess.com sync**: started by the user. Sends the username only, to `api.chess.com`.
-- **Same-origin static files**: the on-demand Full NNUE engine download and the puzzle shards.
+- **Same-origin static files**: the on-demand Full NNUE engine download, the puzzle shards, and the service worker's
+  precache of the app shell and Lite engines.
 - **Account sync** (`VITE_API_BASE`, production `https://api.chess.slowatcoding.com`): only when signed in. Sends the
   email (sign-in), then the user's games, reviews, annotations, usernames and puzzle progress as gzip blobs, with a
   Bearer token. Nothing is sent while signed out.
@@ -40,6 +41,7 @@ npm run openings         # regenerate src/openings/openings.json from lichess-or
 npm run engines          # re-copy node_modules/stockfish/bin -> public/engines (runs before dev/build too)
 npm run puzzles          # download the lichess puzzle DB (~280 MB, cached in .cache/) -> public/puzzles shards (network)
 npm run puzzles -- --limit 50000   # quick partial build for development
+npm run icons            # regenerate PWA icons in public/ from public/favicon.svg (pwa-assets.config.ts)
 
 # sync backend (XAMPP's PHP; MySQL must be running, see backend/SETUP.md)
 C:\xampp\php\php.exe -S localhost:8080 -t backend/public backend/public/index.php   # also "chess-stats-api" in launch.json
@@ -183,7 +185,25 @@ the app runs with COEP). Config is `backend/config/config.php` (gitignored; temp
 `backend/database/schema.sql`. `backend/SETUP.md` is the step-by-step setup guide for XAMPP and MilesWeb; keep it in
 step with config, endpoints and schema changes. `public/.htaccess` (frontend) sends COOP/COEP on Apache hosts.
 
+**PWA: `vite.config.ts` + `src/pwa/`.** `vite-plugin-pwa` (generateSW) writes the manifest and a Workbox `sw.js`.
+- The precache is the app shell plus the two Lite engines. `globIgnores` keeps out `puzzles/**` and the Full engine,
+  which have their own Cache Storage caches (`puzzles-v1`, `stockfish-engines-v19`); Workbox never deletes those.
+  New public files that must work offline need to match `globPatterns`.
+- `navigateFallback` serves the cached `index.html` for route paths, not for paths with a file extension.
+- `registerType: 'prompt'`: `pwa/pwa.ts` is a singleton started in `main.tsx` that tracks a waiting update, the
+  `beforeinstallprompt` event, standalone mode and `navigator.storage.persisted()`. `ui/PwaPrompt.tsx` shows the
+  reload prompt (never auto-reload: it would kill a bulk review). `ui/InstallCard.tsx` is the Settings card; the
+  sidebar shows **Install app** only when the browser offers a prompt. Persistent storage is requested on install or
+  when running standalone, and from the Settings card, never on a plain page load (Firefox would prompt).
+- The service worker is off in `npm run dev`; test PWA behaviour with `npm run build` + `npm run preview`.
+- `theme-color` follows the theme: `index.html`'s inline script and `theme.ts` `applyTheme` both set it from `--bg`.
+- Icons are generated from `public/favicon.svg` (the 3x3 checker logo) and committed.
+
 **Shell: `src/App.tsx`.** Holds the sidebar nav (Overview, Games, Openings, To review; Train: Puzzles; Data: Import,
 Settings), the top bar (breadcrumb, `ui/Search.tsx` global search, bulk-review status, sync status, theme toggle) and
 all routes.
-New pages need a route there and a `TITLES` entry for the breadcrumb.
+New pages need a route there and a `TITLES` entry for the breadcrumb and `document.title`; unknown paths fall through
+to `views/NotFound.tsx`. Routes are real paths, so navigate with `<Link>`/`useNavigate`, never `location.hash` or
+`#/...` hrefs. `main.tsx` sets the router `basename` from `BASE_URL` and rewrites legacy `/#/...` URLs. Production hosts
+need an SPA fallback to `index.html` and `no-cache` on `index.html`, `sw.js` and `manifest.webmanifest`;
+`public/.htaccess` does both on Apache.

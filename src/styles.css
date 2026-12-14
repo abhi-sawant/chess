@@ -65,6 +65,8 @@ body {
   font: 14px/1.5 'Onest Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
   -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums;
 }
+/* viewport-fit=cover: keep content clear of notches and home indicators when installed on a phone. */
+body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 a { color: var(--accent); text-underline-offset: 3px; }
@@ -92,8 +94,9 @@ p { margin: 0; }
 .logo i { background: var(--accent); }
 .logo i:nth-child(even) { background: var(--soft); }
 .navgrp { font-size: 11px; font-weight: 600; color: var(--muted); padding: 16px 10px 6px; letter-spacing: .06em; text-transform: uppercase; }
-.sidebar a.nav { display: flex; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 12px; color: var(--fg2); text-decoration: none; font-weight: 500; transition: background-color .15s; }
-.sidebar a.nav:hover { background: var(--sunken); }
+.sidebar .nav { display: flex; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 12px; color: var(--fg2); text-decoration: none; font-weight: 500; transition: background-color .15s; }
+.sidebar .nav:hover { background: var(--sunken); }
+.sidebar button.nav { width: 100%; border: 0; background: none; justify-content: flex-start; font-size: inherit; line-height: inherit; }
 .tile { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: var(--sunken); color: var(--muted); flex: none; transition: background-color .15s, color .15s; }
 .sidebar a.nav.active { color: var(--fg); font-weight: 600; background: var(--panel); box-shadow: 0 4px 14px rgba(17, 24, 22, .08); }
 :root[data-theme='dark'] .sidebar a.nav.active { background: var(--sunken); box-shadow: none; }
@@ -128,7 +131,7 @@ p { margin: 0; }
 
 @media (max-width: 960px) {
   .shell { grid-template-columns: minmax(0, 1fr); padding: 10px 12px 32px; gap: 14px; }
-  .sidebar { position: fixed; z-index: 50; top: 10px; left: 10px; bottom: 10px; height: auto; width: 260px; transform: translateX(-110%); transition: transform .2s cubic-bezier(.2, .8, .2, 1); box-shadow: var(--shadow-pop); }
+  .sidebar { position: fixed; z-index: 50; top: calc(10px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); bottom: calc(10px + env(safe-area-inset-bottom)); height: auto; width: 260px; transform: translateX(-110%); transition: transform .2s cubic-bezier(.2, .8, .2, 1); box-shadow: var(--shadow-pop); }
   .sidebar.open { transform: none; }
   .scrim { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, .35); }
   .iconbtn.menubtn { display: grid; }
@@ -240,6 +243,13 @@ th.selcol, td.selcol { width: 1%; padding-right: 0; }
 tr.sel td { background: var(--soft); }
 .bulkbar { position: sticky; bottom: 16px; z-index: 20; margin: 12px auto 0; width: fit-content; display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; box-shadow: var(--shadow-pop); }
 .bulkbar .primary { border-radius: 999px; }
+.pwabar { position: fixed; z-index: 70; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: calc(100vw - 24px); display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; box-shadow: var(--shadow-pop); animation: pwa-in .2s cubic-bezier(.2, .8, .2, 1); }
+.pwabar > svg { color: var(--accent); flex: none; }
+.pwabar span { display: grid; font-weight: 500; }
+.pwabar small { color: var(--muted); font-weight: 400; }
+.pwabar button { border-radius: 999px; }
+@keyframes pwa-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+@media (prefers-reduced-motion: reduce) { .pwabar { animation: none; } }
 /* topbar bulk review progress */
 .bulkstat { position: relative; }
 .bulkstat > button { white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; height: 40px; border-radius: 12px; font-size: 13px; }
