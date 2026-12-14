@@ -13,3 +13,6 @@ backend/config/config.php
 
 # deployment archives (may bundle config.php and mail.log)
 backend/*.zip
+
+# local release dry runs (the release skill)
+/releases

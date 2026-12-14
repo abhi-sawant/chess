@@ -393,6 +393,31 @@ The app itself is a static site. It needs to know the API address at build time.
 The API allows calls only from origins in `cors_origins`, so the app must be served from exactly
 `https://chess.slowatcoding.com` (or add other origins to the list).
 
+### 7.1 Automatic deployment from GitHub
+
+After the first manual setup above (domains, SSL, database, `config.php`), GitHub Actions can upload every change for
+you. `.github/workflows/deploy.yml` runs on each push to `master`: app changes are tested, built and uploaded to the
+app's folder; backend changes are smoke-tested against MySQL and uploaded to the API folder. Only changed files are
+sent. It never touches the puzzle shards, `config/config.php` or `storage/`.
+
+1. cPanel → **FTP Accounts** → create an account (e.g. `deploy`) whose **Directory** is your home folder
+   `/home/CPUSER` (clear the suggested `public_html/deploy`), so it can reach both sites. Note the server name
+   (cPanel → FTP Accounts → **Configure FTP Client**, usually `ftp.slowatcoding.com` or the server hostname).
+2. GitHub → the repository → **Settings → Secrets and variables → Actions → New repository secret**, five times:
+   - `FTP_SERVER`: the FTP server name
+   - `FTP_USERNAME`: the full FTP user, e.g. `deploy@slowatcoding.com`
+   - `FTP_PASSWORD`: its password
+   - `FTP_WEB_DIR`: `/chess.slowatcoding.com/`
+   - `FTP_API_DIR`: `/api.chess.slowatcoding.com/` (the folder that contains `public/`, not `public/` itself)
+3. GitHub → **Actions → Deploy → Run workflow** (target `both`) for the first upload. It takes a few minutes the
+   first time (the Full engine is about 94 MB); later runs send only what changed.
+
+If a push changes `backend/database/`, the backend upload stops on purpose: import that release's
+`database/migrate-X.Y.Z.sql` in phpMyAdmin (4.5), then run **Deploy** by hand with target `backend`.
+
+Releases: pushing a new version (`package.json` plus a `CHANGELOG.md` section) to `master` also publishes a GitHub
+Release with the web zip and, when the API changed, a backend zip, for manual deployment.
+
 ---
 
 ## 8. Checking that everything works
@@ -456,8 +481,10 @@ named `error_log` next to `index.php`. The API never sends stack traces to brows
 
 - **Backups.** cPanel → **Backup** → *Download a MySQL Database Backup* → `CPUSER_chess_stats`. MilesWeb also takes
   automatic backups (check your plan). Users' browsers keep their own copies too.
-- **Updating the code.** Upload the changed files from `backend/src` and `backend/public` over the old ones. Never
-  overwrite `config/config.php`. If a future change needs database changes, it will come with a SQL file to import.
+- **Updating the code.** With automatic deployment (7.1) this happens on every push to `master`. By hand: upload the
+  changed files from `backend/src` and `backend/public` (or a release's backend zip) over the old ones. Never
+  overwrite `config/config.php`. A change that needs database changes comes with `database/migrate-X.Y.Z.sql`;
+  import it in phpMyAdmin before uploading the new code.
 - **Rotating the secret.** Change `app_secret` in `config.php`. Only codes waiting to be typed in stop working;
   existing sign-ins stay valid.
 - **Signing everyone out.** phpMyAdmin → `sessions` → **Empty** (TRUNCATE).

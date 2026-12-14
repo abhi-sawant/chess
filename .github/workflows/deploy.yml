@@ -1,0 +1,211 @@
+name: Deploy
+
+# Ships master to the MilesWeb cPanel host over FTPS:
+# - web: tests and builds the app, uploads dist/ to the docroot of chess.slowatcoding.com.
+# - backend: tests the PHP API (backend-test.yml), uploads backend/ to the folder of api.chess.slowatcoding.com
+#   (the one that holds public/, src/, config/; see backend/SETUP.md section 4.6).
+# Each part runs only when a push touches it. A manual run (Actions → Deploy → Run workflow) picks the parts.
+#
+# Secrets: FTP_SERVER, FTP_USERNAME, FTP_PASSWORD, plus the target folders as the FTP account sees them, each ending
+# in `/`: FTP_WEB_DIR (e.g. `/chess.slowatcoding.com/`) and FTP_API_DIR (e.g. `/api.chess.slowatcoding.com/`).
+# Until they are set, the upload steps are skipped with a warning.
+#
+# What is never touched on the server: puzzle shards (dist/puzzles is not built here; upload them by hand), and the
+# backend's config/config.php and storage/. The FTP action only deletes files it uploaded itself, and those paths
+# are excluded on top of that.
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.ts'
+      - 'tsconfig.json'
+      - 'scripts/copy-engines.mjs'
+      - '.env.production'
+      - 'backend/**'
+      - '.github/workflows/deploy.yml'
+      - '.github/workflows/backend-test.yml'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: What to deploy
+        type: choice
+        options: [both, web, backend]
+        default: both
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      web: ${{ steps.pick.outputs.web }}
+      backend: ${{ steps.pick.outputs.backend }}
+      schema: ${{ steps.filter.outputs.schema }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: filter
+        if: github.event_name == 'push'
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            web:
+              - 'src/**'
+              - 'public/**'
+              - 'index.html'
+              - 'package.json'
+              - 'package-lock.json'
+              - 'vite.config.ts'
+              - 'tsconfig.json'
+              - 'scripts/copy-engines.mjs'
+              - '.env.production'
+              - '.github/workflows/deploy.yml'
+            backend:
+              - 'backend/public/**'
+              - 'backend/src/**'
+              - 'backend/tools/**'
+              - 'backend/database/**'
+              - 'backend/config/config.example.php'
+              - 'backend/.htaccess'
+              - '.github/workflows/deploy.yml'
+              - '.github/workflows/backend-test.yml'
+            schema:
+              - 'backend/database/**'
+
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          TARGET: ${{ inputs.target }}
+          WEB: ${{ steps.filter.outputs.web }}
+          BACKEND: ${{ steps.filter.outputs.backend }}
+        run: |
+          if [[ "$EVENT" == "workflow_dispatch" ]]; then
+            [[ "$TARGET" == "both" || "$TARGET" == "web" ]] && WEB=true || WEB=false
+            [[ "$TARGET" == "both" || "$TARGET" == "backend" ]] && BACKEND=true || BACKEND=false
+          fi
+          echo "web=${WEB:-false}" >> "$GITHUB_OUTPUT"
+          echo "backend=${BACKEND:-false}" >> "$GITHUB_OUTPUT"
+          echo "web=${WEB:-false} backend=${BACKEND:-false}"
+
+  web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+
+      # postinstall copies the Stockfish builds into public/engines/.
+      - run: npm ci
+
+      # Includes the full games-data.json import (about 100 s).
+      - run: npm test
+
+      # `tsc --noEmit && vite build`. VITE_API_BASE comes from .env.production.
+      - run: npm run build
+
+      - id: ftp
+        name: Check FTP secrets
+        env:
+          SERVER: ${{ secrets.FTP_SERVER }}
+          USERNAME: ${{ secrets.FTP_USERNAME }}
+          PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          DIR: ${{ secrets.FTP_WEB_DIR }}
+        run: |
+          if [[ -z "$SERVER" || -z "$USERNAME" || -z "$PASSWORD" || -z "$DIR" ]]; then
+            echo "::warning::FTP_SERVER, FTP_USERNAME, FTP_PASSWORD or FTP_WEB_DIR is not set; the web app was built but not uploaded."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          elif [[ "$DIR" != */ ]]; then
+            echo "::error::FTP_WEB_DIR must end with /"
+            exit 1
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Only changed files are uploaded; the action keeps its state in .ftp-deploy-sync-state.json on the server
+      # (public/.htaccess blocks web access to it). dist/.htaccess sends COOP/COEP and the SPA fallback.
+      - if: steps.ftp.outputs.ok == 'true'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          local-dir: ./dist/
+          server-dir: ${{ secrets.FTP_WEB_DIR }}
+          timeout: 600000
+          exclude: |
+            puzzles/**
+            **/.git*
+            **/.git*/**
+
+  backend-test:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    uses: ./.github/workflows/backend-test.yml
+
+  backend:
+    needs: [changes, backend-test]
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      # The host's database cannot be migrated from here. A push that changes backend/database/ stops, so the new
+      # code never runs against the old tables: import the migration in phpMyAdmin, then run this workflow by hand.
+      - name: Schema guard
+        if: github.event_name == 'push' && needs.changes.outputs.schema == 'true'
+        run: |
+          echo "::error::backend/database/ changed. Import the migration SQL on the host (phpMyAdmin), then run Deploy manually with target 'backend'."
+          exit 1
+
+      - uses: actions/checkout@v4
+
+      - id: ftp
+        name: Check FTP secrets
+        env:
+          SERVER: ${{ secrets.FTP_SERVER }}
+          USERNAME: ${{ secrets.FTP_USERNAME }}
+          PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          DIR: ${{ secrets.FTP_API_DIR }}
+        run: |
+          if [[ -z "$SERVER" || -z "$USERNAME" || -z "$PASSWORD" || -z "$DIR" ]]; then
+            echo "::warning::FTP_SERVER, FTP_USERNAME, FTP_PASSWORD or FTP_API_DIR is not set; the backend was not uploaded."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          elif [[ "$DIR" != */ ]]; then
+            echo "::error::FTP_API_DIR must end with /"
+            exit 1
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Uploads into the folder above the docroot: public/ stays the only web-exposed folder. The server's own
+      # config/config.php and storage/ are excluded, so they are never overwritten or deleted.
+      - if: steps.ftp.outputs.ok == 'true'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          local-dir: ./backend/
+          server-dir: ${{ secrets.FTP_API_DIR }}
+          exclude: |
+            config/config.php
+            storage/**
+            SETUP.md
+            *.zip
+            **/.git*
+            **/.git*/**

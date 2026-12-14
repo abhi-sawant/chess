@@ -361,6 +361,22 @@ Routes are plain paths (`/games`, `/game/<id>/review`, `/puzzles/...`) using the
 - **Sub-paths**: for a host under a sub-path, set Vite's `base` in the config; the router basename, engine and puzzle
   URLs follow `BASE_URL`.
 
+### Continuous deployment and releases
+
+GitHub Actions deploy and release from `master`:
+
+- **Deploy** (`.github/workflows/deploy.yml`): a push that touches the app tests it, builds it and uploads `dist/` to
+  the web host over FTPS. A push that touches `backend/` runs the API smoke test against MySQL and uploads the API.
+  Only changed files are uploaded. Puzzle shards, the server's `config.php` and `storage/` are never touched. If the
+  database schema changed, the backend upload waits until you import the migration and run Deploy by hand. Set these
+  repository secrets: `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD`, `FTP_WEB_DIR` and `FTP_API_DIR` (the two target
+  folders as the FTP account sees them, ending in `/`).
+- **Release** (`.github/workflows/release.yml`): when a push to `master` carries a new `package.json` version with a
+  matching section in `CHANGELOG.md`, it tags `vX.Y.Z` and publishes a GitHub Release with the web zip, the backend
+  zip (when the API changed) and checksums.
+- In Claude Code, `/release X.Y.Z` prepares a release: it bumps the version, writes the CHANGELOG entry, runs the
+  tests and builds a local dry run in `releases/vX.Y.Z/`. Review it, commit and push to publish.
+
 ---
 
 ## Licensing and credits

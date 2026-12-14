@@ -46,6 +46,8 @@ npm run icons            # regenerate PWA icons in public/ from public/favicon.s
 # sync backend (XAMPP's PHP; MySQL must be running, see backend/SETUP.md)
 C:\xampp\php\php.exe -S localhost:8080 -t backend/public backend/public/index.php   # also "chess-stats-api" in launch.json
 C:\xampp\php\php.exe backend/tools/smoke-test.php http://localhost:8080             # end-to-end API test (log mail driver)
+
+/release 0.2.0           # Claude Code skill: bump version, write CHANGELOG, test, build releases/v0.2.0/ (no commit)
 ```
 
 Tests run in the `node` environment (`src/**/*.test.ts` only, no component tests). `import.test.ts` uses
@@ -204,6 +206,24 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
 - The service worker is off in `npm run dev`; test PWA behaviour with `npm run build` + `npm run preview`.
 - `theme-color` follows the theme: `index.html`'s inline script and `theme.ts` `applyTheme` both set it from `--bg`.
 - Icons are generated from `public/favicon.svg` (the 3x3 checker logo) and committed.
+
+**Releases and deployment: `.github/workflows/` + `.claude/skills/release/`.**
+- Version: `"version"` in `package.json` (and `package-lock.json`), one version for app and API. Tags are `vX.Y.Z`.
+  `CHANGELOG.md` has a `## X.Y.Z — YYYY-MM-DD` section per release; keep that heading shape, the workflow parses it.
+- `/release X.Y.Z` (the skill) bumps with `npm version --no-git-tag-version`, writes the CHANGELOG section, runs
+  tests, PHP lint and (if the local API is up) the smoke test, and builds a gitignored `releases/vX.Y.Z/` dry run. It
+  never commits, tags or pushes. Its backend zip is built from `git ls-files`, so the local `config.php` and
+  `mail.log` can never be included.
+- `release.yml`: on a push to `master` whose version has no tag and has a CHANGELOG section, builds the web zip and
+  (if `backend/` changed since the last tag) the backend zip, and creates the GitHub Release. Without a section it
+  only warns.
+- `deploy.yml`: on pushes to `master`, uploads `dist/` (web paths changed) and/or `backend/` (backend paths
+  changed) to the cPanel host over FTPS (`SamKirkland/FTP-Deploy-Action`, secrets `FTP_SERVER`, `FTP_USERNAME`,
+  `FTP_PASSWORD`, `FTP_WEB_DIR`, `FTP_API_DIR`). It never uploads or deletes `puzzles/**`, `config/config.php` or
+  `storage/**`. A push that changes `backend/database/` stops the backend upload: import the migration SQL
+  (`backend/database/migrate-X.Y.Z.sql`), then run Deploy by hand.
+- `backend-test.yml` (reusable, called by both): PHP 8.1 lint plus `tools/smoke-test.php` against MySQL 8.
+- New build inputs for the web app need adding to the `paths` lists in `deploy.yml`.
 
 **Shell: `src/App.tsx`.** Holds the sidebar nav (Overview, Games, Openings, To review; Train: Puzzles; Data: Import,
 Settings), the top bar (breadcrumb, `ui/Search.tsx` global search, bulk-review status, sync status, theme toggle) and

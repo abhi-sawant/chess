@@ -1,0 +1,62 @@
+name: Backend test
+
+# Reusable check of the PHP sync API, called by deploy.yml and release.yml before they ship backend/.
+# Lints every PHP file on the oldest supported PHP (8.1), then runs backend/tools/smoke-test.php against the real
+# API (PHP's built-in server) backed by a throwaway MySQL, with the `log` mail driver the smoke test needs.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: chess_stats
+          MYSQL_USER: chess_stats
+          MYSQL_PASSWORD: ci-password
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.1'
+          extensions: pdo_mysql, openssl, mbstring, curl
+          coverage: none
+
+      - name: Lint
+        run: |
+          status=0
+          while IFS= read -r f; do php -l "$f" > /dev/null || status=1; done < <(find backend -name '*.php')
+          exit $status
+
+      - name: Import schema
+        run: mysql -h 127.0.0.1 -u chess_stats -pci-password chess_stats < backend/database/schema.sql
+
+      # config.example.php already uses 127.0.0.1, database/user chess_stats and the log mail driver.
+      - name: Write config.php
+        run: |
+          sed -e "s/'pass' => ''/'pass' => 'ci-password'/" \
+              -e "s/CHANGE-ME-to-a-64-character-random-string/$(openssl rand -hex 32)/" \
+              backend/config/config.example.php > backend/config/config.php
+          php -r '$c = require "backend/config/config.php"; exit($c["db"]["pass"] === "ci-password" && $c["mail"]["driver"] === "log" ? 0 : 1);'
+
+      - name: Smoke test
+        run: |
+          php -S 127.0.0.1:8080 -t backend/public backend/public/index.php > php-server.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8080/health > /dev/null && break; sleep 1; done
+          php backend/tools/smoke-test.php http://127.0.0.1:8080
+
+      - name: Server log
+        if: failure()
+        run: cat php-server.log || true

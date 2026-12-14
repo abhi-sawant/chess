@@ -1,0 +1,251 @@
+name: Release
+
+# Publishes a GitHub Release whenever a push to master carries a version that has no tag yet.
+# The release skill (.claude/skills/release) bumps "version" in package.json (and package-lock.json) and writes the
+# CHANGELOG section. This workflow builds the web zip and (only when backend/ changed since the previous release)
+# the backend zip, then creates the release from them. Deploying is deploy.yml's job, not this one's.
+#
+# - Version: "version" in package.json (package-lock.json must match). There is one version for app and API.
+# - Tag: `vX.Y.Z`, created by `gh release create` on the pushed commit, so no manual tagging.
+# - Notes: the `## X.Y.Z — date` section of CHANGELOG.md, plus a downloads table and checksums.
+# - Idempotent: if the tag already exists the run does nothing, so re-runs, unrelated pushes and several pushes in
+#   a row can never release a version twice.
+# - A version with no CHANGELOG section is not released (warning only), so bumping by hand without notes is safe.
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'package.json'
+      - 'CHANGELOG.md'
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # A manual run from another branch must not publish a release.
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      release: ${{ steps.release.outputs.release }}
+      backend: ${{ steps.backend.outputs.backend }}
+      schema: ${{ steps.backend.outputs.schema }}
+      previous: ${{ steps.backend.outputs.previous }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history + tags, to find the previous release
+
+      - id: version
+        name: Read version
+        run: |
+          version="$(jq -r .version package.json)"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=package.json::version '$version' is not X.Y.Z"
+            exit 1
+          fi
+          lock="$(jq -r .version package-lock.json)"
+          if [[ "$lock" != "$version" ]]; then
+            echo "::error file=package-lock.json::version $lock does not match package.json $version (use npm version X.Y.Z --no-git-tag-version)"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - id: release
+        name: Skip if already released or not documented
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" "refs/tags/$VERSION" > /dev/null; then
+            echo "Tag v$VERSION already exists; nothing to release."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Everything between `## X.Y.Z …` and the next `## ` heading, blank edges trimmed.
+          awk -v v="$VERSION" '
+            /^## / { if (found) exit; if ($2 == v) { found = 1; next } }
+            found
+          ' CHANGELOG.md | sed -e '/./,$!d' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' > changelog-section.md
+          if [[ ! -s changelog-section.md ]]; then
+            echo "::warning file=CHANGELOG.md::version $VERSION has no tag and no '## $VERSION — YYYY-MM-DD' section (or it is empty); not releasing. Run the release skill."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          cat changelog-section.md
+          echo "release=true" >> "$GITHUB_OUTPUT"
+
+      - id: backend
+        name: Did backend/ change since the last release?
+        if: steps.release.outputs.release == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          prev="$(git tag --list | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | grep -vx "$VERSION" | sort -V | tail -1 || true)"
+          if [[ -z "$prev" ]]; then
+            echo "No previous release; including the backend zip."
+            echo "backend=true" >> "$GITHUB_OUTPUT"
+            echo "schema=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          ref="$(git tag --list "v$prev" "$prev" | head -1)"
+          echo "previous=$ref" >> "$GITHUB_OUTPUT"
+          if git diff --quiet "$ref" HEAD -- backend ':(exclude)backend/SETUP.md'; then
+            echo "backend/ unchanged since $ref."
+            echo "backend=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "backend/ changed since $ref; including the backend zip."
+            echo "backend=true" >> "$GITHUB_OUTPUT"
+          fi
+          if git diff --quiet "$ref" HEAD -- backend/database; then
+            echo "schema=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::backend/database changed since $ref; the notes will ask hosts to import the migration."
+            echo "schema=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.release.outputs.release == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: changelog-section
+          path: changelog-section.md
+
+  web:
+    needs: check
+    if: needs.check.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm test
+
+      # VITE_API_BASE comes from .env.production, same as deploy.yml.
+      - run: npm run build
+
+      # Files at the zip root (including the hidden .htaccess), ready to upload to any static host. No puzzle shards:
+      # they are built separately with `npm run puzzles`.
+      - name: Zip dist
+        run: |
+          cd dist
+          zip -qr "$GITHUB_WORKSPACE/chess-stats-web-$VERSION.zip" . -x '.DS_Store' -x 'puzzles/*'
+          unzip -l "$GITHUB_WORKSPACE/chess-stats-web-$VERSION.zip" | grep -E ' (index\.html|\.htaccess|sw\.js)$'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: chess-stats-web-${{ needs.check.outputs.version }}.zip
+          if-no-files-found: error
+
+  backend-test:
+    needs: check
+    if: needs.check.outputs.release == 'true' && needs.check.outputs.backend == 'true'
+    uses: ./.github/workflows/backend-test.yml
+
+  backend:
+    needs: [check, backend-test]
+    if: needs.check.outputs.release == 'true' && needs.check.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Contents of backend/ at the zip root, not the folder itself (backend/SETUP.md section 4.6). A fresh checkout
+      # has no config.php or mail.log; the check below makes sure of it.
+      - name: Zip backend
+        run: |
+          cd backend
+          zip -qr "$GITHUB_WORKSPACE/chess-stats-backend-$VERSION.zip" . -x '.DS_Store' -x '*.zip' -x 'config/config.php' -x 'storage/mail.log'
+          listing="$(unzip -l "$GITHUB_WORKSPACE/chess-stats-backend-$VERSION.zip")"
+          echo "$listing"
+          if grep -qE ' config/config\.php$| storage/mail\.log$' <<< "$listing"; then
+            echo "::error::The backend zip contains config.php or mail.log"
+            exit 1
+          fi
+          grep -qE ' public/index\.php$' <<< "$listing"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backend
+          path: chess-stats-backend-${{ needs.check.outputs.version }}.zip
+          if-no-files-found: error
+
+  release:
+    needs: [check, web, backend-test, backend]
+    # `backend` is skipped when backend/ is unchanged; that must not block the release. It is also skipped when
+    # backend-test fails, which must block it, hence the check on the output.
+    if: |
+      always() && needs.check.outputs.release == 'true' &&
+      needs.web.result == 'success' &&
+      (needs.backend.result == 'success' || (needs.backend.result == 'skipped' && needs.check.outputs.backend != 'true'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      SCHEMA: ${{ needs.check.outputs.schema }}
+      PREVIOUS: ${{ needs.check.outputs.previous }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Checksums and notes
+        run: |
+          cd artifacts
+          web="chess-stats-web-$VERSION.zip"
+          backend="chess-stats-backend-$VERSION.zip"
+          files=("$web")
+          [[ -f "$backend" ]] && files+=("$backend")
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          {
+            cat changelog-section.md
+            echo
+            if [[ "$SCHEMA" == "true" ]]; then
+              echo "> **Database change.** \`backend/database/\` changed since $PREVIOUS. Import the migration SQL in phpMyAdmin before uploading the new backend (see the notes above)."
+              echo
+            fi
+            echo "## Downloads"
+            echo
+            echo "| File | What |"
+            echo "| --- | --- |"
+            echo "| \`$web\` | Production build of the web app (without puzzle shards). Upload its contents to the app's docroot (backend/SETUP.md, section 7). |"
+            [[ -f "$backend" ]] && echo "| \`$backend\` | PHP sync API. Upload its contents over the API folder, keeping your \`config/config.php\` (backend/SETUP.md, sections 4.6 and 10). |"
+            echo "| \`SHA256SUMS.txt\` | Checksums for the files above. |"
+            echo
+            if [[ ! -f "$backend" ]]; then
+              echo "The sync API did not change since $PREVIOUS, so this release has no backend zip."
+              echo
+            fi
+            echo "Full details are in [CHANGELOG.md]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/v$VERSION/CHANGELOG.md)."
+          } > notes.md
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd artifacts
+          assets=("chess-stats-web-$VERSION.zip" SHA256SUMS.txt)
+          [[ -f "chess-stats-backend-$VERSION.zip" ]] && assets+=("chess-stats-backend-$VERSION.zip")
+          gh release create "v$VERSION" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Chess Stats $VERSION" \
+            --notes-file notes.md \
+            "${assets[@]}"
