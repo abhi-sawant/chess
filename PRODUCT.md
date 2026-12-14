@@ -10,7 +10,8 @@ web
 
 One person: the owner, an online player (Chess.com, plus Lichess and other PGN sources) who wants to understand and
 improve their own play. They use it at a desk for full game reviews and on a phone to check stats or look back over a
-review. No other audiences, accounts or multi-user features.
+review. No other audiences or multi-user features. An optional account exists only to back up and sync the owner's
+own data between their browsers.
 
 ## Product Purpose
 
@@ -43,7 +44,7 @@ specific mistakes, without handing their games to a service.
 - Puzzles: the lichess open puzzle database (CC0, ~5.6M) served as static shards: rated training with a Glicko-2
   puzzle rating and difficulty, themes in categories, puzzles by opening, Puzzle Storm, Streak, Rush (3 min, 5 min,
   Survival), a daily puzzle, a dashboard of strengths and improvement areas, history, and puzzles made from the
-  owner's own reviewed mistakes. Progress is stored on the device for now; a backend is planned to sync it.
+  owner's own reviewed mistakes. Progress is stored on the device and synced with the optional account.
 - Engines: Stockfish 19 Lite (default), Lite multi-thread (needs COOP/COEP cross-origin isolation, falls back to Lite),
   Full NNUE (~94 MB, opt-in download, cached).
 - Review features: interactive analysis board with variations, comments and drawn arrows/circles; live engine with 1–5
@@ -51,7 +52,8 @@ specific mistakes, without handing their games to a service.
   `%clk`; annotated PGN export.
 - Supports light and dark mode (follows the system).
 - Must stay usable on a phone as well as desktop.
-- No backend, no accounts, no analytics.
+- Offline-first: everything works without an account. The optional sync backend (`backend/`, PHP + MySQL) only
+  stores data; analysis stays on the device. No analytics.
 
 ## Brand Commitments
 

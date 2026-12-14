@@ -1,0 +1,10 @@
+# Nothing in this folder should be reachable from the web except public/.
+# If you see this rule take effect, the subdomain's document root points at backend/ instead of
+# backend/public/. Fix the document root in cPanel (see SETUP.md).
+<IfModule mod_authz_core.c>
+  Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+  Order allow,deny
+  Deny from all
+</IfModule>

@@ -86,9 +86,23 @@ export interface ChesscomStatsRow {
   data: import('../import/chesscom').ChesscomStats;
 }
 
+/** Where this browser is in the account sync (see sync/engine.ts). */
+export interface SyncState {
+  userId: number;
+  /** server epoch; changes when the cloud copy is wiped */
+  epoch: number;
+  /** last server change number this browser has pulled */
+  cursor: number;
+  lastSyncedAt?: string;
+}
+
+/** Last stamp of an item this browser and the server agree on. id is "<kind>:<key>". */
+export interface SyncMetaRow { id: string; stamp: string }
+
 export type SettingsRow =
   | { key: 'usernames'; value: UsernameEntry[] }
-  | { key: 'puzzleRating'; value: Glicko };
+  | { key: 'puzzleRating'; value: Glicko }
+  | { key: 'syncState'; value: SyncState };
 
 export class ChessDB extends Dexie {
   games!: Table<Game, string>;
@@ -100,6 +114,7 @@ export class ChessDB extends Dexie {
   puzzleRuns!: Table<PuzzleRun, number>;
   chesscomMonths!: Table<ChesscomMonth, string>;
   chesscomStats!: Table<ChesscomStatsRow, string>;
+  syncMeta!: Table<SyncMetaRow, string>;
   constructor(name = 'chess-stats') {
     super(name);
     this.version(1).stores({
@@ -143,6 +158,19 @@ export class ChessDB extends Dexie {
       puzzleRuns: '++id, mode, at',
       chesscomMonths: 'id, username',
       chesscomStats: 'username',
+    });
+    // additive: account sync. Change-stamp indexes on reviews/annotations and the per-item synced stamps.
+    this.version(6).stores({
+      games: 'id, playedAt, platform, timeClass, myColor, importId',
+      imports: '++id, at',
+      settings: 'key',
+      reviews: 'gameId, createdAt',
+      annotations: 'gameId, updatedAt',
+      puzzleAttempts: '++id, puzzleId, at, mode, *themes, runId',
+      puzzleRuns: '++id, mode, at',
+      chesscomMonths: 'id, username',
+      chesscomStats: 'username',
+      syncMeta: 'id',
     });
   }
 }

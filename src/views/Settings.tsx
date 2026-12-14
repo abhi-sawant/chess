@@ -9,6 +9,8 @@ import { useUiPrefs } from '../review/uiPrefs';
 import { useGames, useUsernames } from '../useGames';
 import { getThemePref, setThemePref, useTheme, type ThemePref } from '../theme';
 import Icon from '../ui/Icon';
+import AccountCard from '../ui/AccountCard';
+import { useAccount } from '../sync/account';
 import { PLATFORM_LABEL } from '../ui/reviewQueue';
 
 const PLATFORMS: Platform[] = ['chesscom', 'lichess', 'other'];
@@ -22,8 +24,11 @@ export default function Settings() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [ui, setUi] = useUiPrefs();
   useTheme();
+  const account = useAccount();
   const loc = useLocation();
-  useEffect(() => { if (loc.hash === '#data') document.getElementById('data')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [loc.hash]);
+  useEffect(() => {
+    if (loc.hash === '#data' || loc.hash === '#account') document.getElementById(loc.hash.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [loc.hash]);
   const themePref = getThemePref();
 
   async function save(next: UsernameEntry[]) {
@@ -66,12 +71,15 @@ export default function Settings() {
     }
   }
   async function clearAll() {
-    if (!window.confirm('Delete all games and import history from this browser? Export a backup first if you want to keep them.')) return;
+    const msg = account
+      ? 'Delete all games, reviews and annotations from this browser AND from your account\'s cloud copy? Export a backup first if you want to keep them.'
+      : 'Delete all games and import history from this browser? Export a backup first if you want to keep them.';
+    if (!window.confirm(msg)) return;
     await db.games.clear(); await db.imports.clear(); await db.reviews.clear(); await db.annotations.clear();
     setMsg('All games deleted.');
   }
   async function resetPuzzles() {
-    if (!window.confirm('Delete your puzzle rating, history and Storm/Streak/Rush scores from this browser? Export a backup first if you want to keep them.')) return;
+    if (!window.confirm(`Delete your puzzle rating, history and Storm/Streak/Rush scores from this browser${account ? ' and from your account\'s cloud copy' : ''}? Export a backup first if you want to keep them.`)) return;
     await puzzleStore.clear();
     await clearPuzzleCache();
     setMsg('Puzzle progress reset.');
@@ -80,7 +88,7 @@ export default function Settings() {
   return (
     <>
       <div className="pagehead">
-        <div><h1>Settings</h1><p className="sub">Stored in this browser only</p></div>
+        <div><h1>Settings</h1><p className="sub">{account ? 'Stored in this browser and synced to your account' : 'Stored in this browser only'}</p></div>
       </div>
       <section className="card">
         <h2>Your usernames</h2>
@@ -102,6 +110,8 @@ export default function Settings() {
           <button className="primary" onClick={() => void add()} disabled={!name.trim()}>Add</button>
         </div>
       </section>
+
+      <AccountCard />
 
       <section className="card">
         <h2>Appearance</h2>
@@ -151,7 +161,9 @@ export default function Settings() {
       <section className="card" id="data">
         <h2>Your data</h2>
         <p className="muted" style={{ marginBottom: 10 }}>
-          Everything is stored only in this browser ({games ? games.length.toLocaleString() : '…'} games). Clearing site data or switching browsers loses it, so keep a backup.
+          {account
+            ? <>Everything is stored in this browser ({games ? games.length.toLocaleString() : '…'} games) and synced to your account. A backup file is still a good idea.</>
+            : <>Everything is stored only in this browser ({games ? games.length.toLocaleString() : '…'} games). Clearing site data or switching browsers loses it, so keep a backup or sign in above to sync.</>}
         </p>
         <div className="row">
           <button className="primary" onClick={() => void exportAll()} disabled={!games}><Icon name="database" />Export backup</button>

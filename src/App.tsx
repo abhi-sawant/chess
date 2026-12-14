@@ -13,6 +13,8 @@ import { usePuzzleProfile } from './puzzles/store';
 import Icon, { type IconName } from './ui/Icon';
 import Search from './ui/Search';
 import BulkReviewStatus from './ui/BulkReviewStatus';
+import SyncStatus from './ui/SyncStatus';
+import { useAccount } from './sync/account';
 import { reviewQueue, useReviewedIds } from './ui/reviewQueue';
 import { useGames } from './useGames';
 import { setThemePref, useTheme } from './theme';
@@ -38,6 +40,7 @@ export default function App() {
   const reviewed = useReviewedIds();
   const puzzleRating = usePuzzleProfile();
   const theme = useTheme();
+  const account = useAccount();
   const loc = useLocation();
   const [menu, setMenu] = useState(false);
   useEffect(() => setMenu(false), [loc.pathname, loc.search]);
@@ -76,8 +79,11 @@ export default function App() {
         <div className="privacy">
           <span className="t"><Icon name="lock" /></span>
           <b>Private by design</b>
-          <p>{games ? `${games.length.toLocaleString()} game${games.length === 1 ? '' : 's'}` : 'Your games'} live only in this browser. Keep a backup before clearing site data.</p>
-          <Link to="/settings#data">Back up games</Link>
+          {account
+            ? <><p>{games ? `${games.length.toLocaleString()} game${games.length === 1 ? '' : 's'}` : 'Your games'} live in this browser and are backed up to your account.</p>
+                <Link to="/settings#account">Account and sync</Link></>
+            : <><p>{games ? `${games.length.toLocaleString()} game${games.length === 1 ? '' : 's'}` : 'Your games'} live only in this browser. Keep a backup before clearing site data.</p>
+                <Link to="/settings#data">Back up games</Link></>}
         </div>
       </aside>
 
@@ -91,6 +97,7 @@ export default function App() {
           </div>
           <Search />
           <BulkReviewStatus />
+          <SyncStatus />
           <button className="iconbtn" onClick={() => setThemePref(theme === 'dark' ? 'light' : 'dark')}
             aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} title="Toggle theme">
             <Icon name={theme === 'dark' ? 'sun' : 'moon'} />

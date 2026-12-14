@@ -4,15 +4,19 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A local-first, client-only chess stats app (React 19 + Vite 8 + TypeScript 7, routing via `HashRouter`). There is no
-backend. Games, settings, engine reviews, annotations, Chess.com sync state and puzzle progress live in IndexedDB via
-Dexie. Game review runs Stockfish 19 WASM in Web Workers in the browser.
+A local-first chess stats app (React 19 + Vite 8 + TypeScript 7, routing via `HashRouter`). Games, settings, engine
+reviews, annotations, Chess.com sync state and puzzle progress live in IndexedDB via Dexie. Game review runs Stockfish
+19 WASM in Web Workers in the browser. An **optional** account syncs data through a small PHP backend in `backend/`;
+the app must keep working fully offline and signed out, and analysis never moves to the server.
 
 Network calls the app makes:
 - **lichess opening explorer and tablebase**: opt-in in Settings. They send the position FEN only, plus the user's
   optional Lichess API token as a Bearer header when one is set.
 - **Chess.com sync**: started by the user. Sends the username only, to `api.chess.com`.
 - **Same-origin static files**: the on-demand Full NNUE engine download and the puzzle shards.
+- **Account sync** (`VITE_API_BASE`, production `https://api.chess.slowatcoding.com`): only when signed in. Sends the
+  email (sign-in), then the user's games, reviews, annotations, usernames and puzzle progress as gzip blobs, with a
+  Bearer token. Nothing is sent while signed out.
 
 **Keep this file current.** Whenever a change adds, changes or removes a feature, module, command, data table,
 storage key, network call or convention described here, update CLAUDE.md in the same change. If a rule here no longer
@@ -36,6 +40,10 @@ npm run openings         # regenerate src/openings/openings.json from lichess-or
 npm run engines          # re-copy node_modules/stockfish/bin -> public/engines (runs before dev/build too)
 npm run puzzles          # download the lichess puzzle DB (~280 MB, cached in .cache/) -> public/puzzles shards (network)
 npm run puzzles -- --limit 50000   # quick partial build for development
+
+# sync backend (XAMPP's PHP; MySQL must be running, see backend/SETUP.md)
+C:\xampp\php\php.exe -S localhost:8080 -t backend/public backend/public/index.php   # also "chess-stats-api" in launch.json
+C:\xampp\php\php.exe backend/tools/smoke-test.php http://localhost:8080             # end-to-end API test (log mail driver)
 ```
 
 Tests run in the `node` environment (`src/**/*.test.ts` only, no component tests). `import.test.ts` uses
@@ -49,18 +57,21 @@ developed on Node 26).
 ## Architecture
 
 **Data layer: `src/db/schema.ts`.** A single Dexie DB `chess-stats` with tables `games`, `imports`, `settings`,
-`reviews`, `annotations`, `puzzleAttempts`, `puzzleRuns`, `chesscomMonths` and `chesscomStats`. To change the schema, add
-a new `this.version(n)` block that restates all stores. Never edit older versions. `settings` rows are keyed:
-`usernames` and `puzzleRating`. Views read data reactively with `useLiveQuery` (see `src/useGames.ts`).
+`reviews`, `annotations`, `puzzleAttempts`, `puzzleRuns`, `chesscomMonths`, `chesscomStats` and `syncMeta`. To change the
+schema, add a new `this.version(n)` block that restates all stores. Never edit older versions. `settings` rows are keyed:
+`usernames`, `puzzleRating` and `syncState`. `reviews.createdAt` and `annotations.updatedAt` are indexed because sync
+uses them as change stamps. Views read data reactively with `useLiveQuery` (see `src/useGames.ts`).
 
 Small UI preferences are in `localStorage`, not Dexie. Each module owns its key, all prefixed `chess-stats:`:
 - `theme` in `theme.ts`. The inline script in `index.html` reads this key before first paint, so the two must stay in sync.
 - `review-prefs` (engine, depth) in `engine/prefs.ts`.
 - `review-ui` (sounds, arrows, badges, explorer, tablebase, Lichess token) in `review/uiPrefs.ts`.
 - `puzzles` in `puzzles/prefs.ts`.
+- `account` (sync sign-in token, email, user id) in `sync/account.ts`.
 
 **Backup: `views/Settings.tsx`.** Export/restore is a JSON file, `version: 2`, holding usernames, games, puzzle rating,
-attempts and runs. Restore also accepts `version: 1`. It does not include reviews, annotations or Chess.com sync state.
+attempts and runs. Restore also accepts `version: 1`. It does not include reviews, annotations, Chess.com sync state or
+account sync state (restored rows are picked up by the next account sync like any other write).
 If you add user data that should survive a restore, extend both export and restore and bump the version.
 
 **Import pipeline: `src/import/`.** `views/Import.tsx` posts work to `import.worker.ts`. The worker takes either raw
@@ -147,6 +158,32 @@ Other review modules:
 - Views: `views/Puzzles.tsx` (hub, train, single, daily, runs), `PuzzleThemes.tsx` (themes, openings) and
   `PuzzleDashboard.tsx` (+ history). Shared UI is in `puzzles/ui/` (`Trainer`, `RunView`, hooks).
 
+**Account sync: `src/sync/`.** Optional backup/sync of games, reviews, annotations, usernames and puzzle progress.
+- `api.ts` is the HTTP client (`API_BASE` from `VITE_API_BASE`; `.env.development` points at `http://localhost:8080`,
+  `.env.production` at the live API). Its `SyncApi` interface is what the engine needs, so tests use an in-memory fake.
+- `engine.ts` `runSync` pulls changes since a cursor, applies them, then pushes local changes. Change detection is a
+  diff of each item's stamp against `db.syncMeta` (the last stamp both sides agreed on), so app code needs no write
+  hooks: any write to a synced table is picked up. A `syncMeta` key with no local row is pushed as a delete.
+  `syncState` holds `{userId, epoch, cursor}`; a different user or a server epoch change clears `syncMeta` and merges.
+- `kinds.ts` has one adapter per kind (key, stamp, wire form, conflict rule). Games upload without `my*`/`importId`
+  and are re-derived with local usernames on arrival. Puzzle attempts reference runs by `mode|at` on the wire, not by
+  local auto-ids. Adding a synced table means adding an adapter here (order matters) and a kind in `backend/src/Sync.php`.
+- `codec.ts` gzip + base64 via `CompressionStream`. `scheduler.ts` is a singleton started from `main.tsx`: it syncs
+  15 s after writes (`Dexie.on('storagemutated')`), on start, every 5 min while visible and on `online`, and holds the
+  account actions (sign in/out, wipe, delete). A 401 signs the browser out and keeps local data.
+- UI: `ui/AccountCard.tsx` (Settings), `ui/SyncStatus.tsx` (top bar, only when signed in), the sidebar privacy card.
+- `sync.test.ts` covers the protocol with `fake-indexeddb` and two `ChessDB` instances as two devices.
+
+**Backend: `backend/`.** Plain PHP 8.1+ and MySQL for MilesWeb shared hosting (cPanel), no Composer. `public/index.php`
+is the front controller and the only web-exposed folder; `src/` holds `Auth` (emailed 6-digit codes, hashed with
+`app_secret`; random Bearer tokens stored as SHA-256), `Sync` (opaque gzip items per `(user, kind, key)` numbered by a
+per-user `seq`; tombstones; `epoch` bumps on wipe), `Mailer` (own SMTP client, or `log` driver writing
+`storage/mail.log` locally), `RateLimit`, `Http` (CORS allow-list and `Cross-Origin-Resource-Policy`, needed because
+the app runs with COEP). Config is `backend/config/config.php` (gitignored; template `config.example.php`), schema in
+`backend/database/schema.sql`. `backend/SETUP.md` is the step-by-step setup guide for XAMPP and MilesWeb; keep it in
+step with config, endpoints and schema changes. `public/.htaccess` (frontend) sends COOP/COEP on Apache hosts.
+
 **Shell: `src/App.tsx`.** Holds the sidebar nav (Overview, Games, Openings, To review; Train: Puzzles; Data: Import,
-Settings), the top bar (breadcrumb, `ui/Search.tsx` global search, bulk-review status, theme toggle) and all routes.
+Settings), the top bar (breadcrumb, `ui/Search.tsx` global search, bulk-review status, sync status, theme toggle) and
+all routes.
 New pages need a route there and a `TITLES` entry for the breadcrumb.

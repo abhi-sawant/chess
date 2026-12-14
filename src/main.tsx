@@ -5,8 +5,10 @@ import App from './App';
 import '@fontsource-variable/onest';
 import './styles.css';
 import { applyTheme } from './theme';
+import { startSync } from './sync/scheduler';
 
 applyTheme();
+startSync();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -3,3 +3,13 @@ dist
 public/engines
 public/puzzles
 .cache
+
+# sync API: secrets and runtime files
+backend/config/config.php
+
+# local env overrides (Vite loads these; keep secrets here, never in .env.development/.env.production)
+.env.local
+.env.*.local
+
+# deployment archives (may bundle config.php and mail.log)
+backend/*.zip

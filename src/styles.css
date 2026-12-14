@@ -507,3 +507,8 @@ table.explorer td:last-child { width: 50%; }
   .pz-score { font-size: 36px; }
   .pz-clock { font-size: 26px; }
 }
+
+/* account sync indicator (topbar) */
+.syncstat { color: var(--muted); }
+.syncstat.syncing { color: var(--accent); }
+.syncstat.error { color: var(--bad); }

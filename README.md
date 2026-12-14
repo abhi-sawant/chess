@@ -5,7 +5,8 @@ A private home for all your chess games. Import games from Chess.com, Lichess or
 - review games with Stockfish 19,
 - train on 5.6 million lichess puzzles.
 
-Everything runs and is stored in your browser. There is no server, no account and no analytics.
+Everything runs and is stored in your browser. No account is needed and there are no analytics. If you want a backup
+that survives clearing site data, an optional account syncs your library between browsers.
 
 - **Local-first.** Games, reviews and puzzle progress live in IndexedDB. Stockfish runs as WebAssembly in a Web Worker.
 - **Across sites.** Chess.com, Lichess and any PGN go into one library. A fingerprint of players, start time and
@@ -28,6 +29,7 @@ Built with React 19, Vite 8, TypeScript, Dexie, chess.js, d3 and stockfish.js 19
   - [Bulk review](#bulk-review)
   - [Puzzles](#puzzles)
   - [Settings and backups](#settings-and-backups)
+  - [Account and sync (optional)](#account-and-sync-optional)
 - [Privacy and network use](#privacy-and-network-use)
 - [Development](#development)
 - [Project layout](#project-layout)
@@ -207,15 +209,31 @@ files grouped by 50-point rating band. The browser fetches them on demand and ca
   - **Restore from backup** imports such a file.
   - **Delete all games** and **Reset puzzle progress**.
 
-> Browser storage is lost if you clear site data or switch browsers, so keep a backup. Backups do **not** include
-> engine reviews, your board annotations or the Chess.com sync state. Reviews can be regenerated, and the next sync
-> re-fetches all months.
+> Browser storage is lost if you clear site data or switch browsers, so keep a backup (or sign in to sync). Backup
+> files do **not** include engine reviews, your board annotations or the Chess.com sync state. Reviews can be
+> regenerated, and the next sync re-fetches all months.
+
+### Account and sync (optional)
+
+**Settings → Account and sync.** Enter your email, type the 6-digit code you receive, and you are signed in. There are
+no passwords.
+
+- **What syncs**: games, engine reviews, board annotations, your usernames and puzzle progress (rating, history,
+  Storm/Streak/Rush runs). Theme and review preferences stay per browser.
+- **When**: automatically a few seconds after changes, when the app opens, every few minutes and when you come back
+  online, plus a **Sync now** button. A cloud icon in the top bar shows the state.
+- **Signing in on a browser that already has games** merges both libraries. Deleting games while signed in deletes
+  them everywhere; **Sign out** keeps everything in that browser.
+- **Delete cloud copy** and **Delete account** remove your data from the server.
+- Analysis still runs only on your device. The server stores compressed data and never analyses it.
+
+The backend is a small PHP + MySQL app in `backend/`; see [backend/SETUP.md](backend/SETUP.md) to run your own.
 
 ---
 
 ## Privacy and network use
 
-Your games never leave the browser. The only network requests are:
+Without an account, your games never leave the browser. The only network requests are:
 
 | Request | When | What is sent |
 |---|---|---|
@@ -223,6 +241,7 @@ Your games never leave the browser. The only network requests are:
 | `explorer.lichess.ovh`, `tablebase.lichess.ovh` | Only if you turn on the explorer / tablebase in Settings | The board position (FEN), plus your Lichess token if you set one |
 | Same origin `/engines/` | Loading Stockfish; Full NNUE is downloaded only when you choose it | Nothing |
 | Same origin `/puzzles/` (or `VITE_PUZZLES_BASE`) | Opening puzzle pages | Nothing |
+| Sync API (`VITE_API_BASE`, `api.chess.slowatcoding.com`) | Only if you sign in to an account | Your email to sign in; then your games, reviews, annotations, usernames and puzzle progress |
 
 Fonts are self-hosted, and there is no telemetry.
 
@@ -240,6 +259,13 @@ npx vitest run -t "winPct"                 # tests matching a name
 npm run openings     # regenerate src/openings/openings.json from lichess-org/chess-openings (network)
 npm run engines      # re-copy Stockfish into public/engines/ (also runs on install, dev and build)
 npm run puzzles      # build the puzzle shards (network)
+```
+
+The optional sync backend runs on PHP 8.1+ and MySQL; for local work use XAMPP (see `backend/SETUP.md`):
+
+```
+C:\xampp\php\php.exe -S localhost:8080 -t backend/public backend/public/index.php
+C:\xampp\php\php.exe backend/tools/smoke-test.php http://localhost:8080
 ```
 
 - **Type checking** is `tsc` only. There is no separate linter.
@@ -263,6 +289,7 @@ npm run puzzles      # build the puzzle shards (network)
 ## Project layout
 
 ```
+backend/               optional sync API: PHP + MySQL for shared hosting (SETUP.md is the setup guide)
 scripts/
   copy-engines.mjs     copy Stockfish from node_modules into public/engines (+ GPL license, SOURCE.txt)
   build-openings.ts    build src/openings/openings.json from lichess-org/chess-openings
@@ -277,6 +304,7 @@ src/
   engine/              Stockfish builds, UCI wrapper, engine creation/fallback, Full NNUE download
   review/              analysis, classification, accuracy, coach, move tree, bulk review, explorer, PGN export, board, panels
   puzzles/             shard source, picker, solver, Glicko-2, runs, daily, stats, themes, store, trainer UI
+  sync/                optional account sync: API client, sync engine, per-kind adapters, scheduler
   views/               Dashboard, Games, Openings, Import, Settings, Review, Puzzles, PuzzleThemes, PuzzleDashboard
   ui/                  shared components (icons, search, mini board, review queue, status)
   styles.css, theme.ts design tokens, light/dark theme
@@ -300,6 +328,9 @@ without server rewrites.
 - **Puzzles**: run `npm run puzzles` before building so `public/puzzles/` is copied into `dist/`. Or host the shards
   elsewhere and set `VITE_PUZZLES_BASE` at build time. A cross-origin puzzle host must send CORS and
   `Cross-Origin-Resource-Policy: cross-origin` headers, because the app runs with COEP `require-corp`.
+- **Apache / LiteSpeed hosts** (e.g. cPanel): `public/.htaccess` is copied into `dist/` and sends the headers above.
+- **Sync API**: set `VITE_API_BASE` at build time (`.env.production` has the live URL) and add the app's origin to
+  `cors_origins` in the backend config. See `backend/SETUP.md`.
 - **Sub-paths**: for a host under a sub-path, set Vite's `base` in the config; engine and puzzle URLs follow
   `BASE_URL`.
 

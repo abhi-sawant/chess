@@ -1,0 +1,26 @@
+# Chess Stats frontend on Apache / LiteSpeed (e.g. MilesWeb). Vite copies this file into dist/.
+
+Options -Indexes
+
+<IfModule mod_headers.c>
+  # Cross-origin isolation: enables SharedArrayBuffer for the multi-thread Stockfish build.
+  Header always set Cross-Origin-Opener-Policy "same-origin"
+  Header always set Cross-Origin-Embedder-Policy "require-corp"
+  Header always set X-Content-Type-Options "nosniff"
+
+  # index.html must not be cached, so a new build is picked up straight away.
+  <FilesMatch "^index\.html$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
+
+AddType application/wasm .wasm
+AddType application/javascript .js .mjs
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+  RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:\d+)?$
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+</IfModule>
