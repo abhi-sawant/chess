@@ -6,3 +6,32 @@ All notable changes to Chess Stats, the web app and its optional sync API. Versi
 publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
+
+## 0.1.0 — 2026-12-14
+
+The first release of Chess Stats: a private home for all your chess games, running and storing everything in your
+browser.
+
+### Added
+
+- Import games from Chess.com (one-click sync by username), Lichess or any PGN into one library. Duplicates across
+  sites are removed, and openings are named from the actual positions, so transpositions are caught.
+- Overview, Games and Openings pages: results, rating history, monthly form, splits by colour, time control and
+  ending, and an opening tree of your own games. **To review** lists your unreviewed losses from the last 30 days.
+- Game review with Stockfish 19 in the browser: move classifications, accuracy, estimated rating, eval graph, best
+  lines, a coach, an analysis board with your own variations and comments, "Learn from your mistakes", the lichess
+  opening explorer and tablebase (opt-in), and annotated PGN export. Bulk review analyses many games in the
+  background.
+- Puzzles from the 5.6 million lichess puzzles: rated training with a Glicko-2 rating, themes, openings, Storm,
+  Streak, Rush, a daily puzzle, puzzles made from your own mistakes, and a puzzle dashboard.
+- Settings: usernames, light and dark theme, review preferences, and JSON backup and restore.
+- Install Chess Stats as an app. It opens and reviews games offline, and asks before updating so a bulk review is
+  never cut short.
+- Optional account (email code, no password) that backs up and syncs games, reviews, annotations, usernames and
+  puzzle progress between browsers. A new browser signing in to a large library shows what is coming, the download
+  size and live progress. Without an account nothing leaves your browser.
+
+### Backend
+
+- First release of the PHP 8.1+ / MySQL sync API for shared hosting. Set it up with `backend/SETUP.md` (sections 4
+  to 6): create the database, import `database/schema.sql`, upload the backend zip and create `config/config.php`.
