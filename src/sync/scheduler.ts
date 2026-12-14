@@ -5,8 +5,9 @@ import Dexie from 'dexie';
 import { useSyncExternalStore } from 'react';
 import { db } from '../db/schema';
 import { getAccount, setAccount, subscribeAccount } from './account';
-import { api, ApiError, syncApi } from './api';
+import { api, ApiError, syncApi, type Usage } from './api';
 import { loadSyncState, resetSyncState, runSync, type SyncProgress } from './engine';
+import { connectionMbps, estimateSeconds } from './eta';
 
 export interface SyncStatus {
   state: 'off' | 'idle' | 'syncing' | 'error';
@@ -15,7 +16,24 @@ export interface SyncStatus {
   error?: string;
   /** why the account was signed out, shown once in Settings */
   notice?: string;
+  /** a large first download into this browser, shown in ui/FirstSyncDialog.tsx */
+  firstSync?: FirstSync;
 }
+
+export interface FirstSync {
+  /** what the cloud copy holds, from /me just before the download starts */
+  usage: Usage;
+  /** connection speed when it started (browsers keep revising theirs) and the up-front estimate from it */
+  mbps: number;
+  estimate: number;
+  startedAt: number;
+  finishedAt?: number;
+  /** false once the user hides the dialog; the download carries on */
+  open: boolean;
+}
+
+/** A first download smaller than this finishes in a blink: no dialog, just the top-bar indicator. */
+export const FIRST_SYNC_MIN_ITEMS = 300;
 
 const AFTER_CHANGE_MS = 15_000;
 const PERIOD_MS = 5 * 60_000;
@@ -52,11 +70,13 @@ export function syncNow(): Promise<void> {
       if (!account) break;
       set({ state: 'syncing', progress: undefined, error: undefined });
       try {
+        await prepareFirstSync(account.token, account.userId);
         const r = await runSync({
           db, api: syncApi(account.token), userId: account.userId,
           onProgress: (progress) => set({ progress }),
         });
-        set({ state: 'idle', lastSyncedAt: r.at, progress: undefined });
+        set({ state: 'idle', lastSyncedAt: r.at, progress: undefined,
+          firstSync: status.firstSync && { ...status.firstSync, finishedAt: status.firstSync.finishedAt ?? Date.now() } });
       } catch (e) {
         const err = e instanceof ApiError ? e : null;
         if (err?.status === 401) {
@@ -72,6 +92,26 @@ export function syncNow(): Promise<void> {
     quietUntil = Date.now() + 2000; // our own writes during the run are not "local changes"
   });
   return running;
+}
+
+/** Before this browser's first completed sync for the account, sizes the download so a large one can be shown. */
+async function prepareFirstSync(token: string, userId: number) {
+  if (status.firstSync && !status.firstSync.finishedAt) return; // a retry of the same first download
+  const s = await loadSyncState(db);
+  if (s?.userId === userId && s.lastSyncedAt) return;
+  const me = await api.me(token).catch(() => null);
+  if (!me) return;
+  const items = Object.values(me.usage.kinds).reduce((a, n) => a + (n ?? 0), 0);
+  if (items < FIRST_SYNC_MIN_ITEMS) return;
+  const mbps = connectionMbps();
+  set({ firstSync: { usage: me.usage, mbps, estimate: estimateSeconds(me.usage, mbps), startedAt: Date.now(), open: true } });
+}
+
+/** Hides the first-sync dialog (the download continues), or reopens it from the top bar. */
+export function showFirstSync(open: boolean) {
+  if (!status.firstSync) return;
+  // closing a finished download forgets it
+  set({ firstSync: !open && status.firstSync.finishedAt ? undefined : { ...status.firstSync, open } });
 }
 
 /** Schedules a sync in `ms` unless one is already scheduled sooner (never postponed, so a stream of
@@ -98,7 +138,7 @@ export function startSync() {
   setInterval(() => { if (document.visibilityState === 'visible') scheduleSync(0); }, PERIOD_MS);
   subscribeAccount(() => {
     if (getAccount()) { if (status.state === 'off') set({ state: 'idle' }); scheduleSync(0); }
-    else set({ state: 'off', progress: undefined, error: undefined });
+    else set({ state: 'off', progress: undefined, error: undefined, firstSync: undefined });
   });
   void loadSyncState(db).then((s) => { if (s?.lastSyncedAt) set({ lastSyncedAt: s.lastSyncedAt }); });
   scheduleSync(1500);
@@ -109,7 +149,7 @@ async function forget(notice?: string) {
   if (timer) { clearTimeout(timer); timer = null; }
   setAccount(null);
   await resetSyncState(db);
-  set({ state: 'off', lastSyncedAt: undefined, progress: undefined, error: undefined, notice });
+  set({ state: 'off', lastSyncedAt: undefined, progress: undefined, error: undefined, notice, firstSync: undefined });
 }
 
 // ---- account actions used by the Settings page

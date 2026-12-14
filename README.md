@@ -224,6 +224,10 @@ no passwords.
   Storm/Streak/Rush runs). Theme and review preferences stay per browser.
 - **When**: automatically a few seconds after changes, when the app opens, every few minutes and when you come back
   online, plus a **Sync now** button. A cloud icon in the top bar shows the state.
+- **Signing in on a new browser** downloads your whole cloud copy. When there is a lot of it, a dialog shows what is
+  coming (games, reviews, annotations, puzzle results), the download size and an estimated time, then live progress
+  with the time left. You can keep using the app meanwhile: **Continue in background** hides it, and the top bar shows
+  the percentage until it finishes. An interrupted download resumes where it stopped.
 - **Signing in on a browser that already has games** merges both libraries. Deleting games while signed in deletes
   them everywhere; **Sign out** keeps everything in that browser.
 - **Delete cloud copy** and **Delete account** remove your data from the server.

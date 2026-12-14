@@ -8,7 +8,8 @@ import type { SyncApi, SyncKind, WireItem } from './api';
 import { decode, encode } from './codec';
 import { makeAdapters, type Adapter } from './kinds';
 
-export interface SyncProgress { phase: 'pull' | 'push'; done: number; total?: number }
+/** `chars`: base64 data received so far in this run's pull (≈ stored bytes × 4/3), for download ETAs. */
+export interface SyncProgress { phase: 'pull' | 'push'; done: number; total?: number; chars?: number }
 export interface SyncResult { pulled: number; pushed: number; at: string }
 export interface SyncDeps {
   db: ChessDB;
@@ -55,6 +56,7 @@ export async function runSync({ db, api, userId, onProgress }: SyncDeps): Promis
 
   // ---- pull
   let pulled = 0;
+  let pulledChars = 0;
   for (;;) {
     const res = await api.pull(state.cursor, state.epoch);
     if (res.reset) {
@@ -64,9 +66,10 @@ export async function runSync({ db, api, userId, onProgress }: SyncDeps): Promis
     }
     await applyRemote(db, adapters, res.items);
     pulled += res.items.length;
+    for (const i of res.items) pulledChars += i.data?.length ?? 0;
     state = { ...state, cursor: res.cursor };
     await saveSyncState(db, state);
-    onProgress?.({ phase: 'pull', done: pulled, total: pulled + Math.max(0, res.head - res.cursor) });
+    onProgress?.({ phase: 'pull', done: pulled, total: pulled + Math.max(0, res.head - res.cursor), chars: pulledChars });
     if (!res.more) break;
   }
 

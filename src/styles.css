@@ -522,3 +522,27 @@ table.explorer td:last-child { width: 50%; }
 .syncstat { color: var(--muted); }
 .syncstat.syncing { color: var(--accent); }
 .syncstat.error { color: var(--bad); }
+.syncstat.first { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px; border-radius: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* first sync on a new browser (ui/FirstSyncDialog.tsx) */
+.fsync { max-width: 480px; width: 100%; display: grid; gap: 18px; }
+.fsync-head { display: flex; align-items: center; gap: 14px; }
+.fsync-head .tile { width: 46px; height: 46px; border-radius: 13px; background: var(--soft); color: var(--accent); }
+.fsync-head .tile.done { background: var(--accent); color: var(--onaccent); }
+.fsync-head h2 { margin: 0; }
+.fsync-head small { color: var(--muted); font-size: 13px; }
+.fsync-kinds { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+.fsync-kinds li { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--soft); }
+.fsync-kinds li .ico { grid-row: span 2; color: var(--accent); }
+.fsync-kinds b { font-size: 18px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.fsync-kinds small { color: var(--muted); font-size: 12px; }
+.fsync-size { display: flex; gap: 28px; }
+.fsync-size span { display: grid; }
+.fsync-size small { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; }
+.fsync-size b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.fsync-progress { display: grid; gap: 8px; }
+.fsync-bar { height: 8px; border-radius: 999px; background: var(--sunken); overflow: hidden; }
+.fsync-bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
+.fsync-line { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13px; font-variant-numeric: tabular-nums; }
+.fsync-note { margin: 0; font-size: 13px; }
+.fsync-actions { justify-content: flex-end; }

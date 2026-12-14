@@ -18,8 +18,6 @@ export function timeAgo(iso?: string): string {
   return new Date(iso).toLocaleDateString();
 }
 
-const mb = (b: number) => (b < 1048576 ? `${Math.max(0.1, b / 1048576).toFixed(1)} MB` : `${(b / 1048576).toFixed(b < 10485760 ? 1 : 0)} MB`);
-
 /** Settings card: optional account for backing up and syncing data across browsers. */
 export default function AccountCard() {
   const account = useAccount();
@@ -94,7 +92,7 @@ function SignedIn({ email, token }: { email: string; token: string }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
-  // cloud usage, refreshed after each sync
+  // cloud item counts, refreshed after each sync
   useEffect(() => {
     if (status.state === 'syncing') return;
     let live = true;
@@ -131,7 +129,7 @@ function SignedIn({ email, token }: { email: string; token: string }) {
         <div>
           <b>Cloud copy</b>
           <small>
-            {me ? `${kinds.length ? kinds.map(([k, v]) => `${v!.toLocaleString()} ${KIND_LABEL[k][v === 1 ? 0 : 1]}`).join(' · ') : 'Empty'} · ${mb(me.usage.bytes)} of ${mb(me.usage.quota)} used` : '…'}
+            {me ? `${kinds.length ? kinds.map(([k, v]) => `${v!.toLocaleString()} ${KIND_LABEL[k][v === 1 ? 0 : 1]}`).join(' · ') : 'Empty'}` : '…'}
           </small>
         </div>
       </div>

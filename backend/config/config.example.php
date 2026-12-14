@@ -55,7 +55,7 @@ return [
         'max_request_bytes' => 8 * 1024 * 1024,   // one push request
         'max_item_bytes' => 2 * 1024 * 1024,      // one stored item (compressed)
         'max_items_per_push' => 1000,
-        'quota_bytes' => 500 * 1024 * 1024,       // total storage per account
+        'quota_bytes' => 1000 * 1024 * 1024,      // total storage per account (not shown to users)
         'session_days' => 180,                    // sign-in lasts this long after the last use
         'code_minutes' => 10,                     // a login code is valid this long
         'code_attempts' => 5,                     // wrong guesses before a code is thrown away

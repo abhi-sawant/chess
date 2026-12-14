@@ -174,6 +174,12 @@ Other review modules:
   15 s after writes (`Dexie.on('storagemutated')`), on start, every 5 min while visible and on `online`, and holds the
   account actions (sign in/out, wipe, delete). A 401 signs the browser out and keeps local data.
 - UI: `ui/AccountCard.tsx` (Settings), `ui/SyncStatus.tsx` (top bar, only when signed in), the sidebar privacy card.
+  Storage used and the per-account quota are never shown to users (the 413 message has no figure either).
+- First download: before a browser's first completed sync for an account, the scheduler reads `/me` (counts and stored
+  bytes). With at least `FIRST_SYNC_MIN_ITEMS` items it sets `status.firstSync`, which `ui/FirstSyncDialog.tsx` (mounted
+  in `App.tsx`) shows: counts, download size, an up-front estimate and live progress. `eta.ts` holds the pure size/time
+  maths; progress is by base64 chars pulled (`SyncProgress.chars`), not item count. Hiding the dialog turns the top-bar
+  indicator into a percentage pill that reopens it.
 - `sync.test.ts` covers the protocol with `fake-indexeddb` and two `ChessDB` instances as two devices.
 
 **Backend: `backend/`.** Plain PHP 8.1+ and MySQL for MilesWeb shared hosting (cPanel), no Composer. `public/index.php`

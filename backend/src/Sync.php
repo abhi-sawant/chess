@@ -98,9 +98,9 @@ final class Sync
                 $replaced += (int) Db::value("SELECT COALESCE(SUM(size), 0) FROM items WHERE user_id = ? AND ($where)", $params);
             }
             $added = array_sum(array_map(static fn ($c) => $c['data'] === null ? 0 : strlen($c['data']), $clean));
-            $quota = (int) cfg('limits.quota_bytes', 500 * 1024 * 1024);
+            $quota = (int) cfg('limits.quota_bytes', 1000 * 1024 * 1024);
             if ($added > $replaced && $usage - $replaced + $added > $quota) {
-                throw new ApiError(413, 'quota_exceeded', 'Your cloud storage is full (' . round($quota / 1048576) . ' MB).');
+                throw new ApiError(413, 'quota_exceeded', 'Your cloud storage is full.');
             }
 
             $seq = (int) $state['seq'];
@@ -129,16 +129,17 @@ final class Sync
         });
     }
 
-    /** Item counts and bytes per kind (deleted items not counted). */
+    /** Item counts per kind and total stored bytes (deleted items not counted). The app uses bytes to size a
+     *  new device's first download; the quota is deliberately not exposed. */
     public static function usage(int $userId): array
     {
         $kinds = [];
-        $bytes = 0;
+        $total = 0;
         foreach (Db::all('SELECT kind, COUNT(*) AS n, COALESCE(SUM(size), 0) AS b FROM items WHERE user_id = ? AND deleted = 0 GROUP BY kind', [$userId]) as $r) {
             $kinds[$r['kind']] = (int) $r['n'];
-            $bytes += (int) $r['b'];
+            $total += (int) $r['b'];
         }
-        return ['kinds' => (object) $kinds, 'bytes' => $bytes, 'quota' => (int) cfg('limits.quota_bytes', 500 * 1024 * 1024)];
+        return ['kinds' => (object) $kinds, 'bytes' => $total];
     }
 
     /** Deletes the cloud copy and starts a new epoch, so devices know their sync state is gone. */

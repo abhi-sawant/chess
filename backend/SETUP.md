@@ -432,7 +432,7 @@ Do **not** run `tools/smoke-test.php` against the live server: it needs the `log
 | Symptom | Cause and fix |
 |---|---|
 | `/health` shows a cPanel "Index of" page or 404 | Document root is wrong. It must be `…/api.chess.slowatcoding.com/public` (4.2). cPanel → Domains → Manage → change Document Root. |
-| `/health` gives **403 Forbidden** | Document root points at the `backend` folder itself (the root `.htaccess` blocks it). Fix as above. |
+| `/health` gives **403 Forbidden** | Either the document root points at the `backend` folder itself (the root `.htaccess` blocks it; fix as above), or `public/.htaccess` is an old copy without the `Require all granted` block, so the root `.htaccess` deny is inherited by `public/`. Re-upload `public/.htaccess`. Also check permissions (4.6, step 6). |
 | `{"error":"not_configured", … config.php is missing}` | `config/config.php` not created or in the wrong folder (4.7). |
 | `{"error":"db_unavailable"}` | Wrong DB name/user/password, or the user lacks privileges. Remember the `CPUSER_` prefix. Temporarily set `'env' => 'development'` to see the exact MySQL error, then set it back. |
 | **500** with no JSON | A PHP error before the app starts, usually an old PHP version. Check cPanel → **Errors** or the `error_log` file in `public/`, and the PHP version (4.1). |
@@ -443,7 +443,7 @@ Do **not** run `tools/smoke-test.php` against the live server: it needs the `log
 | Sign-in: *The email could not be sent* | SMTP settings (5.3). Set `'env' => 'development'` briefly: the error then shows the SMTP server's reply, e.g. `535 Incorrect authentication data` (wrong password) or a certificate error (see 5.3). |
 | Codes arrive in spam | SPF/DKIM/DMARC (5.4). |
 | *Too many attempts. Try again in about N minutes.* | The rate limit. Wait, or `DELETE FROM rate_limits;` in phpMyAdmin. Limits are in `config.php` → `limits`. |
-| *Your cloud storage is full* | The per-account quota (`limits.quota_bytes`, 500 MB by default). Raise it if your hosting disk allows. |
+| *Your cloud storage is full* | The per-account quota (`limits.quota_bytes`, 1000 MB by default; users are not shown it). Raise it if your hosting disk allows. |
 | *Request is too large* / 413 from Apache | PHP `post_max_size` is below 16M (4.1). The app sends at most about 2 MB per request, so 8M is the practical minimum. |
 | Sync seems stuck "Uploading…" on a huge first sync | Normal for thousands of reviews: each request carries about 1.5 MB. Leave the tab open; it resumes where it stopped if interrupted. |
 
@@ -480,7 +480,7 @@ Authenticated endpoints need `Authorization: Bearer <token>`.
 | `POST /auth/request-code` | no | `{email}` | `{ok:true}` (always, so it does not reveal who has an account) |
 | `POST /auth/verify` | no | `{email, code}` | `{token, user:{id,email}}` |
 | `POST /auth/logout` | yes | | `{ok:true}` |
-| `GET /me` | yes | | `{user:{id,email,createdAt}, usage:{kinds, bytes, quota}}` |
+| `GET /me` | yes | | `{user:{id,email,createdAt}, usage:{kinds, bytes}}` (item counts and stored size, used to size a new device's first download; the quota is not exposed) |
 | `GET /sync/pull` | yes | `?since=<cursor>&epoch=<epoch>&limit=<1..1000>` | `{items:[{kind,key,stamp,deleted,data}], cursor, more, epoch, head, reset}` |
 | `POST /sync/push` | yes | `{epoch, items:[{kind,key,stamp,deleted,data}]}` | `{cursor, epoch}`; `409 epoch_changed` if the cloud copy was wiped meanwhile |
 | `DELETE /sync/data` | yes | | `{ok:true}`: deletes the cloud copy, starts a new epoch |
@@ -492,4 +492,4 @@ Authenticated endpoints need `Authorization: Bearer <token>`.
 - Every stored change gets the next number in the user's sequence. `cursor` is the last number the client has seen;
   `pull` returns items with a higher number in order, in pages (`more: true` means ask again).
 - `epoch` changes when the cloud copy is wiped. A client sending an old epoch gets `reset: true` and starts over.
-- Limits (`config.php` → `limits`): 8 MB per request, 2 MB per item, 1000 items per push, 500 MB per account.
+- Limits (`config.php` → `limits`): 8 MB per request, 2 MB per item, 1000 items per push, 1000 MB per account.

@@ -3,6 +3,16 @@
 Options -Indexes
 DirectoryIndex index.php
 
+# The backend/.htaccess one folder up denies everything, and Apache/LiteSpeed apply parent .htaccess
+# files too (cPanel allows overrides under /home). Re-allow this folder, the only one meant to be public.
+<IfModule mod_authz_core.c>
+  Require all granted
+</IfModule>
+<IfModule !mod_authz_core.c>
+  Order allow,deny
+  Allow from all
+</IfModule>
+
 # Let PHP see the "Authorization: Bearer ..." header (many shared hosts drop it otherwise).
 <IfModule mod_setenvif.c>
   SetEnvIf Authorization "(.+)" HTTP_AUTHORIZATION=$1

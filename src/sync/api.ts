@@ -11,7 +11,8 @@ export interface WireItem { kind: SyncKind; key: string; stamp: string; deleted:
 export interface PullResult { items: WireItem[]; cursor: number; more: boolean; epoch: number; head: number; reset: boolean }
 export interface PushResult { cursor: number; epoch: number }
 
-export interface Usage { kinds: Partial<Record<SyncKind, number>>; bytes: number; quota: number }
+/** Live item counts per kind, and their stored (gzip) size: used to size a first download, never shown as "used". */
+export interface Usage { kinds: Partial<Record<SyncKind, number>>; bytes: number }
 export interface Me { user: { id: number; email: string; createdAt: string }; usage: Usage }
 
 /** What the sync engine needs from the server; tests pass an in-memory fake. */

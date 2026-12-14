@@ -16,6 +16,7 @@ import Search from './ui/Search';
 import BulkReviewStatus from './ui/BulkReviewStatus';
 import SyncStatus from './ui/SyncStatus';
 import PwaPrompt from './ui/PwaPrompt';
+import FirstSyncDialog from './ui/FirstSyncDialog';
 import { promptInstall, usePwa } from './pwa/pwa';
 import { useAccount } from './sync/account';
 import { reviewQueue, useReviewedIds } from './ui/reviewQueue';
@@ -138,6 +139,7 @@ export default function App() {
         </Routes>
       </div>
       <PwaPrompt />
+      <FirstSyncDialog />
     </div>
   );
 }
