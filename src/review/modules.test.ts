@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest';
+import { analyzeGame, gameFens } from './analyzeGame';
+import { buildReview } from './buildReview';
+import { formatClock, parseClocks, parseTimeControl } from './clocks';
+import { explainMove, forkTargets, materialSwing } from './explain';
+import { formatLine, nullMoveFen, pvToSan } from './lines';
+import { exportPgn } from './pgnExport';
+import { detectPhases, phaseOf } from './phases';
+import { acpl, estimateRating } from './rating';
+import { judgeAttempt, judgeByWin, retryList } from './retry';
+import { addLine, addMove, fromMoves, lineEnd, mainlinePly, pathTo, promote, removeNode, ROOT, sameGame } from './tree';
+import type { Analyser } from '../engine/uci';
+import type { MoveReview } from './types';
+
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+describe('lines', () => {
+  it('converts a PV to numbered SAN', () => {
+    const l = pvToSan(START, ['e2e4', 'e7e5', 'g1f3']);
+    expect(l.map((m) => m.san)).toEqual(['e4', 'e5', 'Nf3']);
+    expect(formatLine(l)).toBe('1. e4 e5 2. Nf3');
+  });
+  it('numbers a line that starts with black', () => {
+    const fen = pvToSan(START, ['e2e4'])[0].fen;
+    expect(formatLine(pvToSan(fen, ['e7e5', 'g1f3']))).toBe('1... e5 2. Nf3');
+  });
+  it('stops at an illegal move', () => {
+    expect(pvToSan(START, ['e2e4', 'e2e4'])).toHaveLength(1);
+  });
+  it('null move flips the side to move', () => {
+    expect(nullMoveFen(START)?.split(' ')[1]).toBe('b');
+  });
+});
+
+describe('tree', () => {
+  const moves = ['e4', 'e5', 'Nf3'];
+  it('builds the mainline and adds variations', () => {
+    const t = fromMoves(moves);
+    expect(lineEnd(t, ROOT)).toBe('m3');
+    const r = addMove(t, 'm1', 'c7c5');
+    expect(r).not.toBeNull();
+    expect(r!.tree.nodes.m1.children).toEqual(['m2', r!.id]);
+    expect(mainlinePly(r!.tree, r!.id)).toBe(1);
+    expect(pathTo(r!.tree, r!.id)).toEqual(['m0', 'm1', r!.id]);
+  });
+  it('reuses existing children and rejects illegal moves', () => {
+    const t = fromMoves(moves);
+    expect(addMove(t, 'm1', 'e7e5')!.id).toBe('m2');
+    expect(addMove(t, 'm1', 'e2e4')).toBeNull();
+  });
+  it('adds lines, promotes and removes variations', () => {
+    const t = fromMoves(moves);
+    const a = addLine(t, 'm1', ['c7c5', 'g1f3']);
+    expect(a.ids).toHaveLength(2);
+    const b = addMove(a.tree, 'm1', 'e7e6')!;
+    const p = promote(b.tree, b.id);
+    expect(p.nodes.m1.children).toEqual(['m2', b.id, a.ids[0]]);
+    const r = removeNode(p, a.ids[0]);
+    expect(r.nodes[a.ids[1]]).toBeUndefined();
+    expect(removeNode(r, 'm2')).toBe(r); // game moves stay
+    expect(sameGame(r, fromMoves(moves))).toBe(true);
+    expect(sameGame(r, fromMoves(['e4', 'e5']))).toBe(false);
+  });
+});
+
+describe('clocks', () => {
+  const pgn = '[TimeControl "180+2"]\n\n1. e4 {[%clk 0:03:01]} 1... e5 {[%clk 0:02:59.5]} 2. Nf3 {[%clk 0:02:50]} *';
+  it('parses clocks and time spent', () => {
+    const c = parseClocks(pgn, '180+2', 3)!;
+    expect(c.clocks).toEqual([181, 179.5, 170]);
+    expect(c.spent[0]).toBe(1); // 180 - 181 + 2
+    expect(c.spent[2]).toBe(13); // 181 - 170 + 2
+  });
+  it('handles missing clocks and formats', () => {
+    expect(parseClocks('1. e4 e5', '600', 2)).toBeNull();
+    expect(parseTimeControl('600')).toEqual({ base: 600, increment: 0 });
+    expect(formatClock(597.8)).toBe('9:57');
+    expect(formatClock(4.25)).toBe('0:04.3');
+  });
+});
+
+describe('explain', () => {
+  it('measures material along a line', () => {
+    // 1. e4 d5 2. exd5: white is a pawn up
+    expect(materialSwing(START, ['e2e4', 'd7d5', 'e4d5'], 'w')).toBe(1);
+  });
+  it('detects a knight fork', () => {
+    // white knight to c7 forks king on e8 and rook on a8
+    const fen = 'r3k3/8/8/1N6/8/8/8/4K3 w - - 0 1';
+    expect(forkTargets(fen, 'b5c7')).toHaveLength(2);
+  });
+  it('describes a hanging piece', () => {
+    const fen = '4k3/8/8/8/8/8/3q4/R3K3 w - - 0 1';
+    const m = {
+      ply: 1, color: 'w', san: 'Ra7', uci: 'a1a7', fenBefore: fen, fenAfter: '4k3/R7/8/8/8/8/3q4/4K3 b - - 1 1',
+      cls: 'blunder', loss: 50, accuracy: 10, winBefore: 10, winAfter: 0, scoreAfter: { mate: -1 },
+      bestScore: { cp: -800 }, bestPv: ['e1d2'], playedPv: ['a1a7', 'd2e1'], alternatives: [],
+    } as unknown as MoveReview;
+    expect(explainMove(m)[0]).toMatch(/checkmate in 1/);
+  });
+});
+
+describe('phases, rating, retry', () => {
+  it('detects phases', () => {
+    const fens = [START, START, START];
+    expect(detectPhases(fens, 0).middlegame).toBeNull();
+    const endFen = '4k3/8/8/8/8/8/8/R3K2R w - - 0 40';
+    const ph = detectPhases([START, endFen], 0);
+    expect(ph.endgame).toBe(1);
+    expect(phaseOf(1, ph)).toBe('endgame');
+  });
+  it('estimates rating monotonically', () => {
+    expect(estimateRating(90)).toBeGreaterThan(estimateRating(70));
+    expect(estimateRating(0)).toBe(100);
+  });
+  it('judges attempts by win% loss', () => {
+    expect(judgeByWin(60, 59)).toBe('best');
+    expect(judgeByWin(60, 56)).toBe('good');
+    expect(judgeByWin(60, 40)).toBe('bad');
+  });
+});
+
+describe('review integration', () => {
+  const moves = ['e4', 'e5', 'Qh5', 'Nc6', 'Bc4', 'Nf6', 'Qxf7#'];
+  const mateFen = gameFens(moves)[6];
+  const engine: Analyser = {
+    analyse: async (fen) => {
+      // after 3...Nf6?? white mates
+      const best = fen === mateFen ? ['h5f7'] : ['e2e4', 'e7e5'];
+      const lines = fen === mateFen
+        ? [{ multipv: 1, depth: 10, mate: 1, pv: best }]
+        : [{ multipv: 1, depth: 10, cp: 0, pv: best }, { multipv: 2, depth: 10, cp: -20, pv: ['d2d4'] }];
+      return { bestmove: best[0], lines };
+    },
+    stop() {}, terminate() {},
+  };
+
+  it('fills best lines, retry list, ACPL and PGN export', async () => {
+    const plies = await analyzeGame({ moves }, engine, { depth: 8, multipv: 2 });
+    const r = buildReview({ moves, opening: { eco: '', name: '', family: '', plies: 0 } }, plies);
+    const nf6 = r.moves[5];
+    expect(nf6.playedPv[0]).toBe('g8f6');
+    expect(nf6.playedPv[1]).toBe('h5f7');
+    expect(retryList(r, 'b').map((m) => m.san)).toContain('Nf6');
+    expect(judgeAttempt(nf6, nf6.uci)).toBe('bad');
+    expect(acpl(r, 'b')).toBeGreaterThan(acpl(r, 'w'));
+    const pgn = exportPgn({
+      pgn: '[White "a"]\n[Black "b"]\n[Result "1-0"]\n\n1. e4 *', tree: fromMoves(moves), review: r, clocks: null, annotator: 'x',
+    });
+    expect(pgn).toContain('[Annotator "x"]');
+    expect(pgn).toContain('3. Bc4 { [%eval 0.00] } Nf6 $4');
+    expect(pgn).toContain('[%eval');
+    expect(pgn.trim().endsWith('1-0')).toBe(true);
+  });
+});

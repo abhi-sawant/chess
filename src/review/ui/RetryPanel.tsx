@@ -1,0 +1,68 @@
+import type { MoveReview } from '../types';
+import { ClsDot } from './MoveCard';
+
+export interface RetryState {
+  list: MoveReview[];
+  idx: number;
+  status: 'try' | 'checking' | 'right' | 'wrong' | 'solution';
+  /** UCI + SAN of the latest attempt */
+  attempt?: { uci: string; san: string };
+  feedback?: string;
+  results: Record<number, 'solved' | 'failed' | 'skipped'>;
+}
+
+interface Props {
+  state: RetryState;
+  names: { w: string; b: string };
+  onSolution: () => void;
+  onAgain: () => void;
+  onNext: () => void;
+  onPrev: () => void;
+  onExit: () => void;
+}
+
+export default function RetryPanel({ state, names, onSolution, onAgain, onNext, onPrev, onExit }: Props) {
+  const m = state.list[state.idx];
+  const done = Object.values(state.results);
+  const solved = done.filter((r) => r === 'solved').length;
+  if (!m) {
+    return (
+      <section className="card retry">
+        <h2>Learn from your mistakes</h2>
+        <p className="muted">No inaccuracies, mistakes or blunders to retry. Well played!</p>
+        <div className="row" style={{ marginTop: 8 }}><button onClick={onExit}>Close</button></div>
+      </section>
+    );
+  }
+  const side = m.color === 'w' ? 'White' : 'Black';
+  const moveName = `${Math.ceil(m.ply / 2)}${m.color === 'w' ? '.' : '...'} ${m.san}`;
+  return (
+    <section className="card retry">
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <h2 style={{ margin: 0 }}>Learn from your mistakes</h2>
+        <span className="muted">{state.idx + 1} / {state.list.length} · {solved} solved</span>
+      </div>
+      <div className="retrydots">
+        {state.list.map((x, i) => (
+          <span key={x.ply} className={`rdot ${state.results[x.ply] ?? ''}${i === state.idx ? ' cur' : ''}`} title={`${Math.ceil(x.ply / 2)}. ${x.san}`} />
+        ))}
+      </div>
+      <p className="move-explain" style={{ marginTop: 8 }}>
+        {state.status === 'try' && <>You played <ClsDot cls={m.cls} /> <strong>{moveName}</strong>. Find a better move for {side} ({names[m.color]}).</>}
+        {state.status === 'checking' && <>Checking <strong>{state.attempt?.san}</strong>…</>}
+        {state.status === 'right' && <span className="good">✓ <strong>{state.attempt?.san}</strong> — {state.feedback ?? 'Correct!'}</span>}
+        {state.status === 'wrong' && <span className="bad">✗ <strong>{state.attempt?.san}</strong> — {state.feedback ?? "That's not it."}</span>}
+        {state.status === 'solution' && <>The best move was <strong>{m.bestSan}</strong>.</>}
+      </p>
+      <div className="row" style={{ marginTop: 10 }}>
+        {state.status === 'wrong' && <button className="primary" onClick={onAgain}>Try again</button>}
+        {(state.status === 'try' || state.status === 'wrong') && <button onClick={onSolution}>Show solution</button>}
+        <button onClick={onPrev} disabled={state.idx === 0}>◀ Previous</button>
+        <button className={state.status === 'right' || state.status === 'solution' ? 'primary' : ''} onClick={onNext}>
+          {state.idx + 1 === state.list.length ? 'Finish' : state.status === 'right' || state.status === 'solution' ? 'Next ▶' : 'Skip ▶'}
+        </button>
+        <button onClick={onExit}>Exit</button>
+      </div>
+    </section>
+  );
+}

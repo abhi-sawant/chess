@@ -1,0 +1,199 @@
+import { cachedWasmBlobUrl } from './fetchEngine';
+import { engineJsUrl, ENGINES, type EngineId } from './engines';
+import {
+  parseBestmove, parseInfo, sideToMove,
+  type AnalysisResult, type PvLine,
+} from './parse';
+
+export interface AnalyseOptions {
+  depth?: number;
+  movetimeMs?: number;
+  /** safety cap per position when searching by depth */
+  maxMs?: number;
+  multipv?: number;
+}
+
+export interface StreamOptions {
+  multipv?: number;
+  /** called with the latest lines (best first) whenever the engine reports */
+  onUpdate: (lines: PvLine[]) => void;
+}
+
+export interface StreamHandle {
+  /** stop searching; resolves once the engine is idle again */
+  stop(): Promise<void>;
+}
+
+export interface Analyser {
+  analyse(fen: string, opts: AnalyseOptions): Promise<AnalysisResult>;
+  stop(): void;
+  terminate(): void;
+}
+
+/** Thin promise wrapper over a Stockfish WASM Web Worker speaking UCI. */
+export class UciEngine implements Analyser {
+  private worker: Worker;
+  private listeners = new Set<(line: string) => void>();
+  private errorListeners = new Set<(err: Error) => void>();
+  private chain: Promise<unknown> = Promise.resolve();
+  private multipv = 1;
+
+  private constructor(worker: Worker) {
+    this.worker = worker;
+    worker.onmessage = (e) => {
+      if (typeof e.data !== 'string') return;
+      for (const l of [...this.listeners]) l(e.data);
+    };
+    worker.onerror = (e) => {
+      const err = new Error(e.message && e.message !== 'undefined' ? e.message : 'The engine worker crashed or failed to start.');
+      for (const l of [...this.errorListeners]) l(err);
+    };
+  }
+
+  static async create(id: EngineId, opts: { threads?: number; hashMB?: number } = {}): Promise<UciEngine> {
+    let url = engineJsUrl(id);
+    let blobUrl: string | null = null;
+    if (ENGINES[id].optIn) {
+      blobUrl = await cachedWasmBlobUrl(id);
+      if (!blobUrl) throw new Error('This engine has not been downloaded yet.');
+      url += '#' + encodeURIComponent(blobUrl); // engine reads its wasm location from the hash
+    }
+    const eng = new UciEngine(new Worker(url));
+    try {
+      await eng.handshake(opts);
+    } catch (e) {
+      eng.terminate();
+      throw e;
+    } finally {
+      if (blobUrl) setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+    }
+    return eng;
+  }
+
+  private send(cmd: string) { this.worker.postMessage(cmd); }
+
+  private waitFor(match: (line: string) => boolean, timeoutMs = 30_000): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const done = () => { clearTimeout(t); this.listeners.delete(fn); this.errorListeners.delete(onErr); };
+      const t = setTimeout(() => { done(); reject(new Error('Engine timed out')); }, timeoutMs);
+      const fn = (line: string) => { if (match(line)) { done(); resolve(); } };
+      const onErr = (err: Error) => { done(); reject(err); };
+      this.listeners.add(fn);
+      this.errorListeners.add(onErr);
+    });
+  }
+
+  private async handshake(opts: { threads?: number; hashMB?: number }) {
+    const uciok = this.waitFor((l) => l === 'uciok', 120_000); // big wasm can take a while to compile
+    this.send('uci');
+    await uciok;
+    this.send(`setoption name Hash value ${opts.hashMB ?? 64}`);
+    if (opts.threads && opts.threads > 1) this.send(`setoption name Threads value ${opts.threads}`);
+    await this.ready();
+  }
+
+  private async ready() {
+    const ok = this.waitFor((l) => l === 'readyok');
+    this.send('isready');
+    await ok;
+  }
+
+  analyse(fen: string, opts: AnalyseOptions): Promise<AnalysisResult> {
+    const run = () => this.run(fen, opts);
+    const p = this.chain.then(run, run);
+    this.chain = p.catch(() => undefined);
+    return p;
+  }
+
+  private async run(fen: string, opts: AnalyseOptions): Promise<AnalysisResult> {
+    const mpv = Math.max(1, opts.multipv ?? 1);
+    if (mpv !== this.multipv) {
+      this.send(`setoption name MultiPV value ${mpv}`);
+      this.multipv = mpv;
+    }
+    const white = sideToMove(fen) === 'w';
+    const byRank = new Map<number, PvLine>();
+    return new Promise<AnalysisResult>((resolve, reject) => {
+      const onErr = (err: Error) => { this.listeners.delete(fn); this.errorListeners.delete(onErr); reject(err); };
+      this.errorListeners.add(onErr);
+      const fn = (line: string) => {
+        const info = parseInfo(line, white);
+        if (info) {
+          const prev = byRank.get(info.multipv);
+          if (!prev || info.depth >= prev.depth) byRank.set(info.multipv, info);
+          return;
+        }
+        const bm = parseBestmove(line);
+        if (bm !== undefined) {
+          this.listeners.delete(fn);
+          this.errorListeners.delete(onErr);
+          resolve({ lines: [...byRank.values()].sort((a, b) => a.multipv - b.multipv), bestmove: bm });
+        }
+      };
+      this.listeners.add(fn);
+      this.send(`position fen ${fen}`);
+      this.send(
+        opts.movetimeMs
+          ? `go movetime ${opts.movetimeMs}`
+          : `go depth ${opts.depth ?? 16} movetime ${opts.maxMs ?? 10_000}`,
+      );
+    });
+  }
+
+  /** Open-ended search (`go infinite`) for live analysis. Queued behind any running search. */
+  analyseStream(fen: string, opts: StreamOptions): StreamHandle {
+    let cancelled = false;
+    let started = false;
+    let finished!: () => void;
+    const done = new Promise<void>((r) => { finished = r; });
+    const run = () => {
+      if (cancelled) { finished(); return done; }
+      started = true;
+      const mpv = Math.max(1, opts.multipv ?? 1);
+      if (mpv !== this.multipv) {
+        this.send(`setoption name MultiPV value ${mpv}`);
+        this.multipv = mpv;
+      }
+      const white = sideToMove(fen) === 'w';
+      const byRank = new Map<number, PvLine>();
+      const end = () => { this.listeners.delete(fn); this.errorListeners.delete(onErr); finished(); };
+      const onErr = () => end();
+      const fn = (line: string) => {
+        const info = parseInfo(line, white);
+        if (info) {
+          if (info.multipv > mpv) return;
+          // a new iteration starts: drop deeper-rank lines from the previous depth only when replaced
+          byRank.set(info.multipv, info);
+          if (!cancelled) opts.onUpdate([...byRank.values()].sort((a, b) => a.multipv - b.multipv));
+          return;
+        }
+        if (parseBestmove(line) !== undefined) end();
+      };
+      this.listeners.add(fn);
+      this.errorListeners.add(onErr);
+      this.send(`position fen ${fen}`);
+      this.send('go infinite');
+      if (cancelled) this.send('stop');
+      return done;
+    };
+    this.chain = this.chain.then(run, run).catch(() => undefined);
+    return {
+      stop: () => {
+        if (!cancelled) {
+          cancelled = true;
+          if (started) this.send('stop');
+          else finished();
+        }
+        return done;
+      },
+    };
+  }
+
+  stop() { this.send('stop'); }
+
+  terminate() {
+    this.listeners.clear();
+    this.errorListeners.clear();
+    this.worker.terminate();
+  }
+}

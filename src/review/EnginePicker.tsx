@@ -1,0 +1,81 @@
+import { useEffect, useState } from 'react';
+import { DEFAULT_ENGINE, ENGINES, unavailableReason, type EngineId } from '../engine/engines';
+import { downloadEngine, isEngineCached, removeEngine } from '../engine/fetchEngine';
+
+interface Props {
+  value: EngineId;
+  onChange: (id: EngineId) => void;
+  disabled?: boolean;
+}
+
+export default function EnginePicker({ value, onChange, disabled }: Props) {
+  const [fullCached, setFullCached] = useState<boolean | null>(null);
+  const [progress, setProgress] = useState<{ loaded: number; total: number } | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => { void isEngineCached('full').then(setFullCached); }, []);
+
+  // a selected engine that turns out unusable falls back to the default
+  useEffect(() => {
+    if (unavailableReason(value) || (value === 'full' && fullCached === false)) {
+      if (value !== DEFAULT_ENGINE) onChange(DEFAULT_ENGINE);
+    }
+  }, [value, fullCached, onChange]);
+
+  async function download() {
+    setError('');
+    setProgress({ loaded: 0, total: ENGINES.full.sizeMB * 1048576 });
+    try {
+      await downloadEngine('full', (loaded, total) => setProgress({ loaded, total }));
+      setFullCached(true);
+      onChange('full');
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setProgress(null);
+    }
+  }
+
+  async function remove() {
+    await removeEngine('full');
+    setFullCached(false);
+    if (value === 'full') onChange(DEFAULT_ENGINE);
+  }
+
+  return (
+    <div style={{ display: 'grid', gap: 6 }}>
+      {(Object.keys(ENGINES) as EngineId[]).map((id) => {
+        const e = ENGINES[id];
+        const blocked = unavailableReason(id);
+        const needsDownload = e.optIn && fullCached === false;
+        const unusable = !!blocked || needsDownload;
+        return (
+          <label key={id} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', opacity: blocked ? 0.55 : 1 }} title={blocked ?? undefined}>
+            <input type="radio" name="engine" checked={value === id} disabled={disabled || unusable}
+              onChange={() => onChange(id)} style={{ marginTop: 4 }} />
+            <span>
+              {e.label} <span className="tag">{e.sizeMB} MB</span>
+              <br />
+              <span className="muted">{blocked ?? e.description}</span>
+              {e.optIn && (
+                <span style={{ display: 'block', marginTop: 4 }}>
+                  {progress ? (
+                    <>
+                      <progress value={progress.loaded} max={progress.total} style={{ width: 200 }} />{' '}
+                      <span className="muted">{Math.round((progress.loaded / 1048576))} / {Math.round(progress.total / 1048576)} MB</span>
+                    </>
+                  ) : fullCached ? (
+                    <button className="link" disabled={disabled} onClick={() => void remove()}>Downloaded · remove</button>
+                  ) : (
+                    <button disabled={disabled || fullCached === null} onClick={() => void download()}>Download (~94 MB)</button>
+                  )}
+                </span>
+              )}
+            </span>
+          </label>
+        );
+      })}
+      {error && <p className="bad">{error}</p>}
+    </div>
+  );
+}

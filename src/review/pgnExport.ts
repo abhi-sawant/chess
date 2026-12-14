@@ -1,0 +1,113 @@
+import type { ClockData } from './clocks';
+import { pvToSan } from './lines';
+import { ROOT, type MoveTree, type TreeNode } from './tree';
+import { CLS_LABEL, type Cls, type GameReview, type Score } from './types';
+
+export const NAG: Partial<Record<Cls, string>> = {
+  brilliant: '$3', great: '$1', inaccuracy: '$6', mistake: '$2', miss: '$2', blunder: '$4',
+};
+export const GLYPH: Partial<Record<Cls, string>> = {
+  brilliant: '!!', great: '!', inaccuracy: '?!', mistake: '?', miss: '?', blunder: '??',
+};
+const ERRORS = new Set<Cls>(['inaccuracy', 'mistake', 'miss', 'blunder']);
+
+export function pgnEval(s: Score): string {
+  if (s.mate !== undefined) return `#${s.mate}`;
+  return ((s.cp ?? 0) / 100).toFixed(2);
+}
+
+function pgnClock(sec: number): string {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return `${h}:${String(m).padStart(2, '0')}:${s.toFixed(1).padStart(4, '0').replace(/\.0$/, '')}`;
+}
+
+const escape = (s: string) => s.replace(/[{}]/g, '');
+
+export interface ExportInput {
+  pgn: string;
+  tree: MoveTree;
+  review: GameReview | null;
+  clocks: ClockData | null;
+  annotator?: string;
+}
+
+/** PGN with NAGs, [%eval]/[%clk] comments, engine best lines for errors, and user variations. */
+export function exportPgn({ pgn, tree, review, clocks, annotator }: ExportInput): string {
+  const headers = (pgn.match(/^\s*\[[^\]]*\]\s*$/gm) ?? []).map((h) => h.trim()).filter((h) => !/^\[Annotator /.test(h));
+  if (annotator) headers.push(`[Annotator "${annotator.replace(/"/g, '')}"]`);
+  const result = /\[Result "([^"]+)"\]/.exec(pgn)?.[1] ?? '*';
+
+  const num = (n: TreeNode, force: boolean) => {
+    const white = n.ply % 2 === 1;
+    const moveNo = Math.ceil(n.ply / 2);
+    return white ? `${moveNo}. ` : force ? `${moveNo}... ` : '';
+  };
+
+  const moveText = (n: TreeNode, force: boolean): string => {
+    const parts = [num(n, force) + n.san];
+    const comment: string[] = [];
+    if (n.game && review) {
+      const m = review.moves[n.ply - 1];
+      if (m) {
+        if (NAG[m.cls]) parts.push(NAG[m.cls]!);
+        comment.push(`[%eval ${pgnEval(m.scoreAfter)}]`);
+      }
+    }
+    if (n.game && clocks?.clocks[n.ply - 1] !== undefined) comment.push(`[%clk ${pgnClock(clocks.clocks[n.ply - 1]!)}]`);
+    if (n.game && review) {
+      const m = review.moves[n.ply - 1];
+      if (m && ERRORS.has(m.cls)) comment.push(`${CLS_LABEL[m.cls]}.${m.bestSan ? ` ${m.bestSan} was best.` : ''}`);
+    }
+    if (n.comment) comment.push(escape(n.comment));
+    if (comment.length) parts.push(`{ ${comment.join(' ')} }`);
+    return parts.join(' ');
+  };
+
+  const engineVariation = (n: TreeNode): string | null => {
+    if (!n.game || !review) return null;
+    const m = review.moves[n.ply - 1];
+    if (!m || !ERRORS.has(m.cls) || !m.bestPv.length) return null;
+    // skip if the user already explored this exact move as a variation
+    const siblings = tree.nodes[n.parent!].children.map((k) => tree.nodes[k].uci);
+    if (siblings.includes(m.bestPv[0])) return null;
+    const line = pvToSan(m.fenBefore, m.bestPv);
+    if (!line.length) return null;
+    const txt = line.map((x, i) => (x.color === 'w' ? `${x.moveNo}. ` : i === 0 ? `${x.moveNo}... ` : '') + x.san).join(' ');
+    return `(${txt} { [%eval ${pgnEval(m.bestScore ?? {})}] Engine line })`;
+  };
+
+  const line = (parentId: string, force: boolean): string[] => {
+    const out: string[] = [];
+    let p = tree.nodes[parentId];
+    let f = force;
+    while (p.children.length) {
+      const [mainId, ...alts] = p.children;
+      const main = tree.nodes[mainId];
+      out.push(moveText(main, f));
+      f = false;
+      const vars: string[] = [];
+      const eng = engineVariation(main);
+      if (eng) vars.push(eng);
+      for (const a of alts) vars.push(`(${[moveText(tree.nodes[a], true), ...line(a, false)].join(' ')})`);
+      if (vars.length) { out.push(...vars); f = true; }
+      p = main;
+    }
+    return out;
+  };
+
+  const body = [...line(ROOT, false), result].join(' ');
+  return `${headers.join('\n')}\n\n${wrap(body)}\n`;
+}
+
+function wrap(s: string, width = 80): string {
+  const words = s.split(' ');
+  const lines: string[] = [];
+  let cur = '';
+  for (const w of words) {
+    if (cur && cur.length + w.length + 1 > width) { lines.push(cur); cur = w; } else cur = cur ? `${cur} ${w}` : w;
+  }
+  if (cur) lines.push(cur);
+  return lines.join('\n');
+}

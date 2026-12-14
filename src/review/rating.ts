@@ -1,0 +1,38 @@
+import type { GameReview, MoveReview, Score } from './types';
+
+// Rough accuracy → playing-strength curve. Single games are noisy; the UI labels this an estimate.
+const CURVE: [number, number][] = [
+  [0, 100], [40, 250], [50, 450], [60, 750], [70, 1100], [75, 1300], [80, 1550],
+  [85, 1800], [90, 2100], [93, 2350], [95, 2550], [97, 2750], [99, 3000], [100, 3100],
+];
+
+export function estimateRating(accuracy: number): number {
+  const a = Math.max(0, Math.min(100, accuracy));
+  for (let i = 1; i < CURVE.length; i++) {
+    const [x1, y1] = CURVE[i];
+    const [x0, y0] = CURVE[i - 1];
+    if (a <= x1) return Math.round((y0 + ((a - x0) / (x1 - x0)) * (y1 - y0)) / 50) * 50;
+  }
+  return CURVE[CURVE.length - 1][1];
+}
+
+/** centipawns from white's view, mates as ±1000 */
+export function cpOf(s: Score | undefined): number {
+  if (!s) return 0;
+  if (s.mate !== undefined) return s.mate > 0 ? 1000 : s.mate < 0 ? -1000 : 0;
+  return Math.max(-1000, Math.min(1000, s.cp ?? 0));
+}
+
+/** centipawn loss of one move from the mover's view (lichess caps each at 1000) */
+export function moveCpLoss(m: MoveReview, scoreBefore: Score): number {
+  const sign = m.color === 'w' ? 1 : -1;
+  return Math.max(0, Math.min(1000, sign * (cpOf(scoreBefore) - cpOf(m.scoreAfter))));
+}
+
+/** Average centipawn loss per side. */
+export function acpl(review: GameReview, color: 'w' | 'b'): number {
+  const mine = review.moves.filter((m) => m.color === color);
+  if (!mine.length) return 0;
+  const sum = mine.reduce((a, m) => a + moveCpLoss(m, m.bestScore ?? review.scores[m.ply - 1]), 0);
+  return Math.round(sum / mine.length);
+}

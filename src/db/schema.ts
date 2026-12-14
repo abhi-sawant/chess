@@ -1,0 +1,155 @@
+import Dexie, { type Table } from 'dexie';
+import type { MoveTree } from '../review/tree';
+import type { StoredReview } from '../review/types';
+import type { Glicko, PuzzleAttempt, PuzzleRun } from '../puzzles/types';
+
+export type Platform = 'chesscom' | 'lichess' | 'other';
+export type TimeClass = 'bullet' | 'blitz' | 'rapid' | 'classical' | 'daily' | 'other';
+export type Termination =
+  | 'checkmate' | 'resignation' | 'timeout' | 'abandoned' | 'repetition'
+  | 'stalemate' | 'agreement' | 'insufficient' | 'other';
+export type MyResult = 'win' | 'loss' | 'draw';
+
+export interface OpeningInfo {
+  eco: string;
+  name: string; // full name, e.g. "Italian Game: Two Knights Defense"
+  family: string; // name before the first colon
+  plies: number; // length of the matched line
+}
+
+export interface Game {
+  id: string; // fingerprint, see import/fingerprint.ts
+  platform: Platform;
+  url?: string;
+  playedAt: string; // ISO, UTC
+  timeControl: string;
+  timeClass: TimeClass;
+  white: string;
+  black: string;
+  whiteElo?: number;
+  blackElo?: number;
+  result: '1-0' | '0-1' | '1/2-1/2';
+  termination: Termination;
+  moves: string[]; // SAN
+  pgn: string; // raw, keeps %clk comments
+  opening: OpeningInfo;
+  sourceOpening?: string; // what the platform said, kept for comparison only
+  importId?: number;
+  // derived from the usernames in Settings; recomputed when they change
+  myColor?: 'white' | 'black';
+  myResult?: MyResult;
+  myRating?: number;
+  oppRating?: number;
+  opponent?: string;
+}
+
+export interface UsernameEntry { platform: Platform; name: string }
+
+export interface SkippedRow { label: string; reason: 'duplicate' | 'failed'; detail: string }
+
+export interface ImportLog {
+  id?: number;
+  at: string;
+  source: string; // file name or "Pasted PGN"
+  kind: 'pgn' | 'chesscom-month' | 'chesscom-bulk' | 'chesscom-sync';
+  added: number;
+  duplicates: number;
+  failed: number;
+  unmatched: number; // added games where none of your usernames matched
+  rows: SkippedRow[]; // capped
+}
+
+/** A shape drawn on the board: arrow when `to` is set, otherwise a circle. */
+export interface Shape { from: string; to?: string; brush: 'green' | 'red' | 'blue' | 'yellow' }
+
+/** User's analysis of one game: explored variations, comments and drawn shapes per tree node. */
+export interface Annotation {
+  gameId: string;
+  tree: MoveTree;
+  shapes: Record<string, Shape[]>;
+  updatedAt: string;
+}
+
+/** One Chess.com monthly archive fetched by the username sync. */
+export interface ChesscomMonth {
+  id: string; // "<username lowercased>/<yyyy>/<mm>"
+  username: string; // lowercased
+  month: string; // "yyyy/mm"
+  fetchedAt: string; // ISO
+  games: number; // games in the archive when fetched
+}
+
+/** The last /stats response for a Chess.com username, as the API returned it. */
+export interface ChesscomStatsRow {
+  username: string; // lowercased
+  fetchedAt: string;
+  data: import('../import/chesscom').ChesscomStats;
+}
+
+export type SettingsRow =
+  | { key: 'usernames'; value: UsernameEntry[] }
+  | { key: 'puzzleRating'; value: Glicko };
+
+export class ChessDB extends Dexie {
+  games!: Table<Game, string>;
+  imports!: Table<ImportLog, number>;
+  settings!: Table<SettingsRow, string>;
+  reviews!: Table<StoredReview, string>;
+  annotations!: Table<Annotation, string>;
+  puzzleAttempts!: Table<PuzzleAttempt, number>;
+  puzzleRuns!: Table<PuzzleRun, number>;
+  chesscomMonths!: Table<ChesscomMonth, string>;
+  chesscomStats!: Table<ChesscomStatsRow, string>;
+  constructor(name = 'chess-stats') {
+    super(name);
+    this.version(1).stores({
+      games: 'id, playedAt, platform, timeClass, myColor, importId',
+      imports: '++id, at',
+      settings: 'key',
+    });
+    // additive: engine analysis cache, one row per game
+    this.version(2).stores({
+      games: 'id, playedAt, platform, timeClass, myColor, importId',
+      imports: '++id, at',
+      settings: 'key',
+      reviews: 'gameId',
+    });
+    // additive: user variations / comments / shapes on the review board
+    this.version(3).stores({
+      games: 'id, playedAt, platform, timeClass, myColor, importId',
+      imports: '++id, at',
+      settings: 'key',
+      reviews: 'gameId',
+      annotations: 'gameId',
+    });
+    // additive: puzzle training history and Storm/Streak/Rush runs
+    this.version(4).stores({
+      games: 'id, playedAt, platform, timeClass, myColor, importId',
+      imports: '++id, at',
+      settings: 'key',
+      reviews: 'gameId',
+      annotations: 'gameId',
+      puzzleAttempts: '++id, puzzleId, at, mode, *themes, runId',
+      puzzleRuns: '++id, mode, at',
+    });
+    // additive: Chess.com username sync (which monthly archives were fetched) and the last /stats
+    this.version(5).stores({
+      games: 'id, playedAt, platform, timeClass, myColor, importId',
+      imports: '++id, at',
+      settings: 'key',
+      reviews: 'gameId',
+      annotations: 'gameId',
+      puzzleAttempts: '++id, puzzleId, at, mode, *themes, runId',
+      puzzleRuns: '++id, mode, at',
+      chesscomMonths: 'id, username',
+      chesscomStats: 'username',
+    });
+  }
+}
+
+export const db = new ChessDB();
+
+export async function getUsernames(): Promise<UsernameEntry[]> {
+  const row = await db.settings.get('usernames');
+  return row?.key === 'usernames' ? row.value : [];
+}

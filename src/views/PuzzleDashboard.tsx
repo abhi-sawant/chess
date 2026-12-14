@@ -1,0 +1,133 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { RatingChart } from '../charts/Charts';
+import { provisional } from '../puzzles/glicko';
+import { useAttempts, usePuzzleProfile } from '../puzzles/store';
+import { ratingSeries, strengths, summary, themeStats, type ThemeStat } from '../puzzles/stats';
+import { themeInfo } from '../puzzles/themes';
+import type { PuzzleAttempt } from '../puzzles/types';
+import { PuzzleNav } from '../puzzles/ui/common';
+import Icon from '../ui/Icon';
+import MiniBoard from '../ui/MiniBoard';
+import { Chess } from 'chess.js';
+
+const PERIODS = [{ k: 1, label: 'Day' }, { k: 7, label: 'Week' }, { k: 30, label: 'Month' }, { k: 90, label: '3 months' }, { k: 0, label: 'All' }];
+/** Tags that describe length/goal/origin rather than a skill. */
+const NOT_SKILLS = new Set(['oneMove', 'short', 'long', 'veryLong', 'master', 'masterVsMaster', 'superGM', 'mine', 'equality', 'advantage', 'crushing', 'mistake', 'miss', 'blunder']);
+
+const sinceDays = (d: number) => (d ? new Date(Date.now() - d * 86_400_000).toISOString() : undefined);
+
+function ThemeTable({ title, rows, empty }: { title: string; rows: ThemeStat[]; empty: string }) {
+  return (
+    <section className="card flush">
+      <div className="cardhead"><h2>{title}</h2></div>
+      {!rows.length ? <p className="muted" style={{ padding: '0 20px 18px' }}>{empty}</p> : (
+        <div className="tw">
+          <table>
+            <thead><tr><th className="left">Theme</th><th>Played</th><th>Solved</th><th>Performance</th><th /></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.theme}>
+                  <td className="left">{themeInfo(r.theme).name}</td>
+                  <td>{r.played}</td>
+                  <td><span className="prog"><span className="tr"><i className={r.pct < 50 ? 'low' : ''} style={{ width: `${r.pct}%` }} /></span>{r.pct}%</span></td>
+                  <td><b>{r.perf}</b></td>
+                  <td><Link to={`/puzzles/train/${r.theme}`}>Train</Link></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export default function PuzzleDashboard() {
+  const [days, setDays] = useState(30);
+  const since = useMemo(() => sinceDays(days), [days]);
+  const attempts = useAttempts(since);
+  const all = useAttempts();
+  const profile = usePuzzleProfile();
+  const s = useMemo(() => summary(attempts ?? []), [attempts]);
+  const themes = useMemo(() => themeStats(attempts ?? []).filter((t) => !NOT_SKILLS.has(t.theme)), [attempts]);
+  const { weak, strong } = useMemo(() => strengths(themes, s.perf), [themes, s.perf]);
+  const series = useMemo(() => ratingSeries(all ?? []), [all]);
+
+  return (
+    <>
+      <div className="pagehead">
+        <div><h1>Puzzle dashboard</h1><p className="sub">How your tactics are going, and which themes to work on</p></div>
+        <div className="actions">
+          <div className="seg">{PERIODS.map((p) => <button key={p.k} className={days === p.k ? 'on' : ''} onClick={() => setDays(p.k)}>{p.label}</button>)}</div>
+        </div>
+      </div>
+      <PuzzleNav />
+      <div className="kpis">
+        <div className="card kpi"><span className="tile"><Icon name="trophy" /></span><div><small>Puzzle rating</small><div className="v">{profile ? Math.round(profile.rating) : '—'}{profile && provisional(profile) ? '?' : ''}</div><em className={s.change > 0 ? 'good' : s.change < 0 ? 'bad' : 'muted'}>{s.change > 0 ? '+' : ''}{s.change} this period</em></div></div>
+        <div className="card kpi"><span className="tile"><Icon name="puzzle" /></span><div><small>Puzzles played</small><div className="v">{s.played.toLocaleString()}</div><em className="muted">{s.solved.toLocaleString()} solved</em></div></div>
+        <div className="card kpi"><span className="tile"><Icon name="target" /></span><div><small>Solved cleanly</small><div className="v">{s.pct}%</div><em className="muted">no hints, first try</em></div></div>
+        <div className="card kpi"><span className="tile"><Icon name="bars" /></span><div><small>Performance</small><div className="v">{s.played ? s.perf : '—'}</div><em className="muted">rating of the puzzles you solve</em></div></div>
+      </div>
+      <section className="card">
+        <div className="cardhead"><h2>Puzzle rating</h2><p>Last rated result of each day, all time</p></div>
+        {series.length > 1 ? <RatingChart data={series} label="Puzzle" height={220} /> : <p className="muted">Solve rated puzzles on a few different days to see your rating over time.</p>}
+      </section>
+      <div className="grid2">
+        <ThemeTable title="Improvement areas" rows={weak} empty="Play at least 3 puzzles in a theme to see where you struggle." />
+        <ThemeTable title="Strengths" rows={strong} empty="Play at least 3 puzzles in a theme to see your strengths." />
+      </div>
+      <ThemeTable title="All themes this period" rows={themes} empty="No puzzles played in this period." />
+    </>
+  );
+}
+
+const MODE_LABEL: Record<PuzzleAttempt['mode'], string> = {
+  rated: 'Rated', casual: 'Casual', storm: 'Storm', streak: 'Streak', rush: 'Rush', mine: 'My games', daily: 'Daily',
+};
+
+function afterSetup(fen: string, uci: string): string {
+  try {
+    const c = new Chess(fen);
+    c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+    return c.fen();
+  } catch {
+    return fen;
+  }
+}
+
+export function PuzzleHistory() {
+  const attempts = useAttempts();
+  const [filter, setFilter] = useState<'all' | 'solved' | 'failed'>('all');
+  const [limit, setLimit] = useState(60);
+  const rows = (attempts ?? []).filter((a) => filter === 'all' || (filter === 'solved') === (a.solved && !a.hinted));
+  return (
+    <>
+      <div className="pagehead"><div><h1>Puzzle history</h1><p className="sub">Every puzzle you have played. Open one to try it again.</p></div></div>
+      <PuzzleNav />
+      <div className="chips">
+        {(['all', 'solved', 'failed'] as const).map((f) => <button key={f} className={`chip${filter === f ? ' on' : ''}`} onClick={() => setFilter(f)}>{f === 'all' ? 'All' : f === 'solved' ? 'Solved' : 'Failed'}</button>)}
+        <span className="count">{rows.length.toLocaleString()} puzzles</span>
+      </div>
+      {attempts && !rows.length && <section className="card empty"><h2>Nothing here yet</h2><div className="row"><Link to="/puzzles" className="btnlink primary">Solve a puzzle</Link></div></section>}
+      <div className="pz-history">
+        {rows.slice(0, limit).map((a) => {
+          const fen = afterSetup(a.fen, a.firstMove);
+          const ok = a.solved && !a.hinted;
+          const delta = a.ratingAfter !== undefined && a.ratingBefore !== undefined ? a.ratingAfter - a.ratingBefore : undefined;
+          return (
+            <Link key={a.id} to={`/puzzles/p/${a.puzzleId}?r=${a.puzzleRating}`} className="card pz-hitem">
+              <MiniBoard fen={fen} flip={fen.split(' ')[1] === 'b'} from={a.firstMove.slice(0, 2)} to={a.firstMove.slice(2, 4)} />
+              <div className="row" style={{ justifyContent: 'space-between' }}>
+                <span className={`pill ${ok ? 'win' : 'loss'}`}>{ok ? 'Solved' : 'Failed'}</span>
+                <span className="muted">{a.puzzleRating}{delta !== undefined ? ` · ${delta >= 0 ? '+' : ''}${delta}` : ''}</span>
+              </div>
+              <small className="muted">{MODE_LABEL[a.mode]} · {new Date(a.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</small>
+            </Link>
+          );
+        })}
+      </div>
+      {rows.length > limit && <div className="row" style={{ justifyContent: 'center' }}><button onClick={() => setLimit((l) => l + 60)}>Show more</button></div>}
+    </>
+  );
+}

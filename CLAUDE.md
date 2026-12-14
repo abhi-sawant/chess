@@ -1,0 +1,152 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+A local-first, client-only chess stats app (React 19 + Vite 8 + TypeScript 7, routing via `HashRouter`). There is no
+backend. Games, settings, engine reviews, annotations, Chess.com sync state and puzzle progress live in IndexedDB via
+Dexie. Game review runs Stockfish 19 WASM in Web Workers in the browser.
+
+Network calls the app makes:
+- **lichess opening explorer and tablebase**: opt-in in Settings. They send the position FEN only, plus the user's
+  optional Lichess API token as a Bearer header when one is set.
+- **Chess.com sync**: started by the user. Sends the username only, to `api.chess.com`.
+- **Same-origin static files**: the on-demand Full NNUE engine download and the puzzle shards.
+
+**Keep this file current.** Whenever a change adds, changes or removes a feature, module, command, data table,
+storage key, network call or convention described here, update CLAUDE.md in the same change. If a rule here no longer
+matches the code, fix or remove the rule rather than leaving it stale. Update `README.md` too when the change is
+user-visible.
+
+`PRODUCT.md` (audience, positioning) and `DESIGN.md` (visual system, tokens, shell layout) are the product and design
+references. Keep UI changes consistent with them.
+
+## Commands
+
+```
+npm install              # postinstall copies Stockfish builds into public/engines/
+npm run dev              # http://localhost:5173 (also the "chess-stats" config in .claude/launch.json)
+npm run build            # tsc --noEmit && vite build  (tsc is the only type/lint check)
+npm run preview          # serve dist/ with the COOP/COEP headers
+npm test                 # vitest run; includes a full import of games-data.json (~100 s)
+npx vitest run src/review/review.test.ts          # one file
+npx vitest run -t "winPct"                         # tests matching a name
+npm run openings         # regenerate src/openings/openings.json from lichess-org/chess-openings (network)
+npm run engines          # re-copy node_modules/stockfish/bin -> public/engines (runs before dev/build too)
+npm run puzzles          # download the lichess puzzle DB (~280 MB, cached in .cache/) -> public/puzzles shards (network)
+npm run puzzles -- --limit 50000   # quick partial build for development
+```
+
+Tests run in the `node` environment (`src/**/*.test.ts` only, no component tests). `import.test.ts` uses
+`fake-indexeddb/auto` and reads `games-data.json` from the repo root (a large real Chess.com bulk export used as a
+fixture), so run vitest from the repo root. Other tests inject fakes (a fake `Analyser` engine, a fake `fetch` for the
+Chess.com client, injectable deps for the bulk-review runner) instead of real Stockfish or network.
+
+`scripts/build-puzzles.ts` uses `zlib.createZstdDecompress`, so it needs a Node version with built-in zstd (the repo is
+developed on Node 26).
+
+## Architecture
+
+**Data layer: `src/db/schema.ts`.** A single Dexie DB `chess-stats` with tables `games`, `imports`, `settings`,
+`reviews`, `annotations`, `puzzleAttempts`, `puzzleRuns`, `chesscomMonths` and `chesscomStats`. To change the schema, add
+a new `this.version(n)` block that restates all stores. Never edit older versions. `settings` rows are keyed:
+`usernames` and `puzzleRating`. Views read data reactively with `useLiveQuery` (see `src/useGames.ts`).
+
+Small UI preferences are in `localStorage`, not Dexie. Each module owns its key, all prefixed `chess-stats:`:
+- `theme` in `theme.ts`. The inline script in `index.html` reads this key before first paint, so the two must stay in sync.
+- `review-prefs` (engine, depth) in `engine/prefs.ts`.
+- `review-ui` (sounds, arrows, badges, explorer, tablebase, Lichess token) in `review/uiPrefs.ts`.
+- `puzzles` in `puzzles/prefs.ts`.
+
+**Backup: `views/Settings.tsx`.** Export/restore is a JSON file, `version: 2`, holding usernames, games, puzzle rating,
+attempts and runs. Restore also accepts `version: 1`. It does not include reviews, annotations or Chess.com sync state.
+If you add user data that should survive a restore, extend both export and restore and bump the version.
+
+**Import pipeline: `src/import/`.** `views/Import.tsx` posts work to `import.worker.ts`. The worker takes either raw
+text (`runImport` in `importer.ts`) or `{ chesscom: username, full? }` (sync). Then:
+- `detect.ts` `extract()` auto-detects the input. It accepts PGN (one game or many), one Chess.com month
+  `{"games":[...]}`, or an object of months keyed by archive URL (the `games-data.json` shape).
+- `normalizeGame.ts` turns PGN (+ optional Chess.com API object) into a `Game`. It throws `SkipGame` for rejects.
+- `Game.id` is a fingerprint (`fingerprint.ts`) of players, start time and moves. So the API form and the bare PGN of the
+  same game dedupe to one id.
+- Openings come from `openings/detectOpening.ts`, a position (EPD) lookup in `openings.json`, so transpositions work.
+  The platform's own opening name is kept only as `sourceOpening`.
+- Chess.com sync. `chesscom.ts` is the Published-Data API client: serial requests, retries on 429 and network errors,
+  and no custom headers, so there is no CORS preflight. `chesscomSync.ts` `runChesscomSync` fetches only the months
+  not yet fetched after they ended (`db.chesscomMonths`; `full` ignores that). It imports them via `runImport` as kind
+  `chesscom-sync` and stores `/stats` in `db.chesscomStats`, which `ui/ChesscomRatings.tsx` shows on the Dashboard.
+  It also adds the username to Settings.
+- `deriveMine()` fills the `my*` fields (`myColor`, `myResult`, `myRating`, `opponent`, ...) from the usernames in
+  Settings. `rederiveAll()` re-runs it over all games when usernames change. Games with no matching username have no
+  `myResult` and are excluded by `stats/applyFilters` and most views.
+
+**Stats: `src/stats/index.ts`.** Pure functions over `Game[]`: filters, summary, rating series, monthly, splits,
+endings, opening tree. They are consumed by `views/Dashboard`, `Games` and `Openings`. Charts are hand-rolled d3 in
+`src/charts/`. `ui/reviewQueue.ts` defines the "To review" queue: unreviewed losses from the 30 days before the newest
+game. It feeds the sidebar badge, the Dashboard card and `Games?review=todo`.
+
+**Engine: `src/engine/`.**
+- `engines.ts` defines the three builds: `lite` (the default), `lite-mt` (multi-thread, needs SharedArrayBuffer) and
+  `full` (~94 MB, opt-in).
+- `uci.ts` `UciEngine` is a promise wrapper over the Stockfish worker speaking UCI. Commands are serialized through an
+  internal chain. `parse.ts` parses UCI output.
+- `createEngine.ts` falls back from `lite-mt` to `lite` if threads can't start.
+- `fetchEngine.ts` downloads and caches the full wasm in Cache Storage.
+- Multi-thread requires COOP/COEP headers. `vite.config.ts` sets them for dev and preview. Any production host must
+  send them too.
+- `public/engines/` is generated and gitignored (GPLv3 Stockfish). `copy-engines.mjs` writes the license and
+  `SOURCE.txt`.
+
+**Review: `src/review/`.** The flow lives in `views/Review.tsx`:
+1. `analyzeGame` runs an engine eval for each position (MultiPV, with PVs capped at `MAX_PV`).
+2. The result is stored as a `StoredReview` in `db.reviews`.
+3. `buildReview` derives the rest from it: per-move classification (`classify.ts`), accuracy (`accuracy.ts`, via
+   `winProbability.ts`), phases (`phases.ts`), estimated rating and ACPL (`rating.ts`), and explanations
+   (`explain.ts`).
+
+Raw plies are cached and everything else is recomputed from them, so classification and accuracy changes need no
+re-analysis. Bump `REVIEW_VERSION` in `review/types.ts` only when the stored analysis shape or content changes. Older
+reviews are flagged as outdated, not discarded, and bulk review re-runs them.
+
+Other review modules:
+- `tree.ts` is the analysis-board move tree. Game moves have ids `m<ply>` (root `m0`, `game: true`). User variations
+  get generated ids, and `children[0]` is the main line. User trees, comments and drawn shapes persist in
+  `db.annotations`.
+- `bulkReview.ts` is a singleton runner outside React, so a run survives in-app navigation. It analyses a queue of
+  games with a pool of engines (`defaultPoolSize`). It is started from `BulkReviewDialog.tsx` (Games page selection),
+  and its progress shows in `ui/BulkReviewStatus.tsx` in the top bar.
+- `useLiveEngine.ts` drives the interactive live engine panel. It also feeds the eval bar: when the bar is on and the
+  position has no stored review eval (a user variation, or an unreviewed game), `Review.tsx` runs it with 1 line even if
+  the Engine panel is off.
+- `explorer.ts` is the lichess explorer/tablebase client plus a "mine" explorer built from the user's own games.
+- `retry.ts` drives "Learn from your mistakes". `clocks.ts` parses `%clk`. `pgnExport.ts` writes annotated PGN.
+  `lines.ts` formats PVs.
+- `ui/` holds the review sub-panels. Move sounds are synthesized with WebAudio (`ui/useSounds.ts`), so there are no
+  audio files.
+- Analysis code depends on the `Analyser` interface, so tests use a fake engine instead of Stockfish.
+
+**Puzzles: `src/puzzles/`.** A lichess-style trainer over the CC0 lichess puzzle database (all ~5.6M puzzles).
+- `scripts/build-puzzles.ts` streams the `.zst` dump into `public/puzzles/` (generated, gitignored). It writes gzip TSV
+  shards per 50-point rating band (`BAND`), each chunk holding at most 20k shuffled puzzles. It also writes
+  `meta.json`, with the theme/opening dictionaries and per-shard counts. The row format is shared with the app in
+  `codec.ts`. The script is not run by dev or build. Without `meta.json`, the puzzle pages show a "not installed" state.
+- `source.ts` fetches shards (`DecompressionStream`, an LRU plus Cache Storage `puzzles-v1`). The base URL is
+  `VITE_PUZZLES_BASE`, defaulting to `<BASE_URL>puzzles/`. A cross-origin host must send CORS and
+  `Cross-Origin-Resource-Policy` headers, because the app runs with COEP `require-corp`.
+- `picker.ts` picks shards near the target rating, weighted by the angle's counts (`mix`, a theme key, or
+  `opening:<family>`). It then picks an unseen puzzle near the target.
+- `solve.ts` is the solve state machine. `moves[0]` is the opponent's setup move, and any checkmate is accepted.
+- `glicko.ts` is Glicko-2 for the user's puzzle rating. `run.ts` is the Storm/Streak/Rush reducer (Rush has 3 min,
+  5 min and Survival). `daily.ts` holds the daily puzzle. `stats.ts` covers performance, theme strengths and
+  weaknesses, and the rating series. `themes.ts` holds the theme groups and labels. `fromGames.ts` turns reviewed
+  mistakes into puzzles (`mine`).
+- `store.ts` `PuzzleStore` is the persistence seam the puzzle UI uses (Dexie now; meant to be swapped for an API
+  backend later). Rating lives in `settings` under `puzzleRating`. Settings backup/restore currently reads and writes
+  the puzzle tables directly.
+- Views: `views/Puzzles.tsx` (hub, train, single, daily, runs), `PuzzleThemes.tsx` (themes, openings) and
+  `PuzzleDashboard.tsx` (+ history). Shared UI is in `puzzles/ui/` (`Trainer`, `RunView`, hooks).
+
+**Shell: `src/App.tsx`.** Holds the sidebar nav (Overview, Games, Openings, To review; Train: Puzzles; Data: Import,
+Settings), the top bar (breadcrumb, `ui/Search.tsx` global search, bulk-review status, theme toggle) and all routes.
+New pages need a route there and a `TITLES` entry for the breadcrumb.

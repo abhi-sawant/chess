@@ -1,0 +1,32 @@
+import { Link, NavLink } from 'react-router-dom';
+import Icon from '../../ui/Icon';
+
+export function NotInstalled() {
+  return (
+    <section className="card empty">
+      <span className="tile" style={{ margin: '0 auto 10px', width: 44, height: 44 }}><Icon name="database" /></span>
+      <h2>Puzzle database not installed</h2>
+      <p className="muted" style={{ maxWidth: 520, margin: '0 auto' }}>
+        The puzzles come from the open lichess puzzle database (about 5.6 million puzzles). Build it once with
+        {' '}<code>npm run puzzles</code>{' '}and reload this page. Puzzles from your own reviewed games work without it.
+      </p>
+      <div className="row"><Link className="btnlink" to="/puzzles/train/mine">Puzzles from my games</Link></div>
+    </section>
+  );
+}
+
+/** Sub-navigation shared by the puzzle pages. */
+export function PuzzleNav() {
+  const links: [string, string][] = [
+    ['/puzzles', 'Train'], ['/puzzles/themes', 'Themes'], ['/puzzles/openings', 'Openings'],
+    ['/puzzles/storm', 'Storm'], ['/puzzles/streak', 'Streak'], ['/puzzles/rush', 'Rush'],
+    ['/puzzles/dashboard', 'Dashboard'], ['/puzzles/history', 'History'],
+  ];
+  return (
+    <nav className="chips pz-nav" aria-label="Puzzles">
+      {links.map(([to, label]) => (
+        <NavLink key={to} to={to} end className={({ isActive }) => `chip${isActive ? ' on' : ''}`}>{label}</NavLink>
+      ))}
+    </nav>
+  );
+}
