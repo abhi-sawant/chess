@@ -308,6 +308,10 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
   `text-sm` for explanatory sentences and `text-xs` for short meta lines (the old 13px `.muted` is off the Tailwind
   scale); flex rows are `flex flex-wrap items-center gap-2.5`. Legacy rules still win nothing over a utility, so when a
   legacy class carries a size or gap the element needs (`.controls`, `.msc`, `.mtime`), don't add a competing utility.
+- Also in use: `ToggleGroup` (segmented control; guard `onValueChange` with `v &&` so a click can't clear a single
+  choice), `Tabs` / `TabsList` / `TabsTrigger` (no `TabsContent`: the panel is rendered by the page) and `Badge` (variants
+  `win`, `loss`, `draw`, `tag`). A legacy class that sets a background, border, shadow or padding on a `Card` (`hero`,
+  `ratingcard`, `retry`, `pz-status`) loses to the Card's own utilities, so restate those as utilities on the Card.
 - Overlays: `Dialog` (the bulk-review and first-sync dialogs; Radix gives focus trap, Escape and outside click) and
   `Popover` (the top-bar bulk-review status). Content is portalled to `body`, so legacy selectors scoped to a parent
   (`.bulkstat .pop ...`) can't reach it: style it with classes on the content.

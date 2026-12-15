@@ -2,7 +2,9 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } fro
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { EmptyState } from '@/components/page-header';
 import { cn } from '@/lib/utils';
 import { loadPrefs } from '../../engine/prefs';
@@ -289,7 +291,16 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
       </div>
 
       <div className="sidecol">
-        <Card className={cn('pz-status', finished ? (clean ? 'ok' : 'fail') : st?.status === 'wrong' && 'fail')}>
+        <Card
+          className={cn(
+            'pz-status',
+            finished
+              ? clean
+                ? 'ok border-ok'
+                : 'fail border-destructive/60'
+              : st?.status === 'wrong' && 'fail border-destructive/60',
+          )}
+        >
           {!puzzle || !st ? (
             <p className="text-sm text-muted-foreground">
               {error || (loading || !puzzle ? 'Finding a puzzle…' : 'Get ready…')}
@@ -309,10 +320,10 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                   </small>
                 </div>
                 {delta !== undefined && (
-                  <span className={`pill ${delta >= 0 ? 'win' : 'loss'}`}>
+                  <Badge variant={delta >= 0 ? 'win' : 'loss'} className="ml-auto text-sm">
                     {delta >= 0 ? '+' : ''}
                     {delta}
-                  </span>
+                  </Badge>
                 )}
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2.5">
@@ -461,13 +472,17 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                   <div>
                     <b>Play as</b>
                   </div>
-                  <div className="seg">
+                  <ToggleGroup
+                    type="single"
+                    value={prefs.color}
+                    onValueChange={(v) => v && setPrefs({ color: v as 'any' | 'w' | 'b' })}
+                  >
                     {(['any', 'w', 'b'] as const).map((c) => (
-                      <button key={c} className={prefs.color === c ? 'on' : ''} onClick={() => setPrefs({ color: c })}>
+                      <ToggleGroupItem key={c} value={c}>
                         {c === 'any' ? 'Either' : c === 'w' ? 'White' : 'Black'}
-                      </button>
+                      </ToggleGroupItem>
                     ))}
-                  </div>
+                  </ToggleGroup>
                 </div>
                 <div className="setting">
                   <div>
@@ -576,9 +591,9 @@ function PuzzleInfo({
                 {themeInfo(t).name}
               </Link>
             ) : (
-              <span key={t} className="tag">
+              <Badge key={t} variant="tag">
                 {themeInfo(t).name}
-              </span>
+              </Badge>
             ),
           )}
         </div>

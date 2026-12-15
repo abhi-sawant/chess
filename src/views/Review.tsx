@@ -52,7 +52,9 @@ import { PLATFORM_LABEL } from '../ui/reviewQueue';
 import SummaryPanel from '../review/ui/SummaryPanel';
 import { soundForSan, useSounds } from '../review/ui/useSounds';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import { Checkbox } from '@/components/ui/checkbox';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -635,9 +637,9 @@ export default function Review() {
               {game.white} vs {game.black}
             </h1>
             {game.myResult && (
-              <span className={`pill ${game.myResult}`}>
+              <Badge variant={game.myResult}>
                 {game.myResult === 'win' ? 'You won' : game.myResult === 'loss' ? 'You lost' : 'Draw'}
-              </span>
+              </Badge>
             )}
           </div>
           <p className="sub">
@@ -807,24 +809,12 @@ export default function Review() {
             <div className="boardgraphs">
               <div className="head">
                 {review && clocks ? (
-                  <div className="tabs small" role="tablist" aria-label="Game graph">
-                    <button
-                      role="tab"
-                      aria-selected={graph === 'eval'}
-                      className={graph === 'eval' ? 'on' : ''}
-                      onClick={() => setGraph('eval')}
-                    >
-                      Evaluation
-                    </button>
-                    <button
-                      role="tab"
-                      aria-selected={graph === 'time'}
-                      className={graph === 'time' ? 'on' : ''}
-                      onClick={() => setGraph('time')}
-                    >
-                      Move times
-                    </button>
-                  </div>
+                  <Tabs value={graph} onValueChange={(v) => setGraph(v as typeof graph)} className="block gap-0">
+                    <TabsList small aria-label="Game graph">
+                      <TabsTrigger value="eval">Evaluation</TabsTrigger>
+                      <TabsTrigger value="time">Move times</TabsTrigger>
+                    </TabsList>
+                  </Tabs>
                 ) : (
                   <h2>{review ? 'Evaluation' : 'Move times'}</h2>
                 )}
@@ -964,13 +954,15 @@ export default function Review() {
             />
           )}
 
-          <div className="tabs">
-            {tabs.map((x) => (
-              <button key={x.k} className={tab === x.k ? 'on' : ''} onClick={() => setTab(x.k)}>
-                {x.label}
-              </button>
-            ))}
-          </div>
+          <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)} className="block gap-0">
+            <TabsList>
+              {tabs.map((x) => (
+                <TabsTrigger key={x.k} value={x.k}>
+                  {x.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
 
           {tab === 'review' &&
             (review ? (

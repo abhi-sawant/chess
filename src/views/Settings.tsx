@@ -20,6 +20,7 @@ import { Card } from '@/components/ui/card';
 import { PageHeader } from '@/components/page-header';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
 const PLATFORMS: Platform[] = ['chesscom', 'lichess', 'other'];
@@ -171,13 +172,19 @@ export default function Settings() {
             <b>Theme</b>
             <small>System follows your device's light or dark setting.</small>
           </div>
-          <div className="seg" role="group" aria-label="Theme">
+          <ToggleGroup
+            type="single"
+            value={themePref}
+            onValueChange={(v) => v && setThemePref(v as ThemePref)}
+            role="group"
+            aria-label="Theme"
+          >
             {(['system', 'light', 'dark'] as ThemePref[]).map((t) => (
-              <button key={t} className={themePref === t ? 'on' : ''} onClick={() => setThemePref(t)}>
+              <ToggleGroupItem key={t} value={t}>
                 {t[0].toUpperCase() + t.slice(1)}
-              </button>
+              </ToggleGroupItem>
             ))}
-          </div>
+          </ToggleGroup>
         </div>
       </Card>
 

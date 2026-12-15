@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
 import { EmptyState, PageHeader } from '@/components/page-header';
+import { Badge } from '@/components/ui/badge';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { RatingChart } from '../charts/Charts';
 import { provisional } from '../puzzles/glicko';
 import { useAttempts, usePuzzleProfile } from '../puzzles/store';
@@ -106,13 +108,13 @@ export default function PuzzleDashboard() {
   return (
     <>
       <PageHeader title="Puzzle dashboard" sub="How your tactics are going, and which themes to work on">
-        <div className="seg">
+        <ToggleGroup type="single" value={String(days)} onValueChange={(v) => v && setDays(Number(v))}>
           {PERIODS.map((p) => (
-            <button key={p.k} className={days === p.k ? 'on' : ''} onClick={() => setDays(p.k)}>
+            <ToggleGroupItem key={p.k} value={String(p.k)}>
               {p.label}
-            </button>
+            </ToggleGroupItem>
           ))}
-        </div>
+        </ToggleGroup>
       </PageHeader>
       <PuzzleNav />
       <div className="kpis">
@@ -254,7 +256,7 @@ export function PuzzleHistory() {
                 to={a.firstMove.slice(2, 4)}
               />
               <div className="flex flex-wrap items-center justify-between gap-2.5">
-                <span className={`pill ${ok ? 'win' : 'loss'}`}>{ok ? 'Solved' : 'Failed'}</span>
+                <Badge variant={ok ? 'win' : 'loss'}>{ok ? 'Solved' : 'Failed'}</Badge>
                 <span className="text-xs text-muted-foreground">
                   {a.puzzleRating}
                   {delta !== undefined ? ` · ${delta >= 0 ? '+' : ''}${delta}` : ''}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import Board from '../../review/Board';
 import Icon, { type IconName } from '../../ui/Icon';
 import { rng32 } from '../codec';
@@ -224,13 +225,18 @@ export default function RunView({ kind }: { kind: RunKind }) {
           </div>
           <p className="my-3.5 text-fg-2">{info.blurb}</p>
           {kind === 'rush' && (
-            <div className="seg mb-3.5">
+            <ToggleGroup
+              type="single"
+              value={prefs.rushMode}
+              onValueChange={(v) => v && setPrefs({ rushMode: v as 'rush3' | 'rush5' | 'survival' })}
+              className="mb-3.5"
+            >
               {(['rush3', 'rush5', 'survival'] as const).map((m) => (
-                <button key={m} className={prefs.rushMode === m ? 'on' : ''} onClick={() => setPrefs({ rushMode: m })}>
+                <ToggleGroupItem key={m} value={m}>
                   {m === 'rush3' ? '3 min' : m === 'rush5' ? '5 min' : 'Survival'}
-                </button>
+                </ToggleGroupItem>
               ))}
-            </div>
+            </ToggleGroup>
           )}
           <div className="flex flex-wrap items-center gap-2.5">
             <Button onClick={() => void start()} disabled={!meta}>

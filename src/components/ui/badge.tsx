@@ -15,6 +15,10 @@ const badgeVariants = cva(
         outline: 'border-border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
         ghost: '[a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
         link: 'text-primary underline-offset-4 [a&]:hover:underline',
+        win: 'bg-ok/15 px-2.5 py-0.5 font-semibold text-ok',
+        loss: 'bg-destructive/15 px-2.5 py-0.5 font-semibold text-destructive',
+        draw: 'bg-muted px-2.5 py-0.5 font-semibold text-muted-foreground',
+        tag: 'border-border bg-card px-2 py-px text-xs text-muted-foreground',
       },
     },
     defaultVariants: {

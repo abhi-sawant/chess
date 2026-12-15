@@ -1,6 +1,7 @@
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Chess } from 'chess.js';
 import { useEffect, useEffectEvent, useState } from 'react';
 import {
@@ -87,13 +88,15 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
     <Card>
       <div className="flex flex-wrap items-center gap-2.5 justify-between">
         <h2 className="m-0">Opening explorer</h2>
-        <div className="tabs small">
-          {(['mine', 'masters', 'lichess'] as ExplorerSource[]).map((s) => (
-            <button key={s} className={source === s ? 'on' : ''} onClick={() => setSource(s)}>
-              {LABEL[s]}
-            </button>
-          ))}
-        </div>
+        <Tabs value={source} onValueChange={(v) => setSource(v as ExplorerSource)} className="block gap-0">
+          <TabsList small>
+            {(['mine', 'masters', 'lichess'] as ExplorerSource[]).map((s) => (
+              <TabsTrigger key={s} value={s}>
+                {LABEL[s]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
       </div>
       {data?.opening && (
         <p className="text-sm text-muted-foreground">

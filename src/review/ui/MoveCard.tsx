@@ -1,3 +1,4 @@
+import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useMemo, useState } from 'react';
@@ -201,7 +202,7 @@ export default function MoveCard({
                     orientation={orientation}
                     onPick={(i) => onLine(parentId, a.pv.slice(0, i + 1))}
                   />
-                  {a.uci === m.uci && <span className="tag">played</span>}
+                  {a.uci === m.uci && <Badge variant="tag">played</Badge>}
                 </div>
               ))}
             </div>

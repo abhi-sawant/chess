@@ -29,7 +29,7 @@ export default function RetryPanel({ state, names, onSolution, onAgain, onNext, 
   const solved = done.filter((r) => r === 'solved').length;
   if (!m) {
     return (
-      <Card className="retry">
+      <Card className="retry border-primary ring-[3px] ring-primary/15">
         <h2>Learn from your mistakes</h2>
         <p className="text-sm text-muted-foreground">No inaccuracies, mistakes or blunders to retry. Well played!</p>
         <div className="flex flex-wrap items-center gap-2.5 mt-2">
@@ -43,7 +43,7 @@ export default function RetryPanel({ state, names, onSolution, onAgain, onNext, 
   const side = m.color === 'w' ? 'White' : 'Black';
   const moveName = `${Math.ceil(m.ply / 2)}${m.color === 'w' ? '.' : '...'} ${m.san}`;
   return (
-    <Card className="retry">
+    <Card className="retry border-primary ring-[3px] ring-primary/15">
       <div className="flex flex-wrap items-center gap-2.5 justify-between">
         <h2 className="m-0">Learn from your mistakes</h2>
         <span className="text-xs text-muted-foreground">

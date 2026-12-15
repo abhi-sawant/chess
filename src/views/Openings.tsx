@@ -6,6 +6,8 @@ import { applyFilters, openingTree, timeClassesByCount, type Filters } from '../
 import { db } from '../db/schema';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { EmptyState, PageHeader } from '@/components/page-header';
 import { cn } from '@/lib/utils';
 import Icon from '../ui/Icon';
@@ -151,19 +153,25 @@ export default function Openings() {
         sub="Named from the positions you reached, so transpositions land in the right place"
       />
       <div className="chips">
-        <div className="seg" role="group" aria-label="Colour">
+        <ToggleGroup
+          type="single"
+          value={f.color || 'both'}
+          onValueChange={(v) => v && set('color', v === 'both' ? '' : v)}
+          role="group"
+          aria-label="Colour"
+        >
           {(
             [
-              ['', 'Both colours'],
+              ['both', 'Both colours'],
               ['white', 'As White'],
               ['black', 'As Black'],
             ] as const
           ).map(([v, l]) => (
-            <button key={v} className={(f.color ?? '') === v ? 'on' : ''} onClick={() => set('color', v)}>
+            <ToggleGroupItem key={v} value={v}>
               {l}
-            </button>
+            </ToggleGroupItem>
           ))}
-        </div>
+        </ToggleGroup>
         <select
           className={`chip${f.timeClass ? ' on' : ''}`}
           value={f.timeClass ?? ''}
@@ -280,7 +288,7 @@ export default function Openings() {
                           <span className="text-xs text-muted-foreground"> · {PLATFORM_LABEL[g.platform]}</span>
                         </td>
                         <td className="left c-end">
-                          {g.myResult && <span className={`pill ${g.myResult}`}>{RESULT_LABEL[g.myResult]}</span>}
+                          {g.myResult && <Badge variant={g.myResult}>{RESULT_LABEL[g.myResult]}</Badge>}
                         </td>
                         <td className="c-meta">
                           {new Date(g.playedAt).toLocaleDateString(undefined, {

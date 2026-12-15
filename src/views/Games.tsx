@@ -9,6 +9,8 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { EmptyState, PageHeader } from '@/components/page-header';
 import Icon from '../ui/Icon';
 import Pagination from '../ui/Pagination';
@@ -163,7 +165,13 @@ export default function Games() {
             Review {count === library ? 'all' : 'these'} {count.toLocaleString()}
           </Button>
         )}
-        <div className="seg" role="group" aria-label="Review status">
+        <ToggleGroup
+          type="single"
+          value={rv}
+          onValueChange={(v) => v && setRv(v as typeof rv)}
+          role="group"
+          aria-label="Review status"
+        >
           {(
             [
               ['all', 'All'],
@@ -172,11 +180,11 @@ export default function Games() {
               ['unreviewed', 'Not reviewed'],
             ] as const
           ).map(([k, l]) => (
-            <button key={k} className={rv === k ? 'on' : ''} onClick={() => setRv(k)}>
+            <ToggleGroupItem key={k} value={k}>
               {l}
-            </button>
+            </ToggleGroupItem>
           ))}
-        </div>
+        </ToggleGroup>
       </PageHeader>
       {rv !== 'todo' && (
         <div className="chips">
@@ -302,11 +310,7 @@ export default function Games() {
                         )}
                       </td>
                       <td className="left c-end">
-                        {g.myResult ? (
-                          <span className={`pill ${g.myResult}`}>{RESULT_LABEL[g.myResult]}</span>
-                        ) : (
-                          g.result
-                        )}
+                        {g.myResult ? <Badge variant={g.myResult}>{RESULT_LABEL[g.myResult]}</Badge> : g.result}
                       </td>
                       <td className="c-meta" data-label="Accuracy">
                         {done ? <Accuracy game={g} /> : '–'}

@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { EmptyState, PageHeader } from '@/components/page-header';
 import { cn } from '@/lib/utils';
 import { useUsernames } from '../useGames';
@@ -388,7 +389,11 @@ export default function Dashboard() {
       ) : (
         <>
           <div className="ov-r1">
-            <Card role="region" aria-label="Rating" className="hero ratingcard">
+            <Card
+              role="region"
+              aria-label="Rating"
+              className="hero ratingcard border-0 bg-hero px-6 pt-5.5 pb-3.5 text-hero-foreground"
+            >
               <div>
                 <small className="capitalize">{rc ?? 'Rating'} rating</small>
                 {multiSite ? (
@@ -441,17 +446,24 @@ export default function Dashboard() {
               <div className="min-w-0">
                 {classes.length > 1 && (
                   <div className="tc">
-                    <div className="seg" role="group" aria-label="Rating time control">
+                    <ToggleGroup
+                      type="single"
+                      value={rc ?? ''}
+                      onValueChange={(v) => v && setRatingClass(v as TimeClass)}
+                      role="group"
+                      aria-label="Rating time control"
+                      className="border-hero-line bg-transparent"
+                    >
                       {classes.map((c) => (
-                        <button
+                        <ToggleGroupItem
                           key={c}
-                          className={cn('capitalize', c === rc && 'on')}
-                          onClick={() => setRatingClass(c)}
+                          value={c}
+                          className="border-hero-line text-hero-muted capitalize hover:bg-hero-line/50 data-[state=on]:bg-hero-line data-[state=on]:text-hero-foreground"
                         >
                           {c}
-                        </button>
+                        </ToggleGroupItem>
                       ))}
-                    </div>
+                    </ToggleGroup>
                   </div>
                 )}
                 {plottable ? (

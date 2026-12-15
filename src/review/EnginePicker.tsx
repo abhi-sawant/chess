@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useEffect, useState } from 'react';
 import { DEFAULT_ENGINE, ENGINES, unavailableReason, type EngineId } from '../engine/engines';
@@ -68,7 +69,7 @@ export default function EnginePicker({ value, onChange, disabled }: Props) {
               className="mt-1"
             />
             <span>
-              {e.label} <span className="tag">{e.sizeMB} MB</span>
+              {e.label} <Badge variant="tag">{e.sizeMB} MB</Badge>
               <br />
               <span className="text-xs text-muted-foreground">{blocked ?? e.description}</span>
               {e.optIn && (
