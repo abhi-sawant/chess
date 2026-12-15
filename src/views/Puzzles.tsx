@@ -27,13 +27,16 @@ function Head({ title, sub }: { title: string; sub?: React.ReactNode }) {
 
 function ModeCard({ to, icon, title, sub }: { to: string; icon: IconName; title: string; sub: string }) {
   return (
-    <Link to={to} className="card pz-mode">
+    <Link
+      to={to}
+      className="flex min-w-0 items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 text-foreground no-underline shadow-card transition-colors hover:border-primary max-sm:gap-2.5 max-sm:px-3 max-sm:py-2.5"
+    >
       <Tile tone="soft" className="max-sm:size-8">
         <Icon name={icon} />
       </Tile>
       <div>
-        <b>{title}</b>
-        <small>{sub}</small>
+        <b className="block font-semibold">{title}</b>
+        <small className="block text-xs text-muted-foreground max-sm:hidden">{sub}</small>
       </div>
     </Link>
   );
@@ -62,7 +65,7 @@ export default function Puzzles() {
           </>
         }
       />
-      <div className="pz-modes">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3.5 max-sm:grid-cols-2 max-sm:gap-2.5">
         <ModeCard to="/puzzles/storm" icon="bolt" title="Puzzle Storm" sub={`3 minutes · best ${bestOf(storm)}`} />
         <ModeCard
           to="/puzzles/streak"

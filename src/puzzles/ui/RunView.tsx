@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import Board from '../../review/Board';
 import Icon, { type IconName } from '../../ui/Icon';
@@ -215,13 +216,13 @@ export default function RunView({ kind }: { kind: RunKind }) {
     return (
       <div className="grid2">
         <Card>
-          <div className="pz-head">
+          <div className="flex items-center gap-3">
             <Tile tone="soft">
               <Icon name={info.icon} />
             </Tile>
             <div>
-              <b className="text-lg">{info.title}</b>
-              <small>Unrated · best {best}</small>
+              <b className="block text-lg font-semibold">{info.title}</b>
+              <small className="block text-xs text-muted-foreground">Unrated · best {best}</small>
             </div>
           </div>
           <p className="my-3.5 text-fg-2">{info.blurb}</p>
@@ -269,47 +270,47 @@ export default function RunView({ kind }: { kind: RunKind }) {
     return (
       <div className="grid2">
         <Card>
-          <div className="pz-head">
+          <div className="flex items-center gap-3">
             <Tile tone="soft">
               <Icon name={info.icon} />
             </Tile>
             <div>
-              <b>{cfg.label}</b>
-              <small>
+              <b className="block font-semibold">{cfg.label}</b>
+              <small className="block text-xs text-muted-foreground">
                 {run.score > prevBest ? 'New personal best!' : `Personal best: ${Math.max(prevBest, run.score)}`}
               </small>
             </div>
           </div>
-          <div className="pz-score">
+          <div className="my-3 text-5xl leading-none font-bold tracking-tight max-sm:text-4xl">
             {run.score}
-            <small>puzzles solved</small>
+            <small className="ml-2 text-sm font-medium tracking-normal text-muted-foreground">puzzles solved</small>
           </div>
-          <div className="stat3">
+          <div className="my-2.5 grid grid-cols-3 gap-3 max-sm:flex max-sm:flex-wrap max-sm:gap-2 [&>div]:rounded-xl [&>div]:bg-muted [&>div]:px-3.5 [&>div]:py-3 max-sm:[&>div]:flex-auto max-sm:[&>div]:px-2.5">
             <div>
               <small className="text-xs text-muted-foreground">Moves</small>
-              <b className="big block text-xl leading-[1.1]">{run.moves}</b>
+              <b className="my-1 block text-xl leading-[1.1] font-bold tracking-tight">{run.moves}</b>
             </div>
             <div>
               <small className="text-xs text-muted-foreground">Accuracy</small>
-              <b className="big block text-xl leading-[1.1]">{acc}%</b>
+              <b className="my-1 block text-xl leading-[1.1] font-bold tracking-tight">{acc}%</b>
             </div>
             <div>
               <small className="text-xs text-muted-foreground">Mistakes</small>
-              <b className="big block text-xl leading-[1.1]">{run.errors}</b>
+              <b className="my-1 block text-xl leading-[1.1] font-bold tracking-tight">{run.errors}</b>
             </div>
             {cfg.combo && (
               <div>
                 <small className="text-xs text-muted-foreground">Best combo</small>
-                <b className="big block text-xl leading-[1.1]">{run.bestCombo}</b>
+                <b className="my-1 block text-xl leading-[1.1] font-bold tracking-tight">{run.bestCombo}</b>
               </div>
             )}
             <div>
               <small className="text-xs text-muted-foreground">Highest solved</small>
-              <b className="big block text-xl leading-[1.1]">{run.highest || '—'}</b>
+              <b className="my-1 block text-xl leading-[1.1] font-bold tracking-tight">{run.highest || '—'}</b>
             </div>
             <div>
               <small className="text-xs text-muted-foreground">Time per puzzle</small>
-              <b className="big block text-xl leading-[1.1]">
+              <b className="my-1 block text-xl leading-[1.1] font-bold tracking-tight">
                 {run.puzzles.length ? `${(secs / run.puzzles.length).toFixed(1)}s` : '—'}
               </b>
             </div>
@@ -328,12 +329,15 @@ export default function RunView({ kind }: { kind: RunKind }) {
         <Card>
           <h2>Puzzles in this run</h2>
           <p className="mb-2.5 text-sm text-muted-foreground">Open one to replay it at your own pace.</p>
-          <div className="pz-runlist">
+          <div className="flex flex-wrap gap-1.5">
             {run.puzzles.map((p, i) => (
               <Link
                 key={i}
                 to={`/puzzles/p/${p.id}?r=${p.rating}`}
-                className={`pz-rchip ${p.solved ? 'ok' : 'bad'}`}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-full py-0.5 pr-2 pl-1.5 text-xs font-semibold no-underline',
+                  p.solved ? 'bg-ok/15 text-ok' : 'bg-destructive/15 text-destructive',
+                )}
                 title={p.solved ? 'Solved' : 'Missed'}
               >
                 <Icon name={p.solved ? 'check' : 'x'} size="sm" />
@@ -371,15 +375,22 @@ export default function RunView({ kind }: { kind: RunKind }) {
       </div>
       <div className="sidecol">
         <Card>
-          <div className="pz-runhead">
-            <div className="pz-score">
+          <div className="flex items-end justify-between gap-3">
+            <div className="my-3 text-5xl leading-none font-bold tracking-tight max-sm:text-4xl">
               {run.score}
-              <small>solved</small>
+              <small className="ml-2 text-sm font-medium tracking-normal text-muted-foreground">solved</small>
             </div>
             {timed && (
-              <div className={`pz-clock${remaining < 20_000 ? ' low' : ''}`}>
+              <div
+                className={cn(
+                  'relative rounded-xl border border-border bg-muted px-3.5 py-1 text-3xl font-bold tabular-nums max-sm:text-2xl',
+                  remaining < 20_000 && 'border-destructive text-destructive',
+                )}
+              >
                 {fmtClock(remaining)}
-                {bonusFresh && <span className="pz-bonus">+{run.bonus!.ms / 1000}s</span>}
+                {bonusFresh && (
+                  <span className="absolute -top-4.5 right-2 text-sm font-bold text-ok">+{run.bonus!.ms / 1000}s</span>
+                )}
               </div>
             )}
           </div>
@@ -400,9 +411,12 @@ export default function RunView({ kind }: { kind: RunKind }) {
             {puzzle && <span className="text-xs text-muted-foreground"> · rated {puzzle.rating}</span>}
           </p>
           {cfg.combo && (
-            <div className="pz-combo" aria-label={`Combo ${combo}`}>
-              <div className="bar">
-                <i style={{ width: `${Math.min(100, (combo / nextAt) * 100)}%` }} />
+            <div className="grid gap-1" aria-label={`Combo ${combo}`}>
+              <div className="h-2 overflow-hidden rounded-full bg-muted">
+                <i
+                  className="block h-full bg-primary transition-[width] duration-150"
+                  style={{ width: `${Math.min(100, (combo / nextAt) * 100)}%` }}
+                />
               </div>
               <span className="text-xs text-muted-foreground">
                 Combo <b>{combo}</b> · next bonus at {nextAt}
@@ -410,10 +424,10 @@ export default function RunView({ kind }: { kind: RunKind }) {
             </div>
           )}
           {lives !== undefined && (
-            <div className="pz-lives" aria-label={`${lives} lives left`}>
+            <div className="mt-1.5 flex gap-1.5" aria-label={`${lives} lives left`}>
               {Array.from({ length: cfg.lives }, (_, i) => (
-                <span key={i} className={i < lives ? 'on' : ''}>
-                  <Icon name={cfg.lives === 1 ? 'flame' : 'heart'} />
+                <span key={i} className={i < lives ? 'text-destructive' : 'text-border'}>
+                  <Icon name={cfg.lives === 1 ? 'flame' : 'heart'} className="size-5.5" />
                 </span>
               ))}
             </div>
@@ -440,10 +454,16 @@ export default function RunView({ kind }: { kind: RunKind }) {
         </Card>
         <Card>
           <h2>This run</h2>
-          <div className="pz-runlist">
+          <div className="flex flex-wrap gap-1.5">
             {run.puzzles.length ? (
               run.puzzles.map((p, i) => (
-                <span key={i} className={`pz-rchip ${p.solved ? 'ok' : 'bad'}`}>
+                <span
+                  key={i}
+                  className={cn(
+                    'inline-flex items-center gap-1 rounded-full py-0.5 pr-2 pl-1.5 text-xs font-semibold no-underline',
+                    p.solved ? 'bg-ok/15 text-ok' : 'bg-destructive/15 text-destructive',
+                  )}
+                >
                   <Icon name={p.solved ? 'check' : 'x'} size="sm" />
                   {p.rating}
                 </span>

@@ -41,10 +41,13 @@ function Tile({
   stat?: ThemeStat;
 }) {
   return (
-    <Link to={to} className="pz-theme">
-      <b>{name}</b>
-      {desc && <small>{desc}</small>}
-      <span className="meta">
+    <Link
+      to={to}
+      className="flex flex-col gap-1 rounded-xl border border-border bg-card px-3.5 py-3 text-foreground no-underline transition-colors hover:border-primary hover:bg-muted"
+    >
+      <b className="font-semibold">{name}</b>
+      {desc && <small className="text-xs leading-snug text-muted-foreground">{desc}</small>}
+      <span className="mt-auto flex justify-between gap-2 pt-1.5 text-xs text-muted-foreground">
         {count !== undefined && <span>{count.toLocaleString()} puzzles</span>}
         {stat && (
           <span className={stat.pct >= 60 ? 'text-ok' : stat.pct < 40 ? 'text-destructive' : ''}>
@@ -73,7 +76,7 @@ export default function PuzzleThemes() {
       {meta === null && <NotInstalled />}
       <Card>
         <h2>Recommended</h2>
-        <div className="pz-themes">
+        <div className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2.5">
           <Tile
             to="/puzzles/train/mix"
             name="Healthy mix"
@@ -94,7 +97,7 @@ export default function PuzzleThemes() {
         groupsFor(meta.themes).map((g) => (
           <Card key={g.name}>
             <h2>{g.name}</h2>
-            <div className="pz-themes">
+            <div className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2.5">
               {g.themes.map((t) => (
                 <Tile
                   key={t.key}
@@ -144,7 +147,7 @@ export function PuzzleOpenings() {
               aria-label="Filter openings"
             />
           </CardHeader>
-          <div className="pz-themes">
+          <div className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2.5">
             {shown.map((x) => (
               <Tile key={x.k} to={`/puzzles/train/opening:${x.k}`} name={openingName(x.k)} count={x.n} />
             ))}

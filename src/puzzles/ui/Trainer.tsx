@@ -295,12 +295,11 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
       <div className="sidecol">
         <Card
           className={cn(
-            'pz-status',
             finished
               ? clean
-                ? 'ok border-ok'
-                : 'fail border-destructive/60'
-              : st?.status === 'wrong' && 'fail border-destructive/60',
+                ? 'border-ok'
+                : 'border-destructive/60'
+              : st?.status === 'wrong' && 'border-destructive/60',
           )}
         >
           {!puzzle || !st ? (
@@ -309,7 +308,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
             </p>
           ) : finished ? (
             <>
-              <div className="pz-head">
+              <div className="flex items-center gap-3 [&_b]:block [&_b]:font-semibold [&_small]:block [&_small]:text-xs [&_small]:text-muted-foreground">
                 <Tile tone={clean ? 'ok' : 'soft'}>
                   <Icon name={clean ? 'check' : 'eye'} />
                 </Tile>
@@ -355,7 +354,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
             </>
           ) : st.status === 'wrong' ? (
             <>
-              <div className="pz-head">
+              <div className="flex items-center gap-3 [&_b]:block [&_b]:font-semibold [&_small]:block [&_small]:text-xs [&_small]:text-muted-foreground">
                 <Tile tone="danger">
                   <Icon name="x" />
                 </Tile>
@@ -374,7 +373,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
             </>
           ) : (
             <>
-              <div className="pz-head">
+              <div className="flex items-center gap-3 [&_b]:block [&_b]:font-semibold [&_small]:block [&_small]:text-xs [&_small]:text-muted-foreground">
                 <Tile tone="soft">
                   <i className={`side m-0 size-4${color === 'b' ? ' b' : ''}`} />
                 </Tile>
@@ -396,11 +395,11 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
             </>
           )}
           {finished && line.length > 0 && (
-            <div className="pz-line">
+            <div className="mt-3 flex flex-wrap gap-0.5 border-t border-border pt-2.5 text-sm">
               {line.map((m, i) => (
                 <button
                   key={i}
-                  className={`lmv${i === viewIdx ? ' active' : ''}${i === 0 ? ' setup' : ''}`}
+                  className={cn('lmv', i === viewIdx && 'active', i === 0 && 'text-muted-foreground')}
                   onClick={() => setViewIdx(i)}
                 >
                   {moveNumber(puzzle!.fen, i)}

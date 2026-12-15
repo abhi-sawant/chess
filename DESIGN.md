@@ -56,7 +56,7 @@ is `text-sm`, short meta lines are `text-xs`. See CLAUDE.md "Styling" for the la
 - **Buttons:** `Button` (default variant) for the single main action, `variant="outline"` for secondary actions, `variant="danger"` for destructive ones, `variant="link"` for inline links; `asChild` around a `Link` for navigation buttons.
 - **Forms:** `Input`, `Textarea`, `NativeSelect`, `Checkbox`. Overlays: `Dialog`, `Popover`.
 - **Icons:** `lucide-react`, mapped by name in `src/ui/Icon.tsx`. Don't use emoji or Unicode glyphs for controls.
-- **KPI tiles:** `.kpi` is an icon tile, a label, a value and an `em` subline.
+- **KPI tiles:** a `Card` with a `Tile`, a label, a value and a muted subline (see the Overview and Puzzle dashboard).
 
 ## Charts
 - Charts are hand-rolled d3 in `src/charts/`. They read CSS variables only, so they follow the theme.

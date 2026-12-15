@@ -1,3 +1,4 @@
+import { cn } from '@/lib/utils';
 import { Chip } from '@/components/ui/chip';
 import { Tile } from '@/components/ui/tile';
 import { useMemo, useState } from 'react';
@@ -119,51 +120,64 @@ export default function PuzzleDashboard() {
         </ToggleGroup>
       </PageHeader>
       <PuzzleNav />
-      <div className="kpis">
-        <Card className="kpi">
+      <div className="grid grid-cols-4 gap-5 max-[844px]:grid-cols-2 min-[961px]:max-[1124px]:grid-cols-2 max-sm:gap-3">
+        <Card className="flex items-center gap-3.5 max-sm:gap-2.5">
           <Tile size="xl" tone="soft" className="max-sm:size-9.5">
             <Icon name="trophy" />
           </Tile>
           <div>
-            <small>Puzzle rating</small>
-            <div className="v">
+            <small className="block text-xs font-medium text-muted-foreground">Puzzle rating</small>
+            <div className="text-2xl leading-tight font-bold tracking-tight max-sm:text-xl">
               {profile ? Math.round(profile.rating) : '—'}
               {profile && provisional(profile) ? '?' : ''}
             </div>
-            <em className={s.change > 0 ? 'text-ok' : s.change < 0 ? 'text-destructive' : 'text-muted-foreground'}>
+            <em
+              className={cn(
+                'block text-xs font-medium not-italic',
+                s.change > 0 ? 'text-ok' : s.change < 0 ? 'text-destructive' : 'text-muted-foreground',
+              )}
+            >
               {s.change > 0 ? '+' : ''}
               {s.change} this period
             </em>
           </div>
         </Card>
-        <Card className="kpi">
+        <Card className="flex items-center gap-3.5 max-sm:gap-2.5">
           <Tile size="xl" tone="soft" className="max-sm:size-9.5">
             <Icon name="puzzle" />
           </Tile>
           <div>
-            <small>Puzzles played</small>
-            <div className="v">{s.played.toLocaleString()}</div>
-            <em className="text-muted-foreground">{s.solved.toLocaleString()} solved</em>
+            <small className="block text-xs font-medium text-muted-foreground">Puzzles played</small>
+            <div className="text-2xl leading-tight font-bold tracking-tight max-sm:text-xl">
+              {s.played.toLocaleString()}
+            </div>
+            <em className="block text-xs font-medium text-muted-foreground not-italic">
+              {s.solved.toLocaleString()} solved
+            </em>
           </div>
         </Card>
-        <Card className="kpi">
+        <Card className="flex items-center gap-3.5 max-sm:gap-2.5">
           <Tile size="xl" tone="soft" className="max-sm:size-9.5">
             <Icon name="target" />
           </Tile>
           <div>
-            <small>Solved cleanly</small>
-            <div className="v">{s.pct}%</div>
-            <em className="text-muted-foreground">no hints, first try</em>
+            <small className="block text-xs font-medium text-muted-foreground">Solved cleanly</small>
+            <div className="text-2xl leading-tight font-bold tracking-tight max-sm:text-xl">{s.pct}%</div>
+            <em className="block text-xs font-medium text-muted-foreground not-italic">no hints, first try</em>
           </div>
         </Card>
-        <Card className="kpi">
+        <Card className="flex items-center gap-3.5 max-sm:gap-2.5">
           <Tile size="xl" tone="soft" className="max-sm:size-9.5">
             <Icon name="bars" />
           </Tile>
           <div>
-            <small>Performance</small>
-            <div className="v">{s.played ? s.perf : '—'}</div>
-            <em className="text-muted-foreground">rating of the puzzles you solve</em>
+            <small className="block text-xs font-medium text-muted-foreground">Performance</small>
+            <div className="text-2xl leading-tight font-bold tracking-tight max-sm:text-xl">
+              {s.played ? s.perf : '—'}
+            </div>
+            <em className="block text-xs font-medium text-muted-foreground not-italic">
+              rating of the puzzles you solve
+            </em>
           </div>
         </Card>
       </div>
@@ -243,14 +257,18 @@ export function PuzzleHistory() {
           />
         </Card>
       )}
-      <div className="pz-history">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3.5">
         {rows.slice(0, limit).map((a) => {
           const fen = afterSetup(a.fen, a.firstMove);
           const ok = a.solved && !a.hinted;
           const delta =
             a.ratingAfter !== undefined && a.ratingBefore !== undefined ? a.ratingAfter - a.ratingBefore : undefined;
           return (
-            <Link key={a.id} to={`/puzzles/p/${a.puzzleId}?r=${a.puzzleRating}`} className="card pz-hitem">
+            <Link
+              key={a.id}
+              to={`/puzzles/p/${a.puzzleId}?r=${a.puzzleRating}`}
+              className="grid gap-2 rounded-2xl border border-border bg-card p-3 text-card-foreground no-underline shadow-card hover:border-primary [&_.mini]:aspect-square [&_.mini]:h-auto [&_.mini]:w-full"
+            >
               <MiniBoard
                 fen={fen}
                 flip={fen.split(' ')[1] === 'b'}

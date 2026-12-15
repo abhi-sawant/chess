@@ -13,6 +13,15 @@
 @import './styles.css' layer(legacy);
 @import 'tw-animate-css';
 
+/* shadcn convention: a bare `border` utility uses the theme line colour, not currentColor. */
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-border);
+  }
+}
+
 /*
   Preflight compat: the old sheet was written against the browser's default styles, which Preflight resets.
   These put back only what the screens relied on (found by diffing computed styles page by page), so adopting
