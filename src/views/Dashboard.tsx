@@ -5,6 +5,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { Card, CardHeader } from '@/components/ui/card';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { EmptyState, PageHeader } from '@/components/page-header';
@@ -55,6 +56,9 @@ const PLATFORM_INK: Record<Platform, string> = {
   lichess: 'var(--plat-lichess)',
   other: 'var(--plat-other)',
 };
+const DELTA = 'inline-flex items-center gap-1 rounded-full bg-hero-line px-2.5 py-0.5 text-sm font-semibold';
+const STAT_ROW = 'flex justify-between border-t border-hero-line pt-2.25';
+const KPI_LABEL = 'block text-xs font-medium text-muted-foreground';
 const games_ = (n: number) => `${int(n)} game${n === 1 ? '' : 's'}`;
 
 function daysAgo(n: number) {
@@ -107,7 +111,7 @@ function ContinueCard({ mine, queue }: { mine: GameFact[]; queue: GameFact[] }) 
       );
     const errs = ERR.filter((c) => sum.counts[c]);
     return (
-      <Card className="continue">
+      <Card className="grid grid-cols-[176px_minmax(0,1fr)] gap-4.5 max-sm:grid-cols-[minmax(0,1fr)]">
         <MiniBoard
           fen={worst?.fenAfter ?? built.moves.at(-1)?.fenAfter ?? ''}
           flip={side === 'b'}
@@ -116,19 +120,19 @@ function ContinueCard({ mine, queue }: { mine: GameFact[]; queue: GameFact[] }) 
           bad={!!worst && ERR.includes(worst.cls)}
         />
         <div>
-          <h3>Last review: vs {last.opponent}</h3>
+          <h3 className="m-0 text-base font-semibold">Last review: vs {last.opponent}</h3>
           <p className="text-xs text-muted-foreground">
             {last.opening.name} · you {last.myResult === 'win' ? 'won' : last.myResult === 'loss' ? 'lost' : 'drew'} as{' '}
             {last.myColor} · {PLATFORM_LABEL[last.platform]} · {shortDate(last.playedAt)}
           </p>
-          <div className="acc">
+          <div className="my-3 flex gap-4.5">
             <div>
-              <b>{sum.accuracy.toFixed(1)}</b>
-              <span>your accuracy</span>
+              <b className="block text-2xl font-bold tracking-tight">{sum.accuracy.toFixed(1)}</b>
+              <span className="text-xs text-muted-foreground">your accuracy</span>
             </div>
             <div>
-              <b>{opp.accuracy.toFixed(1)}</b>
-              <span>opponent</span>
+              <b className="block text-2xl font-bold tracking-tight">{opp.accuracy.toFixed(1)}</b>
+              <span className="text-xs text-muted-foreground">opponent</span>
             </div>
           </div>
           {errs.length > 0 && (
@@ -169,10 +173,10 @@ function ContinueCard({ mine, queue }: { mine: GameFact[]; queue: GameFact[] }) 
   }
   if (todo && todoFen) {
     return (
-      <Card className="continue">
+      <Card className="grid grid-cols-[176px_minmax(0,1fr)] gap-4.5 max-sm:grid-cols-[minmax(0,1fr)]">
         <MiniBoard fen={todoFen.fen} flip={todo.myColor === 'black'} from={todoFen.from} to={todoFen.to} />
         <div>
-          <h3>Review your latest loss</h3>
+          <h3 className="m-0 text-base font-semibold">Review your latest loss</h3>
           <p className="text-xs text-muted-foreground">
             vs {todo.opponent} · {todo.opening.name} · {PLATFORM_LABEL[todo.platform]} · {shortDate(todo.playedAt)}
           </p>
@@ -380,30 +384,35 @@ export default function Dashboard() {
         </Card>
       ) : (
         <>
-          <div className="ov-r1">
+          <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-5 max-[1180px]:grid-cols-[minmax(0,1fr)]">
             <Card
               role="region"
               aria-label="Rating"
-              className="hero ratingcard border-0 bg-hero px-6 pt-5.5 pb-3.5 text-hero-foreground"
+              className="hero grid grid-cols-[190px_minmax(0,1fr)] gap-4.5 border-0 bg-hero px-6 pt-5.5 pb-3.5 text-hero-foreground max-sm:grid-cols-[minmax(0,1fr)]"
             >
               <div>
-                <small className="capitalize">{rc ?? 'Rating'} rating</small>
+                <small className="text-hero-muted capitalize">{rc ?? 'Rating'} rating</small>
                 {multiSite ? (
-                  <div className="sites">
+                  <div className="mt-3 grid gap-3.5">
                     {byPlatform.map((p) => (
-                      <div key={p.platform} className="site">
-                        <span className="who">
-                          <i style={{ background: PLATFORM_INK[p.platform] }} />
+                      <div
+                        key={p.platform}
+                        className="grid grid-cols-[auto_1fr] items-center gap-x-2.5 gap-y-0.5 border-t border-hero-line pt-3 first:border-t-0 first:pt-0"
+                      >
+                        <span className="col-span-full flex items-center gap-2 text-sm font-semibold">
+                          <i className="h-0.75 w-3.5 rounded-xs" style={{ background: PLATFORM_INK[p.platform] }} />
                           {p.label}
                         </span>
-                        <div className="num">{p.summary ? int(p.summary.now) : '–'}</div>
+                        <div className="m-0 text-4xl leading-none font-bold tracking-tight">
+                          {p.summary ? int(p.summary.now) : '–'}
+                        </div>
                         {p.summary && (
-                          <span className="delta">
+                          <span className={cn(DELTA, 'justify-self-start')}>
                             <Icon name={p.summary.change >= 0 ? 'up' : 'down'} size="sm" />
                             {signed(p.summary.change)}
                           </span>
                         )}
-                        <span className="meta">
+                        <span className="col-span-full text-xs text-hero-muted">
                           Peak {p.summary ? int(p.summary.peak) : '–'} · {games_(p.games)}
                         </span>
                       </div>
@@ -411,24 +420,26 @@ export default function Dashboard() {
                   </div>
                 ) : (
                   <>
-                    <div className="num">{byPlatform[0]?.summary ? int(byPlatform[0].summary.now) : '–'}</div>
+                    <div className="my-2.5 text-5xl leading-none font-bold tracking-tight max-sm:text-4xl">
+                      {byPlatform[0]?.summary ? int(byPlatform[0].summary.now) : '–'}
+                    </div>
                     {byPlatform[0]?.summary && (
-                      <span className="delta">
+                      <span className={DELTA}>
                         <Icon name={byPlatform[0].summary.change >= 0 ? 'up' : 'down'} size="sm" />
                         {signed(byPlatform[0].summary.change)} in view
                       </span>
                     )}
-                    <div className="stats">
-                      <div>
-                        <span>Peak</span>
+                    <div className="mt-5.5 grid gap-2.5">
+                      <div className={STAT_ROW}>
+                        <span className="text-hero-muted">Peak</span>
                         <b>{byPlatform[0]?.summary ? int(byPlatform[0].summary.peak) : '–'}</b>
                       </div>
-                      <div>
-                        <span>From peak</span>
+                      <div className={STAT_ROW}>
+                        <span className="text-hero-muted">From peak</span>
                         <b>{byPlatform[0]?.summary ? signed(byPlatform[0].summary.belowPeak) : '–'}</b>
                       </div>
-                      <div>
-                        <span>Games</span>
+                      <div className={STAT_ROW}>
+                        <span className="text-hero-muted">Games</span>
                         <b>{int(byPlatform[0]?.games ?? 0)}</b>
                       </div>
                     </div>
@@ -437,7 +448,7 @@ export default function Dashboard() {
               </div>
               <div className="min-w-0">
                 {classes.length > 1 && (
-                  <div className="tc">
+                  <div className="mb-1 flex justify-end">
                     <ToggleGroup
                       type="single"
                       value={rc ?? ''}
@@ -470,49 +481,55 @@ export default function Dashboard() {
             <ContinueCard mine={mine} queue={queue} />
           </div>
 
-          <div className="kpis">
-            <Card className="kpi">
+          <div className="grid grid-cols-4 gap-5 max-[844px]:grid-cols-2 min-[961px]:max-[1124px]:grid-cols-2 max-sm:gap-3">
+            <Card className="flex items-center gap-3.5 max-sm:gap-2.5">
               <Tile size="xl" tone="soft" className="max-sm:size-9.5">
                 <Icon name="bars" />
               </Tile>
               <div>
-                <small>Games played</small>
-                <span className="v">{int(sum.games)}</span>
-                <em className="text-xs text-muted-foreground">
+                <small className={KPI_LABEL}>Games played</small>
+                <span className="text-2xl leading-tight font-bold tracking-tight max-sm:text-xl">{int(sum.games)}</span>
+                <em className="block text-xs font-medium text-muted-foreground not-italic">
                   {int(sum.wins)}W · {int(sum.draws)}D · {int(sum.losses)}L
                 </em>
               </div>
             </Card>
-            <Card className="kpi">
+            <Card className="flex items-center gap-3.5 max-sm:gap-2.5">
               <Tile size="xl" tone="soft" className="max-sm:size-9.5">
                 <Icon name="trophy" />
               </Tile>
               <div>
-                <small>Win rate</small>
-                <span className="v">{pct(sum.winPct)}</span>
-                <em className="text-xs text-muted-foreground">
+                <small className={KPI_LABEL}>Win rate</small>
+                <span className="text-2xl leading-tight font-bold tracking-tight max-sm:text-xl">
+                  {pct(sum.winPct)}
+                </span>
+                <em className="block text-xs font-medium text-muted-foreground not-italic">
                   Score {pct(sum.games ? ((sum.wins + sum.draws / 2) / sum.games) * 100 : 0)}
                 </em>
               </div>
             </Card>
-            <Card className="kpi">
+            <Card className="flex items-center gap-3.5 max-sm:gap-2.5">
               <Tile size="xl" tone="soft" className="max-sm:size-9.5">
                 <Icon name="clock" />
               </Tile>
               <div>
-                <small>Lost on time</small>
-                <span className="v">{sum.losses ? pct((lossTime / sum.losses) * 100) : '–'}</span>
-                <em className="text-xs text-muted-foreground">of losses</em>
+                <small className={KPI_LABEL}>Lost on time</small>
+                <span className="text-2xl leading-tight font-bold tracking-tight max-sm:text-xl">
+                  {sum.losses ? pct((lossTime / sum.losses) * 100) : '–'}
+                </span>
+                <em className="block text-xs font-medium text-muted-foreground not-italic">of losses</em>
               </div>
             </Card>
-            <Card className="kpi">
+            <Card className="flex items-center gap-3.5 max-sm:gap-2.5">
               <Tile size="xl" tone="soft" className="max-sm:size-9.5">
                 <Icon name="target" />
               </Tile>
               <div>
-                <small>Reviewed</small>
-                <span className="v">{int(games.filter((g) => g.reviewed).length)}</span>
-                <em className="text-xs text-muted-foreground">games</em>
+                <small className={KPI_LABEL}>Reviewed</small>
+                <span className="text-2xl leading-tight font-bold tracking-tight max-sm:text-xl">
+                  {int(games.filter((g) => g.reviewed).length)}
+                </span>
+                <em className="block text-xs font-medium text-muted-foreground not-italic">games</em>
               </div>
             </Card>
           </div>

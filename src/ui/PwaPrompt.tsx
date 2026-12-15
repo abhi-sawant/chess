@@ -3,6 +3,13 @@ import { applyUpdate, dismissOfflineReady, dismissUpdate, usePwa } from '../pwa/
 import { useBulkReview } from '../review/bulkReview';
 import Icon from './Icon';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+
+const BAR = cn(
+  'fixed bottom-[calc(16px+env(safe-area-inset-bottom))] left-1/2 z-70 flex max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-3',
+  'rounded-full border border-border bg-card py-2 pr-2 pl-4 shadow-pop',
+  'animate-in duration-200 fade-in slide-in-from-bottom-2 motion-reduce:animate-none',
+);
 
 /** Bottom pill for service worker events: a new version waiting, or the app becoming available offline. */
 export default function PwaPrompt() {
@@ -18,9 +25,14 @@ export default function PwaPrompt() {
 
   if (pwa.needRefresh) {
     return (
-      <div className="pwabar" role="status">
-        <Icon name="retry" />
-        <span>A new version is ready.{busy && <small>Reloading stops the bulk review in progress.</small>}</span>
+      <div className={BAR} role="status">
+        <Icon name="retry" className="flex-none text-primary" />
+        <span className="grid font-medium">
+          A new version is ready.
+          {busy && (
+            <small className="font-normal text-muted-foreground">Reloading stops the bulk review in progress.</small>
+          )}
+        </span>
         <Button variant="outline" className="rounded-full" onClick={dismissUpdate}>
           Later
         </Button>
@@ -32,9 +44,9 @@ export default function PwaPrompt() {
   }
   if (pwa.offlineReady) {
     return (
-      <div className="pwabar" role="status">
-        <Icon name="check" />
-        <span>Ready to work offline.</span>
+      <div className={BAR} role="status">
+        <Icon name="check" className="flex-none text-primary" />
+        <span className="grid font-medium">Ready to work offline.</span>
         <Button
           variant="outline"
           size="icon"

@@ -388,7 +388,12 @@ export default function ImportView() {
           <code>games-data.json</code>. Games already in your library are skipped.
         </p>
         <div
-          className={`drop${over ? ' over' : ''}`}
+          className={cn(
+            'rounded-2xl border-[1.5px] border-dashed bg-muted px-6 py-8 text-center text-muted-foreground transition-[border-color,background-color] duration-150',
+            over
+              ? 'border-primary bg-accent text-foreground'
+              : 'border-[color-mix(in_srgb,var(--muted)_45%,var(--line))]',
+          )}
           onDragOver={(e) => {
             e.preventDefault();
             setOver(true);

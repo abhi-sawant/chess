@@ -133,9 +133,16 @@ export default function Settings() {
         )}
         <div className="mb-2.5 flex flex-wrap items-center gap-2.5">
           {usernames?.map((u) => (
-            <span key={`${u.platform}:${u.name}`} className="userchip">
+            <span
+              key={`${u.platform}:${u.name}`}
+              className="inline-flex items-center gap-2 rounded-full border border-border bg-muted py-1 pr-1.5 pl-3 font-medium"
+            >
               {u.name} <span className="text-xs text-muted-foreground">{PLATFORM_LABEL[u.platform]}</span>
-              <button aria-label={`Remove ${u.name}`} onClick={() => void save(usernames.filter((x) => x !== u))}>
+              <button
+                className="size-5.5 rounded-full border-0 bg-transparent p-0 text-muted-foreground"
+                aria-label={`Remove ${u.name}`}
+                onClick={() => void save(usernames.filter((x) => x !== u))}
+              >
                 <Icon name="x" size="sm" />
               </button>
             </span>
@@ -191,14 +198,14 @@ export default function Settings() {
       <Card>
         <h2>Game review</h2>
         <div className="grid gap-2">
-          <label className="row">
+          <label className="flex flex-nowrap items-start gap-2.5">
             <Checkbox checked={ui.sounds} onCheckedChange={(v) => setUi({ sounds: v === true })} /> Move sounds
           </label>
-          <label className="row">
+          <label className="flex flex-nowrap items-start gap-2.5">
             <Checkbox checked={ui.arrows} onCheckedChange={(v) => setUi({ arrows: v === true })} /> Show best-move
             arrows on the board
           </label>
-          <label className="row">
+          <label className="flex flex-nowrap items-start gap-2.5">
             <Checkbox checked={ui.badges} onCheckedChange={(v) => setUi({ badges: v === true })} /> Show move
             classification badges on the board
           </label>
@@ -207,11 +214,11 @@ export default function Settings() {
             lichess.org, never your games or usernames. If the explorer asks for a Lichess API token, add it in the
             Lichess sync card on the Import page.
           </p>
-          <label className="row">
+          <label className="flex flex-nowrap items-start gap-2.5">
             <Checkbox checked={ui.explorer} onCheckedChange={(v) => setUi({ explorer: v === true })} /> Opening explorer
             (Masters and Lichess databases)
           </label>
-          <label className="row">
+          <label className="flex flex-nowrap items-start gap-2.5">
             <Checkbox checked={ui.tablebase} onCheckedChange={(v) => setUi({ tablebase: v === true })} /> Endgame
             tablebase (7 pieces or fewer)
           </label>

@@ -57,8 +57,8 @@ export default function FirstSyncDialog() {
 
   return (
     <Dialog open onOpenChange={(o) => !o && showFirstSync(false)}>
-      <DialogContent showCloseButton={false} className="fsync gap-4.5 sm:max-w-120" aria-describedby="fsync-desc">
-        <div className="fsync-head">
+      <DialogContent showCloseButton={false} className="gap-4.5 sm:max-w-120" aria-describedby="fsync-desc">
+        <div className="flex items-center gap-3.5">
           <Tile size="xl" tone={fs.finishedAt ? 'solid' : 'soft'}>
             <Icon name={fs.finishedAt ? 'check' : 'cloud'} />
           </Tile>
@@ -67,47 +67,57 @@ export default function FirstSyncDialog() {
               {fs.finishedAt ? 'Your data is on this browser' : 'Bringing your data to this browser'}
             </DialogTitle>
             <DialogDescription id="fsync-desc" asChild>
-              <small>{account.email}</small>
+              <small className="text-sm text-muted-foreground">{account.email}</small>
             </DialogDescription>
           </div>
         </div>
 
-        <ul className="fsync-kinds" aria-label="In your cloud copy">
+        <ul
+          className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(96px,1fr))] gap-2 p-0"
+          aria-label="In your cloud copy"
+        >
           {KINDS.filter((k) => (u.kinds[k.kind] ?? 0) > 0).map((k) => {
             const n = u.kinds[k.kind]!;
             return (
-              <li key={k.kind}>
-                <Icon name={k.icon} />
-                <b>{n.toLocaleString()}</b>
-                <small>{n === 1 ? k.one : k.many}</small>
+              <li
+                key={k.kind}
+                className="grid grid-cols-[auto_1fr] items-center gap-x-2 rounded-xl bg-accent px-3 py-2.5"
+              >
+                <Icon name={k.icon} className="row-span-2 text-primary" />
+                <b className="text-lg leading-tight font-bold tracking-tight tabular-nums">{n.toLocaleString()}</b>
+                <small className="text-xs text-muted-foreground">{n === 1 ? k.one : k.many}</small>
               </li>
             );
           })}
         </ul>
 
-        <div className="fsync-size">
-          <span>
-            <small>Download</small>
-            <b>{formatSize(downloadChars(u))}</b>
+        <div className="flex gap-7">
+          <span className="grid">
+            <small className="text-xs tracking-wide text-muted-foreground uppercase">Download</small>
+            <b className="text-base tabular-nums">{formatSize(downloadChars(u))}</b>
           </span>
-          <span>
-            <small>{fs.finishedAt ? 'Took' : 'Estimated time'}</small>
-            <b>{fs.finishedAt ? formatDuration(elapsed / 1000).replace('about ', '') : formatDuration(fs.estimate)}</b>
+          <span className="grid">
+            <small className="text-xs tracking-wide text-muted-foreground uppercase">
+              {fs.finishedAt ? 'Took' : 'Estimated time'}
+            </small>
+            <b className="text-base tabular-nums">
+              {fs.finishedAt ? formatDuration(elapsed / 1000).replace('about ', '') : formatDuration(fs.estimate)}
+            </b>
           </span>
         </div>
 
-        <div className="fsync-progress">
+        <div className="grid gap-2">
           <div
-            className="fsync-bar"
+            className="h-2 overflow-hidden rounded-full bg-muted"
             role="progressbar"
             aria-valuenow={pct}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-label="Download progress"
           >
-            <i style={{ width: `${pct}%` }} />
+            <i className="block h-full bg-primary transition-[width] duration-300" style={{ width: `${pct}%` }} />
           </div>
-          <div className="fsync-line">
+          <div className="flex flex-wrap justify-between gap-3 text-sm tabular-nums">
             <span className={failed ? 'text-destructive' : undefined}>{status}</span>
             {running && !failed && !pushing && (
               <span className="text-muted-foreground">
@@ -118,13 +128,13 @@ export default function FirstSyncDialog() {
         </div>
 
         {!fs.finishedAt && (
-          <p className="fsync-note text-muted-foreground">
+          <p className="m-0 text-sm text-muted-foreground">
             You can keep using the app while this runs. Games, stats and reviews fill in as they arrive. Keep this tab
             open until it finishes; if it closes, the download picks up where it stopped.
           </p>
         )}
 
-        <div className="fsync-actions flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center justify-end gap-2.5">
           {failed && (
             <Button variant="outline" onClick={() => void syncNow()}>
               Try again

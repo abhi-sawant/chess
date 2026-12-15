@@ -44,10 +44,10 @@ export default function BulkReviewStatus() {
       if (r.queued === 0) await db.settings.delete('bulkQueue');
     };
     return (
-      <div className="bulkstat">
+      <div className="relative">
         <Button
           variant="outline"
-          className="h-10 rounded-xl"
+          className="h-10 rounded-xl text-sm whitespace-nowrap"
           onClick={() => void resume()}
           title="Continue the bulk review that was interrupted"
         >
@@ -82,14 +82,14 @@ export default function BulkReviewStatus() {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <div className="bulkstat">
+      <div className="relative">
         <PopoverTrigger asChild>
-          <Button variant="outline" className="h-10 rounded-xl" title="Bulk review progress">
+          <Button variant="outline" className="h-10 rounded-xl text-sm whitespace-nowrap" title="Bulk review progress">
             <Icon name="cpu" />
             <span>{label}</span>
             {running && (
-              <span className="bar" aria-hidden="true">
-                <i style={{ width: `${pct}%` }} />
+              <span className="h-1.5 w-18 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                <i className="block h-full bg-primary transition-[width] duration-300" style={{ width: `${pct}%` }} />
               </span>
             )}
           </Button>
@@ -98,7 +98,7 @@ export default function BulkReviewStatus() {
           align="end"
           sideOffset={6}
           aria-label="Bulk review"
-          className="bulkpop grid w-80 max-w-[calc(100vw-24px)] gap-2 rounded-xl p-3.5 text-[13px] shadow-pop"
+          className="grid w-80 max-w-[calc(100vw-24px)] gap-2 rounded-xl p-3.5 text-sm shadow-pop"
         >
           <b>
             {running ? `Bulk review · ${pct}%` : s.finished?.cancelled ? 'Bulk review stopped' : 'Bulk review finished'}
@@ -109,9 +109,9 @@ export default function BulkReviewStatus() {
           </span>
           {running && <progress value={pct} max={100} className="w-full" />}
           {activeIds.length > 0 && (
-            <ul>
+            <ul className="m-0 grid max-h-45 list-none gap-1 overflow-auto p-0">
               {activeIds.map((id) => (
-                <li key={id}>
+                <li key={id} className="flex justify-between gap-2">
                   <Link to={`/game/${id}/review`} onClick={() => setOpen(false)}>
                     {names[id] ?? 'Game'}
                   </Link>
@@ -127,9 +127,9 @@ export default function BulkReviewStatus() {
           {s.failed.length > 0 && (
             <>
               <span className="text-destructive">{s.failed.length} failed</span>
-              <ul>
+              <ul className="m-0 grid max-h-45 list-none gap-1 overflow-auto p-0">
                 {s.failed.map((f) => (
-                  <li key={f.id}>
+                  <li key={f.id} className="flex justify-between gap-2">
                     <Link to={`/game/${f.id}/review`} onClick={() => setOpen(false)}>
                       {names[f.id] ?? 'Game'}
                     </Link>

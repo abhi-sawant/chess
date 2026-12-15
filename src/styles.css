@@ -749,86 +749,7 @@ tr.sel td {
   border-radius: 999px;
   box-shadow: var(--shadow-pop);
 }
-.pwabar {
-  position: fixed;
-  z-index: 70;
-  left: 50%;
-  bottom: calc(16px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  max-width: calc(100vw - 24px);
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 8px 8px 16px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  box-shadow: var(--shadow-pop);
-  animation: pwa-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.pwabar > svg {
-  color: var(--accent);
-  flex: none;
-}
-.pwabar span {
-  display: grid;
-  font-weight: 500;
-}
-.pwabar small {
-  color: var(--muted);
-  font-weight: 400;
-}
-@keyframes pwa-in {
-  from {
-    opacity: 0;
-    transform: translate(-50%, 8px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .pwabar {
-    animation: none;
-  }
-}
 /* topbar bulk review progress */
-.bulkstat {
-  position: relative;
-}
-.bulkstat > button {
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 40px;
-  border-radius: 12px;
-  font-size: 13px;
-}
-.bulkstat .bar {
-  width: 72px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--sunken);
-  overflow: hidden;
-}
-.bulkstat .bar i {
-  display: block;
-  height: 100%;
-  background: var(--accent);
-  transition: width 0.3s;
-}
-.bulkpop ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 4px;
-  max-height: 180px;
-  overflow: auto;
-}
-.bulkpop li {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-}
 .eco {
   display: inline-grid;
   place-items: center;
@@ -1137,102 +1058,12 @@ a.ev:hover b {
 }
 
 /* ---------- overview ---------- */
-.ov-r1 {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-  gap: 20px;
-}
 .ov-r3 {
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
   gap: 20px;
 }
-.ratingcard {
-  display: grid;
-  grid-template-columns: 190px minmax(0, 1fr);
-  gap: 18px;
-  padding: 22px 24px 14px;
-}
-.ratingcard .num {
-  font-size: 52px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  line-height: 1;
-  margin: 10px 0 10px;
-}
-.ratingcard .delta {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: var(--hero-line);
-  border-radius: 999px;
-  padding: 2px 10px;
-  font-weight: 600;
-  font-size: 13px;
-}
 /* one block per site when ratings from several sites are shown */
-.ratingcard .sites {
-  display: grid;
-  gap: 14px;
-  margin-top: 12px;
-}
-.ratingcard .site {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  column-gap: 10px;
-  row-gap: 2px;
-  border-top: 1px solid var(--hero-line);
-  padding-top: 12px;
-}
-.ratingcard .site:first-child {
-  border-top: 0;
-  padding-top: 0;
-}
-.ratingcard .site .who {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
-  font-size: 13px;
-}
-.ratingcard .site .who i {
-  width: 14px;
-  height: 3px;
-  border-radius: 2px;
-}
-.ratingcard .site .delta {
-  justify-self: start;
-}
-.ratingcard .site .num {
-  font-size: 34px;
-  margin: 0;
-}
-.ratingcard .site .meta {
-  grid-column: 1 / -1;
-  color: var(--hero-muted);
-  font-size: 12px;
-}
-.ratingcard .stats {
-  display: grid;
-  gap: 10px;
-  margin-top: 22px;
-}
-.ratingcard .stats div {
-  display: flex;
-  justify-content: space-between;
-  border-top: 1px solid var(--hero-line);
-  padding-top: 9px;
-}
-.ratingcard .stats span {
-  color: var(--hero-muted);
-}
-.ratingcard .tc {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 4px;
-}
 .continue {
   display: grid;
   grid-template-columns: 176px minmax(0, 1fr);
@@ -1343,7 +1174,6 @@ a.ev:hover b {
   .hide-md {
     display: none !important;
   }
-  .ov-r1,
   .ov-r3 {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1361,14 +1191,8 @@ a.ev:hover b {
   }
 }
 @media (max-width: 640px) {
-  .ratingcard {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .continue {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .ratingcard .num {
-    font-size: 44px;
   }
   h1 {
     font-size: 21px;
@@ -1421,25 +1245,6 @@ a.ev:hover b {
   color: var(--muted);
   display: block;
   font-size: 12.5px;
-}
-.userchip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 6px 4px 12px;
-  border-radius: 999px;
-  background: var(--sunken);
-  border: 1px solid var(--line);
-  font-weight: 500;
-}
-.userchip button {
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border-radius: 50%;
-  border: 0;
-  background: none;
-  color: var(--muted);
 }
 .stat3 {
   display: grid;
@@ -2472,101 +2277,3 @@ button.on {
 }
 
 /* first sync on a new browser (ui/FirstSyncDialog.tsx) */
-.fsync {
-  max-width: 480px;
-  width: 100%;
-  display: grid;
-  gap: 18px;
-}
-.fsync-head {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.fsync-head h2 {
-  margin: 0;
-}
-.fsync-head small {
-  color: var(--muted);
-  font-size: 13px;
-}
-.fsync-kinds {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
-  gap: 8px;
-}
-.fsync-kinds li {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: 8px;
-  align-items: center;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--soft);
-}
-.fsync-kinds li .ico {
-  grid-row: span 2;
-  color: var(--accent);
-}
-.fsync-kinds b {
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-}
-.fsync-kinds small {
-  color: var(--muted);
-  font-size: 12px;
-}
-.fsync-size {
-  display: flex;
-  gap: 28px;
-}
-.fsync-size span {
-  display: grid;
-}
-.fsync-size small {
-  color: var(--muted);
-  font-size: 11.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.fsync-size b {
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
-}
-.fsync-progress {
-  display: grid;
-  gap: 8px;
-}
-.fsync-bar {
-  height: 8px;
-  border-radius: 999px;
-  background: var(--sunken);
-  overflow: hidden;
-}
-.fsync-bar i {
-  display: block;
-  height: 100%;
-  background: var(--accent);
-  transition: width 0.3s;
-}
-.fsync-line {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-.fsync-note {
-  margin: 0;
-  font-size: 13px;
-}
-.fsync-actions {
-  justify-content: flex-end;
-}

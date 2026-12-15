@@ -300,7 +300,7 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
 - Primitives in use: `Button` (variants `default`, `outline` = the plain button, `danger`, `link`, `ghost`; wrap a
   router `Link` with `asChild`), `Input`, `Textarea`, `NativeSelect` (a styled native `<select>`, kept native on purpose:
   phones get their own picker, and empty-string option values work) and `Checkbox` (Radix, `checked` can be
-  `'indeterminate'`). Legacy rules that target a button by context (`.controls button`, `.pwabar button`, ...) lose to
+  `'indeterminate'`). Legacy rules that target a button by context (`.controls button`, ...) lose to
   the Button utilities, so size those with classes on the Button instead. Left raw on purpose: buttons with legacy
   widget classes (`chip`, `seg`, `tabs`, `pg`, `nav`, `iconbtn`, `mv`), selects inside `.chip`, radios and file inputs.
 - Layout: `Card` (`flush` for edge-to-edge tables) + `CardHeader`, `PageHeader` and `EmptyState` (`components/page-header.tsx`)
@@ -311,11 +311,11 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
 - Also in use: `ToggleGroup` (segmented control; guard `onValueChange` with `v &&` so a click can't clear a single
   choice), `Tabs` / `TabsList` / `TabsTrigger` (no `TabsContent`: the panel is rendered by the page) and `Badge` (variants
   `win`, `loss`, `draw`, `tag`). A legacy class that sets a background, border, shadow or padding on a `Card` (`hero`,
-  `ratingcard`, `retry`, `pz-status`) loses to the Card's own utilities, so restate those as utilities on the Card.
+  `retry`, `pz-status`) loses to the Card's own utilities, so restate those as utilities on the Card.
 - Also: `Chip` / `ChipSelect` / `chipClass` (filter pills; `on` fills the active one, `asChild` wraps a `Link`; a router `NavLink` uses `chipClass(isActive)`), `Tile` (icon square; sizes `md`/`lg`/`xl`, tones `muted`/`soft`/`solid`/`danger`/`ok`). The `.chips`, `.chip`, `.pg`, `.pager`, `.tile` (except the sidebar's), `.iconbtn` link and `.syncstat` rules are gone. Icon-only buttons are `Button size="icon"`.
 - Overlays: `Dialog` (the bulk-review and first-sync dialogs; Radix gives focus trap, Escape and outside click) and
   `Popover` (the top-bar bulk-review status). Content is portalled to `body`, so legacy selectors scoped to a parent
-  (`.bulkstat .pop ...`) can't reach it: style it with classes on the content.
+  (`.parent .popup ...`) can't reach it: style it with classes on the content.
 - Icons: `lucide-react`. `ui/Icon.tsx` maps the app's semantic icon names (`overview`, `chevron`, `cloud`, ... they are
   data in the nav, puzzle modes and sync kinds) to Lucide glyphs; add a new name there. The `.ico` classes in
   `styles.css` still size and stroke them until the call sites move to `size-*` utilities.
