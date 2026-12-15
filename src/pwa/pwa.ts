@@ -27,12 +27,24 @@ export interface PwaState {
 const UPDATE_CHECK_MS = 60 * 60 * 1000;
 
 const standalone = () =>
-  matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  matchMedia('(display-mode: standalone)').matches ||
+  (navigator as Navigator & { standalone?: boolean }).standalone === true;
+const isIos = () =>
+  /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-let state: PwaState = { needRefresh: false, offlineReady: false, canInstall: false, installed: false, iosManual: false, persisted: null };
+let state: PwaState = {
+  needRefresh: false,
+  offlineReady: false,
+  canInstall: false,
+  installed: false,
+  iosManual: false,
+  persisted: null,
+};
 const subs = new Set<() => void>();
-const set = (patch: Partial<PwaState>) => { state = { ...state, ...patch }; subs.forEach((f) => f()); };
+const set = (patch: Partial<PwaState>) => {
+  state = { ...state, ...patch };
+  subs.forEach((f) => f());
+};
 
 let deferred: BeforeInstallPromptEvent | null = null;
 let updateSW: ((reload?: boolean) => Promise<void>) | null = null;
@@ -50,7 +62,9 @@ export function startPwa() {
     onRegisteredSW(_url, reg) {
       if (!reg) return;
       // Long-lived tabs and installed windows would otherwise only see a new build on the next cold start.
-      setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine) void reg.update(); }, UPDATE_CHECK_MS);
+      setInterval(() => {
+        if (document.visibilityState === 'visible' && navigator.onLine) void reg.update();
+      }, UPDATE_CHECK_MS);
     },
   });
 
@@ -66,7 +80,10 @@ export function startPwa() {
   });
   matchMedia('(display-mode: standalone)').addEventListener('change', () => set({ installed: standalone() }));
 
-  void navigator.storage?.persisted?.().then((p) => set({ persisted: p }), () => undefined);
+  void navigator.storage?.persisted?.().then(
+    (p) => set({ persisted: p }),
+    () => undefined,
+  );
   // An installed app is a deliberate choice to keep the data here; Chromium grants this without a prompt.
   if (installed) void requestPersistentStorage();
 }
@@ -94,10 +111,23 @@ export function applyUpdate() {
   void updateSW?.(true);
 }
 
-export function dismissUpdate() { set({ needRefresh: false }); }
-export function dismissOfflineReady() { set({ offlineReady: false }); }
+export function dismissUpdate() {
+  set({ needRefresh: false });
+}
+export function dismissOfflineReady() {
+  set({ offlineReady: false });
+}
 
-const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
+const subscribe = (f: () => void) => {
+  subs.add(f);
+  return () => {
+    subs.delete(f);
+  };
+};
 export function usePwa(): PwaState {
-  return useSyncExternalStore(subscribe, () => state, () => state);
+  return useSyncExternalStore(
+    subscribe,
+    () => state,
+    () => state,
+  );
 }

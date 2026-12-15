@@ -1,11 +1,22 @@
 import type { ApiGame } from './normalizeGame';
 
 export type ImportKind = 'pgn' | 'chesscom-month' | 'chesscom-bulk' | 'chesscom-sync' | 'lichess-sync';
-export interface ImportItem { label: string; pgn: string; api?: ApiGame }
-export interface Extracted { kind: ImportKind; items: ImportItem[]; errors: string[] }
+export interface ImportItem {
+  label: string;
+  pgn: string;
+  api?: ApiGame;
+}
+export interface Extracted {
+  kind: ImportKind;
+  items: ImportItem[];
+  errors: string[];
+}
 
 export function splitPgn(text: string): string[] {
-  const parts = text.split(/^(?=\[Event\s)/m).map((s) => s.trim()).filter(Boolean);
+  const parts = text
+    .split(/^(?=\[Event\s)/m)
+    .map((s) => s.trim())
+    .filter(Boolean);
   return parts.length ? parts : text.trim() ? [text.trim()] : [];
 }
 

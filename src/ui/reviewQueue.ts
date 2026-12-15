@@ -17,5 +17,6 @@ export function reviewQueue(games: Game[], reviewed: Set<string>): Game[] {
   return losses.filter((g) => g.playedAt >= cutoff).sort((a, b) => b.playedAt.localeCompare(a.playedAt));
 }
 
-export const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+export const shortDate = (iso: string) =>
+  new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 export const PLATFORM_LABEL: Record<string, string> = { chesscom: 'Chess.com', lichess: 'Lichess', other: 'PGN' };

@@ -33,7 +33,8 @@ async function getJson<T>(url: string, token: string | undefined, signal?: Abort
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
     }).then(async (r) => {
-      if (r.status === 401 || r.status === 403) throw new ExplorerAuthError('Lichess asked for a personal API token. Add one in Settings.');
+      if (r.status === 401 || r.status === 403)
+        throw new ExplorerAuthError('Lichess asked for a personal API token. Add one in Settings.');
       if (r.status === 429) throw new Error('Lichess rate limit reached. Wait a minute and try again.');
       if (!r.ok) throw new Error(`Lichess returned ${r.status}`);
       return (await r.json()) as T;
@@ -46,7 +47,10 @@ async function getJson<T>(url: string, token: string | undefined, signal?: Abort
 
 /** Only the position (FEN) is sent. */
 export function fetchLichessExplorer(
-  source: 'masters' | 'lichess', fen: string, token?: string, signal?: AbortSignal,
+  source: 'masters' | 'lichess',
+  fen: string,
+  token?: string,
+  signal?: AbortSignal,
 ): Promise<ExplorerResult> {
   const q = new URLSearchParams({ fen, moves: '12', topGames: '0', recentGames: '0' });
   if (source === 'lichess') {
@@ -58,7 +62,16 @@ export function fetchLichessExplorer(
 }
 
 export type TbCategory =
-  | 'win' | 'unknown' | 'syzygy-win' | 'maybe-win' | 'cursed-win' | 'draw' | 'blessed-loss' | 'maybe-loss' | 'syzygy-loss' | 'loss';
+  | 'win'
+  | 'unknown'
+  | 'syzygy-win'
+  | 'maybe-win'
+  | 'cursed-win'
+  | 'draw'
+  | 'blessed-loss'
+  | 'maybe-loss'
+  | 'syzygy-loss'
+  | 'loss';
 
 export interface TablebaseMove {
   uci: string;
@@ -82,7 +95,11 @@ export interface TablebaseResult {
 export const pieceCount = (fen: string) => fen.split(' ')[0].replace(/[^a-z]/gi, '').length;
 
 export function fetchTablebase(fen: string, signal?: AbortSignal): Promise<TablebaseResult> {
-  return getJson<TablebaseResult>(`https://tablebase.lichess.ovh/standard?fen=${encodeURIComponent(fen)}`, undefined, signal);
+  return getJson<TablebaseResult>(
+    `https://tablebase.lichess.ovh/standard?fen=${encodeURIComponent(fen)}`,
+    undefined,
+    signal,
+  );
 }
 
 const norm = (san: string) => san.replace(/[+#!?]/g, '');
@@ -91,13 +108,17 @@ const norm = (san: string) => san.replace(/[+#!?]/g, '');
 export async function localExplorer(sans: string[], myColor?: 'white' | 'black'): Promise<ExplorerResult> {
   const prefix = sans.map(norm);
   const byMove = new Map<string, ExplorerMove>();
-  let white = 0; let draws = 0; let black = 0;
+  let white = 0;
+  let draws = 0;
+  let black = 0;
   await db.games.each((g) => {
     if (myColor && g.myColor !== myColor) return;
     if (g.moves.length < prefix.length) return;
     for (let i = 0; i < prefix.length; i++) if (norm(g.moves[i]) !== prefix[i]) return;
     const res = g.result === '1-0' ? 'white' : g.result === '0-1' ? 'black' : 'draws';
-    if (res === 'white') white++; else if (res === 'black') black++; else draws++;
+    if (res === 'white') white++;
+    else if (res === 'black') black++;
+    else draws++;
     const next = g.moves[prefix.length];
     if (!next) return;
     const k = norm(next);

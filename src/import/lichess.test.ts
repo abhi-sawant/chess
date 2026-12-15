@@ -6,7 +6,11 @@ import { runLichessSync } from './lichessSync';
 
 const pgn = (n: number, white = 'Tester', black = `opp${n}`, extra = '') =>
   `[Event "Rated Blitz game"]\n[Site "https://lichess.org/abc${n}"]\n[White "${white}"]\n[Black "${black}"]\n[Result "1-0"]\n[UTCDate "2024.01.0${n}"]\n[UTCTime "10:00:0${n}"]\n[WhiteElo "1500"]\n[BlackElo "1490"]\n[TimeControl "300+3"]\n[Termination "Normal"]\n${extra}\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. ${['a3', 'a4', 'h3'][n - 1]} 1-0\n`;
-const game = (n: number, createdAt = 1_700_000_000_000 + n * 1000): LichessGame => ({ id: `abc${n}`, createdAt, pgn: pgn(n) });
+const game = (n: number, createdAt = 1_700_000_000_000 + n * 1000): LichessGame => ({
+  id: `abc${n}`,
+  createdAt,
+  pgn: pgn(n),
+});
 const ndjson = (games: LichessGame[]) => games.map((g) => JSON.stringify(g)).join('\n') + '\n';
 const noSleep = async () => {};
 
@@ -44,7 +48,9 @@ describe('lichess client', () => {
 
   it('refuses to run without a token and sends nothing', async () => {
     const { fn, calls } = fakeFetch([{ status: 200 }]);
-    await expect(streamGames('tester', { token: '  ', fetch: fn }, () => {})).rejects.toMatchObject({ kind: 'no-token' });
+    await expect(streamGames('tester', { token: '  ', fetch: fn }, () => {})).rejects.toMatchObject({
+      kind: 'no-token',
+    });
     expect(calls).toHaveLength(0);
   });
 
@@ -63,17 +69,31 @@ describe('lichess client', () => {
 
   it('maps 401 and 404 to readable errors without retrying', async () => {
     const a = fakeFetch([{ status: 401 }]);
-    await expect(streamGames('tester', { token: 't', fetch: a.fn, sleep: noSleep }, () => {})).rejects.toMatchObject({ kind: 'auth' });
+    await expect(streamGames('tester', { token: 't', fetch: a.fn, sleep: noSleep }, () => {})).rejects.toMatchObject({
+      kind: 'auth',
+    });
     expect(a.calls).toHaveLength(1);
     const b = fakeFetch([{ status: 404 }]);
-    await expect(streamGames('tester', { token: 't', fetch: b.fn, sleep: noSleep }, () => {})).rejects.toMatchObject({ kind: 'not-found' });
+    await expect(streamGames('tester', { token: 't', fetch: b.fn, sleep: noSleep }, () => {})).rejects.toMatchObject({
+      kind: 'not-found',
+    });
   });
 
   it('waits a minute after a 429, then succeeds', async () => {
     const { fn, calls } = fakeFetch([{ status: 429 }, { status: 200, body: ndjson([game(1)]) }]);
     const waits: number[] = [];
     const got: string[] = [];
-    await streamGames('tester', { token: 't', fetch: fn, sleep: async (ms) => { waits.push(ms); } }, (g) => got.push(g.id));
+    await streamGames(
+      'tester',
+      {
+        token: 't',
+        fetch: fn,
+        sleep: async (ms) => {
+          waits.push(ms);
+        },
+      },
+      (g) => got.push(g.id),
+    );
     expect(waits).toEqual([60_000]);
     expect(calls).toHaveLength(2);
     expect(got).toEqual(['abc1']);
@@ -81,10 +101,14 @@ describe('lichess client', () => {
 
   it('gives up after repeated 429s and network errors', async () => {
     const a = fakeFetch([{ status: 429 }]);
-    await expect(streamGames('tester', { token: 't', fetch: a.fn, sleep: noSleep }, () => {})).rejects.toMatchObject({ kind: 'rate-limit' });
+    await expect(streamGames('tester', { token: 't', fetch: a.fn, sleep: noSleep }, () => {})).rejects.toMatchObject({
+      kind: 'rate-limit',
+    });
     expect(a.calls).toHaveLength(3);
     const b = fakeFetch(['throw']);
-    await expect(streamGames('tester', { token: 't', fetch: b.fn, sleep: noSleep }, () => {})).rejects.toMatchObject({ kind: 'network' });
+    await expect(streamGames('tester', { token: 't', fetch: b.fn, sleep: noSleep }, () => {})).rejects.toMatchObject({
+      kind: 'network',
+    });
     expect(b.calls).toHaveLength(3);
   });
 });
@@ -101,7 +125,11 @@ describe('runLichessSync', () => {
     expect(await getUsernames()).toEqual([{ platform: 'lichess', name: 'Tester' }]);
     const games = await db.games.toArray();
     expect(games).toHaveLength(2);
-    expect(games.every((g) => g.platform === 'lichess' && g.myColor === 'white' && g.myResult === 'win' && g.timeClass === 'blitz')).toBe(true);
+    expect(
+      games.every(
+        (g) => g.platform === 'lichess' && g.myColor === 'white' && g.myResult === 'win' && g.timeClass === 'blitz',
+      ),
+    ).toBe(true);
     expect(games[0].url).toBe('https://lichess.org/abc1');
 
     const row = await db.lichessSync.get('tester');
@@ -125,7 +153,9 @@ describe('runLichessSync', () => {
 
   it('does not add the username or touch the cursor when the request is refused', async () => {
     const { fn } = fakeFetch([{ status: 404 }]);
-    await expect(runLichessSync('nobody', { token: 't', fetch: fn, sleep: noSleep })).rejects.toMatchObject({ kind: 'not-found' });
+    await expect(runLichessSync('nobody', { token: 't', fetch: fn, sleep: noSleep })).rejects.toMatchObject({
+      kind: 'not-found',
+    });
     expect(await getUsernames()).toEqual([]);
     expect(await db.lichessSync.count()).toBe(0);
   });
@@ -136,7 +166,10 @@ describe('runLichessSync', () => {
       let sent = false;
       const body = new ReadableStream<Uint8Array>({
         pull(c) {
-          if (!sent) { sent = true; c.enqueue(encoder.encode(ndjson([game(1)]))); } else c.error(new TypeError('network error'));
+          if (!sent) {
+            sent = true;
+            c.enqueue(encoder.encode(ndjson([game(1)])));
+          } else c.error(new TypeError('network error'));
         },
       });
       return new Response(body, { status: 200 });

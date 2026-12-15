@@ -62,4 +62,9 @@ export interface PuzzleRun {
 }
 
 /** Glicko-2 state. */
-export interface Glicko { rating: number; rd: number; vol: number; games: number }
+export interface Glicko {
+  rating: number;
+  rd: number;
+  vol: number;
+  games: number;
+}

@@ -32,7 +32,10 @@ function terminalWin(fen: string): number | undefined {
 }
 
 export class AbortError extends Error {
-  constructor() { super('Review cancelled'); this.name = 'AbortError'; }
+  constructor() {
+    super('Review cancelled');
+    this.name = 'AbortError';
+  }
 }
 
 export async function analyzeGame(
@@ -55,7 +58,16 @@ export async function analyzeGame(
         const r = await engine.analyse(fen, { depth: opts.depth, multipv: opts.multipv });
         if (opts.signal?.aborted) throw new AbortError();
         // keep full-ish PVs so the review can show the whole best line; drop search stats
-        out.push({ fen, lines: r.lines.map((l) => ({ multipv: l.multipv, depth: l.depth, cp: l.cp, mate: l.mate, pv: l.pv.slice(0, MAX_PV) })) });
+        out.push({
+          fen,
+          lines: r.lines.map((l) => ({
+            multipv: l.multipv,
+            depth: l.depth,
+            cp: l.cp,
+            mate: l.mate,
+            pv: l.pv.slice(0, MAX_PV),
+          })),
+        });
       }
       opts.onProgress?.(i + 1, fens.length, out);
     }

@@ -1,7 +1,11 @@
 import { Chess } from 'chess.js';
 import { useEffect, useState } from 'react';
 import {
-  ExplorerAuthError, fetchLichessExplorer, localExplorer, type ExplorerResult, type ExplorerSource,
+  ExplorerAuthError,
+  fetchLichessExplorer,
+  localExplorer,
+  type ExplorerResult,
+  type ExplorerSource,
 } from '../explorer';
 
 interface Props {
@@ -22,9 +26,15 @@ function Bar({ w, d, b }: { w: number; d: number; b: number }) {
   const pct = (x: number) => (x / t) * 100;
   return (
     <span className="wdl">
-      <span style={{ width: `${pct(w)}%`, background: '#f4f4f4', color: '#333' }}>{pct(w) >= 12 ? `${Math.round(pct(w))}%` : ''}</span>
-      <span style={{ width: `${pct(d)}%`, background: '#a8a69f', color: '#fff' }}>{pct(d) >= 12 ? `${Math.round(pct(d))}%` : ''}</span>
-      <span style={{ width: `${pct(b)}%`, background: '#2b2b2b', color: '#eee' }}>{pct(b) >= 12 ? `${Math.round(pct(b))}%` : ''}</span>
+      <span style={{ width: `${pct(w)}%`, background: '#f4f4f4', color: '#333' }}>
+        {pct(w) >= 12 ? `${Math.round(pct(w))}%` : ''}
+      </span>
+      <span style={{ width: `${pct(d)}%`, background: '#a8a69f', color: '#fff' }}>
+        {pct(d) >= 12 ? `${Math.round(pct(d))}%` : ''}
+      </span>
+      <span style={{ width: `${pct(b)}%`, background: '#2b2b2b', color: '#eee' }}>
+        {pct(b) >= 12 ? `${Math.round(pct(b))}%` : ''}
+      </span>
     </span>
   );
 }
@@ -37,15 +47,23 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
   const remote = source !== 'mine';
 
   useEffect(() => {
-    if (remote && !enabled) { setRes(null); return; }
+    if (remote && !enabled) {
+      setRes(null);
+      return;
+    }
     const ctrl = new AbortController();
     setRes({ key });
-    const p = source === 'mine'
-      ? localExplorer(sans, mineOnly ? myColor : undefined)
-      : fetchLichessExplorer(source, fen, token || undefined, ctrl.signal);
+    const p =
+      source === 'mine'
+        ? localExplorer(sans, mineOnly ? myColor : undefined)
+        : fetchLichessExplorer(source, fen, token || undefined, ctrl.signal);
     p.then(
-      (data) => { if (!ctrl.signal.aborted) setRes({ key, data }); },
-      (e: Error) => { if (!ctrl.signal.aborted) setRes({ key, error: e.message, auth: e instanceof ExplorerAuthError }); },
+      (data) => {
+        if (!ctrl.signal.aborted) setRes({ key, data });
+      },
+      (e: Error) => {
+        if (!ctrl.signal.aborted) setRes({ key, error: e.message, auth: e instanceof ExplorerAuthError });
+      },
     );
     return () => ctrl.abort();
   }, [key, enabled, token]);
@@ -54,7 +72,9 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
     try {
       const m = new Chess(fen).move(san);
       onMove(m.from + m.to + (m.promotion ?? ''));
-    } catch { /* not legal here */ }
+    } catch {
+      /* not legal here */
+    }
   };
 
   const data = res?.key === key ? res.data : undefined;
@@ -64,47 +84,82 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
         <h2 style={{ margin: 0 }}>Opening explorer</h2>
         <div className="tabs small">
           {(['mine', 'masters', 'lichess'] as ExplorerSource[]).map((s) => (
-            <button key={s} className={source === s ? 'on' : ''} onClick={() => setSource(s)}>{LABEL[s]}</button>
+            <button key={s} className={source === s ? 'on' : ''} onClick={() => setSource(s)}>
+              {LABEL[s]}
+            </button>
           ))}
         </div>
       </div>
-      {data?.opening && <p className="muted">{data.opening.eco} {data.opening.name}</p>}
+      {data?.opening && (
+        <p className="muted">
+          {data.opening.eco} {data.opening.name}
+        </p>
+      )}
       {source === 'mine' && myColor && (
         <label className="row muted" style={{ marginTop: 4 }}>
-          <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} /> Only games where I played {myColor}
+          <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} /> Only games where
+          I played {myColor}
         </label>
       )}
       {remote && !enabled && (
         <div style={{ marginTop: 8 }}>
-          <p className="muted">The Masters and Lichess databases come from lichess.org. Turning this on sends only the board position (FEN) to explorer.lichess.ovh; your games and usernames stay here.</p>
-          <button className="primary" style={{ marginTop: 6 }} onClick={onEnable}>Enable lichess explorer</button>
+          <p className="muted">
+            The Masters and Lichess databases come from lichess.org. Turning this on sends only the board position (FEN)
+            to explorer.lichess.ovh; your games and usernames stay here.
+          </p>
+          <button className="primary" style={{ marginTop: 6 }} onClick={onEnable}>
+            Enable lichess explorer
+          </button>
         </div>
       )}
-      {res?.error && <p className="bad" style={{ marginTop: 6 }}>{res.error}</p>}
+      {res?.error && (
+        <p className="bad" style={{ marginTop: 6 }}>
+          {res.error}
+        </p>
+      )}
       {res && !data && !res.error && <p className="muted">Loading…</p>}
-      {data && (
-        data.moves.length === 0 ? <p className="muted" style={{ marginTop: 6 }}>No games reached this position.</p> : (
+      {data &&
+        (data.moves.length === 0 ? (
+          <p className="muted" style={{ marginTop: 6 }}>
+            No games reached this position.
+          </p>
+        ) : (
           <table className="explorer">
-            <thead><tr><th>Move</th><th>Games</th><th style={{ width: '50%' }}>White / Draw / Black</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Move</th>
+                <th>Games</th>
+                <th style={{ width: '50%' }}>White / Draw / Black</th>
+              </tr>
+            </thead>
             <tbody>
               {data.moves.map((m) => {
                 const n = m.white + m.draws + m.black;
                 return (
                   <tr key={m.san} onClick={() => play(m.san)} className="clickrow">
-                    <td><strong>{m.san}</strong></td>
-                    <td>{n.toLocaleString()}{m.averageRating ? <span className="muted"> · {m.averageRating}</span> : ''}</td>
-                    <td><Bar w={m.white} d={m.draws} b={m.black} /></td>
+                    <td>
+                      <strong>{m.san}</strong>
+                    </td>
+                    <td>
+                      {n.toLocaleString()}
+                      {m.averageRating ? <span className="muted"> · {m.averageRating}</span> : ''}
+                    </td>
+                    <td>
+                      <Bar w={m.white} d={m.draws} b={m.black} />
+                    </td>
                   </tr>
                 );
               })}
               <tr className="muted">
-                <td>Σ</td><td>{(data.white + data.draws + data.black).toLocaleString()}</td>
-                <td><Bar w={data.white} d={data.draws} b={data.black} /></td>
+                <td>Σ</td>
+                <td>{(data.white + data.draws + data.black).toLocaleString()}</td>
+                <td>
+                  <Bar w={data.white} d={data.draws} b={data.black} />
+                </td>
               </tr>
             </tbody>
           </table>
-        )
-      )}
+        ))}
     </section>
   );
 }

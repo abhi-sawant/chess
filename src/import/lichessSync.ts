@@ -47,16 +47,22 @@ export async function runLichessSync(rawName: string, opts: LichessSyncOptions):
 
   report({ phase: 'download', done: 0 });
   try {
-    await streamGames(rawName, {
-      ...opts,
-      since: prev?.since,
-      onOpen: () => { opened = true; },
-      onBad: (l) => errors.push(`Unreadable line from Lichess: ${l}`),
-    }, (g) => {
-      items.push({ label: `https://lichess.org/${g.id}`, pgn: g.pgn });
-      if (g.createdAt > newest) newest = g.createdAt;
-      if (items.length % 50 === 0) report({ phase: 'download', done: items.length });
-    });
+    await streamGames(
+      rawName,
+      {
+        ...opts,
+        since: prev?.since,
+        onOpen: () => {
+          opened = true;
+        },
+        onBad: (l) => errors.push(`Unreadable line from Lichess: ${l}`),
+      },
+      (g) => {
+        items.push({ label: `https://lichess.org/${g.id}`, pgn: g.pgn });
+        if (g.createdAt > newest) newest = g.createdAt;
+        if (items.length % 50 === 0) report({ phase: 'download', done: items.length });
+      },
+    );
   } catch (e) {
     // Nothing usable yet (bad token, unknown player, no connection): there is nothing to import.
     if (opts.signal?.aborted || !opened || !(e instanceof LichessError)) throw e;
@@ -74,10 +80,13 @@ export async function runLichessSync(rawName: string, opts: LichessSyncOptions):
 
   let summary: ImportSummary | undefined;
   if (items.length) {
-    summary = await runImport({ kind: 'lichess-sync', items, errors }, {
-      source: `Lichess sync: ${username}`,
-      onProgress: (done, total) => report({ phase: 'import', done, total }),
-    });
+    summary = await runImport(
+      { kind: 'lichess-sync', items, errors },
+      {
+        source: `Lichess sync: ${username}`,
+        onProgress: (done, total) => report({ phase: 'import', done, total }),
+      },
+    );
   }
   // Recorded only after the games are stored, so a failed import is retried next time.
   if (!error || items.length) {

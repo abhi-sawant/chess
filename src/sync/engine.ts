@@ -9,8 +9,17 @@ import { decode, encode } from './codec';
 import { makeAdapters, type Adapter } from './kinds';
 
 /** `chars`: base64 data received so far in this run's pull (≈ stored bytes × 4/3), for download ETAs. */
-export interface SyncProgress { phase: 'pull' | 'push'; done: number; total?: number; chars?: number }
-export interface SyncResult { pulled: number; pushed: number; at: string }
+export interface SyncProgress {
+  phase: 'pull' | 'push';
+  done: number;
+  total?: number;
+  chars?: number;
+}
+export interface SyncResult {
+  pulled: number;
+  pushed: number;
+  at: string;
+}
 export interface SyncDeps {
   db: ChessDB;
   api: SyncApi;
@@ -69,7 +78,12 @@ export async function runSync({ db, api, userId, onProgress }: SyncDeps): Promis
     for (const i of res.items) pulledChars += i.data?.length ?? 0;
     state = { ...state, cursor: res.cursor };
     await saveSyncState(db, state);
-    onProgress?.({ phase: 'pull', done: pulled, total: pulled + Math.max(0, res.head - res.cursor), chars: pulledChars });
+    onProgress?.({
+      phase: 'pull',
+      done: pulled,
+      total: pulled + Math.max(0, res.head - res.cursor),
+      chars: pulledChars,
+    });
     if (!res.more) break;
   }
 
@@ -90,7 +104,9 @@ export async function runSync({ db, api, userId, onProgress }: SyncDeps): Promis
   const flush = async () => {
     if (!batch.length) return;
     const res = await api.push(state!.epoch, batch);
-    await db.syncMeta.bulkPut(batch.filter((i) => !i.deleted).map((i) => ({ id: metaId(i.kind, i.key), stamp: i.stamp })));
+    await db.syncMeta.bulkPut(
+      batch.filter((i) => !i.deleted).map((i) => ({ id: metaId(i.kind, i.key), stamp: i.stamp })),
+    );
     await db.syncMeta.bulkDelete(batch.filter((i) => i.deleted).map((i) => metaId(i.kind, i.key)));
     // when nobody else pushed in between, our own items need not come back on the next pull
     if (res.cursor === state!.cursor + batch.length) state = { ...state!, cursor: res.cursor };
@@ -158,7 +174,10 @@ export async function applyRemote(db: ChessDB, adapters: Adapter[], items: WireI
         metaDel.push(id);
         continue;
       }
-      if (localStamp === item.stamp) { metaPut.push({ id, stamp: item.stamp }); continue; }
+      if (localStamp === item.stamp) {
+        metaPut.push({ id, stamp: item.stamp });
+        continue;
+      }
       const wire = await decode(item.data!);
       if (lv === undefined || !dirty) {
         puts.push({ key, wire });

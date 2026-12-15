@@ -6,7 +6,11 @@ export const DEFAULT_GLICKO: Glicko = { rating: 1500, rd: 500, vol: 0.09, games:
 const MIN_RD = 45;
 const MAX_RD = 500;
 
-export interface GlickoResult { rating: number; rd: number; score: 0 | 0.5 | 1 }
+export interface GlickoResult {
+  rating: number;
+  rd: number;
+  score: 0 | 0.5 | 1;
+}
 
 export function glickoUpdate(p: Glicko, results: GlickoResult[], tau = 0.75): Glicko {
   const mu = (p.rating - 1500) / SCALE;
@@ -40,8 +44,12 @@ export function glickoUpdate(p: Glicko, results: GlickoResult[], tau = 0.75): Gl
   for (let i = 0; i < 100 && Math.abs(B - A) > 1e-6; i++) {
     const C = A + ((A - B) * fA) / (fB - fA);
     const fC = f(C);
-    if (fC * fB <= 0) { A = B; fA = fB; } else fA /= 2;
-    B = C; fB = fC;
+    if (fC * fB <= 0) {
+      A = B;
+      fA = fB;
+    } else fA /= 2;
+    B = C;
+    fB = fC;
   }
   const vol = Math.exp(A / 2);
 

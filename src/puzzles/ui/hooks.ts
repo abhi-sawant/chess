@@ -15,8 +15,12 @@ export function usePuzzleMeta(): PuzzleMeta | null | undefined {
   const [meta, setMeta] = useState<PuzzleMeta | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
-    void loadMeta().then((m) => { if (live) setMeta(m); });
-    return () => { live = false; };
+    void loadMeta().then((m) => {
+      if (live) setMeta(m);
+    });
+    return () => {
+      live = false;
+    };
   }, []);
   return meta;
 }
@@ -27,10 +31,16 @@ export function useMyPuzzles(): Puzzle[] | undefined {
     const reviews = await db.reviews.toArray();
     const games = await db.games.bulkGet(reviews.map((r) => r.gameId));
     const out: Puzzle[] = [];
-    const pairs = reviews.map((r, i) => ({ r, g: games[i] })).filter((x) => x.g?.myColor)
+    const pairs = reviews
+      .map((r, i) => ({ r, g: games[i] }))
+      .filter((x) => x.g?.myColor)
       .sort((a, b) => b.g!.playedAt.localeCompare(a.g!.playedAt));
     for (const { r, g } of pairs) {
-      try { out.push(...puzzlesFromGame(g!, r)); } catch { /* skip broken review */ }
+      try {
+        out.push(...puzzlesFromGame(g!, r));
+      } catch {
+        /* skip broken review */
+      }
     }
     return out;
   }, []);
@@ -54,7 +64,10 @@ export interface Solver {
  * Drives one puzzle: shows the start position, plays the setup move after `setupDelay`, checks the
  * solver's moves and plays the replies. `onResult` fires for every solver move.
  */
-export function useSolver(puzzle: Puzzle | undefined, o: { sounds: boolean; setupDelay?: number; replyDelay?: number; onResult?: (r: MoveResult, s: SolveState) => void }): Solver {
+export function useSolver(
+  puzzle: Puzzle | undefined,
+  o: { sounds: boolean; setupDelay?: number; replyDelay?: number; onResult?: (r: MoveResult, s: SolveState) => void },
+): Solver {
   const [state, setState] = useState<SolveState>();
   const soundFn = useSounds(o.sounds);
   const soundRef = useRef(soundFn);
@@ -80,35 +93,43 @@ export function useSolver(puzzle: Puzzle | undefined, o: { sounds: boolean; setu
     return () => window.clearTimeout(timer.current);
   }, [puzzle, setupDelay, sound]);
 
-  const play = useCallback((uci: string) => {
-    const s = stateRef.current;
-    if (!s || s.status !== 'play' || s.pending) return undefined;
-    const { state: next, result } = playMove(s, uci);
-    stateRef.current = next;
-    setState(next);
-    if (result === 'wrong') sound('wrong');
-    else if (result === 'solved') { sound(sanSound(s.fen, uci)); window.setTimeout(() => sound('correct'), 120); }
-    else sound(sanSound(s.fen, uci));
-    onResult.current?.(result, next);
-    if (result === 'correct') {
-      timer.current = window.setTimeout(() => {
-        const cur = stateRef.current;
-        if (!cur?.pending) return;
-        sound(sanSound(cur.fen, cur.pending));
-        const r = playReply(cur);
-        stateRef.current = r;
-        setState(r);
-      }, replyDelay);
-    }
-    return result;
-  }, [sound, replyDelay]);
+  const play = useCallback(
+    (uci: string) => {
+      const s = stateRef.current;
+      if (!s || s.status !== 'play' || s.pending) return undefined;
+      const { state: next, result } = playMove(s, uci);
+      stateRef.current = next;
+      setState(next);
+      if (result === 'wrong') sound('wrong');
+      else if (result === 'solved') {
+        sound(sanSound(s.fen, uci));
+        window.setTimeout(() => sound('correct'), 120);
+      } else sound(sanSound(s.fen, uci));
+      onResult.current?.(result, next);
+      if (result === 'correct') {
+        timer.current = window.setTimeout(() => {
+          const cur = stateRef.current;
+          if (!cur?.pending) return;
+          sound(sanSound(cur.fen, cur.pending));
+          const r = playReply(cur);
+          stateRef.current = r;
+          setState(r);
+        }, replyDelay);
+      }
+      return result;
+    },
+    [sound, replyDelay],
+  );
 
   return {
     state,
     fen: state?.fen ?? puzzle?.fen ?? new Chess().fen(),
     play,
     retry: useCallback(() => setState((s) => (s ? retry(s) : s)), []),
-    giveUp: useCallback(() => { window.clearTimeout(timer.current); setState((s) => (s ? giveUp(s) : s)); }, []),
+    giveUp: useCallback(() => {
+      window.clearTimeout(timer.current);
+      setState((s) => (s ? giveUp(s) : s));
+    }, []),
   };
 }
 
@@ -116,11 +137,14 @@ export function useSolver(puzzle: Puzzle | undefined, o: { sounds: boolean; setu
 export function useFlash(ms = 700): [string | undefined, (uci: string) => void] {
   const [flash, setFlash] = useState<string>();
   const t = useRef<number>(undefined);
-  const show = useCallback((uci: string) => {
-    setFlash(uci);
-    window.clearTimeout(t.current);
-    t.current = window.setTimeout(() => setFlash(undefined), ms);
-  }, [ms]);
+  const show = useCallback(
+    (uci: string) => {
+      setFlash(uci);
+      window.clearTimeout(t.current);
+      t.current = window.setTimeout(() => setFlash(undefined), ms);
+    },
+    [ms],
+  );
   useEffect(() => () => window.clearTimeout(t.current), []);
   return [flash, show];
 }

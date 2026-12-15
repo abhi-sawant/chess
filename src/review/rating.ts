@@ -2,8 +2,20 @@ import type { GameReview, MoveReview, Score } from './types';
 
 // Rough accuracy → playing-strength curve. Single games are noisy; the UI labels this an estimate.
 const CURVE: [number, number][] = [
-  [0, 100], [40, 250], [50, 450], [60, 750], [70, 1100], [75, 1300], [80, 1550],
-  [85, 1800], [90, 2100], [93, 2350], [95, 2550], [97, 2750], [99, 3000], [100, 3100],
+  [0, 100],
+  [40, 250],
+  [50, 450],
+  [60, 750],
+  [70, 1100],
+  [75, 1300],
+  [80, 1550],
+  [85, 1800],
+  [90, 2100],
+  [93, 2350],
+  [95, 2550],
+  [97, 2750],
+  [99, 3000],
+  [100, 3100],
 ];
 
 export function estimateRating(accuracy: number): number {

@@ -14,10 +14,21 @@ import { giveUp, playMove, playReply, retry, solutionFens, startSolve } from './
 import { performance, ratingSeries, strengths, themeStats } from './stats';
 import type { Puzzle, PuzzleAttempt } from './types';
 
-const CSV = '00008,r6k/pp2r2p/4Rp1Q/3p4/8/1N1P2R1/PqP2bPP/7K b - - 0 24,f2g3 e6e7 b2b1 b3c1 b1c1 h6c1,1913,75,94,6230,crushing hangingPiece long middlegame,https://lichess.org/787zsVup/black#47,';
+const CSV =
+  '00008,r6k/pp2r2p/4Rp1Q/3p4/8/1N1P2R1/PqP2bPP/7K b - - 0 24,f2g3 e6e7 b2b1 b3c1 b1c1 h6c1,1913,75,94,6230,crushing hangingPiece long middlegame,https://lichess.org/787zsVup/black#47,';
 
 const puzzle = (over: Partial<Puzzle>): Puzzle => ({
-  id: 'x', fen: '', moves: [], rating: 1500, rd: 80, popularity: 90, plays: 100, themes: [], openings: [], source: 'lichess', ...over,
+  id: 'x',
+  fen: '',
+  moves: [],
+  rating: 1500,
+  rd: 80,
+  popularity: 90,
+  plays: 100,
+  themes: [],
+  openings: [],
+  source: 'lichess',
+  ...over,
 });
 
 describe('codec', () => {
@@ -30,17 +41,35 @@ describe('codec', () => {
     const ix = (l: string[]) => (k: string) => (l.includes(k) ? l.indexOf(k) : l.push(k) - 1);
     const row = encodeRow(p, ix(themes), ix(openings));
     const back = decodeRow(row, { themes, openings });
-    expect(back).toMatchObject({ id: '00008', fen: p.fen, rating: 1913, rd: 75, popularity: 94, plays: 6230, themes: p.themes, openings: [] });
+    expect(back).toMatchObject({
+      id: '00008',
+      fen: p.fen,
+      rating: 1913,
+      rd: 75,
+      popularity: 94,
+      plays: 6230,
+      themes: p.themes,
+      openings: [],
+    });
     expect(back.moves).toHaveLength(6);
     expect(back.gameUrl).toBe('https://lichess.org/787zsVup/black#47');
     expect(decodeShard(`${row}\n${row}\n`, { themes, openings })).toHaveLength(2);
   });
-  it('skips the header', () => expect(parseCsvLine('PuzzleId,FEN,Moves,Rating,RatingDeviation,Popularity,NbPlays,Themes,GameUrl,OpeningTags')).toBeNull());
+  it('skips the header', () =>
+    expect(
+      parseCsvLine('PuzzleId,FEN,Moves,Rating,RatingDeviation,Popularity,NbPlays,Themes,GameUrl,OpeningTags'),
+    ).toBeNull());
 });
 
 describe('solve', () => {
   it('auto-plays the setup move and walks a multi-move line', () => {
-    const p = { ...puzzle({ id: '00008' }), ...parseCsvLine(CSV)!, moves: parseCsvLine(CSV)!.moves.split(' '), source: 'lichess' as const, gameUrl: undefined };
+    const p = {
+      ...puzzle({ id: '00008' }),
+      ...parseCsvLine(CSV)!,
+      moves: parseCsvLine(CSV)!.moves.split(' '),
+      source: 'lichess' as const,
+      gameUrl: undefined,
+    };
     let s = startSolve(p);
     expect(s.color).toBe('w');
     expect(s.last).toBe('f2g3');
@@ -84,9 +113,15 @@ describe('solve', () => {
 
 describe('glicko-2', () => {
   it("matches Glickman's worked example", () => {
-    const r = glickoUpdate({ rating: 1500, rd: 200, vol: 0.06, games: 0 }, [
-      { rating: 1400, rd: 30, score: 1 }, { rating: 1550, rd: 100, score: 0 }, { rating: 1700, rd: 300, score: 0 },
-    ], 0.5);
+    const r = glickoUpdate(
+      { rating: 1500, rd: 200, vol: 0.06, games: 0 },
+      [
+        { rating: 1400, rd: 30, score: 1 },
+        { rating: 1550, rd: 100, score: 0 },
+        { rating: 1700, rd: 300, score: 0 },
+      ],
+      0.5,
+    );
     expect(r.rating).toBeCloseTo(1464.06, 1);
     expect(r.rd).toBeCloseTo(151.52, 1);
     expect(r.vol).toBeCloseTo(0.05999, 4);
@@ -100,7 +135,13 @@ describe('glicko-2', () => {
 describe('picker', () => {
   const themes = ['fork', 'pin'];
   const meta: PuzzleMeta = {
-    version: 1, builtAt: '', source: '', total: 300, themes, openings: ['Italian_Game'], families: [0],
+    version: 1,
+    builtAt: '',
+    source: '',
+    total: 300,
+    themes,
+    openings: ['Italian_Game'],
+    families: [0],
     shards: [
       { file: 'a', band: 1000, count: 100, themes: { 0: 100 }, openings: {} },
       { file: 'b', band: 1500, count: 100, themes: { 0: 50, 1: 50 }, openings: { 0: 10 } },
@@ -108,8 +149,13 @@ describe('picker', () => {
     ] as ShardInfo[],
   };
   const data: Record<string, Puzzle[]> = {
-    a: Array.from({ length: 5 }, (_, i) => puzzle({ id: `a${i}`, rating: 1010 + i, themes: ['fork'], fen: '8/8/8/8/8/8/8/8 b - - 0 1' })),
-    b: [puzzle({ id: 'b0', rating: 1520, themes: ['pin'], openings: ['Italian_Game'], fen: '8/8/8/8/8/8/8/8 w - - 0 1' }), puzzle({ id: 'b1', rating: 1530, themes: ['fork'] , fen: '8/8/8/8/8/8/8/8 b - - 0 1' })],
+    a: Array.from({ length: 5 }, (_, i) =>
+      puzzle({ id: `a${i}`, rating: 1010 + i, themes: ['fork'], fen: '8/8/8/8/8/8/8/8 b - - 0 1' }),
+    ),
+    b: [
+      puzzle({ id: 'b0', rating: 1520, themes: ['pin'], openings: ['Italian_Game'], fen: '8/8/8/8/8/8/8/8 w - - 0 1' }),
+      puzzle({ id: 'b1', rating: 1530, themes: ['fork'], fen: '8/8/8/8/8/8/8/8 b - - 0 1' }),
+    ],
     c: [puzzle({ id: 'c0', rating: 2010, themes: ['pin'] })],
   };
   const load = async (f: string) => data[f];
@@ -117,7 +163,11 @@ describe('picker', () => {
 
   it('only considers shards holding the theme, nearest band first in the window', () => {
     expect(shardOrder(meta, 'pin', 2000, rand, 1).map((s) => s.file)).toEqual(['c']);
-    expect(shardOrder(meta, 'fork', 1000, rand, 1000).map((s) => s.file).sort()).toEqual(['a', 'b']);
+    expect(
+      shardOrder(meta, 'fork', 1000, rand, 1000)
+        .map((s) => s.file)
+        .sort(),
+    ).toEqual(['a', 'b']);
     expect(shardOrder(meta, 'nothing', 1500, rand)).toEqual([]);
   });
   it('picks a matching, unseen puzzle near the target', async () => {
@@ -132,7 +182,9 @@ describe('picker', () => {
   });
   it('filters by colour and excludes seen ids', () => {
     expect(chooseFrom(data.b, { angle: 'mix', target: 1500, exclude: new Set(), rand, color: 'w' })?.id).toBe('b1');
-    expect(chooseFrom(data.a, { angle: 'fork', target: 1000, exclude: new Set(data.a.map((p) => p.id)), rand })).toBeUndefined();
+    expect(
+      chooseFrom(data.a, { angle: 'fork', target: 1000, exclude: new Set(data.a.map((p) => p.id)), rand }),
+    ).toBeUndefined();
   });
 });
 
@@ -140,7 +192,10 @@ describe('runs', () => {
   const play = (s: RunState, es: RunEvent[]) => es.reduce(runReducer, s);
   it('storm: combo bonuses and wrong-move penalty', () => {
     expect([5, 12, 20, 30, 40, 41].map(comboBonus)).toEqual([3000, 5000, 7000, 10_000, 10_000, 0]);
-    let s = play(newRun('storm'), Array.from({ length: 5 }, (_, i) => ({ type: 'move' as const, now: 1000 + i })));
+    let s = play(
+      newRun('storm'),
+      Array.from({ length: 5 }, (_, i) => ({ type: 'move' as const, now: 1000 + i })),
+    );
     expect(remainingMs(s, 1004)).toBe(180_000 + 3000 - 4);
     s = runReducer(s, { type: 'wrong', now: 2000, id: 'p', rating: 900 });
     expect(s.combo).toBe(0);
@@ -148,7 +203,10 @@ describe('runs', () => {
     expect(s.over).toBe(false);
   });
   it('storm ends when the clock runs out', () => {
-    const s = play(newRun('storm'), [{ type: 'move', now: 0 }, { type: 'tick', now: 180_001 }]);
+    const s = play(newRun('storm'), [
+      { type: 'move', now: 0 },
+      { type: 'tick', now: 180_001 },
+    ]);
     expect(s.over).toBe(true);
     expect(remainingMs(s, 999_999)).toBe(0);
   });
@@ -170,12 +228,34 @@ describe('runs', () => {
 });
 
 describe('stats', () => {
-  const at = (day: number, solved: boolean, themes: string[], r = 1500, before?: number, after?: number): PuzzleAttempt => ({
-    puzzleId: `${day}${themes}`, at: `2026-01-${String(day).padStart(2, '0')}T10:00:00Z`, mode: 'rated', solved, hinted: false, ms: 1,
-    puzzleRating: r, themes, fen: '', firstMove: '', ratingBefore: before, ratingAfter: after,
+  const at = (
+    day: number,
+    solved: boolean,
+    themes: string[],
+    r = 1500,
+    before?: number,
+    after?: number,
+  ): PuzzleAttempt => ({
+    puzzleId: `${day}${themes}`,
+    at: `2026-01-${String(day).padStart(2, '0')}T10:00:00Z`,
+    mode: 'rated',
+    solved,
+    hinted: false,
+    ms: 1,
+    puzzleRating: r,
+    themes,
+    fen: '',
+    firstMove: '',
+    ratingBefore: before,
+    ratingAfter: after,
   });
   it('performance shifts the average rating by the score', () => {
-    expect(performance([{ puzzleRating: 1500, solved: true }, { puzzleRating: 1500, solved: false }])).toBe(1500);
+    expect(
+      performance([
+        { puzzleRating: 1500, solved: true },
+        { puzzleRating: 1500, solved: false },
+      ]),
+    ).toBe(1500);
     expect(performance([{ puzzleRating: 1500, solved: true }])).toBe(1900);
   });
   it('splits themes into strengths and improvement areas', () => {
@@ -186,8 +266,16 @@ describe('stats', () => {
     expect(strong.map((s) => s.theme)).toEqual(['fork']);
   });
   it('rating series keeps the last rating per day', () => {
-    expect(ratingSeries([at(1, true, [], 1500, 1500, 1510), at(1, true, [], 1500, 1510, 1520), at(2, false, [], 1500, 1520, 1505)]))
-      .toEqual([{ date: '2026-01-01', rating: 1520 }, { date: '2026-01-02', rating: 1505 }]);
+    expect(
+      ratingSeries([
+        at(1, true, [], 1500, 1500, 1510),
+        at(1, true, [], 1500, 1510, 1520),
+        at(2, false, [], 1500, 1520, 1505),
+      ]),
+    ).toEqual([
+      { date: '2026-01-01', rating: 1520 },
+      { date: '2026-01-02', rating: 1505 },
+    ]);
   });
 });
 
@@ -197,14 +285,27 @@ describe('puzzles from my games', () => {
     const fens = gameFens(moves);
     const engine: Analyser = {
       analyse: async (fen) => {
-        const first = (new Chess(fen).moves({ verbose: true })[0]);
-        const e = fen === fens[6] ? { cp: 900, best: 'h5f7' } : fen === fens[5] ? { cp: 0, best: 'g7g6' } : { cp: 0, best: first.from + first.to };
+        const first = new Chess(fen).moves({ verbose: true })[0];
+        const e =
+          fen === fens[6]
+            ? { cp: 900, best: 'h5f7' }
+            : fen === fens[5]
+              ? { cp: 0, best: 'g7g6' }
+              : { cp: 0, best: first.from + first.to };
         return { bestmove: e.best, lines: [{ multipv: 1, depth: 10, cp: e.cp, pv: [e.best] }] };
       },
-      stop() {}, terminate() {},
+      stop() {},
+      terminate() {},
     };
     const plies = await analyzeGame({ moves }, engine, { depth: 8, multipv: 1 });
-    const game = { id: 'g1', moves, opening: { eco: 'C20', name: "King's Pawn Game", family: "King's Pawn Game", plies: 2 }, myColor: 'black' as const, myRating: 1200, playedAt: '' };
+    const game = {
+      id: 'g1',
+      moves,
+      opening: { eco: 'C20', name: "King's Pawn Game", family: "King's Pawn Game", plies: 2 },
+      myColor: 'black' as const,
+      myRating: 1200,
+      playedAt: '',
+    };
     const ps = puzzlesFromGame(game, { plies });
     const p = ps.find((x) => x.ply === 6)!;
     expect(p).toBeDefined();
@@ -220,12 +321,31 @@ describe('schema v4', () => {
   it('upgrades a version 3 database and keeps its games', async () => {
     const name = 'upgrade-test';
     const old = new Dexie(name);
-    old.version(3).stores({ games: 'id, playedAt, platform, timeClass, myColor, importId', imports: '++id, at', settings: 'key', reviews: 'gameId', annotations: 'gameId' });
+    old
+      .version(3)
+      .stores({
+        games: 'id, playedAt, platform, timeClass, myColor, importId',
+        imports: '++id, at',
+        settings: 'key',
+        reviews: 'gameId',
+        annotations: 'gameId',
+      });
     await old.table('games').put({ id: 'g', playedAt: '2026-01-01' });
     old.close();
     const db = new ChessDB(name);
     expect(await db.games.count()).toBe(1);
-    await db.puzzleAttempts.add({ puzzleId: 'p', at: '2026', mode: 'rated', solved: true, hinted: false, ms: 1, puzzleRating: 1500, themes: ['fork', 'pin'], fen: '', firstMove: '' });
+    await db.puzzleAttempts.add({
+      puzzleId: 'p',
+      at: '2026',
+      mode: 'rated',
+      solved: true,
+      hinted: false,
+      ms: 1,
+      puzzleRating: 1500,
+      themes: ['fork', 'pin'],
+      fen: '',
+      firstMove: '',
+    });
     expect(await db.puzzleAttempts.where('themes').equals('pin').count()).toBe(1);
     db.close();
   });

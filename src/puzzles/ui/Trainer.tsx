@@ -57,7 +57,10 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
 
   // ---- choosing the next puzzle
   const next = useCallback(async () => {
-    if (fixed) { navigate('/puzzles'); return; }
+    if (fixed) {
+      navigate('/puzzles');
+      return;
+    }
     setError('');
     seen.current ??= await puzzleStore.seenIds();
     const exclude = seen.current;
@@ -82,42 +85,69 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
   }, [fixed, navigate, prefs.color, isMine, mine, meta, angle, target, rand]);
 
   // first puzzle once the inputs are ready; a new one when the angle changes
-  const readyKey = fixed ? fixed.id : `${angle}|${isMine ? mine !== undefined : Boolean(meta)}|${profile !== undefined}`;
+  const readyKey = fixed
+    ? fixed.id
+    : `${angle}|${isMine ? mine !== undefined : Boolean(meta)}|${profile !== undefined}`;
   useEffect(() => {
-    if (fixed) { setPuzzle(fixed); return; }
+    if (fixed) {
+      setPuzzle(fixed);
+      return;
+    }
     setPuzzle(undefined);
     if ((isMine ? mine : meta) && profile) void next();
   }, [readyKey]);
 
   // reset per puzzle
   useEffect(() => {
-    recorded.current = null; hinted.current = false; started.current = 0;
-    setDone(undefined); setLast(undefined); setHint(0); setViewIdx(-1); setEngineOn(false); setVote(undefined);
+    recorded.current = null;
+    hinted.current = false;
+    started.current = 0;
+    setDone(undefined);
+    setLast(undefined);
+    setHint(0);
+    setViewIdx(-1);
+    setEngineOn(false);
+    setVote(undefined);
   }, [puzzle]);
 
-  const record = useCallback(async (p: Puzzle, solved: boolean) => {
-    if (recorded.current === p.id) return;
-    recorded.current = p.id;
-    seen.current?.add(p.id);
-    const a = await recordSolve(p, { mode, solved, hinted: hinted.current, ms: started.current ? performance.now() - started.current : 0 });
-    setDone(a);
-  }, [mode]);
+  const record = useCallback(
+    async (p: Puzzle, solved: boolean) => {
+      if (recorded.current === p.id) return;
+      recorded.current = p.id;
+      seen.current?.add(p.id);
+      const a = await recordSolve(p, {
+        mode,
+        solved,
+        hinted: hinted.current,
+        ms: started.current ? performance.now() - started.current : 0,
+      });
+      setDone(a);
+    },
+    [mode],
+  );
 
-  const onResult = useCallback((r: MoveResult, s: SolveState) => {
-    setLast(r);
-    setHint(0);
-    if (r === 'wrong') void record(s.puzzle, false);
-    if (r === 'solved') void record(s.puzzle, !s.failed && !hinted.current);
-  }, [record]);
+  const onResult = useCallback(
+    (r: MoveResult, s: SolveState) => {
+      setLast(r);
+      setHint(0);
+      if (r === 'wrong') void record(s.puzzle, false);
+      if (r === 'solved') void record(s.puzzle, !s.failed && !hinted.current);
+    },
+    [record],
+  );
 
   const solver = useSolver(puzzle, { sounds: prefs.sounds, onResult });
   const st = solver.state;
-  useEffect(() => { if (st && !started.current) started.current = performance.now(); }, [st]);
+  useEffect(() => {
+    if (st && !started.current) started.current = performance.now();
+  }, [st]);
 
   const finished = st?.status === 'solved';
   const clean = finished && !st.failed && !hinted.current;
   const line = useMemo(() => (puzzle && finished ? solutionFens(puzzle) : []), [puzzle, finished]);
-  useEffect(() => { if (finished) setViewIdx(line.length - 1); }, [finished, line.length]);
+  useEffect(() => {
+    if (finished) setViewIdx(line.length - 1);
+  }, [finished, line.length]);
 
   // auto-next after a clean solve
   useEffect(() => {
@@ -130,7 +160,10 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
     const r = solver.play(uci);
     if (r === 'wrong') showFlash(uci);
   };
-  const doHint = () => { hinted.current = true; setHint((h) => Math.min(2, h + 1)); };
+  const doHint = () => {
+    hinted.current = true;
+    setHint((h) => Math.min(2, h + 1));
+  };
   const doSolution = () => {
     hinted.current = true;
     if (puzzle) void record(puzzle, false);
@@ -146,10 +179,12 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
   const marks: { square: string; color: string }[] = [];
   const exp = st ? expectedMove(st) : undefined;
   if (st?.status === 'play' && exp && hint >= 1) marks.push({ square: exp.slice(0, 2), color: GREEN });
-  if (st?.status === 'play' && exp && hint >= 2) arrows.push({ from: exp.slice(0, 2), to: exp.slice(2, 4), color: '#15781b' });
+  if (st?.status === 'play' && exp && hint >= 2)
+    arrows.push({ from: exp.slice(0, 2), to: exp.slice(2, 4), color: '#15781b' });
   if (flash) marks.push({ square: flash.slice(0, 2), color: RED }, { square: flash.slice(2, 4), color: RED });
   const top = live.fen === boardFen ? live.lines[0] : undefined;
-  if (engineOn && top?.pv[0]) arrows.push({ from: top.pv[0].slice(0, 2), to: top.pv[0].slice(2, 4), color: '#003088', opacity: 0.7 });
+  if (engineOn && top?.pv[0])
+    arrows.push({ from: top.pv[0].slice(0, 2), to: top.pv[0].slice(2, 4), color: '#003088', opacity: 0.7 });
 
   // keyboard: arrows step through the solution once solved
   useEffect(() => {
@@ -168,141 +203,286 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
     return (
       <section className="card empty">
         <h2>No puzzles from your games yet</h2>
-        <p className="muted">Review some games first. Every mistake, miss and blunder you make becomes a puzzle here.</p>
-        <div className="row"><Link className="btnlink primary" to="/games">Go to games</Link></div>
+        <p className="muted">
+          Review some games first. Every mistake, miss and blunder you make becomes a puzzle here.
+        </p>
+        <div className="row">
+          <Link className="btnlink primary" to="/games">
+            Go to games
+          </Link>
+        </div>
       </section>
     );
   }
 
   const color = st?.color ?? (puzzle ? (puzzle.fen.split(' ')[1] === 'w' ? 'b' : 'w') : 'w');
   const side = color === 'w' ? 'White' : 'Black';
-  const delta = done?.ratingAfter !== undefined && done.ratingBefore !== undefined ? done.ratingAfter - done.ratingBefore : undefined;
+  const delta =
+    done?.ratingAfter !== undefined && done.ratingBefore !== undefined
+      ? done.ratingAfter - done.ratingBefore
+      : undefined;
 
   return (
     <div className="review puzzle">
       <div className="boardcol">
-        <Board fen={boardFen} orientation={color === 'w' ? 'white' : 'black'}
+        <Board
+          fen={boardFen}
+          orientation={color === 'w' ? 'white' : 'black'}
           lastMove={lastUci ? { from: lastUci.slice(0, 2), to: lastUci.slice(2, 4) } : undefined}
-          onMove={st?.status === 'play' && !st.pending ? doPlay : undefined} movable={color}
-          marks={marks} arrows={arrows} />
+          onMove={st?.status === 'play' && !st.pending ? doPlay : undefined}
+          movable={color}
+          marks={marks}
+          arrows={arrows}
+        />
         {finished && line.length > 0 && (
           <div className="row controls">
-            <button onClick={() => setViewIdx(0)} disabled={viewIdx <= 0} aria-label="First move"><Icon name="first" /></button>
-            <button onClick={() => setViewIdx((i) => Math.max(0, i - 1))} disabled={viewIdx <= 0} aria-label="Previous move"><Icon name="prev" /></button>
-            <button onClick={() => setViewIdx((i) => Math.min(line.length - 1, i + 1))} disabled={viewIdx >= line.length - 1} aria-label="Next move"><Icon name="next" /></button>
-            <button onClick={() => setViewIdx(line.length - 1)} disabled={viewIdx >= line.length - 1} aria-label="Last move"><Icon name="last" /></button>
+            <button onClick={() => setViewIdx(0)} disabled={viewIdx <= 0} aria-label="First move">
+              <Icon name="first" />
+            </button>
+            <button
+              onClick={() => setViewIdx((i) => Math.max(0, i - 1))}
+              disabled={viewIdx <= 0}
+              aria-label="Previous move"
+            >
+              <Icon name="prev" />
+            </button>
+            <button
+              onClick={() => setViewIdx((i) => Math.min(line.length - 1, i + 1))}
+              disabled={viewIdx >= line.length - 1}
+              aria-label="Next move"
+            >
+              <Icon name="next" />
+            </button>
+            <button
+              onClick={() => setViewIdx(line.length - 1)}
+              disabled={viewIdx >= line.length - 1}
+              aria-label="Last move"
+            >
+              <Icon name="last" />
+            </button>
           </div>
         )}
       </div>
 
       <div className="sidecol">
-        <section className={`card pz-status${finished ? (clean ? ' ok' : ' fail') : st?.status === 'wrong' ? ' fail' : ''}`}>
+        <section
+          className={`card pz-status${finished ? (clean ? ' ok' : ' fail') : st?.status === 'wrong' ? ' fail' : ''}`}
+        >
           {!puzzle || !st ? (
             <p className="muted">{error || (loading || !puzzle ? 'Finding a puzzle…' : 'Get ready…')}</p>
           ) : finished ? (
             <>
               <div className="pz-head">
-                <span className="tile"><Icon name={clean ? 'check' : 'eye'} /></span>
+                <span className="tile">
+                  <Icon name={clean ? 'check' : 'eye'} />
+                </span>
                 <div>
                   <b>{clean ? 'Success!' : 'Puzzle complete'}</b>
-                  <small>{clean ? 'You found the whole line.' : 'Not solved this time. Step through the line to see the idea.'}</small>
+                  <small>
+                    {clean
+                      ? 'You found the whole line.'
+                      : 'Not solved this time. Step through the line to see the idea.'}
+                  </small>
                 </div>
-                {delta !== undefined && <span className={`pill ${delta >= 0 ? 'win' : 'loss'}`}>{delta >= 0 ? '+' : ''}{delta}</span>}
+                {delta !== undefined && (
+                  <span className={`pill ${delta >= 0 ? 'win' : 'loss'}`}>
+                    {delta >= 0 ? '+' : ''}
+                    {delta}
+                  </span>
+                )}
               </div>
               <div className="row" style={{ marginTop: 12 }}>
-                <button className="primary" onClick={() => void next()}>{fixed ? 'More puzzles' : 'Next puzzle'}<Icon name="next" /></button>
-                <button className={engineOn ? 'on' : ''} onClick={() => setEngineOn((v) => !v)}><Icon name="cpu" />{engineOn ? 'Hide engine' : 'Engine'}</button>
+                <button className="primary" onClick={() => void next()}>
+                  {fixed ? 'More puzzles' : 'Next puzzle'}
+                  <Icon name="next" />
+                </button>
+                <button className={engineOn ? 'on' : ''} onClick={() => setEngineOn((v) => !v)}>
+                  <Icon name="cpu" />
+                  {engineOn ? 'Hide engine' : 'Engine'}
+                </button>
               </div>
               {engineOn && (
                 <p className="muted" style={{ marginTop: 8 }}>
-                  {live.status === 'error' ? live.error : top ? <>Stockfish <b className="evalnow">{formatScore({ cp: top.cp, mate: top.mate })}</b> · depth {top.depth}</> : 'Starting engine…'}
+                  {live.status === 'error' ? (
+                    live.error
+                  ) : top ? (
+                    <>
+                      Stockfish <b className="evalnow">{formatScore({ cp: top.cp, mate: top.mate })}</b> · depth{' '}
+                      {top.depth}
+                    </>
+                  ) : (
+                    'Starting engine…'
+                  )}
                 </p>
               )}
             </>
           ) : st.status === 'wrong' ? (
             <>
               <div className="pz-head">
-                <span className="tile bad"><Icon name="x" /></span>
-                <div><b>That's not the move</b><small>{done && mode === 'rated' ? 'Puzzle failed. ' : ''}Try something else.</small></div>
+                <span className="tile bad">
+                  <Icon name="x" />
+                </span>
+                <div>
+                  <b>That's not the move</b>
+                  <small>{done && mode === 'rated' ? 'Puzzle failed. ' : ''}Try something else.</small>
+                </div>
               </div>
               <div className="row" style={{ marginTop: 12 }}>
-                <button className="primary" onClick={solver.retry}>Try again</button>
-                <button onClick={doSolution}><Icon name="eye" />View solution</button>
+                <button className="primary" onClick={solver.retry}>
+                  Try again
+                </button>
+                <button onClick={doSolution}>
+                  <Icon name="eye" />
+                  View solution
+                </button>
               </div>
             </>
           ) : (
             <>
               <div className="pz-head">
-                <span className="tile"><i className={`side${color === 'b' ? ' b' : ''}`} /></span>
+                <span className="tile">
+                  <i className={`side${color === 'b' ? ' b' : ''}`} />
+                </span>
                 <div>
                   <b>{last === 'correct' ? 'Best move! Keep going…' : 'Your turn'}</b>
                   <small>Find the best move for {side}.</small>
                 </div>
               </div>
               <div className="row" style={{ marginTop: 12 }}>
-                <button onClick={doHint} disabled={hint >= 2}><Icon name="bulb" />{hint ? 'More help' : 'Hint'}</button>
-                <button onClick={doSolution}><Icon name="eye" />View solution</button>
+                <button onClick={doHint} disabled={hint >= 2}>
+                  <Icon name="bulb" />
+                  {hint ? 'More help' : 'Hint'}
+                </button>
+                <button onClick={doSolution}>
+                  <Icon name="eye" />
+                  View solution
+                </button>
               </div>
             </>
           )}
           {finished && line.length > 0 && (
             <div className="pz-line">
               {line.map((m, i) => (
-                <button key={i} className={`lmv${i === viewIdx ? ' active' : ''}${i === 0 ? ' setup' : ''}`} onClick={() => setViewIdx(i)}>
-                  {moveNumber(puzzle!.fen, i)}{m.san}
+                <button
+                  key={i}
+                  className={`lmv${i === viewIdx ? ' active' : ''}${i === 0 ? ' setup' : ''}`}
+                  onClick={() => setViewIdx(i)}
+                >
+                  {moveNumber(puzzle!.fen, i)}
+                  {m.san}
                 </button>
               ))}
             </div>
           )}
         </section>
 
-        {finished && puzzle && <PuzzleInfo puzzle={puzzle} attempt={done} vote={vote} onVote={(v) => {
-          setVote(v);
-          if (done?.id) void puzzleStore.setVote(done.id, v);
-        }} />}
+        {finished && puzzle && (
+          <PuzzleInfo
+            puzzle={puzzle}
+            attempt={done}
+            vote={vote}
+            onVote={(v) => {
+              setVote(v);
+              if (done?.id) void puzzleStore.setVote(done.id, v);
+            }}
+          />
+        )}
 
         {!fixed && (
           <section className="card">
             <div className="cardhead">
               <div>
                 <h2>{angleLabel(angle)}</h2>
-                <p>{mode === 'rated' ? 'Rated' : mode === 'mine' ? 'From your reviewed games, unrated' : 'Casual, unrated'}</p>
+                <p>
+                  {mode === 'rated'
+                    ? 'Rated'
+                    : mode === 'mine'
+                      ? 'From your reviewed games, unrated'
+                      : 'Casual, unrated'}
+                </p>
               </div>
-              <Link to="/puzzles/themes" className="btnlink">Change</Link>
+              <Link to="/puzzles/themes" className="btnlink">
+                Change
+              </Link>
             </div>
             {!isMine && (
               <>
                 <div className="setting">
-                  <div><b>Your puzzle rating</b><small>{profile ? `${profile.games} rated puzzles` : ''}</small></div>
-                  <span className="big" style={{ fontSize: 22 }}>{profile ? Math.round(profile.rating) : '—'}{profile && provisional(profile) ? '?' : ''}</span>
+                  <div>
+                    <b>Your puzzle rating</b>
+                    <small>{profile ? `${profile.games} rated puzzles` : ''}</small>
+                  </div>
+                  <span className="big" style={{ fontSize: 22 }}>
+                    {profile ? Math.round(profile.rating) : '—'}
+                    {profile && provisional(profile) ? '?' : ''}
+                  </span>
                 </div>
                 <div className="setting">
-                  <div><b>Difficulty</b><small>Around {target}</small></div>
-                  <select className="chip" value={prefs.difficulty} onChange={(e) => setPrefs({ difficulty: e.target.value as Difficulty })}>
-                    {DIFFICULTIES.map((d) => <option key={d.k} value={d.k}>{d.label}{d.offset ? ` (${d.offset > 0 ? '+' : ''}${d.offset})` : ''}</option>)}
+                  <div>
+                    <b>Difficulty</b>
+                    <small>Around {target}</small>
+                  </div>
+                  <select
+                    className="chip"
+                    value={prefs.difficulty}
+                    onChange={(e) => setPrefs({ difficulty: e.target.value as Difficulty })}
+                  >
+                    {DIFFICULTIES.map((d) => (
+                      <option key={d.k} value={d.k}>
+                        {d.label}
+                        {d.offset ? ` (${d.offset > 0 ? '+' : ''}${d.offset})` : ''}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div className="setting">
-                  <div><b>Play as</b></div>
+                  <div>
+                    <b>Play as</b>
+                  </div>
                   <div className="seg">
                     {(['any', 'w', 'b'] as const).map((c) => (
-                      <button key={c} className={prefs.color === c ? 'on' : ''} onClick={() => setPrefs({ color: c })}>{c === 'any' ? 'Either' : c === 'w' ? 'White' : 'Black'}</button>
+                      <button key={c} className={prefs.color === c ? 'on' : ''} onClick={() => setPrefs({ color: c })}>
+                        {c === 'any' ? 'Either' : c === 'w' ? 'White' : 'Black'}
+                      </button>
                     ))}
                   </div>
                 </div>
                 <div className="setting">
-                  <div><b>Rated</b><small>Solved puzzles change your puzzle rating</small></div>
-                  <input type="checkbox" checked={prefs.rated} onChange={(e) => setPrefs({ rated: e.target.checked })} aria-label="Rated" />
+                  <div>
+                    <b>Rated</b>
+                    <small>Solved puzzles change your puzzle rating</small>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={prefs.rated}
+                    onChange={(e) => setPrefs({ rated: e.target.checked })}
+                    aria-label="Rated"
+                  />
                 </div>
               </>
             )}
             <div className="setting">
-              <div><b>Jump to next puzzle</b><small>Right after a clean solve</small></div>
-              <input type="checkbox" checked={prefs.autoNext} onChange={(e) => setPrefs({ autoNext: e.target.checked })} aria-label="Jump to next puzzle" />
+              <div>
+                <b>Jump to next puzzle</b>
+                <small>Right after a clean solve</small>
+              </div>
+              <input
+                type="checkbox"
+                checked={prefs.autoNext}
+                onChange={(e) => setPrefs({ autoNext: e.target.checked })}
+                aria-label="Jump to next puzzle"
+              />
             </div>
             <div className="setting">
-              <div><b>Sounds</b></div>
-              <input type="checkbox" checked={prefs.sounds} onChange={(e) => setPrefs({ sounds: e.target.checked })} aria-label="Sounds" />
+              <div>
+                <b>Sounds</b>
+              </div>
+              <input
+                type="checkbox"
+                checked={prefs.sounds}
+                onChange={(e) => setPrefs({ sounds: e.target.checked })}
+                aria-label="Sounds"
+              />
             </div>
           </section>
         )}
@@ -321,7 +501,17 @@ function moveNumber(fen: string, i: number): string {
   return i === 0 ? `${n}… ` : '';
 }
 
-function PuzzleInfo({ puzzle, attempt, vote, onVote }: { puzzle: Puzzle; attempt?: PuzzleAttempt; vote?: 1 | -1; onVote: (v: 1 | -1) => void }) {
+function PuzzleInfo({
+  puzzle,
+  attempt,
+  vote,
+  onVote,
+}: {
+  puzzle: Puzzle;
+  attempt?: PuzzleAttempt;
+  vote?: 1 | -1;
+  onVote: (v: 1 | -1) => void;
+}) {
   const themes = puzzle.themes.filter((t) => t !== 'mine');
   return (
     <section className="card">
@@ -329,31 +519,72 @@ function PuzzleInfo({ puzzle, attempt, vote, onVote }: { puzzle: Puzzle; attempt
         <div>
           <h2>{puzzle.source === 'mine' ? 'From your game' : `Puzzle ${puzzle.id}`}</h2>
           <p>
-            {puzzle.source === 'mine' ? `Your rating then: ${puzzle.rating}` : <>Rating <b>{puzzle.rating}</b> · played {puzzle.plays.toLocaleString()} times</>}
+            {puzzle.source === 'mine' ? (
+              `Your rating then: ${puzzle.rating}`
+            ) : (
+              <>
+                Rating <b>{puzzle.rating}</b> · played {puzzle.plays.toLocaleString()} times
+              </>
+            )}
           </p>
         </div>
         {puzzle.source === 'lichess' && attempt?.id !== undefined && (
           <div className="row" style={{ gap: 4 }}>
-            <button className={`iconbtn${vote === 1 ? ' on' : ''}`} onClick={() => onVote(1)} aria-label="Good puzzle" title="Good puzzle"><Icon name="thumbup" /></button>
-            <button className={`iconbtn${vote === -1 ? ' on' : ''}`} onClick={() => onVote(-1)} aria-label="Bad puzzle" title="Bad puzzle"><Icon name="thumbdown" /></button>
+            <button
+              className={`iconbtn${vote === 1 ? ' on' : ''}`}
+              onClick={() => onVote(1)}
+              aria-label="Good puzzle"
+              title="Good puzzle"
+            >
+              <Icon name="thumbup" />
+            </button>
+            <button
+              className={`iconbtn${vote === -1 ? ' on' : ''}`}
+              onClick={() => onVote(-1)}
+              aria-label="Bad puzzle"
+              title="Bad puzzle"
+            >
+              <Icon name="thumbdown" />
+            </button>
           </div>
         )}
       </div>
       {themes.length > 0 && (
         <div className="chips" style={{ marginBottom: 10 }}>
-          {themes.map((t) => (
-            puzzle.source === 'lichess'
-              ? <Link key={t} className="chip" to={`/puzzles/train/${t}`} title={themeInfo(t).desc}>{themeInfo(t).name}</Link>
-              : <span key={t} className="tag">{themeInfo(t).name}</span>
-          ))}
+          {themes.map((t) =>
+            puzzle.source === 'lichess' ? (
+              <Link key={t} className="chip" to={`/puzzles/train/${t}`} title={themeInfo(t).desc}>
+                {themeInfo(t).name}
+              </Link>
+            ) : (
+              <span key={t} className="tag">
+                {themeInfo(t).name}
+              </span>
+            ),
+          )}
         </div>
       )}
       {puzzle.openings[0] && puzzle.source === 'lichess' && (
-        <p className="muted">Opening: <Link to={`/puzzles/train/opening:${puzzle.openings[0]}`}>{openingName(puzzle.openings[puzzle.openings.length - 1])}</Link></p>
+        <p className="muted">
+          Opening:{' '}
+          <Link to={`/puzzles/train/opening:${puzzle.openings[0]}`}>
+            {openingName(puzzle.openings[puzzle.openings.length - 1])}
+          </Link>
+        </p>
       )}
       <div className="row" style={{ marginTop: 10 }}>
-        {puzzle.gameUrl && <a className="btnlink" href={puzzle.gameUrl} target="_blank" rel="noreferrer noopener"><Icon name="ext" />Source game on lichess</a>}
-        {puzzle.gameId && <Link className="btnlink" to={`/game/${puzzle.gameId}/review?ply=${(puzzle.ply ?? 1) - 1}`}><Icon name="review" />Open in review</Link>}
+        {puzzle.gameUrl && (
+          <a className="btnlink" href={puzzle.gameUrl} target="_blank" rel="noreferrer noopener">
+            <Icon name="ext" />
+            Source game on lichess
+          </a>
+        )}
+        {puzzle.gameId && (
+          <Link className="btnlink" to={`/game/${puzzle.gameId}/review?ply=${(puzzle.ply ?? 1) - 1}`}>
+            <Icon name="review" />
+            Open in review
+          </Link>
+        )}
       </div>
     </section>
   );

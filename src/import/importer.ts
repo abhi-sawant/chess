@@ -28,9 +28,20 @@ export async function runImport(input: string | Extracted, opts: ImportOptions):
   let unmatched = 0;
   const seen = new Set<string>();
   const unmatchedNames = new Map<string, { platform: Game['platform']; name: string; count: number }>();
-  const push = (r: SkippedRow) => { if (rows.length < MAX_ROWS) rows.push(r); };
+  const push = (r: SkippedRow) => {
+    if (rows.length < MAX_ROWS) rows.push(r);
+  };
 
-  const log: ImportLog = { at: new Date().toISOString(), source: opts.source, kind, added: 0, duplicates: 0, failed: 0, unmatched: 0, rows: [] };
+  const log: ImportLog = {
+    at: new Date().toISOString(),
+    source: opts.source,
+    kind,
+    added: 0,
+    duplicates: 0,
+    failed: 0,
+    unmatched: 0,
+    rows: [],
+  };
   const importId = (await db.imports.add(log)) as number;
 
   for (let i = 0; i < items.length; i += CHUNK) {
@@ -38,18 +49,30 @@ export async function runImport(input: string | Extracted, opts: ImportOptions):
     for (const item of items.slice(i, i + CHUNK)) {
       try {
         const game = normalizeGame(item.pgn, item.api);
-        if (seen.has(game.id)) { duplicates++; push({ label: item.label, reason: 'duplicate', detail: 'Repeated within this import' }); continue; }
+        if (seen.has(game.id)) {
+          duplicates++;
+          push({ label: item.label, reason: 'duplicate', detail: 'Repeated within this import' });
+          continue;
+        }
         seen.add(game.id);
         batch.push({ game: { ...deriveMine(game, usernames), importId }, label: item.label });
       } catch (e) {
         failed++;
-        push({ label: item.label, reason: 'failed', detail: e instanceof SkipGame ? e.message : `Unexpected error: ${(e as Error).message}` });
+        push({
+          label: item.label,
+          reason: 'failed',
+          detail: e instanceof SkipGame ? e.message : `Unexpected error: ${(e as Error).message}`,
+        });
       }
     }
     const existing = await db.games.bulkGet(batch.map((b) => b.game.id));
     const fresh: Game[] = [];
     batch.forEach((b, k) => {
-      if (existing[k]) { duplicates++; push({ label: b.label, reason: 'duplicate', detail: 'Already in your library' }); return; }
+      if (existing[k]) {
+        duplicates++;
+        push({ label: b.label, reason: 'duplicate', detail: 'Already in your library' });
+        return;
+      }
       fresh.push(b.game);
       if (!b.game.myColor) {
         unmatched++;

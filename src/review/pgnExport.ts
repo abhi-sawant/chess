@@ -4,10 +4,20 @@ import { ROOT, type MoveTree, type TreeNode } from './tree';
 import { CLS_LABEL, type Cls, type GameReview, type Score } from './types';
 
 export const NAG: Partial<Record<Cls, string>> = {
-  brilliant: '$3', great: '$1', inaccuracy: '$6', mistake: '$2', miss: '$2', blunder: '$4',
+  brilliant: '$3',
+  great: '$1',
+  inaccuracy: '$6',
+  mistake: '$2',
+  miss: '$2',
+  blunder: '$4',
 };
 export const GLYPH: Partial<Record<Cls, string>> = {
-  brilliant: '!!', great: '!', inaccuracy: '?!', mistake: '?', miss: '?', blunder: '??',
+  brilliant: '!!',
+  great: '!',
+  inaccuracy: '?!',
+  mistake: '?',
+  miss: '?',
+  blunder: '??',
 };
 const ERRORS = new Set<Cls>(['inaccuracy', 'mistake', 'miss', 'blunder']);
 
@@ -35,7 +45,9 @@ export interface ExportInput {
 
 /** PGN with NAGs, [%eval]/[%clk] comments, engine best lines for errors, and user variations. */
 export function exportPgn({ pgn, tree, review, clocks, annotator }: ExportInput): string {
-  const headers = (pgn.match(/^\s*\[[^\]]*\]\s*$/gm) ?? []).map((h) => h.trim()).filter((h) => !/^\[Annotator /.test(h));
+  const headers = (pgn.match(/^\s*\[[^\]]*\]\s*$/gm) ?? [])
+    .map((h) => h.trim())
+    .filter((h) => !/^\[Annotator /.test(h));
   if (annotator) headers.push(`[Annotator "${annotator.replace(/"/g, '')}"]`);
   const result = /\[Result "([^"]+)"\]/.exec(pgn)?.[1] ?? '*';
 
@@ -55,7 +67,8 @@ export function exportPgn({ pgn, tree, review, clocks, annotator }: ExportInput)
         comment.push(`[%eval ${pgnEval(m.scoreAfter)}]`);
       }
     }
-    if (n.game && clocks?.clocks[n.ply - 1] !== undefined) comment.push(`[%clk ${pgnClock(clocks.clocks[n.ply - 1]!)}]`);
+    if (n.game && clocks?.clocks[n.ply - 1] !== undefined)
+      comment.push(`[%clk ${pgnClock(clocks.clocks[n.ply - 1]!)}]`);
     if (n.game && review) {
       const m = review.moves[n.ply - 1];
       if (m && ERRORS.has(m.cls)) comment.push(`${CLS_LABEL[m.cls]}.${m.bestSan ? ` ${m.bestSan} was best.` : ''}`);
@@ -74,7 +87,9 @@ export function exportPgn({ pgn, tree, review, clocks, annotator }: ExportInput)
     if (siblings.includes(m.bestPv[0])) return null;
     const line = pvToSan(m.fenBefore, m.bestPv);
     if (!line.length) return null;
-    const txt = line.map((x, i) => (x.color === 'w' ? `${x.moveNo}. ` : i === 0 ? `${x.moveNo}... ` : '') + x.san).join(' ');
+    const txt = line
+      .map((x, i) => (x.color === 'w' ? `${x.moveNo}. ` : i === 0 ? `${x.moveNo}... ` : '') + x.san)
+      .join(' ');
     return `(${txt} { [%eval ${pgnEval(m.bestScore ?? {})}] Engine line })`;
   };
 
@@ -91,7 +106,10 @@ export function exportPgn({ pgn, tree, review, clocks, annotator }: ExportInput)
       const eng = engineVariation(main);
       if (eng) vars.push(eng);
       for (const a of alts) vars.push(`(${[moveText(tree.nodes[a], true), ...line(a, false)].join(' ')})`);
-      if (vars.length) { out.push(...vars); f = true; }
+      if (vars.length) {
+        out.push(...vars);
+        f = true;
+      }
       p = main;
     }
     return out;
@@ -106,7 +124,10 @@ function wrap(s: string, width = 80): string {
   const lines: string[] = [];
   let cur = '';
   for (const w of words) {
-    if (cur && cur.length + w.length + 1 > width) { lines.push(cur); cur = w; } else cur = cur ? `${cur} ${w}` : w;
+    if (cur && cur.length + w.length + 1 > width) {
+      lines.push(cur);
+      cur = w;
+    } else cur = cur ? `${cur} ${w}` : w;
   }
   if (cur) lines.push(cur);
   return lines.join('\n');

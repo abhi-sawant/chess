@@ -13,10 +13,10 @@ export function shardCount(meta: Pick<PuzzleMeta, 'themes' | 'openings'>, s: Sha
   if (angle === 'mix') return s.count;
   if (angle.startsWith('opening:')) {
     const i = meta.openings.indexOf(angle.slice(8));
-    return i < 0 ? 0 : s.openings[i] ?? 0;
+    return i < 0 ? 0 : (s.openings[i] ?? 0);
   }
   const i = meta.themes.indexOf(angle);
-  return i < 0 ? 0 : s.themes[i] ?? 0;
+  return i < 0 ? 0 : (s.themes[i] ?? 0);
 }
 
 /** Total puzzles per angle (for counts in the UI). */
@@ -28,7 +28,13 @@ export function angleTotal(meta: PuzzleMeta, angle: Angle): number {
  * Shards to try for a target rating: start with bands within ±100, widen until the window holds at least
  * `need` puzzles of the angle, then order them randomly, weighted by those counts.
  */
-export function shardOrder(meta: PuzzleMeta, angle: Angle, target: number, rand: () => number, need = 200): ShardInfo[] {
+export function shardOrder(
+  meta: PuzzleMeta,
+  angle: Angle,
+  target: number,
+  rand: () => number,
+  need = 200,
+): ShardInfo[] {
   const withCount = meta.shards.map((s) => ({ s, n: shardCount(meta, s, angle) })).filter((x) => x.n > 0);
   if (!withCount.length) return [];
   let win = 100;
@@ -61,7 +67,13 @@ export const solverColor = (p: Puzzle): 'w' | 'b' => (p.fen.split(' ')[1] === 'w
 
 /** Pick from loaded puzzles: unseen, matching, near the target, favouring popular ones. */
 export function chooseFrom(puzzles: Puzzle[], o: ChooseOpts): Puzzle | undefined {
-  const ok = puzzles.filter((p) => !o.exclude.has(p.id) && matches(p, o.angle) && (!o.maxMoves || p.moves.length <= o.maxMoves) && (!o.color || solverColor(p) === o.color));
+  const ok = puzzles.filter(
+    (p) =>
+      !o.exclude.has(p.id) &&
+      matches(p, o.angle) &&
+      (!o.maxMoves || p.moves.length <= o.maxMoves) &&
+      (!o.color || solverColor(p) === o.color),
+  );
   if (!ok.length) return undefined;
   for (const win of [75, 150, 300, 600]) {
     const near = ok.filter((p) => Math.abs(p.rating - o.target) <= win);

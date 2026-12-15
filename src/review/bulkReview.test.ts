@@ -17,11 +17,20 @@ function fakeEngine(failOn?: string, delayMs = 1): Analyser {
       if (failOn && fen.includes(failOn)) throw new Error('engine crashed');
       return { bestmove: 'e2e4', lines: [{ multipv: 1, depth: 10, cp: 20, pv: ['e2e4'] }] };
     },
-    stop() {}, terminate() {},
+    stop() {},
+    terminate() {},
   };
 }
 
-function setup(opts: { reviews?: Record<string, number>; failGame?: string; delayMs?: number; pool?: number; engineFails?: boolean } = {}) {
+function setup(
+  opts: {
+    reviews?: Record<string, number>;
+    failGame?: string;
+    delayMs?: number;
+    pool?: number;
+    engineFails?: boolean;
+  } = {},
+) {
   const stored = new Map<string, StoredReview>();
   for (const [id, version] of Object.entries(opts.reviews ?? {})) {
     stored.set(id, { gameId: id, version, engine: 'lite', depth: 12, multipv: 3, createdAt: '', plies: [] });
@@ -32,7 +41,9 @@ function setup(opts: { reviews?: Record<string, number>; failGame?: string; dela
   const deps: BulkDeps = {
     getGame: async (id) => (GAMES[id] ? { id, moves: GAMES[id] } : undefined),
     getReview: async (id) => stored.get(id),
-    putReview: async (r) => { stored.set(r.gameId, r); },
+    putReview: async (r) => {
+      stored.set(r.gameId, r);
+    },
     makeEngine: async () => {
       if (opts.engineFails) throw new Error('no engine');
       engines++;
@@ -84,7 +95,12 @@ describe('bulk review runner', () => {
     const { runner, stored } = setup({ pool: 1, delayMs: 5 });
     await runner.enqueue(['c', 'a', 'b'], { engine: 'lite', depth: 12 });
     await new Promise<void>((res) => {
-      const off = runner.subscribe(() => { if (runner.getState().done === 1) { off(); res(); } });
+      const off = runner.subscribe(() => {
+        if (runner.getState().done === 1) {
+          off();
+          res();
+        }
+      });
     });
     runner.cancel();
     expect(runner.getState().status).toBe('cancelling');

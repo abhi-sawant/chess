@@ -24,36 +24,71 @@ interface Props {
   onEnableTablebase: () => void;
 }
 
-const fmtNodes = (n?: number) => (n === undefined ? '' : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
+const fmtNodes = (n?: number) =>
+  n === undefined ? '' : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n);
 
 const TB_LABEL: Record<TbCategory, string> = {
-  win: 'Win', 'syzygy-win': 'Win', 'maybe-win': 'Win?', 'cursed-win': 'Cursed win', draw: 'Draw',
-  'blessed-loss': 'Blessed loss', 'maybe-loss': 'Loss?', 'syzygy-loss': 'Loss', loss: 'Loss', unknown: 'Unknown',
+  win: 'Win',
+  'syzygy-win': 'Win',
+  'maybe-win': 'Win?',
+  'cursed-win': 'Cursed win',
+  draw: 'Draw',
+  'blessed-loss': 'Blessed loss',
+  'maybe-loss': 'Loss?',
+  'syzygy-loss': 'Loss',
+  loss: 'Loss',
+  unknown: 'Unknown',
 };
 // move categories are from the opponent's view; flip them for the mover
 const FLIP: Record<TbCategory, TbCategory> = {
-  win: 'loss', 'syzygy-win': 'syzygy-loss', 'maybe-win': 'maybe-loss', 'cursed-win': 'blessed-loss', draw: 'draw',
-  'blessed-loss': 'cursed-win', 'maybe-loss': 'maybe-win', 'syzygy-loss': 'syzygy-win', loss: 'win', unknown: 'unknown',
+  win: 'loss',
+  'syzygy-win': 'syzygy-loss',
+  'maybe-win': 'maybe-loss',
+  'cursed-win': 'blessed-loss',
+  draw: 'draw',
+  'blessed-loss': 'cursed-win',
+  'maybe-loss': 'maybe-win',
+  'syzygy-loss': 'syzygy-win',
+  loss: 'win',
+  unknown: 'unknown',
 };
 
 export default function EnginePanel({
-  live, enabled, onToggle, multipv, onMultipv, threat, onThreat, fen, searchFen, orientation, onLine, tablebase, onEnableTablebase,
+  live,
+  enabled,
+  onToggle,
+  multipv,
+  onMultipv,
+  threat,
+  onThreat,
+  fen,
+  searchFen,
+  orientation,
+  onLine,
+  tablebase,
+  onEnableTablebase,
 }: Props) {
   const top = live.lines[0];
   const lines = useMemo(
-    () => (searchFen && live.fen === searchFen ? live.lines.map((l) => ({ l, moves: pvToSan(searchFen, l.pv, 16) })) : []),
+    () =>
+      searchFen && live.fen === searchFen ? live.lines.map((l) => ({ l, moves: pvToSan(searchFen, l.pv, 16) })) : [],
     [live.lines, live.fen, searchFen],
   );
 
   const [tb, setTb] = useState<{ fen: string; data?: TablebaseResult; error?: string } | null>(null);
   const tbEligible = pieceCount(fen) <= 7;
   useEffect(() => {
-    if (!tablebase || !tbEligible) { setTb(null); return; }
+    if (!tablebase || !tbEligible) {
+      setTb(null);
+      return;
+    }
     const ctrl = new AbortController();
     setTb({ fen });
     fetchTablebase(fen, ctrl.signal).then(
       (data) => setTb({ fen, data }),
-      (e: Error) => { if (!ctrl.signal.aborted) setTb({ fen, error: e.message }); },
+      (e: Error) => {
+        if (!ctrl.signal.aborted) setTb({ fen, error: e.message });
+      },
     );
     return () => ctrl.abort();
   }, [fen, tablebase, tbEligible]);
@@ -62,7 +97,9 @@ export default function EnginePanel({
     try {
       const m = new Chess(fen).move(san);
       onLine([m.from + m.to + (m.promotion ?? '')]);
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   };
 
   return (
@@ -74,9 +111,15 @@ export default function EnginePanel({
         </label>
         {enabled && (
           <span className="row" style={{ gap: 6 }}>
-            <button className={threat ? 'primary' : ''} onClick={onThreat} title="Show what the opponent threatens (X)">Threat</button>
+            <button className={threat ? 'primary' : ''} onClick={onThreat} title="Show what the opponent threatens (X)">
+              Threat
+            </button>
             <select value={multipv} onChange={(e) => onMultipv(Number(e.target.value))} aria-label="Engine lines">
-              {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n} line{n > 1 ? 's' : ''}</option>)}
+              {[1, 2, 3, 4, 5].map((n) => (
+                <option key={n} value={n}>
+                  {n} line{n > 1 ? 's' : ''}
+                </option>
+              ))}
             </select>
           </span>
         )}
@@ -85,19 +128,28 @@ export default function EnginePanel({
         <p className="muted" style={{ margin: '4px 0' }}>
           {live.status === 'loading' && 'Starting engine…'}
           {live.status === 'error' && <span className="bad">{live.error}</span>}
-          {top && `Depth ${top.depth}${top.seldepth ? `/${top.seldepth}` : ''}${top.nodes ? ` · ${fmtNodes(top.nodes)} nodes` : ''}${top.nps ? ` · ${fmtNodes(top.nps)}/s` : ''}`}
+          {top &&
+            `Depth ${top.depth}${top.seldepth ? `/${top.seldepth}` : ''}${top.nodes ? ` · ${fmtNodes(top.nodes)} nodes` : ''}${top.nps ? ` · ${fmtNodes(top.nps)}/s` : ''}`}
           {threat && (searchFen ? ' · showing opponent threat' : ' · no threat view while in check')}
         </p>
       )}
-      {!enabled && <p className="muted">Live analysis of the position on the board, including your own variations. Press L.</p>}
+      {!enabled && (
+        <p className="muted">Live analysis of the position on the board, including your own variations. Press L.</p>
+      )}
       {live.notice && enabled && <p className="muted">{live.notice}</p>}
       {enabled && (
         <div className="alts">
           {lines.map(({ l, moves }) => (
             <div key={l.multipv} className={`altrow${threat ? ' threat' : ''}`}>
               <span className={`evalchip ${(l.mate ?? l.cp ?? 0) >= 0 ? 'w' : 'b'}`}>{formatScore(l)}</span>
-              <LineView moves={moves} max={14} orientation={orientation}
-                onPick={(i) => { if (!threat) onLine(l.pv.slice(0, i + 1)); }} />
+              <LineView
+                moves={moves}
+                max={14}
+                orientation={orientation}
+                onPick={(i) => {
+                  if (!threat) onLine(l.pv.slice(0, i + 1));
+                }}
+              />
             </div>
           ))}
         </div>
@@ -108,7 +160,10 @@ export default function EnginePanel({
           <h2>Endgame tablebase</h2>
           {!tablebase && (
             <p className="muted">
-              7 pieces or fewer: perfect play is known. <button className="link" onClick={onEnableTablebase}>Look it up on lichess</button>{' '}
+              7 pieces or fewer: perfect play is known.{' '}
+              <button className="link" onClick={onEnableTablebase}>
+                Look it up on lichess
+              </button>{' '}
               (sends only this position).
             </p>
           )}
@@ -116,16 +171,31 @@ export default function EnginePanel({
           {tablebase && tb && !tb.data && !tb.error && <p className="muted">Looking up…</p>}
           {tb?.data && (
             <>
-              <p><strong>{TB_LABEL[tb.data.category]}</strong>
-                {tb.data.dtm != null && <span className="muted"> · mate in {Math.ceil(Math.abs(tb.data.dtm) / 2)}</span>}
-                {tb.data.dtz != null && <span className="muted"> · DTZ {Math.abs(tb.data.dtz)}</span>}</p>
+              <p>
+                <strong>{TB_LABEL[tb.data.category]}</strong>
+                {tb.data.dtm != null && (
+                  <span className="muted"> · mate in {Math.ceil(Math.abs(tb.data.dtm) / 2)}</span>
+                )}
+                {tb.data.dtz != null && <span className="muted"> · DTZ {Math.abs(tb.data.dtz)}</span>}
+              </p>
               <div className="tbmoves">
                 {tb.data.moves.slice(0, 12).map((mv) => {
                   const cat = FLIP[mv.category];
                   return (
-                    <button key={mv.uci} className={`tbmove ${cat.includes('win') ? 'good' : cat.includes('loss') ? 'bad' : ''}`} onClick={() => playSan(mv.san)}>
-                      <strong>{mv.san}</strong> <span className="muted">{mv.checkmate ? 'Checkmate' : mv.stalemate ? 'Stalemate' : TB_LABEL[cat]}
-                        {mv.dtm != null ? ` · M${Math.ceil(Math.abs(mv.dtm) / 2)}` : mv.dtz != null ? ` · DTZ ${Math.abs(mv.dtz)}` : ''}</span>
+                    <button
+                      key={mv.uci}
+                      className={`tbmove ${cat.includes('win') ? 'good' : cat.includes('loss') ? 'bad' : ''}`}
+                      onClick={() => playSan(mv.san)}
+                    >
+                      <strong>{mv.san}</strong>{' '}
+                      <span className="muted">
+                        {mv.checkmate ? 'Checkmate' : mv.stalemate ? 'Stalemate' : TB_LABEL[cat]}
+                        {mv.dtm != null
+                          ? ` · M${Math.ceil(Math.abs(mv.dtm) / 2)}`
+                          : mv.dtz != null
+                            ? ` · DTZ ${Math.abs(mv.dtz)}`
+                            : ''}
+                      </span>
                     </button>
                   );
                 })}

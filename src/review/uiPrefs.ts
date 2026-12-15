@@ -22,8 +22,16 @@ export interface UiPrefs {
 
 const KEY = 'chess-stats:review-ui';
 export const DEFAULT_UI: UiPrefs = {
-  sounds: true, arrows: true, badges: true, evalBar: true, liveLines: 3, compactMoves: false,
-  autoplayMs: 1200, explorer: false, tablebase: false, lichessToken: '',
+  sounds: true,
+  arrows: true,
+  badges: true,
+  evalBar: true,
+  liveLines: 3,
+  compactMoves: false,
+  autoplayMs: 1200,
+  explorer: false,
+  tablebase: false,
+  lichessToken: '',
 };
 
 export function loadUi(): UiPrefs {
@@ -43,7 +51,12 @@ export function saveUi(p: UiPrefs) {
 
 export function useUiPrefs(): [UiPrefs, (patch: Partial<UiPrefs>) => void] {
   const [p, setP] = useState(loadUi);
-  useEffect(() => { subs.add(setP); return () => { subs.delete(setP); }; }, []);
+  useEffect(() => {
+    subs.add(setP);
+    return () => {
+      subs.delete(setP);
+    };
+  }, []);
   const update = useCallback((patch: Partial<UiPrefs>) => saveUi({ ...loadUi(), ...patch }), []);
   return [p, update];
 }

@@ -36,27 +36,55 @@ export default function MoveTimeChart({ spent, sans, moves, current, onSelect }:
 
     const svg = d3.select(el).append('svg').attr('width', w).attr('height', H);
     const g = svg.append('g').attr('transform', `translate(${M.l},${M.t})`);
-    g.append('rect').attr('width', iw).attr('height', ih).attr('fill', 'transparent').attr('stroke', 'var(--line)').attr('rx', 4);
-    g.append('line').attr('x1', 0).attr('x2', iw).attr('y1', ih / 2).attr('y2', ih / 2).attr('stroke', '#888');
+    g.append('rect')
+      .attr('width', iw)
+      .attr('height', ih)
+      .attr('fill', 'transparent')
+      .attr('stroke', 'var(--line)')
+      .attr('rx', 4);
+    g.append('line')
+      .attr('x1', 0)
+      .attr('x2', iw)
+      .attr('y1', ih / 2)
+      .attr('y2', ih / 2)
+      .attr('stroke', '#888');
 
     spent.forEach((s, i) => {
       if (s === undefined) return;
       const whiteMove = i % 2 === 0;
       const h = y(s);
       const cls = moves?.[i]?.cls;
-      const color = cls && ['inaccuracy', 'mistake', 'miss', 'blunder', 'brilliant', 'great'].includes(cls)
-        ? CLS_STYLE[cls].color : whiteMove ? '#c9c7c0' : '#5b5a56';
+      const color =
+        cls && ['inaccuracy', 'mistake', 'miss', 'blunder', 'brilliant', 'great'].includes(cls)
+          ? CLS_STYLE[cls].color
+          : whiteMove
+            ? '#c9c7c0'
+            : '#5b5a56';
       g.append('rect')
-        .attr('x', x(i)).attr('width', bw)
-        .attr('y', whiteMove ? ih / 2 - h : ih / 2).attr('height', Math.max(1, h))
-        .attr('fill', color).attr('stroke', i + 1 === current ? 'var(--accent)' : 'none').attr('stroke-width', 2);
+        .attr('x', x(i))
+        .attr('width', bw)
+        .attr('y', whiteMove ? ih / 2 - h : ih / 2)
+        .attr('height', Math.max(1, h))
+        .attr('fill', color)
+        .attr('stroke', i + 1 === current ? 'var(--accent)' : 'none')
+        .attr('stroke-width', 2);
     });
 
-    g.append('line').attr('x1', x(current - 0.5)).attr('x2', x(current - 0.5)).attr('y1', 0).attr('y2', ih)
-      .attr('stroke', 'var(--accent)').attr('stroke-width', current > 0 ? 1 : 0).attr('opacity', 0.5);
+    g.append('line')
+      .attr('x1', x(current - 0.5))
+      .attr('x2', x(current - 0.5))
+      .attr('y1', 0)
+      .attr('y2', ih)
+      .attr('stroke', 'var(--accent)')
+      .attr('stroke-width', current > 0 ? 1 : 0)
+      .attr('opacity', 0.5);
 
     const plyAt = (mx: number) => Math.max(1, Math.min(n, Math.floor(x.invert(mx)) + 1));
-    g.append('rect').attr('width', iw).attr('height', ih).attr('fill', 'transparent').style('cursor', 'pointer')
+    g.append('rect')
+      .attr('width', iw)
+      .attr('height', ih)
+      .attr('fill', 'transparent')
+      .style('cursor', 'pointer')
       .on('click', (ev: MouseEvent) => onSelect(plyAt(d3.pointer(ev)[0])))
       .on('mousemove', (ev: MouseEvent) => {
         const [mx, my] = d3.pointer(ev);

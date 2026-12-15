@@ -42,7 +42,12 @@ export function classify(i: ClassifyInput): { cls: Cls; loss: number } {
   const isBest = i.bestUci !== undefined && i.playedUci === i.bestUci;
 
   if (isBest || loss <= T.excellent) {
-    if (i.isSacrifice && i.winAfter >= T.brilliantMinAfter && i.winBest <= T.brilliantMaxBefore && loss <= T.excellent) {
+    if (
+      i.isSacrifice &&
+      i.winAfter >= T.brilliantMinAfter &&
+      i.winBest <= T.brilliantMaxBefore &&
+      loss <= T.excellent
+    ) {
       return { cls: 'brilliant', loss };
     }
     const gap = i.winSecond !== undefined ? i.winBest - i.winSecond : 0;

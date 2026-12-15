@@ -1,6 +1,7 @@
 // cyrb53: small, fast, good-enough 53-bit string hash. Collisions are not a security concern here.
 function cyrb53(str: string): string {
-  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  let h1 = 0xdeadbeef,
+    h2 = 0x41c6ce57;
   for (let i = 0; i < str.length; i++) {
     const ch = str.charCodeAt(i);
     h1 = Math.imul(h1 ^ ch, 2654435761);

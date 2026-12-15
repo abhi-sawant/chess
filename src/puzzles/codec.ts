@@ -34,8 +34,16 @@ export interface PuzzleMeta {
 
 /** A raw CSV row of the lichess dump, already split. */
 export interface CsvPuzzle {
-  id: string; fen: string; moves: string; rating: number; rd: number;
-  popularity: number; plays: number; themes: string[]; gameUrl: string; openings: string[];
+  id: string;
+  fen: string;
+  moves: string;
+  rating: number;
+  rd: number;
+  popularity: number;
+  plays: number;
+  themes: string[];
+  gameUrl: string;
+  openings: string[];
 }
 
 /** PuzzleId,FEN,Moves,Rating,RatingDeviation,Popularity,NbPlays,Themes,GameUrl,OpeningTags */
@@ -45,8 +53,13 @@ export function parseCsvLine(line: string): CsvPuzzle | null {
   const rating = Number(f[3]);
   if (!f[0] || !f[1] || !f[2] || !Number.isFinite(rating)) return null;
   return {
-    id: f[0], fen: f[1], moves: f[2], rating, rd: Number(f[4]) || 0,
-    popularity: Number(f[5]) || 0, plays: Number(f[6]) || 0,
+    id: f[0],
+    fen: f[1],
+    moves: f[2],
+    rating,
+    rd: Number(f[4]) || 0,
+    popularity: Number(f[5]) || 0,
+    plays: Number(f[6]) || 0,
     themes: f[7] ? f[7].trim().split(' ').filter(Boolean) : [],
     gameUrl: f[8] ?? '',
     openings: f[9] ? f[9].trim().split(' ').filter(Boolean) : [],
@@ -58,7 +71,13 @@ const unb36 = (s: string) => parseInt(s, 36);
 
 export function encodeRow(p: CsvPuzzle, themeIdx: (t: string) => number, openingIdx: (o: string) => number): string {
   return [
-    p.id, p.fen, p.moves, p.rating, p.rd, p.popularity, p.plays,
+    p.id,
+    p.fen,
+    p.moves,
+    p.rating,
+    p.rd,
+    p.popularity,
+    p.plays,
     p.themes.map((t) => b36(themeIdx(t))).join(','),
     p.gameUrl.startsWith(LICHESS) ? p.gameUrl.slice(LICHESS.length) : p.gameUrl,
     p.openings.map((o) => b36(openingIdx(o))).join(','),
@@ -67,11 +86,22 @@ export function encodeRow(p: CsvPuzzle, themeIdx: (t: string) => number, opening
 
 export function decodeRow(line: string, meta: Pick<PuzzleMeta, 'themes' | 'openings'>): Puzzle {
   const f = line.split('\t');
-  const idx = (s: string, list: string[]) => (s ? s.split(',').map((x) => list[unb36(x)]).filter(Boolean) : []);
+  const idx = (s: string, list: string[]) =>
+    s
+      ? s
+          .split(',')
+          .map((x) => list[unb36(x)])
+          .filter(Boolean)
+      : [];
   const game = f[8] ?? '';
   return {
-    id: f[0], fen: f[1], moves: f[2].split(' '), rating: Number(f[3]), rd: Number(f[4]),
-    popularity: Number(f[5]), plays: Number(f[6]),
+    id: f[0],
+    fen: f[1],
+    moves: f[2].split(' '),
+    rating: Number(f[3]),
+    rd: Number(f[4]),
+    popularity: Number(f[5]),
+    plays: Number(f[6]),
     themes: idx(f[7] ?? '', meta.themes),
     gameUrl: game ? (game.startsWith('http') ? game : LICHESS + game) : undefined,
     openings: idx(f[9] ?? '', meta.openings),

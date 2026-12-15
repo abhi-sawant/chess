@@ -20,8 +20,23 @@ const PHASES: { key: Phase; label: string }[] = [
 
 function phaseMark(acc: number | null) {
   if (acc === null) return <span className="muted">–</span>;
-  const cls = acc >= 90 ? 'great' : acc >= 80 ? 'best' : acc >= 70 ? 'good' : acc >= 55 ? 'inaccuracy' : acc >= 40 ? 'mistake' : 'blunder';
-  return <span title={`${acc.toFixed(1)} accuracy`}><ClsDot cls={cls as Cls} /> {acc.toFixed(0)}</span>;
+  const cls =
+    acc >= 90
+      ? 'great'
+      : acc >= 80
+        ? 'best'
+        : acc >= 70
+          ? 'good'
+          : acc >= 55
+            ? 'inaccuracy'
+            : acc >= 40
+              ? 'mistake'
+              : 'blunder';
+  return (
+    <span title={`${acc.toFixed(1)} accuracy`}>
+      <ClsDot cls={cls as Cls} /> {acc.toFixed(0)}
+    </span>
+  );
 }
 
 const swatch = (c: 'w' | 'b') => <i className="sq" style={{ background: c === 'w' ? '#f4f4f4' : '#2b2b2b' }} />;
@@ -49,15 +64,24 @@ export default function SummaryPanel({ review, names, elos, phases, currentPly, 
       <div className="sumplayers">
         {sides.map(({ c, s, rating, acpl: loss }) => (
           <div key={c} className="sumplayer">
-            <div className="who">{swatch(c)}<span>{names[c]}</span></div>
+            <div className="who">
+              {swatch(c)}
+              <span>{names[c]}</span>
+            </div>
             <div className="accnum">{s.accuracy.toFixed(1)}</div>
             <div className="meta">Accuracy</div>
-            <div className="meta" title="Game rating is a rough estimate from this game's accuracy alone; ACPL is average centipawn loss">
+            <div
+              className="meta"
+              title="Game rating is a rough estimate from this game's accuracy alone; ACPL is average centipawn loss"
+            >
               <b>{rating}</b> est.{elos[c] ? ` · ${elos[c]} rated` : ''} · ACPL <b>{loss}</b>
             </div>
             <div className="sumphases">
               {PHASES.map((p) => (
-                <div key={p.key}><span className="lbl">{p.label}</span>{phaseMark(phaseAccuracy(review, phases, p.key, c))}</div>
+                <div key={p.key}>
+                  <span className="lbl">{p.label}</span>
+                  {phaseMark(phaseAccuracy(review, phases, p.key, c))}
+                </div>
               ))}
             </div>
           </div>
@@ -68,15 +92,29 @@ export default function SummaryPanel({ review, names, elos, phases, currentPly, 
         <div className="sumcounts">
           {columns.map((col, i) => (
             <div key={i}>
-              <div className="crow chead" aria-hidden="true"><span />{swatch('w')}{swatch('b')}</div>
+              <div className="crow chead" aria-hidden="true">
+                <span />
+                {swatch('w')}
+                {swatch('b')}
+              </div>
               {col.map((k) => (
                 <div key={k} className="crow">
-                  <span className="cname"><ClsDot cls={k} /> {CLS_LABEL[k]}</span>
+                  <span className="cname">
+                    <ClsDot cls={k} /> {CLS_LABEL[k]}
+                  </span>
                   {sides.map(({ c, s }) => (
                     <span key={c}>
-                      {s.counts[k] > 0
-                        ? <button className="link countbtn" onClick={() => cycle(k, c)} title={`Jump to ${names[c]}'s next ${CLS_LABEL[k].toLowerCase()}`}>{s.counts[k]}</button>
-                        : <span className="muted">0</span>}
+                      {s.counts[k] > 0 ? (
+                        <button
+                          className="link countbtn"
+                          onClick={() => cycle(k, c)}
+                          title={`Jump to ${names[c]}'s next ${CLS_LABEL[k].toLowerCase()}`}
+                        >
+                          {s.counts[k]}
+                        </button>
+                      ) : (
+                        <span className="muted">0</span>
+                      )}
                     </span>
                   ))}
                 </div>

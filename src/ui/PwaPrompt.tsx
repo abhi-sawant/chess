@@ -21,7 +21,9 @@ export default function PwaPrompt() {
         <Icon name="retry" />
         <span>A new version is ready.{busy && <small>Reloading stops the bulk review in progress.</small>}</span>
         <button onClick={dismissUpdate}>Later</button>
-        <button className="primary" onClick={applyUpdate}>Reload</button>
+        <button className="primary" onClick={applyUpdate}>
+          Reload
+        </button>
       </div>
     );
   }
@@ -30,7 +32,9 @@ export default function PwaPrompt() {
       <div className="pwabar" role="status">
         <Icon name="check" />
         <span>Ready to work offline.</span>
-        <button className="iconbtn" onClick={dismissOfflineReady} aria-label="Dismiss"><Icon name="x" /></button>
+        <button className="iconbtn" onClick={dismissOfflineReady} aria-label="Dismiss">
+          <Icon name="x" />
+        </button>
       </div>
     );
   }

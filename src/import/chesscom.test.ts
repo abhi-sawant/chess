@@ -6,8 +6,9 @@ import { runChesscomSync } from './chesscomSync';
 
 const game = (n: number, white = 'Tester', black = `opp${n}`) => ({
   url: `https://www.chess.com/game/live/${n}`,
-  pgn: `[Event "Live Chess"]\n[Site "Chess.com"]\n[White "${white}"]\n[Black "${black}"]\n[Result "1-0"]\n[UTCDate "2024.01.0${n}"]\n[UTCTime "10:00:0${n}"]\n[WhiteElo "1000"]\n[BlackElo "990"]\n[TimeControl "600"]\n[Termination "${white} won by resignation"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. ${["a3", "a4", "h3"][n - 1]} 1-0\n`,
-  time_class: 'rapid', rules: 'chess',
+  pgn: `[Event "Live Chess"]\n[Site "Chess.com"]\n[White "${white}"]\n[Black "${black}"]\n[Result "1-0"]\n[UTCDate "2024.01.0${n}"]\n[UTCTime "10:00:0${n}"]\n[WhiteElo "1000"]\n[BlackElo "990"]\n[TimeControl "600"]\n[Termination "${white} won by resignation"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. ${['a3', 'a4', 'h3'][n - 1]} 1-0\n`,
+  time_class: 'rapid',
+  rules: 'chess',
   white: { rating: 1000, result: 'win', username: white },
   black: { rating: 990, result: 'resigned', username: black },
 });
@@ -33,12 +34,27 @@ const baseRoutes = (): Record<string, Route | Route[]> => ({
   [url('games/archives')]: { status: 200, body: { archives: months.map((m) => url(`games/${m}`)) } },
   [url('games/2024/01')]: { status: 200, body: { games: [game(1), game(2)] } },
   [url('games/2024/02')]: { status: 200, body: { games: [game(3)] } },
-  [url('stats')]: { status: 200, body: { chess_rapid: { last: { rating: 1010, date: 1 }, best: { rating: 1100, date: 1 }, record: { win: 2, loss: 1, draw: 0 } } } },
+  [url('stats')]: {
+    status: 200,
+    body: {
+      chess_rapid: {
+        last: { rating: 1010, date: 1 },
+        best: { rating: 1100, date: 1 },
+        record: { win: 2, loss: 1, draw: 0 },
+      },
+    },
+  },
 });
 const noSleep = async () => {};
 
 beforeEach(async () => {
-  await Promise.all([db.games.clear(), db.imports.clear(), db.settings.clear(), db.chesscomMonths.clear(), db.chesscomStats.clear()]);
+  await Promise.all([
+    db.games.clear(),
+    db.imports.clear(),
+    db.settings.clear(),
+    db.chesscomMonths.clear(),
+    db.chesscomStats.clear(),
+  ]);
 });
 
 describe('chesscom helpers', () => {
@@ -98,7 +114,9 @@ describe('runChesscomSync', () => {
 
   it('reports an unknown player without touching settings', async () => {
     const f = fakeFetch({});
-    await expect(runChesscomSync('nobody', { fetch: f.fn, sleep: noSleep })).rejects.toThrow(/No Chess.com player named "nobody"/);
+    await expect(runChesscomSync('nobody', { fetch: f.fn, sleep: noSleep })).rejects.toThrow(
+      /No Chess.com player named "nobody"/,
+    );
     expect(await getUsernames()).toEqual([]);
   });
 });

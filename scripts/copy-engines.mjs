@@ -10,9 +10,12 @@ const src = join(root, 'node_modules', 'stockfish');
 const out = join(root, 'public', 'engines');
 
 const FILES = [
-  'stockfish-19-lite-single.js', 'stockfish-19-lite-single.wasm', // default, ~1.7 MB
-  'stockfish-19-lite.js', 'stockfish-19-lite.wasm', // multi-thread, needs COOP/COEP
-  'stockfish-19-single.js', 'stockfish-19-single.wasm', // full NNUE, ~94 MB, opt-in
+  'stockfish-19-lite-single.js',
+  'stockfish-19-lite-single.wasm', // default, ~1.7 MB
+  'stockfish-19-lite.js',
+  'stockfish-19-lite.wasm', // multi-thread, needs COOP/COEP
+  'stockfish-19-single.js',
+  'stockfish-19-single.wasm', // full NNUE, ~94 MB, opt-in
 ];
 
 if (!existsSync(join(src, 'bin'))) {

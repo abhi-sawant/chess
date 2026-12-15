@@ -29,7 +29,8 @@ export async function decode<T = unknown>(b64: string): Promise<T> {
 /** Short stable hash of a value's JSON (FNV-1a), used as the change stamp of small settings rows. */
 export function hashValue(value: unknown): string {
   const s = JSON.stringify(value) ?? '';
-  let h1 = 0x811c9dc5, h2 = 0x01000193;
+  let h1 = 0x811c9dc5,
+    h2 = 0x01000193;
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);
     h1 = Math.imul(h1 ^ c, 0x01000193);

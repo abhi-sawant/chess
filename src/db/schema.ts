@@ -6,8 +6,15 @@ import type { Glicko, PuzzleAttempt, PuzzleRun } from '../puzzles/types';
 export type Platform = 'chesscom' | 'lichess' | 'other';
 export type TimeClass = 'bullet' | 'blitz' | 'rapid' | 'classical' | 'daily' | 'other';
 export type Termination =
-  | 'checkmate' | 'resignation' | 'timeout' | 'abandoned' | 'repetition'
-  | 'stalemate' | 'agreement' | 'insufficient' | 'other';
+  | 'checkmate'
+  | 'resignation'
+  | 'timeout'
+  | 'abandoned'
+  | 'repetition'
+  | 'stalemate'
+  | 'agreement'
+  | 'insufficient'
+  | 'other';
 export type MyResult = 'win' | 'loss' | 'draw';
 
 export interface OpeningInfo {
@@ -43,9 +50,16 @@ export interface Game {
   opponent?: string;
 }
 
-export interface UsernameEntry { platform: Platform; name: string }
+export interface UsernameEntry {
+  platform: Platform;
+  name: string;
+}
 
-export interface SkippedRow { label: string; reason: 'duplicate' | 'failed'; detail: string }
+export interface SkippedRow {
+  label: string;
+  reason: 'duplicate' | 'failed';
+  detail: string;
+}
 
 export interface ImportLog {
   id?: number;
@@ -60,7 +74,11 @@ export interface ImportLog {
 }
 
 /** A shape drawn on the board: arrow when `to` is set, otherwise a circle. */
-export interface Shape { from: string; to?: string; brush: 'green' | 'red' | 'blue' | 'yellow' }
+export interface Shape {
+  from: string;
+  to?: string;
+  brush: 'green' | 'red' | 'blue' | 'yellow';
+}
 
 /** User's analysis of one game: explored variations, comments and drawn shapes per tree node. */
 export interface Annotation {
@@ -105,7 +123,10 @@ export interface SyncState {
 }
 
 /** Last stamp of an item this browser and the server agree on. id is "<kind>:<key>". */
-export interface SyncMetaRow { id: string; stamp: string }
+export interface SyncMetaRow {
+  id: string;
+  stamp: string;
+}
 
 export type SettingsRow =
   | { key: 'usernames'; value: UsernameEntry[] }

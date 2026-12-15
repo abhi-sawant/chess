@@ -34,8 +34,14 @@ export function fromMoves(moves: string[], startFen?: string): MoveTree {
     const m = c.move(san);
     const id = gameNodeId(i + 1);
     nodes[id] = {
-      id, parent: gameNodeId(i), ply: i + 1, san: m.san, uci: m.from + m.to + (m.promotion ?? ''),
-      fen: c.fen(), children: [], game: true,
+      id,
+      parent: gameNodeId(i),
+      ply: i + 1,
+      san: m.san,
+      uci: m.from + m.to + (m.promotion ?? ''),
+      fen: c.fen(),
+      children: [],
+      game: true,
     };
     nodes[gameNodeId(i)].children.push(id);
   });
@@ -54,7 +60,9 @@ export function addMove(tree: MoveTree, parentId: string, uci: string): { tree: 
   try {
     const c = new Chess(parent.fen);
     const m = c.move(uciToMove(uci));
-    san = m.san; fen = c.fen(); norm = m.from + m.to + (m.promotion ?? '');
+    san = m.san;
+    fen = c.fen();
+    norm = m.from + m.to + (m.promotion ?? '');
   } catch {
     return null;
   }
@@ -79,7 +87,9 @@ export function addLine(tree: MoveTree, parentId: string, ucis: string[]): { tre
   for (const u of ucis) {
     const r = addMove(t, at, u);
     if (!r) break;
-    t = r.tree; at = r.id; ids.push(r.id);
+    t = r.tree;
+    at = r.id;
+    ids.push(r.id);
   }
   return { tree: t, ids };
 }
@@ -88,7 +98,10 @@ export function addLine(tree: MoveTree, parentId: string, ucis: string[]): { tre
 export function pathTo(tree: MoveTree, id: string): string[] {
   const out: string[] = [];
   let cur: TreeNode | undefined = tree.nodes[id];
-  while (cur) { out.push(cur.id); cur = cur.parent ? tree.nodes[cur.parent] : undefined; }
+  while (cur) {
+    out.push(cur.id);
+    cur = cur.parent ? tree.nodes[cur.parent] : undefined;
+  }
   return out.reverse();
 }
 

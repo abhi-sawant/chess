@@ -16,9 +16,24 @@ import { useFlash, usePuzzleMeta, useSolver } from './hooks';
 export type RunKind = 'storm' | 'streak' | 'rush';
 
 const INFO: Record<RunKind, { icon: IconName; title: string; blurb: string }> = {
-  storm: { icon: 'bolt', title: 'Puzzle Storm', blurb: 'Solve as many puzzles as you can in 3 minutes. They get harder as you go. Every 5, 12, 20 and 30 correct moves in a row add time; a wrong move costs 10 seconds and moves on.' },
-  streak: { icon: 'flame', title: 'Puzzle Streak', blurb: 'Puzzles of rising difficulty with no clock. One wrong move ends the streak. You can skip one puzzle per run.' },
-  rush: { icon: 'clock', title: 'Puzzle Rush', blurb: 'Rising difficulty against the clock (3 or 5 minutes) or with no clock in Survival. Three mistakes and the run is over.' },
+  storm: {
+    icon: 'bolt',
+    title: 'Puzzle Storm',
+    blurb:
+      'Solve as many puzzles as you can in 3 minutes. They get harder as you go. Every 5, 12, 20 and 30 correct moves in a row add time; a wrong move costs 10 seconds and moves on.',
+  },
+  streak: {
+    icon: 'flame',
+    title: 'Puzzle Streak',
+    blurb:
+      'Puzzles of rising difficulty with no clock. One wrong move ends the streak. You can skip one puzzle per run.',
+  },
+  rush: {
+    icon: 'clock',
+    title: 'Puzzle Rush',
+    blurb:
+      'Rising difficulty against the clock (3 or 5 minutes) or with no clock in Survival. Three mistakes and the run is over.',
+  },
 };
 
 const attemptMode = (m: RunMode): PuzzleMode => (m === 'storm' ? 'storm' : m === 'streak' ? 'streak' : 'rush');
@@ -53,26 +68,44 @@ export default function RunView({ kind }: { kind: RunKind }) {
     setRun(runRef.current);
   }, []);
 
-  const fetchAt = useCallback((i: number) => {
-    let p = prefetch.current.get(i);
-    if (!p && meta) {
-      const exclude = new Set([...seen.current, ...used.current]);
-      p = pickPuzzle(meta, loadShard, { angle: 'mix', target: cfg.target(i), exclude, rand, maxMoves: cfg.maxMoves })
-        .then((x) => { if (x) used.current.add(x.id); return x; });
-      prefetch.current.set(i, p);
-    }
-    return p ?? Promise.resolve(undefined);
-  }, [meta, cfg, rand]);
+  const fetchAt = useCallback(
+    (i: number) => {
+      let p = prefetch.current.get(i);
+      if (!p && meta) {
+        const exclude = new Set([...seen.current, ...used.current]);
+        p = pickPuzzle(meta, loadShard, {
+          angle: 'mix',
+          target: cfg.target(i),
+          exclude,
+          rand,
+          maxMoves: cfg.maxMoves,
+        }).then((x) => {
+          if (x) used.current.add(x.id);
+          return x;
+        });
+        prefetch.current.set(i, p);
+      }
+      return p ?? Promise.resolve(undefined);
+    },
+    [meta, cfg, rand],
+  );
 
-  const show = useCallback(async (i: number) => {
-    const p = await fetchAt(i);
-    if (runRef.current.over) return;
-    if (!p) { setErr('Ran out of puzzles.'); dispatch({ type: 'end', now: performance.now() }); return; }
-    setPuzzle(p);
-    shownAt.current = performance.now();
-    void fetchAt(i + 1);
-    void fetchAt(i + 2);
-  }, [fetchAt, dispatch]);
+  const show = useCallback(
+    async (i: number) => {
+      const p = await fetchAt(i);
+      if (runRef.current.over) return;
+      if (!p) {
+        setErr('Ran out of puzzles.');
+        dispatch({ type: 'end', now: performance.now() });
+        return;
+      }
+      setPuzzle(p);
+      shownAt.current = performance.now();
+      void fetchAt(i + 1);
+      void fetchAt(i + 2);
+    },
+    [fetchAt, dispatch],
+  );
 
   const advance = useCallback(() => {
     if (runRef.current.over) return;
@@ -80,30 +113,49 @@ export default function RunView({ kind }: { kind: RunKind }) {
     void show(idx.current);
   }, [show]);
 
-  const note = useCallback((p: Puzzle, solved: boolean) => {
-    attempts.current.push({
-      puzzleId: p.id, at: new Date().toISOString(), mode: attemptMode(mode), solved, hinted: false,
-      ms: Math.round(performance.now() - shownAt.current), puzzleRating: p.rating, themes: p.themes, fen: p.fen, firstMove: p.moves[0],
-    });
-  }, [mode]);
+  const note = useCallback(
+    (p: Puzzle, solved: boolean) => {
+      attempts.current.push({
+        puzzleId: p.id,
+        at: new Date().toISOString(),
+        mode: attemptMode(mode),
+        solved,
+        hinted: false,
+        ms: Math.round(performance.now() - shownAt.current),
+        puzzleRating: p.rating,
+        themes: p.themes,
+        fen: p.fen,
+        firstMove: p.moves[0],
+      });
+    },
+    [mode],
+  );
 
-  const onResult = useCallback((r: MoveResult, s: SolveState) => {
-    const t = performance.now();
-    const p = s.puzzle;
-    if (r === 'correct') dispatch({ type: 'move', now: t });
-    else if (r === 'solved') {
-      dispatch({ type: 'move', now: t });
-      dispatch({ type: 'solved', now: t, id: p.id, rating: p.rating });
-      note(p, true);
-      window.setTimeout(advance, 150);
-    } else {
-      dispatch({ type: 'wrong', now: t, id: p.id, rating: p.rating });
-      note(p, false);
-      window.setTimeout(advance, 450);
-    }
-  }, [dispatch, note, advance]);
+  const onResult = useCallback(
+    (r: MoveResult, s: SolveState) => {
+      const t = performance.now();
+      const p = s.puzzle;
+      if (r === 'correct') dispatch({ type: 'move', now: t });
+      else if (r === 'solved') {
+        dispatch({ type: 'move', now: t });
+        dispatch({ type: 'solved', now: t, id: p.id, rating: p.rating });
+        note(p, true);
+        window.setTimeout(advance, 150);
+      } else {
+        dispatch({ type: 'wrong', now: t, id: p.id, rating: p.rating });
+        note(p, false);
+        window.setTimeout(advance, 450);
+      }
+    },
+    [dispatch, note, advance],
+  );
 
-  const solver = useSolver(phase === 'play' ? puzzle : undefined, { sounds: prefs.sounds, setupDelay: 250, replyDelay: 220, onResult });
+  const solver = useSolver(phase === 'play' ? puzzle : undefined, {
+    sounds: prefs.sounds,
+    setupDelay: 250,
+    replyDelay: 220,
+    onResult,
+  });
 
   const start = async () => {
     setErr('');
@@ -138,8 +190,15 @@ export default function RunView({ kind }: { kind: RunKind }) {
     const r = runRef.current;
     void (async () => {
       const runId = await puzzleStore.recordRun({
-        mode, at: new Date().toISOString(), score: r.score, moves: r.moves, errors: r.errors, bestCombo: r.bestCombo,
-        highest: r.highest, ms: Math.round((r.endedAt ?? performance.now()) - (r.startedAt ?? performance.now())), puzzles: r.puzzles,
+        mode,
+        at: new Date().toISOString(),
+        score: r.score,
+        moves: r.moves,
+        errors: r.errors,
+        bestCombo: r.bestCombo,
+        highest: r.highest,
+        ms: Math.round((r.endedAt ?? performance.now()) - (r.startedAt ?? performance.now())),
+        puzzles: r.puzzles,
       });
       for (const a of attempts.current) await puzzleStore.recordAttempt({ ...a, runId });
     })();
@@ -153,10 +212,17 @@ export default function RunView({ kind }: { kind: RunKind }) {
       <div className="grid2">
         <section className="card">
           <div className="pz-head">
-            <span className="tile"><Icon name={info.icon} /></span>
-            <div><b style={{ fontSize: 18 }}>{info.title}</b><small>Unrated · best {best}</small></div>
+            <span className="tile">
+              <Icon name={info.icon} />
+            </span>
+            <div>
+              <b style={{ fontSize: 18 }}>{info.title}</b>
+              <small>Unrated · best {best}</small>
+            </div>
           </div>
-          <p className="lead" style={{ margin: '14px 0' }}>{info.blurb}</p>
+          <p className="lead" style={{ margin: '14px 0' }}>
+            {info.blurb}
+          </p>
           {kind === 'rush' && (
             <div className="seg" style={{ marginBottom: 14 }}>
               {(['rush3', 'rush5', 'survival'] as const).map((m) => (
@@ -167,7 +233,10 @@ export default function RunView({ kind }: { kind: RunKind }) {
             </div>
           )}
           <div className="row">
-            <button className="primary" onClick={() => void start()} disabled={!meta}><Icon name="play" />Start {kind === 'rush' ? RUNS[mode].label.replace('Puzzle Rush · ', '') : ''}</button>
+            <button className="primary" onClick={() => void start()} disabled={!meta}>
+              <Icon name="play" />
+              Start {kind === 'rush' ? RUNS[mode].label.replace('Puzzle Rush · ', '') : ''}
+            </button>
           </div>
         </section>
         <RecentRuns runs={history} />
@@ -178,7 +247,12 @@ export default function RunView({ kind }: { kind: RunKind }) {
   const remaining = remainingMs(run, now);
   const timed = Number.isFinite(remaining);
   const color = solver.state?.color ?? (puzzle ? (puzzle.fen.split(' ')[1] === 'w' ? 'b' : 'w') : 'w');
-  const marks = flash ? [{ square: flash.slice(0, 2), color: '#c4493b' }, { square: flash.slice(2, 4), color: '#c4493b' }] : [];
+  const marks = flash
+    ? [
+        { square: flash.slice(0, 2), color: '#c4493b' },
+        { square: flash.slice(2, 4), color: '#c4493b' },
+      ]
+    : [];
   const st = solver.state;
   const lastUci = st?.last;
 
@@ -189,31 +263,84 @@ export default function RunView({ kind }: { kind: RunKind }) {
       <div className="grid2">
         <section className="card">
           <div className="pz-head">
-            <span className="tile"><Icon name={info.icon} /></span>
-            <div><b>{cfg.label}</b><small>{run.score > prevBest ? 'New personal best!' : `Personal best: ${Math.max(prevBest, run.score)}`}</small></div>
+            <span className="tile">
+              <Icon name={info.icon} />
+            </span>
+            <div>
+              <b>{cfg.label}</b>
+              <small>
+                {run.score > prevBest ? 'New personal best!' : `Personal best: ${Math.max(prevBest, run.score)}`}
+              </small>
+            </div>
           </div>
-          <div className="pz-score">{run.score}<small>puzzles solved</small></div>
+          <div className="pz-score">
+            {run.score}
+            <small>puzzles solved</small>
+          </div>
           <div className="stat3">
-            <div><small className="muted">Moves</small><b className="big" style={{ fontSize: 20, display: 'block' }}>{run.moves}</b></div>
-            <div><small className="muted">Accuracy</small><b className="big" style={{ fontSize: 20, display: 'block' }}>{acc}%</b></div>
-            <div><small className="muted">Mistakes</small><b className="big" style={{ fontSize: 20, display: 'block' }}>{run.errors}</b></div>
-            {cfg.combo && <div><small className="muted">Best combo</small><b className="big" style={{ fontSize: 20, display: 'block' }}>{run.bestCombo}</b></div>}
-            <div><small className="muted">Highest solved</small><b className="big" style={{ fontSize: 20, display: 'block' }}>{run.highest || '—'}</b></div>
-            <div><small className="muted">Time per puzzle</small><b className="big" style={{ fontSize: 20, display: 'block' }}>{run.puzzles.length ? `${(secs / run.puzzles.length).toFixed(1)}s` : '—'}</b></div>
+            <div>
+              <small className="muted">Moves</small>
+              <b className="big" style={{ fontSize: 20, display: 'block' }}>
+                {run.moves}
+              </b>
+            </div>
+            <div>
+              <small className="muted">Accuracy</small>
+              <b className="big" style={{ fontSize: 20, display: 'block' }}>
+                {acc}%
+              </b>
+            </div>
+            <div>
+              <small className="muted">Mistakes</small>
+              <b className="big" style={{ fontSize: 20, display: 'block' }}>
+                {run.errors}
+              </b>
+            </div>
+            {cfg.combo && (
+              <div>
+                <small className="muted">Best combo</small>
+                <b className="big" style={{ fontSize: 20, display: 'block' }}>
+                  {run.bestCombo}
+                </b>
+              </div>
+            )}
+            <div>
+              <small className="muted">Highest solved</small>
+              <b className="big" style={{ fontSize: 20, display: 'block' }}>
+                {run.highest || '—'}
+              </b>
+            </div>
+            <div>
+              <small className="muted">Time per puzzle</small>
+              <b className="big" style={{ fontSize: 20, display: 'block' }}>
+                {run.puzzles.length ? `${(secs / run.puzzles.length).toFixed(1)}s` : '—'}
+              </b>
+            </div>
           </div>
           {err && <p className="muted">{err}</p>}
           <div className="row" style={{ marginTop: 12 }}>
-            <button className="primary" onClick={() => void start()}><Icon name="retry" />Play again</button>
+            <button className="primary" onClick={() => void start()}>
+              <Icon name="retry" />
+              Play again
+            </button>
             <button onClick={() => setPhase('intro')}>Back</button>
           </div>
         </section>
         <section className="card">
           <h2>Puzzles in this run</h2>
-          <p className="muted" style={{ marginBottom: 10 }}>Open one to replay it at your own pace.</p>
+          <p className="muted" style={{ marginBottom: 10 }}>
+            Open one to replay it at your own pace.
+          </p>
           <div className="pz-runlist">
             {run.puzzles.map((p, i) => (
-              <Link key={i} to={`/puzzles/p/${p.id}?r=${p.rating}`} className={`pz-rchip ${p.solved ? 'ok' : 'bad'}`} title={p.solved ? 'Solved' : 'Missed'}>
-                <Icon name={p.solved ? 'check' : 'x'} size="sm" />{p.rating}
+              <Link
+                key={i}
+                to={`/puzzles/p/${p.id}?r=${p.rating}`}
+                className={`pz-rchip ${p.solved ? 'ok' : 'bad'}`}
+                title={p.solved ? 'Solved' : 'Missed'}
+              >
+                <Icon name={p.solved ? 'check' : 'x'} size="sm" />
+                {p.rating}
               </Link>
             ))}
           </div>
@@ -230,15 +357,28 @@ export default function RunView({ kind }: { kind: RunKind }) {
   return (
     <div className="review puzzle">
       <div className="boardcol">
-        <Board fen={solver.fen} orientation={color === 'w' ? 'white' : 'black'}
+        <Board
+          fen={solver.fen}
+          orientation={color === 'w' ? 'white' : 'black'}
           lastMove={lastUci ? { from: lastUci.slice(0, 2), to: lastUci.slice(2, 4) } : undefined}
-          onMove={st?.status === 'play' && !st.pending ? (u) => { if (solver.play(u) === 'wrong') showFlash(u); } : undefined}
-          movable={color} marks={marks} />
+          onMove={
+            st?.status === 'play' && !st.pending
+              ? (u) => {
+                  if (solver.play(u) === 'wrong') showFlash(u);
+                }
+              : undefined
+          }
+          movable={color}
+          marks={marks}
+        />
       </div>
       <div className="sidecol">
         <section className="card">
           <div className="pz-runhead">
-            <div className="pz-score">{run.score}<small>solved</small></div>
+            <div className="pz-score">
+              {run.score}
+              <small>solved</small>
+            </div>
             {timed && (
               <div className={`pz-clock${remaining < 20_000 ? ' low' : ''}`}>
                 {fmtClock(remaining)}
@@ -246,31 +386,52 @@ export default function RunView({ kind }: { kind: RunKind }) {
               </div>
             )}
           </div>
-          {!run.startedAt && <p className="muted">{timed ? 'The clock starts with your first move.' : 'Take your time.'}</p>}
+          {!run.startedAt && (
+            <p className="muted">{timed ? 'The clock starts with your first move.' : 'Take your time.'}</p>
+          )}
           <p style={{ margin: '10px 0' }}>
-            <i className={`side${color === 'b' ? ' b' : ''}`} />{puzzle ? <>Your turn: <b>{color === 'w' ? 'White' : 'Black'}</b> to move</> : 'Loading…'}
+            <i className={`side${color === 'b' ? ' b' : ''}`} />
+            {puzzle ? (
+              <>
+                Your turn: <b>{color === 'w' ? 'White' : 'Black'}</b> to move
+              </>
+            ) : (
+              'Loading…'
+            )}
             {puzzle && <span className="muted"> · rated {puzzle.rating}</span>}
           </p>
           {cfg.combo && (
             <div className="pz-combo" aria-label={`Combo ${combo}`}>
-              <div className="bar"><i style={{ width: `${Math.min(100, (combo / nextAt) * 100)}%` }} /></div>
-              <span className="muted">Combo <b>{combo}</b> · next bonus at {nextAt}</span>
+              <div className="bar">
+                <i style={{ width: `${Math.min(100, (combo / nextAt) * 100)}%` }} />
+              </div>
+              <span className="muted">
+                Combo <b>{combo}</b> · next bonus at {nextAt}
+              </span>
             </div>
           )}
           {lives !== undefined && (
             <div className="pz-lives" aria-label={`${lives} lives left`}>
               {Array.from({ length: cfg.lives }, (_, i) => (
-                <span key={i} className={i < lives ? 'on' : ''}><Icon name={cfg.lives === 1 ? 'flame' : 'heart'} /></span>
+                <span key={i} className={i < lives ? 'on' : ''}>
+                  <Icon name={cfg.lives === 1 ? 'flame' : 'heart'} />
+                </span>
               ))}
             </div>
           )}
           <div className="row" style={{ marginTop: 12 }}>
             {cfg.skips > 0 && (
-              <button disabled={run.skipsLeft <= 0 || !puzzle || st?.status !== 'play'} onClick={() => {
-                if (!puzzle) return;
-                dispatch({ type: 'skip', now: performance.now(), id: puzzle.id, rating: puzzle.rating });
-                advance();
-              }}><Icon name="last" />Skip ({run.skipsLeft})</button>
+              <button
+                disabled={run.skipsLeft <= 0 || !puzzle || st?.status !== 'play'}
+                onClick={() => {
+                  if (!puzzle) return;
+                  dispatch({ type: 'skip', now: performance.now(), id: puzzle.id, rating: puzzle.rating });
+                  advance();
+                }}
+              >
+                <Icon name="last" />
+                Skip ({run.skipsLeft})
+              </button>
             )}
             <button onClick={() => dispatch({ type: 'end', now: performance.now() })}>End run</button>
           </div>
@@ -278,9 +439,16 @@ export default function RunView({ kind }: { kind: RunKind }) {
         <section className="card">
           <h2>This run</h2>
           <div className="pz-runlist">
-            {run.puzzles.length ? run.puzzles.map((p, i) => (
-              <span key={i} className={`pz-rchip ${p.solved ? 'ok' : 'bad'}`}><Icon name={p.solved ? 'check' : 'x'} size="sm" />{p.rating}</span>
-            )) : <span className="muted">Solved puzzles show up here.</span>}
+            {run.puzzles.length ? (
+              run.puzzles.map((p, i) => (
+                <span key={i} className={`pz-rchip ${p.solved ? 'ok' : 'bad'}`}>
+                  <Icon name={p.solved ? 'check' : 'x'} size="sm" />
+                  {p.rating}
+                </span>
+              ))
+            ) : (
+              <span className="muted">Solved puzzles show up here.</span>
+            )}
           </div>
         </section>
       </div>
@@ -288,18 +456,43 @@ export default function RunView({ kind }: { kind: RunKind }) {
   );
 }
 
-function RecentRuns({ runs }: { runs?: { id?: number; at: string; score: number; errors: number; highest: number }[] }) {
+function RecentRuns({
+  runs,
+}: {
+  runs?: { id?: number; at: string; score: number; errors: number; highest: number }[];
+}) {
   if (!runs) return <section className="card" />;
   const recent = runs.slice(0, 8);
   return (
     <section className="card">
       <h2>Recent runs</h2>
-      {!recent.length ? <p className="muted">No runs yet.</p> : (
+      {!recent.length ? (
+        <p className="muted">No runs yet.</p>
+      ) : (
         <table>
-          <thead><tr><th className="left">Date</th><th>Score</th><th>Highest</th></tr></thead>
+          <thead>
+            <tr>
+              <th className="left">Date</th>
+              <th>Score</th>
+              <th>Highest</th>
+            </tr>
+          </thead>
           <tbody>
             {recent.map((r) => (
-              <tr key={r.id}><td className="left">{new Date(r.at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td><td><b>{r.score}</b></td><td>{r.highest || '—'}</td></tr>
+              <tr key={r.id}>
+                <td className="left">
+                  {new Date(r.at).toLocaleString(undefined, {
+                    day: 'numeric',
+                    month: 'short',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </td>
+                <td>
+                  <b>{r.score}</b>
+                </td>
+                <td>{r.highest || '—'}</td>
+              </tr>
             ))}
           </tbody>
         </table>

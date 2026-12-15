@@ -52,16 +52,28 @@ function set(patch: Partial<SyncStatus>) {
   for (const s of [...subs]) s();
 }
 
-export function getSyncStatus() { return status; }
+export function getSyncStatus() {
+  return status;
+}
 
 export function useSyncStatus(): SyncStatus {
-  return useSyncExternalStore((fn) => { subs.add(fn); return () => subs.delete(fn); }, getSyncStatus, getSyncStatus);
+  return useSyncExternalStore(
+    (fn) => {
+      subs.add(fn);
+      return () => subs.delete(fn);
+    },
+    getSyncStatus,
+    getSyncStatus,
+  );
 }
 
 /** Syncs now (or joins the run in progress, then runs once more). */
 export function syncNow(): Promise<void> {
   if (!getAccount()) return Promise.resolve();
-  if (running) { again = true; return running; }
+  if (running) {
+    again = true;
+    return running;
+  }
   running = (async () => {
     let retries = 0;
     do {
@@ -72,18 +84,27 @@ export function syncNow(): Promise<void> {
       try {
         await prepareFirstSync(account.token, account.userId);
         const r = await runSync({
-          db, api: syncApi(account.token), userId: account.userId,
+          db,
+          api: syncApi(account.token),
+          userId: account.userId,
           onProgress: (progress) => set({ progress }),
         });
-        set({ state: 'idle', lastSyncedAt: r.at, progress: undefined,
-          firstSync: status.firstSync && { ...status.firstSync, finishedAt: status.firstSync.finishedAt ?? Date.now() } });
+        set({
+          state: 'idle',
+          lastSyncedAt: r.at,
+          progress: undefined,
+          firstSync: status.firstSync && { ...status.firstSync, finishedAt: status.firstSync.finishedAt ?? Date.now() },
+        });
       } catch (e) {
         const err = e instanceof ApiError ? e : null;
         if (err?.status === 401) {
           await forget('Your sign-in expired or was removed. Sign in again to keep syncing.');
           break;
         }
-        if (err?.code === 'epoch_changed' && retries++ < 1) { again = true; continue; }
+        if (err?.code === 'epoch_changed' && retries++ < 1) {
+          again = true;
+          continue;
+        }
         set({ state: 'error', progress: undefined, error: (e as Error).message || 'Sync failed.' });
       }
     } while (again);
@@ -104,7 +125,9 @@ async function prepareFirstSync(token: string, userId: number) {
   const items = Object.values(me.usage.kinds).reduce((a, n) => a + (n ?? 0), 0);
   if (items < FIRST_SYNC_MIN_ITEMS) return;
   const mbps = connectionMbps();
-  set({ firstSync: { usage: me.usage, mbps, estimate: estimateSeconds(me.usage, mbps), startedAt: Date.now(), open: true } });
+  set({
+    firstSync: { usage: me.usage, mbps, estimate: estimateSeconds(me.usage, mbps), startedAt: Date.now(), open: true },
+  });
 }
 
 /** Hides the first-sync dialog (the download continues), or reopens it from the top bar. */
@@ -118,7 +141,10 @@ export function showFirstSync(open: boolean) {
  * changes, e.g. a bulk review, still syncs every AFTER_CHANGE_MS). */
 export function scheduleSync(ms: number) {
   if (!getAccount() || timer) return;
-  timer = setTimeout(() => { timer = null; void syncNow(); }, ms);
+  timer = setTimeout(() => {
+    timer = null;
+    void syncNow();
+  }, ms);
 }
 
 /** Installs the triggers. Called once from main.tsx. */
@@ -135,18 +161,27 @@ export function startSync() {
     const last = status.lastSyncedAt ? Date.parse(status.lastSyncedAt) : 0;
     if (Date.now() - last > PERIOD_MS) scheduleSync(1000);
   });
-  setInterval(() => { if (document.visibilityState === 'visible') scheduleSync(0); }, PERIOD_MS);
+  setInterval(() => {
+    if (document.visibilityState === 'visible') scheduleSync(0);
+  }, PERIOD_MS);
   subscribeAccount(() => {
-    if (getAccount()) { if (status.state === 'off') set({ state: 'idle' }); scheduleSync(0); }
-    else set({ state: 'off', progress: undefined, error: undefined, firstSync: undefined });
+    if (getAccount()) {
+      if (status.state === 'off') set({ state: 'idle' });
+      scheduleSync(0);
+    } else set({ state: 'off', progress: undefined, error: undefined, firstSync: undefined });
   });
-  void loadSyncState(db).then((s) => { if (s?.lastSyncedAt) set({ lastSyncedAt: s.lastSyncedAt }); });
+  void loadSyncState(db).then((s) => {
+    if (s?.lastSyncedAt) set({ lastSyncedAt: s.lastSyncedAt });
+  });
   scheduleSync(1500);
 }
 
 /** Signs out locally and forgets sync state. Local data stays. */
 async function forget(notice?: string) {
-  if (timer) { clearTimeout(timer); timer = null; }
+  if (timer) {
+    clearTimeout(timer);
+    timer = null;
+  }
   setAccount(null);
   await resetSyncState(db);
   set({ state: 'off', lastSyncedAt: undefined, progress: undefined, error: undefined, notice, firstSync: undefined });

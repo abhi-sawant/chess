@@ -28,13 +28,28 @@ interface Props {
 
 export function ClsDot({ cls }: { cls: Cls }) {
   const s = CLS_STYLE[cls];
-  return <span className="cls-dot" style={{ background: s.color }} title={CLS_LABEL[cls]}>{s.glyph}</span>;
+  return (
+    <span className="cls-dot" style={{ background: s.color }} title={CLS_LABEL[cls]}>
+      {s.glyph}
+    </span>
+  );
 }
 
 const article = (s: string) => `${/^[AEIOU]/i.test(s) ? 'an' : 'a'} ${s.toLowerCase()}`;
 
 export default function MoveCard({
-  node, review, openingName, orientation, onLine, onPlayThrough, onRetry, canRetry, onMainline, prevKey, nextKey, onGo,
+  node,
+  review,
+  openingName,
+  orientation,
+  onLine,
+  onPlayThrough,
+  onRetry,
+  canRetry,
+  onMainline,
+  prevKey,
+  nextKey,
+  onGo,
 }: Props) {
   const [showAlts, setShowAlts] = useState(false);
   const m = node.game && node.ply > 0 ? review.moves[node.ply - 1] : undefined;
@@ -51,24 +66,36 @@ export default function MoveCard({
 
   const nav = (
     <div className="row" style={{ marginTop: 10 }}>
-      <button onClick={() => prevKey !== undefined && onGo(prevKey)} disabled={prevKey === undefined}>◀ Key moment</button>
-      <button onClick={() => nextKey !== undefined && onGo(nextKey)} disabled={nextKey === undefined}>Key moment ▶</button>
+      <button onClick={() => prevKey !== undefined && onGo(prevKey)} disabled={prevKey === undefined}>
+        ◀ Key moment
+      </button>
+      <button onClick={() => nextKey !== undefined && onGo(nextKey)} disabled={nextKey === undefined}>
+        Key moment ▶
+      </button>
     </div>
   );
 
   if (!node.game) {
     return (
       <section className="card">
-        <p className="move-explain"><strong>Exploring a variation</strong></p>
-        <p className="muted">Move pieces on the board to keep exploring. Turn on the engine (L) for live evaluation of this position.</p>
-        <div className="row" style={{ marginTop: 8 }}><button onClick={onMainline}>↩ Back to game</button></div>
+        <p className="move-explain">
+          <strong>Exploring a variation</strong>
+        </p>
+        <p className="muted">
+          Move pieces on the board to keep exploring. Turn on the engine (L) for live evaluation of this position.
+        </p>
+        <div className="row" style={{ marginTop: 8 }}>
+          <button onClick={onMainline}>↩ Back to game</button>
+        </div>
       </section>
     );
   }
   if (!m || !data) {
     return (
       <section className="card">
-        <p className="muted">Start position. Use ← → or the mouse wheel on the board to step through the game. Press ? for all shortcuts.</p>
+        <p className="muted">
+          Start position. Use ← → or the mouse wheel on the board to step through the game. Press ? for all shortcuts.
+        </p>
         {nav}
       </section>
     );
@@ -81,29 +108,46 @@ export default function MoveCard({
   return (
     <section className="card movecard">
       <p className="move-explain">
-        <ClsDot cls={m.cls} />{' '}
-        <strong>{moveName}</strong> is {article(CLS_LABEL[m.cls])} move
+        <ClsDot cls={m.cls} /> <strong>{moveName}</strong> is {article(CLS_LABEL[m.cls])} move
         <span className="muted"> · {formatScore(m.scoreAfter)}</span>
       </p>
       <ul className="coach">
-        {data.explain.map((t, i) => <li key={i}>{t}</li>)}
+        {data.explain.map((t, i) => (
+          <li key={i}>{t}</li>
+        ))}
       </ul>
-      {ERRORS.has(m.cls) && <p className="muted">Win chance {Math.round(m.winBefore)}% → {Math.round(m.winAfter)}% ({m.loss.toFixed(0)}% lost)</p>}
+      {ERRORS.has(m.cls) && (
+        <p className="muted">
+          Win chance {Math.round(m.winBefore)}% → {Math.round(m.winAfter)}% ({m.loss.toFixed(0)}% lost)
+        </p>
+      )}
 
       {notBest && (
         <div className="bestline">
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <span>
-              <span className="cls-dot" style={{ background: CLS_STYLE.best.color }}>★</span>{' '}
+              <span className="cls-dot" style={{ background: CLS_STYLE.best.color }}>
+                ★
+              </span>{' '}
               Best was <strong>{data.best[0].san}</strong>
               {m.bestScore && <span className="muted"> · {formatScore(m.bestScore)}</span>}
             </span>
             <span className="row" style={{ gap: 6 }}>
-              <button onClick={() => onLine(parentId, m.bestPv.slice(0, 1))} title="Show the best move on the board">Show</button>
-              <button onClick={() => onPlayThrough(parentId, m.bestPv)} title="Play through the whole engine line">▶ Play line</button>
+              <button onClick={() => onLine(parentId, m.bestPv.slice(0, 1))} title="Show the best move on the board">
+                Show
+              </button>
+              <button onClick={() => onPlayThrough(parentId, m.bestPv)} title="Play through the whole engine line">
+                ▶ Play line
+              </button>
             </span>
           </div>
-          <div className="lineblock"><LineView moves={data.best} orientation={orientation} onPick={(i) => onLine(parentId, m.bestPv.slice(0, i + 1))} /></div>
+          <div className="lineblock">
+            <LineView
+              moves={data.best}
+              orientation={orientation}
+              onPick={(i) => onLine(parentId, m.bestPv.slice(0, i + 1))}
+            />
+          </div>
         </div>
       )}
 
@@ -113,19 +157,34 @@ export default function MoveCard({
             <span className="muted">{notBest ? `After ${m.san}, the engine expects` : 'Engine continuation'}</span>
             <button onClick={() => onPlayThrough(gameNodeId(m.ply), m.playedPv.slice(1))}>▶ Play line</button>
           </div>
-          <div className="lineblock"><LineView moves={data.after} orientation={orientation} onPick={(i) => onLine(gameNodeId(m.ply), m.playedPv.slice(1, i + 2))} /></div>
+          <div className="lineblock">
+            <LineView
+              moves={data.after}
+              orientation={orientation}
+              onPick={(i) => onLine(gameNodeId(m.ply), m.playedPv.slice(1, i + 2))}
+            />
+          </div>
         </div>
       )}
 
       {data.alts.length > 1 && (
         <div style={{ marginTop: 8 }}>
-          <button className="link" onClick={() => setShowAlts((s) => !s)}>{showAlts ? 'Hide' : 'Show'} top engine lines ({data.alts.length})</button>
+          <button className="link" onClick={() => setShowAlts((s) => !s)}>
+            {showAlts ? 'Hide' : 'Show'} top engine lines ({data.alts.length})
+          </button>
           {showAlts && (
             <div className="alts">
               {data.alts.map((a, k) => (
                 <div key={k} className="altrow">
-                  <span className={`evalchip ${(a.score.mate ?? a.score.cp ?? 0) >= 0 ? 'w' : 'b'}`}>{formatScore(a.score)}</span>
-                  <LineView moves={a.line} max={14} orientation={orientation} onPick={(i) => onLine(parentId, a.pv.slice(0, i + 1))} />
+                  <span className={`evalchip ${(a.score.mate ?? a.score.cp ?? 0) >= 0 ? 'w' : 'b'}`}>
+                    {formatScore(a.score)}
+                  </span>
+                  <LineView
+                    moves={a.line}
+                    max={14}
+                    orientation={orientation}
+                    onPick={(i) => onLine(parentId, a.pv.slice(0, i + 1))}
+                  />
                   {a.uci === m.uci && <span className="tag">played</span>}
                 </div>
               ))}

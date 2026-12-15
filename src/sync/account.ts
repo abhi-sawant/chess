@@ -1,7 +1,11 @@
 import { useSyncExternalStore } from 'react';
 
 /** The signed-in sync account, kept in localStorage. null when signed out (the default). */
-export interface Account { token: string; email: string; userId: number }
+export interface Account {
+  token: string;
+  email: string;
+  userId: number;
+}
 
 const KEY = 'chess-stats:account';
 const subs = new Set<() => void>();

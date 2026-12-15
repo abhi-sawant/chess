@@ -21,7 +21,8 @@ export interface SolveState {
   failed: boolean;
 }
 
-const move = (c: Chess, uci: string) => c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci.length > 4 ? uci[4] : undefined });
+const move = (c: Chess, uci: string) =>
+  c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci.length > 4 ? uci[4] : undefined });
 
 /** Position before the setup move, the setup move, and the position the solver sees. */
 export function startSolve(puzzle: Puzzle): SolveState {
@@ -37,13 +38,23 @@ export function playMove(s: SolveState, uci: string): { state: SolveState; resul
   const expected = s.puzzle.moves[s.ply];
   const isLast = s.ply >= s.puzzle.moves.length - 1;
   const c = new Chess(s.fen);
-  try { move(c, uci); } catch { return { state: s, result: 'wrong' }; }
+  try {
+    move(c, uci);
+  } catch {
+    return { state: s, result: 'wrong' };
+  }
   const ok = uci === expected || c.isCheckmate() || (isLast && (s.puzzle.alsoOk ?? []).includes(uci));
   if (!ok) return { state: { ...s, status: 'wrong', failed: true }, result: 'wrong' };
   if (isLast || c.isCheckmate()) {
-    return { state: { ...s, fen: c.fen(), ply: s.puzzle.moves.length, status: 'solved', last: uci, pending: undefined }, result: 'solved' };
+    return {
+      state: { ...s, fen: c.fen(), ply: s.puzzle.moves.length, status: 'solved', last: uci, pending: undefined },
+      result: 'solved',
+    };
   }
-  return { state: { ...s, fen: c.fen(), ply: s.ply + 1, last: uci, pending: s.puzzle.moves[s.ply + 1] }, result: 'correct' };
+  return {
+    state: { ...s, fen: c.fen(), ply: s.ply + 1, last: uci, pending: s.puzzle.moves[s.ply + 1] },
+    result: 'correct',
+  };
 }
 
 /** Play the opponent's reply. */
@@ -75,5 +86,13 @@ export function solutionFens(p: Puzzle): { fen: string; uci: string; san: string
 export function giveUp(s: SolveState): SolveState {
   const line = solutionFens(s.puzzle);
   const lastIdx = line.length - 1;
-  return { ...s, fen: line[lastIdx].fen, ply: line.length, status: 'solved', last: line[lastIdx].uci, pending: undefined, failed: true };
+  return {
+    ...s,
+    fen: line[lastIdx].fen,
+    ply: line.length,
+    status: 'solved',
+    last: line[lastIdx].uci,
+    pending: undefined,
+    failed: true,
+  };
 }

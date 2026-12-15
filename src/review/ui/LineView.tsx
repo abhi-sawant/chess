@@ -22,19 +22,29 @@ export default function LineView({ moves, orientation, onPick, active, max = 40 
       {shown.map((m, i) => (
         <span key={i}>
           {moveLabel(m, i === 0) && <span className="muted lnum">{moveLabel(m, i === 0).trim()}</span>}
-          <button className={`lmv${active === i ? ' active' : ''}`} onClick={() => onPick(i)}
+          <button
+            className={`lmv${active === i ? ' active' : ''}`}
+            onClick={() => onPick(i)}
             onMouseEnter={(e) => {
               const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
               setHover({ i, x: r.left + r.width / 2, y: r.bottom });
-            }}>
+            }}
+          >
             {m.san}
           </button>{' '}
         </span>
       ))}
       {moves.length > max && <span className="muted">…</span>}
       {h && hover && (
-        <span className="preview" style={{ left: Math.min(window.innerWidth - 170, Math.max(4, hover.x - 80)), top: hover.y + 6 }}>
-          <MiniBoard fen={h.fen} orientation={orientation} lastMove={{ from: h.uci.slice(0, 2), to: h.uci.slice(2, 4) }} />
+        <span
+          className="preview"
+          style={{ left: Math.min(window.innerWidth - 170, Math.max(4, hover.x - 80)), top: hover.y + 6 }}
+        >
+          <MiniBoard
+            fen={h.fen}
+            orientation={orientation}
+            lastMove={{ from: h.uci.slice(0, 2), to: h.uci.slice(2, 4) }}
+          />
         </span>
       )}
     </span>

@@ -16,7 +16,10 @@ function Head({ title, sub }: { title: string; sub?: React.ReactNode }) {
   return (
     <>
       <div className="pagehead">
-        <div><h1>{title}</h1>{sub && <p className="sub">{sub}</p>}</div>
+        <div>
+          <h1>{title}</h1>
+          {sub && <p className="sub">{sub}</p>}
+        </div>
       </div>
       <PuzzleNav />
     </>
@@ -26,8 +29,13 @@ function Head({ title, sub }: { title: string; sub?: React.ReactNode }) {
 function ModeCard({ to, icon, title, sub }: { to: string; icon: IconName; title: string; sub: string }) {
   return (
     <Link to={to} className="card pz-mode">
-      <span className="tile"><Icon name={icon} /></span>
-      <div><b>{title}</b><small>{sub}</small></div>
+      <span className="tile">
+        <Icon name={icon} />
+      </span>
+      <div>
+        <b>{title}</b>
+        <small>{sub}</small>
+      </div>
     </Link>
   );
 }
@@ -46,16 +54,36 @@ export default function Puzzles() {
   const dailyDone = today?.some((a) => a.mode === 'daily');
   return (
     <>
-      <Head title="Puzzles" sub={<>
-        {meta ? `${meta.total.toLocaleString()} puzzles from the lichess database` : 'Tactics training'}
-        {profile ? ` · rating ${Math.round(profile.rating)}${provisional(profile) ? '?' : ''}` : ''}
-      </>} />
+      <Head
+        title="Puzzles"
+        sub={
+          <>
+            {meta ? `${meta.total.toLocaleString()} puzzles from the lichess database` : 'Tactics training'}
+            {profile ? ` · rating ${Math.round(profile.rating)}${provisional(profile) ? '?' : ''}` : ''}
+          </>
+        }
+      />
       <div className="pz-modes">
         <ModeCard to="/puzzles/storm" icon="bolt" title="Puzzle Storm" sub={`3 minutes · best ${bestOf(storm)}`} />
-        <ModeCard to="/puzzles/streak" icon="flame" title="Puzzle Streak" sub={`One mistake ends it · best ${bestOf(streak)}`} />
+        <ModeCard
+          to="/puzzles/streak"
+          icon="flame"
+          title="Puzzle Streak"
+          sub={`One mistake ends it · best ${bestOf(streak)}`}
+        />
         <ModeCard to="/puzzles/rush" icon="clock" title="Puzzle Rush" sub={`Three strikes · best ${bestOf(rush)}`} />
-        <ModeCard to="/puzzles/daily" icon="calendar" title="Daily puzzle" sub={dailyDone ? 'Done for today' : 'A new one every day'} />
-        <ModeCard to="/puzzles/train/mine" icon="review" title="From my games" sub={mine ? `${mine.length} of your mistakes` : 'Your reviewed mistakes'} />
+        <ModeCard
+          to="/puzzles/daily"
+          icon="calendar"
+          title="Daily puzzle"
+          sub={dailyDone ? 'Done for today' : 'A new one every day'}
+        />
+        <ModeCard
+          to="/puzzles/train/mine"
+          icon="review"
+          title="From my games"
+          sub={mine ? `${mine.length} of your mistakes` : 'Your reviewed mistakes'}
+        />
       </div>
       <Trainer angle="mix" />
     </>
@@ -65,8 +93,12 @@ export default function Puzzles() {
 /** /puzzles/train/:angle */
 export function PuzzleTrain() {
   const { angle = 'mix' } = useParams();
-  const desc = angle === 'mine' ? 'Mistakes, misses and blunders from your reviewed games. Find the move you missed.'
-    : angle.startsWith('opening:') ? 'Puzzles from games that started with this opening.' : themeInfo(angle).desc;
+  const desc =
+    angle === 'mine'
+      ? 'Mistakes, misses and blunders from your reviewed games. Find the move you missed.'
+      : angle.startsWith('opening:')
+        ? 'Puzzles from games that started with this opening.'
+        : themeInfo(angle).desc;
   return (
     <>
       <Head title={angleLabel(angle)} sub={desc} />
@@ -91,16 +123,37 @@ export function PuzzleSingle() {
     if (!meta) return;
     let live = true;
     const r = Number(search.get('r'));
-    void findPuzzle(id, meta, r || undefined).then((p) => { if (live) setPuzzle(p ?? null); });
-    return () => { live = false; };
+    void findPuzzle(id, meta, r || undefined).then((p) => {
+      if (live) setPuzzle(p ?? null);
+    });
+    return () => {
+      live = false;
+    };
   }, [id, meta, mine, search]);
   return (
     <>
-      <Head title={id.startsWith('g-') ? 'Puzzle from your game' : `Puzzle ${id}`} sub="Replay: does not change your rating" />
-      {meta === null && !id.startsWith('g-') ? <NotInstalled />
-        : puzzle === null ? <section className="card empty"><h2>Puzzle not found</h2><div className="row"><Link to="/puzzles" className="btnlink">All puzzles</Link></div></section>
-          : puzzle ? <Trainer key={puzzle.id} angle="mix" fixed={puzzle} fixedMode={puzzle.source === 'mine' ? 'mine' : 'casual'} />
-            : <section className="card"><p className="muted">Finding the puzzle…</p></section>}
+      <Head
+        title={id.startsWith('g-') ? 'Puzzle from your game' : `Puzzle ${id}`}
+        sub="Replay: does not change your rating"
+      />
+      {meta === null && !id.startsWith('g-') ? (
+        <NotInstalled />
+      ) : puzzle === null ? (
+        <section className="card empty">
+          <h2>Puzzle not found</h2>
+          <div className="row">
+            <Link to="/puzzles" className="btnlink">
+              All puzzles
+            </Link>
+          </div>
+        </section>
+      ) : puzzle ? (
+        <Trainer key={puzzle.id} angle="mix" fixed={puzzle} fixedMode={puzzle.source === 'mine' ? 'mine' : 'casual'} />
+      ) : (
+        <section className="card">
+          <p className="muted">Finding the puzzle…</p>
+        </section>
+      )}
     </>
   );
 }
@@ -117,9 +170,15 @@ export function PuzzleDaily() {
   return (
     <>
       <Head title="Daily puzzle" sub={date} />
-      {meta === null ? <NotInstalled />
-        : puzzle ? <Trainer key={puzzle.id} angle="mix" fixed={puzzle} fixedMode="daily" />
-          : <section className="card"><p className="muted">{puzzle === null ? 'No daily puzzle available.' : 'Loading today’s puzzle…'}</p></section>}
+      {meta === null ? (
+        <NotInstalled />
+      ) : puzzle ? (
+        <Trainer key={puzzle.id} angle="mix" fixed={puzzle} fixedMode="daily" />
+      ) : (
+        <section className="card">
+          <p className="muted">{puzzle === null ? 'No daily puzzle available.' : 'Loading today’s puzzle…'}</p>
+        </section>
+      )}
     </>
   );
 }

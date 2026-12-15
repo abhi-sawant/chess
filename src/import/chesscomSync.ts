@@ -72,12 +72,17 @@ export async function runChesscomSync(rawName: string, opts: SyncOptions = {}): 
 
   let summary: ImportSummary | undefined;
   if (fetched.length) {
-    summary = await runImport({ kind: 'chesscom-sync', items, errors }, {
-      source: `Chess.com sync: ${username}`,
-      onProgress: (done, total) => report({ phase: 'import', done, total }),
-    });
+    summary = await runImport(
+      { kind: 'chesscom-sync', items, errors },
+      {
+        source: `Chess.com sync: ${username}`,
+        onProgress: (done, total) => report({ phase: 'import', done, total }),
+      },
+    );
     // Recorded only after the games are stored, so a failed import is retried next time.
-    await db.chesscomMonths.bulkPut(fetched.map((f) => ({ id: `${username}/${f.month}`, username, month: f.month, fetchedAt: f.at, games: f.games })));
+    await db.chesscomMonths.bulkPut(
+      fetched.map((f) => ({ id: `${username}/${f.month}`, username, month: f.month, fetchedAt: f.at, games: f.games })),
+    );
   }
 
   let statsOk = false;
@@ -93,5 +98,13 @@ export async function runChesscomSync(rawName: string, opts: SyncOptions = {}): 
     }
   }
 
-  return { username, archives: archives.length, fetched: fetched.map((f) => f.month), upToDate: todo.length === 0, summary, statsOk, error };
+  return {
+    username,
+    archives: archives.length,
+    fetched: fetched.map((f) => f.month),
+    upToDate: todo.length === 0,
+    summary,
+    statsOk,
+    error,
+  };
 }

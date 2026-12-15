@@ -37,11 +37,21 @@ export function parseInfo(line: string, whiteToMove: boolean): PvLine | null {
   let nps: number | undefined;
   for (let i = 1; i < t.length; i++) {
     switch (t[i]) {
-      case 'depth': depth = Number(t[++i]); break;
-      case 'multipv': multipv = Number(t[++i]); break;
-      case 'seldepth': seldepth = Number(t[++i]); break;
-      case 'nodes': nodes = Number(t[++i]); break;
-      case 'nps': nps = Number(t[++i]); break;
+      case 'depth':
+        depth = Number(t[++i]);
+        break;
+      case 'multipv':
+        multipv = Number(t[++i]);
+        break;
+      case 'seldepth':
+        seldepth = Number(t[++i]);
+        break;
+      case 'nodes':
+        nodes = Number(t[++i]);
+        break;
+      case 'nps':
+        nps = Number(t[++i]);
+        break;
       case 'score': {
         const kind = t[++i];
         const v = Number(t[++i]);
@@ -49,7 +59,10 @@ export function parseInfo(line: string, whiteToMove: boolean): PvLine | null {
         else if (kind === 'mate') mate = v * sign;
         break;
       }
-      case 'pv': pv = t.slice(i + 1); i = t.length; break;
+      case 'pv':
+        pv = t.slice(i + 1);
+        i = t.length;
+        break;
     }
   }
   if (cp === undefined && mate === undefined) return null;

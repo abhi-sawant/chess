@@ -1,11 +1,23 @@
 import type { PvLine } from '../engine/parse';
 
 export type Cls =
-  | 'brilliant' | 'great' | 'best' | 'excellent' | 'good'
-  | 'book' | 'forced' | 'inaccuracy' | 'mistake' | 'miss' | 'blunder';
+  | 'brilliant'
+  | 'great'
+  | 'best'
+  | 'excellent'
+  | 'good'
+  | 'book'
+  | 'forced'
+  | 'inaccuracy'
+  | 'mistake'
+  | 'miss'
+  | 'blunder';
 
 /** Score from WHITE's perspective. */
-export interface Score { cp?: number; mate?: number }
+export interface Score {
+  cp?: number;
+  mate?: number;
+}
 
 /** Raw engine output for one position (ply 0 = start, ply i = after i moves). */
 export interface PlyAnalysis {
@@ -35,8 +47,13 @@ export const REVIEW_MULTIPV = 3;
 /** The record stored in db.reviews for a finished analysis. */
 export function makeStoredReview(gameId: string, plies: PlyAnalysis[], engine: string, depth: number): StoredReview {
   return {
-    gameId, engine, depth, multipv: REVIEW_MULTIPV,
-    version: REVIEW_VERSION, createdAt: new Date().toISOString(), plies,
+    gameId,
+    engine,
+    depth,
+    multipv: REVIEW_MULTIPV,
+    version: REVIEW_VERSION,
+    createdAt: new Date().toISOString(),
+    plies,
   };
 }
 
@@ -91,10 +108,28 @@ export interface GameReview {
 }
 
 export const CLS_ORDER: Cls[] = [
-  'brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder',
+  'brilliant',
+  'great',
+  'best',
+  'excellent',
+  'good',
+  'book',
+  'inaccuracy',
+  'mistake',
+  'miss',
+  'blunder',
 ];
 
 export const CLS_LABEL: Record<Cls, string> = {
-  brilliant: 'Brilliant', great: 'Great', best: 'Best', excellent: 'Excellent', good: 'Good',
-  book: 'Book', forced: 'Forced', inaccuracy: 'Inaccuracy', mistake: 'Mistake', miss: 'Miss', blunder: 'Blunder',
+  brilliant: 'Brilliant',
+  great: 'Great',
+  best: 'Best',
+  excellent: 'Excellent',
+  good: 'Good',
+  book: 'Book',
+  forced: 'Forced',
+  inaccuracy: 'Inaccuracy',
+  mistake: 'Mistake',
+  miss: 'Miss',
+  blunder: 'Blunder',
 };

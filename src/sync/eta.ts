@@ -14,7 +14,7 @@ const DEFAULT_MBPS = 10;
 export const itemCount = (u: Usage) => Object.values(u.kinds).reduce<number>((a, n) => a + (n ?? 0), 0);
 
 /** Data travels as base64, a third larger than what is stored. */
-export const downloadChars = (u: Usage) => Math.round(u.bytes * 4 / 3);
+export const downloadChars = (u: Usage) => Math.round((u.bytes * 4) / 3);
 
 export function connectionMbps(): number {
   const d = (globalThis.navigator as { connection?: { downlink?: number } } | undefined)?.connection?.downlink;
@@ -41,11 +41,16 @@ export function downloadFraction(u: Usage, p?: SyncProgress): number {
  * Seconds left: the up-front estimate scaled by progress until a few seconds of real data exist, then the
  * measured rate (which already includes this device's write speed).
  */
-export function remainingSeconds(u: Usage, p: SyncProgress | undefined, elapsedMs: number, mbps = connectionMbps()): number {
+export function remainingSeconds(
+  u: Usage,
+  p: SyncProgress | undefined,
+  elapsedMs: number,
+  mbps = connectionMbps(),
+): number {
   const f = downloadFraction(u, p);
   const est = estimateSeconds(u, mbps);
   if (f <= 0 || elapsedMs < 3000) return Math.max(0, est - elapsedMs / 1000);
-  return Math.max(0, (elapsedMs / 1000) * (1 - f) / f);
+  return Math.max(0, ((elapsedMs / 1000) * (1 - f)) / f);
 }
 
 /** "a few seconds", "about 40 s", "about 2 min", "about 1 h 10 min". */

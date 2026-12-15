@@ -18,7 +18,11 @@ export function detectOpening(moves: string[]): OpeningInfo {
   let best: OpeningInfo = UNCLASSIFIED;
   const n = Math.min(moves.length, MAX_PLIES);
   for (let i = 0; i < n; i++) {
-    try { chess.move(moves[i]); } catch { break; }
+    try {
+      chess.move(moves[i]);
+    } catch {
+      break;
+    }
     const hit = table[chess.fen().split(' ').slice(0, 4).join(' ')];
     if (hit) best = { eco: hit[0], name: hit[1], family: familyOf(hit[1]), plies: i + 1 };
   }

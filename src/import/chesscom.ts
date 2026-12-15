@@ -8,7 +8,12 @@ export const CHESSCOM_API = 'https://api.chess.com/pub/player/';
 
 export type ChesscomErrorKind = 'not-found' | 'network' | 'rate-limit' | 'http' | 'invalid';
 export class ChesscomError extends Error {
-  constructor(message: string, readonly kind: ChesscomErrorKind) { super(message); }
+  constructor(
+    message: string,
+    readonly kind: ChesscomErrorKind,
+  ) {
+    super(message);
+  }
 }
 
 export interface StatsMode {
@@ -36,12 +41,14 @@ export interface FetchOpts {
 
 const RETRY_DELAYS = [2000, 6000];
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-const NETWORK_MSG = "Couldn't reach Chess.com. Check your connection and try again in a minute (Chess.com may be limiting requests).";
+const NETWORK_MSG =
+  "Couldn't reach Chess.com. Check your connection and try again in a minute (Chess.com may be limiting requests).";
 
 /** Chess.com usernames are 3–25 letters, digits, "_" or "-". */
 export function normalizeUsername(name: string): string {
   const n = name.trim().replace(/^@/, '');
-  if (!/^[A-Za-z0-9_-]{2,30}$/.test(n)) throw new ChesscomError(`"${name.trim()}" isn't a valid Chess.com username.`, 'invalid');
+  if (!/^[A-Za-z0-9_-]{2,30}$/.test(n))
+    throw new ChesscomError(`"${name.trim()}" isn't a valid Chess.com username.`, 'invalid');
   return n.toLowerCase();
 }
 
@@ -54,13 +61,22 @@ async function getJson<T>(url: string, o: FetchOpts): Promise<T> {
     } catch (e) {
       // A blocked or rate-limited response without CORS headers also lands here, with no status.
       if (o.signal?.aborted) throw e;
-      if (attempt < RETRY_DELAYS.length) { await sleep(RETRY_DELAYS[attempt]); continue; }
+      if (attempt < RETRY_DELAYS.length) {
+        await sleep(RETRY_DELAYS[attempt]);
+        continue;
+      }
       throw new ChesscomError(NETWORK_MSG, 'network');
     }
     if (res.ok) return (await res.json()) as T;
     if (res.status === 404 || res.status === 410) throw new ChesscomError('not found', 'not-found');
-    if ((res.status === 429 || res.status >= 500) && attempt < RETRY_DELAYS.length) { await sleep(RETRY_DELAYS[attempt]); continue; }
-    throw new ChesscomError(res.status === 429 ? NETWORK_MSG : `Chess.com answered with an error (${res.status}).`, res.status === 429 ? 'rate-limit' : 'http');
+    if ((res.status === 429 || res.status >= 500) && attempt < RETRY_DELAYS.length) {
+      await sleep(RETRY_DELAYS[attempt]);
+      continue;
+    }
+    throw new ChesscomError(
+      res.status === 429 ? NETWORK_MSG : `Chess.com answered with an error (${res.status}).`,
+      res.status === 429 ? 'rate-limit' : 'http',
+    );
   }
 }
 
@@ -89,10 +105,14 @@ export function monthsToFetch(archives: string[], fetchedAt: Map<string, string>
 
 export async function fetchArchives(username: string, o: FetchOpts = {}): Promise<string[]> {
   try {
-    const r = await getJson<{ archives?: string[] }>(`${CHESSCOM_API}${encodeURIComponent(username)}/games/archives`, o);
+    const r = await getJson<{ archives?: string[] }>(
+      `${CHESSCOM_API}${encodeURIComponent(username)}/games/archives`,
+      o,
+    );
     return Array.isArray(r.archives) ? r.archives : [];
   } catch (e) {
-    if (e instanceof ChesscomError && e.kind === 'not-found') throw new ChesscomError(`No Chess.com player named "${username}".`, 'not-found');
+    if (e instanceof ChesscomError && e.kind === 'not-found')
+      throw new ChesscomError(`No Chess.com player named "${username}".`, 'not-found');
     throw e;
   }
 }

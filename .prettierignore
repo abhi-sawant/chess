@@ -1,0 +1,11 @@
+# Generated or downloaded (node_modules and .gitignore entries are skipped already)
+public
+package-lock.json
+src/openings/openings.json
+games-data.json
+
+# Local tooling state
+.claude/settings.local.json
+
+# Hand-wrapped prose; the release workflow also parses CHANGELOG.md
+*.md

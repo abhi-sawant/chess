@@ -4,7 +4,8 @@
 import { decodeShard, type PuzzleMeta } from './codec';
 import type { Puzzle } from './types';
 
-export const PUZZLE_BASE: string = (import.meta.env?.VITE_PUZZLES_BASE as string | undefined) ?? `${import.meta.env?.BASE_URL ?? '/'}puzzles/`;
+export const PUZZLE_BASE: string =
+  (import.meta.env?.VITE_PUZZLES_BASE as string | undefined) ?? `${import.meta.env?.BASE_URL ?? '/'}puzzles/`;
 const CACHE = 'puzzles-v1';
 const MAX_SHARDS = 16;
 
@@ -24,7 +25,9 @@ export function loadMeta(): Promise<PuzzleMeta | null> {
     }
   })();
   const p = metaP;
-  void p.then((m) => { if (!m && metaP === p) metaP = null; }); // retry next time if missing
+  void p.then((m) => {
+    if (!m && metaP === p) metaP = null;
+  }); // retry next time if missing
   return p;
 }
 
@@ -55,7 +58,11 @@ async function fetchShard(file: string, meta: PuzzleMeta): Promise<Puzzle[]> {
 
 export function loadShard(file: string, meta: PuzzleMeta): Promise<Puzzle[]> {
   let p = shards.get(file);
-  if (p) { shards.delete(file); shards.set(file, p); return p; } // LRU touch
+  if (p) {
+    shards.delete(file);
+    shards.set(file, p);
+    return p;
+  } // LRU touch
   p = fetchShard(file, meta);
   shards.set(file, p);
   p.catch(() => shards.delete(file));
@@ -65,7 +72,9 @@ export function loadShard(file: string, meta: PuzzleMeta): Promise<Puzzle[]> {
 
 /** Find one puzzle by id. Ids carry no rating, so this scans shards; `ratingHint` narrows it to one band. */
 export async function findPuzzle(id: string, meta: PuzzleMeta, ratingHint?: number): Promise<Puzzle | undefined> {
-  const order = [...meta.shards].sort((a, b) => ratingHint === undefined ? 0 : Math.abs(a.band - ratingHint) - Math.abs(b.band - ratingHint));
+  const order = [...meta.shards].sort((a, b) =>
+    ratingHint === undefined ? 0 : Math.abs(a.band - ratingHint) - Math.abs(b.band - ratingHint),
+  );
   const limit = ratingHint === undefined ? order.length : Math.min(order.length, 12);
   for (let i = 0; i < limit; i++) {
     const hit = (await loadShard(order[i].file, meta)).find((p) => p.id === id);

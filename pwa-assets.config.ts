@@ -6,6 +6,10 @@ const padded = { padding: 0.24, resizeOptions: { background: '#0F5C42' } };
 
 export default defineConfig({
   headLinkOptions: { preset: '2023' },
-  preset: { ...minimal2023Preset, maskable: { ...minimal2023Preset.maskable, ...padded }, apple: { ...minimal2023Preset.apple, ...padded } },
+  preset: {
+    ...minimal2023Preset,
+    maskable: { ...minimal2023Preset.maskable, ...padded },
+    apple: { ...minimal2023Preset.apple, ...padded },
+  },
   images: ['public/favicon.svg'],
 });

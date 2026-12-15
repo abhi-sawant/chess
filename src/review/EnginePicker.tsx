@@ -13,7 +13,9 @@ export default function EnginePicker({ value, onChange, disabled }: Props) {
   const [progress, setProgress] = useState<{ loaded: number; total: number } | null>(null);
   const [error, setError] = useState('');
 
-  useEffect(() => { void isEngineCached('full').then(setFullCached); }, []);
+  useEffect(() => {
+    void isEngineCached('full').then(setFullCached);
+  }, []);
 
   // a selected engine that turns out unusable falls back to the default
   useEffect(() => {
@@ -50,9 +52,19 @@ export default function EnginePicker({ value, onChange, disabled }: Props) {
         const needsDownload = e.optIn && fullCached === false;
         const unusable = !!blocked || needsDownload;
         return (
-          <label key={id} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', opacity: blocked ? 0.55 : 1 }} title={blocked ?? undefined}>
-            <input type="radio" name="engine" checked={value === id} disabled={disabled || unusable}
-              onChange={() => onChange(id)} style={{ marginTop: 4 }} />
+          <label
+            key={id}
+            style={{ display: 'flex', gap: 8, alignItems: 'flex-start', opacity: blocked ? 0.55 : 1 }}
+            title={blocked ?? undefined}
+          >
+            <input
+              type="radio"
+              name="engine"
+              checked={value === id}
+              disabled={disabled || unusable}
+              onChange={() => onChange(id)}
+              style={{ marginTop: 4 }}
+            />
             <span>
               {e.label} <span className="tag">{e.sizeMB} MB</span>
               <br />
@@ -62,12 +74,18 @@ export default function EnginePicker({ value, onChange, disabled }: Props) {
                   {progress ? (
                     <>
                       <progress value={progress.loaded} max={progress.total} style={{ width: 200 }} />{' '}
-                      <span className="muted">{Math.round((progress.loaded / 1048576))} / {Math.round(progress.total / 1048576)} MB</span>
+                      <span className="muted">
+                        {Math.round(progress.loaded / 1048576)} / {Math.round(progress.total / 1048576)} MB
+                      </span>
                     </>
                   ) : fullCached ? (
-                    <button className="link" disabled={disabled} onClick={() => void remove()}>Downloaded · remove</button>
+                    <button className="link" disabled={disabled} onClick={() => void remove()}>
+                      Downloaded · remove
+                    </button>
                   ) : (
-                    <button disabled={disabled || fullCached === null} onClick={() => void download()}>Download (~94 MB)</button>
+                    <button disabled={disabled || fullCached === null} onClick={() => void download()}>
+                      Download (~94 MB)
+                    </button>
                   )}
                 </span>
               )}

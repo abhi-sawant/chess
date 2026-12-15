@@ -24,16 +24,21 @@ describe('winPct', () => {
 });
 
 const base: ClassifyInput = {
-  playedUci: 'e2e4', bestUci: 'e2e4', winBest: 50, winAfter: 50,
-  legalMoves: 20, isBook: false, isSacrifice: false,
+  playedUci: 'e2e4',
+  bestUci: 'e2e4',
+  winBest: 50,
+  winAfter: 50,
+  legalMoves: 20,
+  isBook: false,
+  isSacrifice: false,
 };
 
 describe('classify', () => {
   it('best move', () => expect(classify(base).cls).toBe('best'));
-  it('forced when one legal move', () => expect(classify({ ...base, legalMoves: 1, playedUci: 'a' }).cls).toBe('forced'));
+  it('forced when one legal move', () =>
+    expect(classify({ ...base, legalMoves: 1, playedUci: 'a' }).cls).toBe('forced'));
   it('book', () => expect(classify({ ...base, isBook: true }).cls).toBe('book'));
-  it('great = best and only good move', () =>
-    expect(classify({ ...base, winSecond: 20 }).cls).toBe('great'));
+  it('great = best and only good move', () => expect(classify({ ...base, winSecond: 20 }).cls).toBe('great'));
   it('not great if already crushing', () =>
     expect(classify({ ...base, winBest: 95, winAfter: 95, winSecond: 50 }).cls).toBe('best'));
   it('brilliant needs a sacrifice and a non-losing result', () => {
@@ -73,7 +78,8 @@ const fakeEngine = (evalFor: (fen: string) => { cp?: number; mate?: number; best
       lines: [{ multipv: 1, depth: 10, cp: e.cp, mate: e.mate, pv: [e.best] }],
     };
   },
-  stop() {}, terminate() {},
+  stop() {},
+  terminate() {},
 });
 
 describe('analyzeGame + buildReview', () => {
@@ -81,7 +87,10 @@ describe('analyzeGame + buildReview', () => {
 
   it('analyses every position and treats checkmate as terminal', async () => {
     const calls: string[] = [];
-    const engine = fakeEngine((fen) => { calls.push(fen); return { cp: 0, best: 'e2e4' }; });
+    const engine = fakeEngine((fen) => {
+      calls.push(fen);
+      return { cp: 0, best: 'e2e4' };
+    });
     const plies = await analyzeGame({ moves }, engine, { depth: 8, multipv: 1 });
     expect(plies).toHaveLength(moves.length + 1);
     expect(calls).toHaveLength(moves.length); // final mate position skipped
@@ -90,9 +99,13 @@ describe('analyzeGame + buildReview', () => {
 
   it('can be cancelled', async () => {
     const ctrl = new AbortController();
-    const engine = fakeEngine(() => { ctrl.abort(); return { cp: 0, best: 'e2e4' }; });
-    await expect(analyzeGame({ moves }, engine, { depth: 8, multipv: 1, signal: ctrl.signal }))
-      .rejects.toThrow('cancelled');
+    const engine = fakeEngine(() => {
+      ctrl.abort();
+      return { cp: 0, best: 'e2e4' };
+    });
+    await expect(analyzeGame({ moves }, engine, { depth: 8, multipv: 1, signal: ctrl.signal })).rejects.toThrow(
+      'cancelled',
+    );
   });
 
   it('flags a blunder and credits the winner', async () => {
@@ -110,7 +123,11 @@ describe('analyzeGame + buildReview', () => {
   });
 
   it('marks opening moves as book', async () => {
-    const plies = await analyzeGame({ moves }, fakeEngine(() => ({ cp: 0, best: 'e2e4' })), { depth: 8, multipv: 1 });
+    const plies = await analyzeGame(
+      { moves },
+      fakeEngine(() => ({ cp: 0, best: 'e2e4' })),
+      { depth: 8, multipv: 1 },
+    );
     const r = buildReview({ moves, opening: { eco: 'C20', name: 'x', family: 'x', plies: 2 } }, plies as PlyAnalysis[]);
     expect(r.moves[0].cls).toBe('book');
     expect(r.moves[1].cls).toBe('book');

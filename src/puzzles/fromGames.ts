@@ -8,7 +8,10 @@ import type { Puzzle } from './types';
 
 const KINDS = new Set(['mistake', 'miss', 'blunder']);
 
-export function puzzlesFromGame(game: Pick<Game, 'id' | 'moves' | 'opening' | 'myColor' | 'myRating' | 'playedAt'>, stored: Pick<StoredReview, 'plies'>): Puzzle[] {
+export function puzzlesFromGame(
+  game: Pick<Game, 'id' | 'moves' | 'opening' | 'myColor' | 'myRating' | 'playedAt'>,
+  stored: Pick<StoredReview, 'plies'>,
+): Puzzle[] {
   if (!game.myColor) return [];
   const me = game.myColor === 'white' ? 'w' : 'b';
   const review = buildReview(game, stored.plies);
@@ -23,7 +26,9 @@ export function puzzlesFromGame(game: Pick<Game, 'id' | 'moves' | 'opening' | 'm
       fen: prev.fenBefore,
       moves: [prev.uci, m.bestUci],
       rating: game.myRating ?? 1500,
-      rd: 0, popularity: 0, plays: 0,
+      rd: 0,
+      popularity: 0,
+      plays: 0,
       themes: ['mine', m.cls, m.ply <= 20 ? 'opening' : 'middlegame'],
       openings: game.opening.family ? [game.opening.family.replace(/ /g, '_')] : [],
       source: 'mine',

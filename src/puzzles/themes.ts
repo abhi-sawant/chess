@@ -1,8 +1,15 @@
 // Theme catalogue for the lichess puzzle tags. Keys come from the database; anything not listed here
 // still shows up (group "Other") with a name made from its key.
 
-export interface ThemeInfo { key: string; name: string; desc: string }
-export interface ThemeGroup { name: string; themes: ThemeInfo[] }
+export interface ThemeInfo {
+  key: string;
+  name: string;
+  desc: string;
+}
+export interface ThemeGroup {
+  name: string;
+  themes: ThemeInfo[];
+}
 
 const t = (key: string, name: string, desc: string): ThemeInfo => ({ key, name, desc });
 
@@ -75,7 +82,11 @@ export const THEME_GROUPS: ThemeGroup[] = [
       t('killBoxMate', 'Kill box mate', 'Rook and queen box in the king.'),
       t('vukovicMate', 'Vukovic mate', 'Rook and knight mate with the knight guarding the rook.'),
       t('smotheredMate', 'Smothered mate', 'A knight mates a king surrounded by its own pieces.'),
-      t('swallowstailMate', "Swallow's tail mate", 'Queen mates a king whose retreat squares are blocked diagonally behind it.'),
+      t(
+        'swallowstailMate',
+        "Swallow's tail mate",
+        'Queen mates a king whose retreat squares are blocked diagonally behind it.',
+      ),
       t('balestraMate', 'Balestra mate', 'Bishop and queen mate.'),
       t('blindSwineMate', 'Blind swine mate', 'Two rooks on the seventh rank.'),
       t('cornerMate', 'Corner mate', 'The king is trapped in the corner.'),
@@ -125,7 +136,10 @@ export const THEME_GROUPS: ThemeGroup[] = [
 const BY_KEY = new Map(THEME_GROUPS.flatMap((g) => g.themes.map((x) => [x.key, x] as const)));
 
 export function humanize(key: string): string {
-  const s = key.replace(/_/g, ' ').replace(/([a-z])([A-Z0-9])/g, '$1 $2').toLowerCase();
+  const s = key
+    .replace(/_/g, ' ')
+    .replace(/([a-z])([A-Z0-9])/g, '$1 $2')
+    .toLowerCase();
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
@@ -136,7 +150,9 @@ export function themeInfo(key: string): ThemeInfo {
 /** Catalogue groups, plus an "Other" group for database keys the catalogue doesn't know. */
 export function groupsFor(keys: string[]): ThemeGroup[] {
   const known = new Set(keys);
-  const groups = THEME_GROUPS.map((g) => ({ ...g, themes: g.themes.filter((x) => known.has(x.key)) })).filter((g) => g.themes.length);
+  const groups = THEME_GROUPS.map((g) => ({ ...g, themes: g.themes.filter((x) => known.has(x.key)) })).filter(
+    (g) => g.themes.length,
+  );
   const other = keys.filter((k) => !BY_KEY.has(k)).map(themeInfo);
   return other.length ? [...groups, { name: 'Other', themes: other }] : groups;
 }

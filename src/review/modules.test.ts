@@ -92,9 +92,22 @@ describe('explain', () => {
   it('describes a hanging piece', () => {
     const fen = '4k3/8/8/8/8/8/3q4/R3K3 w - - 0 1';
     const m = {
-      ply: 1, color: 'w', san: 'Ra7', uci: 'a1a7', fenBefore: fen, fenAfter: '4k3/R7/8/8/8/8/3q4/4K3 b - - 1 1',
-      cls: 'blunder', loss: 50, accuracy: 10, winBefore: 10, winAfter: 0, scoreAfter: { mate: -1 },
-      bestScore: { cp: -800 }, bestPv: ['e1d2'], playedPv: ['a1a7', 'd2e1'], alternatives: [],
+      ply: 1,
+      color: 'w',
+      san: 'Ra7',
+      uci: 'a1a7',
+      fenBefore: fen,
+      fenAfter: '4k3/R7/8/8/8/8/3q4/4K3 b - - 1 1',
+      cls: 'blunder',
+      loss: 50,
+      accuracy: 10,
+      winBefore: 10,
+      winAfter: 0,
+      scoreAfter: { mate: -1 },
+      bestScore: { cp: -800 },
+      bestPv: ['e1d2'],
+      playedPv: ['a1a7', 'd2e1'],
+      alternatives: [],
     } as unknown as MoveReview;
     expect(explainMove(m)[0]).toMatch(/checkmate in 1/);
   });
@@ -127,12 +140,17 @@ describe('review integration', () => {
     analyse: async (fen) => {
       // after 3...Nf6?? white mates
       const best = fen === mateFen ? ['h5f7'] : ['e2e4', 'e7e5'];
-      const lines = fen === mateFen
-        ? [{ multipv: 1, depth: 10, mate: 1, pv: best }]
-        : [{ multipv: 1, depth: 10, cp: 0, pv: best }, { multipv: 2, depth: 10, cp: -20, pv: ['d2d4'] }];
+      const lines =
+        fen === mateFen
+          ? [{ multipv: 1, depth: 10, mate: 1, pv: best }]
+          : [
+              { multipv: 1, depth: 10, cp: 0, pv: best },
+              { multipv: 2, depth: 10, cp: -20, pv: ['d2d4'] },
+            ];
       return { bestmove: best[0], lines };
     },
-    stop() {}, terminate() {},
+    stop() {},
+    terminate() {},
   };
 
   it('fills best lines, retry list, ACPL and PGN export', async () => {
@@ -145,7 +163,11 @@ describe('review integration', () => {
     expect(judgeAttempt(nf6, nf6.uci)).toBe('bad');
     expect(acpl(r, 'b')).toBeGreaterThan(acpl(r, 'w'));
     const pgn = exportPgn({
-      pgn: '[White "a"]\n[Black "b"]\n[Result "1-0"]\n\n1. e4 *', tree: fromMoves(moves), review: r, clocks: null, annotator: 'x',
+      pgn: '[White "a"]\n[Black "b"]\n[Result "1-0"]\n\n1. e4 *',
+      tree: fromMoves(moves),
+      review: r,
+      clocks: null,
+      annotator: 'x',
     });
     expect(pgn).toContain('[Annotator "x"]');
     expect(pgn).toContain('3. Bc4 { [%eval 0.00] } Nf6 $4');

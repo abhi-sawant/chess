@@ -10,13 +10,17 @@ import { detectOpening } from '../openings/detectOpening';
 const SAMPLE_API = {
   url: 'https://www.chess.com/game/live/78852028355',
   pgn: '[Event "Live Chess"]\n[Site "Chess.com"]\n[Date "2023.05.26"]\n[Round "-"]\n[White "uknowmonu"]\n[Black "dumbassmove123"]\n[Result "1-0"]\n[UTCDate "2023.05.26"]\n[UTCTime "14:54:16"]\n[WhiteElo "939"]\n[BlackElo "712"]\n[TimeControl "600"]\n[Termination "uknowmonu won by resignation"]\n[Link "https://www.chess.com/game/live/2259f5f2-fbd5-11ed-921f-6cfe544c0428"]\n\n1. e4 {[%clk 0:09:57.8]} 1... e5 {[%clk 0:09:59.1]} 2. Nf3 {[%clk 0:09:56]} 2... Bc5 {[%clk 0:09:57]} 3. Nc3 {[%clk 0:09:49.5]} 3... Nh6 {[%clk 0:09:55.1]} 4. d3 {[%clk 0:09:43.7]} 4... Qf6 {[%clk 0:09:50]} 1-0\n',
-  time_class: 'rapid', rules: 'chess',
+  time_class: 'rapid',
+  rules: 'chess',
   eco: 'https://www.chess.com/openings/Vienna-Game-Anderssen-Defense-3.Nf3',
   white: { rating: 939, result: 'win', username: 'uknowmonu' },
   black: { rating: 712, result: 'resigned', username: 'dumbassmove123' },
 };
 
-beforeEach(async () => { await db.games.clear(); await db.imports.clear(); });
+beforeEach(async () => {
+  await db.games.clear();
+  await db.imports.clear();
+});
 
 describe('normalizeGame', () => {
   it('reads a Chess.com API game', () => {
@@ -53,7 +57,9 @@ describe('extract', () => {
   it('detects the three shapes', () => {
     expect(extract(SAMPLE_API.pgn).kind).toBe('pgn');
     expect(extract(JSON.stringify({ games: [SAMPLE_API] })).kind).toBe('chesscom-month');
-    expect(extract(JSON.stringify({ 'https://api.chess.com/pub/player/x/games/2023/05': { games: [SAMPLE_API] } })).kind).toBe('chesscom-bulk');
+    expect(
+      extract(JSON.stringify({ 'https://api.chess.com/pub/player/x/games/2023/05': { games: [SAMPLE_API] } })).kind,
+    ).toBe('chesscom-bulk');
   });
 });
 
@@ -64,7 +70,15 @@ describe('real data', () => {
     const first = await runImport(text, { source: 'games-data.json', usernames });
     const all = await db.games.toArray();
     const count = (r: string) => all.filter((g) => g.myResult === r).length;
-    console.log('first', { added: first.added, dup: first.duplicates, failed: first.failed, unmatched: first.unmatched, win: count('win'), loss: count('loss'), draw: count('draw') });
+    console.log('first', {
+      added: first.added,
+      dup: first.duplicates,
+      failed: first.failed,
+      unmatched: first.unmatched,
+      win: count('win'),
+      loss: count('loss'),
+      draw: count('draw'),
+    });
     expect(first.added + first.duplicates + first.failed).toBe(2423);
 
     const again = await runImport(text, { source: 'games-data.json', usernames });
@@ -77,9 +91,22 @@ describe('real data', () => {
     expect(await db.games.count()).toBe(before);
 
     // agreement between detected opening family and Chess.com's own, by first word pair
-    const norm = (s: string) => s.toLowerCase().replace(/[^a-z ]/g, '').split(' ').slice(0, 2).join(' ');
+    const norm = (s: string) =>
+      s
+        .toLowerCase()
+        .replace(/[^a-z ]/g, '')
+        .split(' ')
+        .slice(0, 2)
+        .join(' ');
     const withSrc = all.filter((g) => g.sourceOpening);
     const agree = withSrc.filter((g) => norm(g.opening.family) === norm(g.sourceOpening!)).length;
-    console.log('opening agreement', agree, '/', withSrc.length, 'unclassified', all.filter((g) => g.opening.name === 'Unclassified').length);
+    console.log(
+      'opening agreement',
+      agree,
+      '/',
+      withSrc.length,
+      'unclassified',
+      all.filter((g) => g.opening.name === 'Unclassified').length,
+    );
   }, 120000);
 });

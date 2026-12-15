@@ -22,7 +22,17 @@ interface Props {
 const num = (n: TreeNode) => Math.ceil(n.ply / 2);
 const white = (n: TreeNode) => n.ply % 2 === 1;
 
-export default function MoveList({ tree, current, review, clocks, compact, onSelect, onPromote, onDelete, onComment }: Props) {
+export default function MoveList({
+  tree,
+  current,
+  review,
+  clocks,
+  compact,
+  onSelect,
+  onPromote,
+  onDelete,
+  onComment,
+}: Props) {
   const activeRef = useRef<HTMLButtonElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
@@ -48,14 +58,27 @@ export default function MoveList({ tree, current, review, clocks, compact, onSel
     const active = n.id === current;
     const glyph = m ? GLYPH[m.cls] : undefined;
     return (
-      <button key={n.id} ref={active ? activeRef : undefined}
+      <button
+        key={n.id}
+        ref={active ? activeRef : undefined}
         className={`${main ? 'mv' : 'vmv'}${active ? ' active' : ''}`}
         title={m ? CLS_LABEL[m.cls] : undefined}
         onClick={() => onSelect(n.id)}
-        onContextMenu={(e) => { e.preventDefault(); setMenu({ id: n.id, x: e.clientX, y: e.clientY }); }}>
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setMenu({ id: n.id, x: e.clientX, y: e.clientY });
+        }}
+      >
         {label && <span className="muted">{label}</span>}
-        {main && m && <span className="cls-dot sm" style={{ background: CLS_STYLE[m.cls].color }}>{CLS_STYLE[m.cls].glyph}</span>}
-        <span style={glyph ? { color: CLS_STYLE[m!.cls].color, fontWeight: 600 } : undefined}>{n.san}{glyph ?? ''}</span>
+        {main && m && (
+          <span className="cls-dot sm" style={{ background: CLS_STYLE[m.cls].color }}>
+            {CLS_STYLE[m.cls].glyph}
+          </span>
+        )}
+        <span style={glyph ? { color: CLS_STYLE[m!.cls].color, fontWeight: 600 } : undefined}>
+          {n.san}
+          {glyph ?? ''}
+        </span>
         {main && !compact && m && <span className="muted msc">{formatScore(m.scoreAfter)}</span>}
         {main && !compact && clocks?.spent[n.ply - 1] !== undefined && (
           <span className="muted mtime">{formatSpent(clocks.spent[n.ply - 1]!)}</span>
@@ -82,7 +105,12 @@ export default function MoveList({ tree, current, review, clocks, compact, onSel
       const main = tree.nodes[mainId];
       out.push(...withComment(main, force));
       force = false;
-      for (const alt of alts) out.push(<span key={`p${alt}`} className="vpar">({variation(alt)})</span>);
+      for (const alt of alts)
+        out.push(
+          <span key={`p${alt}`} className="vpar">
+            ({variation(alt)})
+          </span>,
+        );
       if (alts.length) force = true;
       n = main;
     }
@@ -119,7 +147,11 @@ export default function MoveList({ tree, current, review, clocks, compact, onSel
       blocks.push(
         <div key={`v${n.id}`} className="vblock">
           {n.comment && <div>{comment(n)}</div>}
-          {alts.map((a) => <div key={a} className="vline">{variation(a)}</div>)}
+          {alts.map((a) => (
+            <div key={a} className="vline">
+              {variation(a)}
+            </div>
+          ))}
         </div>,
       );
     }
@@ -129,7 +161,13 @@ export default function MoveList({ tree, current, review, clocks, compact, onSel
   const rootAlts = tree.nodes.m0.children.slice(1);
   if (rootAlts.length) {
     blocks.unshift(
-      <div key="vroot" className="vblock">{rootAlts.map((a) => <div key={a} className="vline">{variation(a)}</div>)}</div>,
+      <div key="vroot" className="vblock">
+        {rootAlts.map((a) => (
+          <div key={a} className="vline">
+            {variation(a)}
+          </div>
+        ))}
+      </div>,
     );
   }
 
@@ -139,9 +177,34 @@ export default function MoveList({ tree, current, review, clocks, compact, onSel
       {blocks}
       {menu && menuNode && (
         <div className="ctxmenu" style={{ left: menu.x, top: menu.y }} onPointerDown={(e) => e.stopPropagation()}>
-          <button onClick={() => { onComment(menu.id); setMenu(null); }}>{menuNode.comment ? 'Edit comment' : 'Add comment'}</button>
-          {!menuNode.game && <button onClick={() => { onPromote(menu.id); setMenu(null); }}>Promote variation</button>}
-          {!menuNode.game && <button onClick={() => { onDelete(menu.id); setMenu(null); }}>Delete from here</button>}
+          <button
+            onClick={() => {
+              onComment(menu.id);
+              setMenu(null);
+            }}
+          >
+            {menuNode.comment ? 'Edit comment' : 'Add comment'}
+          </button>
+          {!menuNode.game && (
+            <button
+              onClick={() => {
+                onPromote(menu.id);
+                setMenu(null);
+              }}
+            >
+              Promote variation
+            </button>
+          )}
+          {!menuNode.game && (
+            <button
+              onClick={() => {
+                onDelete(menu.id);
+                setMenu(null);
+              }}
+            >
+              Delete from here
+            </button>
+          )}
         </div>
       )}
     </div>

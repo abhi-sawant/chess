@@ -1,6 +1,9 @@
 import { DEFAULT_ENGINE, ENGINES, type EngineId } from './engines';
 
-export interface ReviewPrefs { engine: EngineId; depth: number }
+export interface ReviewPrefs {
+  engine: EngineId;
+  depth: number;
+}
 
 const KEY = 'chess-stats:review-prefs';
 export const DEPTHS = [12, 14, 16, 18, 20] as const;

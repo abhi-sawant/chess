@@ -23,11 +23,20 @@ export default function ShortcutHelp({ onClose }: { onClose: () => void }) {
       <div className="card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460, width: '100%' }}>
         <div className="row" style={{ justifyContent: 'space-between' }}>
           <h2 style={{ margin: 0 }}>Keyboard shortcuts</h2>
-          <button className="link" onClick={onClose} aria-label="Close">✕</button>
+          <button className="link" onClick={onClose} aria-label="Close">
+            ✕
+          </button>
         </div>
         <table style={{ marginTop: 8 }}>
           <tbody>
-            {KEYS.map(([k, d]) => <tr key={k}><td><kbd>{k}</kbd></td><td style={{ textAlign: 'left' }}>{d}</td></tr>)}
+            {KEYS.map(([k, d]) => (
+              <tr key={k}>
+                <td>
+                  <kbd>{k}</kbd>
+                </td>
+                <td style={{ textAlign: 'left' }}>{d}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>

@@ -22,11 +22,17 @@ export const dexieStore: PuzzleStore = {
     const row = await db.settings.get('puzzleRating');
     return row?.key === 'puzzleRating' ? row.value : { ...DEFAULT_GLICKO };
   },
-  async saveProfile(g) { await db.settings.put({ key: 'puzzleRating', value: g }); },
+  async saveProfile(g) {
+    await db.settings.put({ key: 'puzzleRating', value: g });
+  },
   recordAttempt: (a) => db.puzzleAttempts.add(a),
-  async setVote(id, vote) { await db.puzzleAttempts.update(id, { vote }); },
+  async setVote(id, vote) {
+    await db.puzzleAttempts.update(id, { vote });
+  },
   recordRun: (r) => db.puzzleRuns.add(r),
-  async seenIds() { return new Set((await db.puzzleAttempts.orderBy('puzzleId').uniqueKeys()) as string[]); },
+  async seenIds() {
+    return new Set((await db.puzzleAttempts.orderBy('puzzleId').uniqueKeys()) as string[]);
+  },
   async attempts(o = {}) {
     let c = o.since ? db.puzzleAttempts.where('at').aboveOrEqual(o.since) : db.puzzleAttempts.orderBy('at');
     c = c.reverse();
@@ -46,10 +52,22 @@ export const dexieStore: PuzzleStore = {
 export const puzzleStore: PuzzleStore = dexieStore;
 
 /** Record a finished puzzle; for rated mode also updates the rating. Returns the attempt (with id). */
-export async function recordSolve(p: Puzzle, o: { mode: PuzzleMode; solved: boolean; hinted: boolean; ms: number; runId?: number }): Promise<PuzzleAttempt> {
+export async function recordSolve(
+  p: Puzzle,
+  o: { mode: PuzzleMode; solved: boolean; hinted: boolean; ms: number; runId?: number },
+): Promise<PuzzleAttempt> {
   const a: PuzzleAttempt = {
-    puzzleId: p.id, at: new Date().toISOString(), mode: o.mode, solved: o.solved, hinted: o.hinted, ms: Math.round(o.ms),
-    puzzleRating: p.rating, themes: p.themes, fen: p.fen, firstMove: p.moves[0], runId: o.runId,
+    puzzleId: p.id,
+    at: new Date().toISOString(),
+    mode: o.mode,
+    solved: o.solved,
+    hinted: o.hinted,
+    ms: Math.round(o.ms),
+    puzzleRating: p.rating,
+    themes: p.themes,
+    fen: p.fen,
+    firstMove: p.moves[0],
+    runId: o.runId,
   };
   if (o.mode === 'rated' && p.source === 'lichess') {
     const before = await puzzleStore.profile();

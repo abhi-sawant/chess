@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Usage } from './api';
-import { downloadChars, downloadFraction, estimateSeconds, formatDuration, formatSize, itemCount, remainingSeconds } from './eta';
+import {
+  downloadChars,
+  downloadFraction,
+  estimateSeconds,
+  formatDuration,
+  formatSize,
+  itemCount,
+  remainingSeconds,
+} from './eta';
 
 const MB = 1048576;
 const usage: Usage = { kinds: { game: 2433, review: 2433, setting: 1 }, bytes: 18 * MB };
@@ -8,7 +16,7 @@ const usage: Usage = { kinds: { game: 2433, review: 2433, setting: 1 }, bytes: 1
 describe('first sync estimates', () => {
   it('counts items and sizes the base64 download', () => {
     expect(itemCount(usage)).toBe(4867);
-    expect(downloadChars(usage)).toBe(Math.round(18 * MB * 4 / 3));
+    expect(downloadChars(usage)).toBe(Math.round((18 * MB * 4) / 3));
   });
 
   it('grows with size and shrinks with a faster connection', () => {

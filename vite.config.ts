@@ -21,7 +21,8 @@ export default defineConfig({
         id: './',
         name: 'Chess Stats',
         short_name: 'Chess Stats',
-        description: 'A private home for all your chess games: stats, openings, Stockfish reviews and puzzles. Your data stays on your device.',
+        description:
+          'A private home for all your chess games: stats, openings, Stockfish reviews and puzzles. Your data stays on your device.',
         lang: 'en',
         start_url: './',
         scope: './',

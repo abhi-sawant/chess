@@ -36,28 +36,71 @@ export default function EvalGraph({ whiteWin, moves, current, onSelect, phases }
     g.append('path')
       .datum(whiteWin)
       .attr('fill', '#f4f4f4')
-      .attr('d', d3.area<number>().x((_, i) => x(i)).y0(ih).y1((d) => y(d)).curve(d3.curveMonotoneX));
-    g.append('line').attr('x1', 0).attr('x2', iw).attr('y1', y(50)).attr('y2', y(50))
-      .attr('stroke', '#888').attr('stroke-dasharray', '3 3');
+      .attr(
+        'd',
+        d3
+          .area<number>()
+          .x((_, i) => x(i))
+          .y0(ih)
+          .y1((d) => y(d))
+          .curve(d3.curveMonotoneX),
+      );
+    g.append('line')
+      .attr('x1', 0)
+      .attr('x2', iw)
+      .attr('y1', y(50))
+      .attr('y2', y(50))
+      .attr('stroke', '#888')
+      .attr('stroke-dasharray', '3 3');
 
-    for (const [p, label] of [[phases?.middlegame, 'Middlegame'], [phases?.endgame, 'Endgame']] as const) {
+    for (const [p, label] of [
+      [phases?.middlegame, 'Middlegame'],
+      [phases?.endgame, 'Endgame'],
+    ] as const) {
       if (p === null || p === undefined) continue;
-      g.append('line').attr('x1', x(p)).attr('x2', x(p)).attr('y1', 0).attr('y2', ih)
-        .attr('stroke', '#d49a2a').attr('stroke-dasharray', '2 3').attr('stroke-width', 1.5);
-      g.append('text').attr('x', x(p) + 4).attr('y', 12).text(label).style('fill', '#d49a2a').style('font-size', '10px');
+      g.append('line')
+        .attr('x1', x(p))
+        .attr('x2', x(p))
+        .attr('y1', 0)
+        .attr('y2', ih)
+        .attr('stroke', '#d49a2a')
+        .attr('stroke-dasharray', '2 3')
+        .attr('stroke-width', 1.5);
+      g.append('text')
+        .attr('x', x(p) + 4)
+        .attr('y', 12)
+        .text(label)
+        .style('fill', '#d49a2a')
+        .style('font-size', '10px');
     }
 
     for (const m of moves) {
       if (!MARKED.has(m.cls)) continue;
-      g.append('circle').attr('cx', x(m.ply)).attr('cy', y(whiteWin[m.ply])).attr('r', 3.5)
-        .attr('fill', CLS_STYLE[m.cls].color).attr('stroke', '#fff').attr('stroke-width', 1)
-        .style('cursor', 'pointer').on('click', () => onSelect(m.ply));
+      g.append('circle')
+        .attr('cx', x(m.ply))
+        .attr('cy', y(whiteWin[m.ply]))
+        .attr('r', 3.5)
+        .attr('fill', CLS_STYLE[m.cls].color)
+        .attr('stroke', '#fff')
+        .attr('stroke-width', 1)
+        .style('cursor', 'pointer')
+        .on('click', () => onSelect(m.ply));
     }
 
-    g.append('line').attr('class', 'cursor').attr('x1', x(current)).attr('x2', x(current))
-      .attr('y1', 0).attr('y2', ih).attr('stroke', 'var(--accent)').attr('stroke-width', 2);
+    g.append('line')
+      .attr('class', 'cursor')
+      .attr('x1', x(current))
+      .attr('x2', x(current))
+      .attr('y1', 0)
+      .attr('y2', ih)
+      .attr('stroke', 'var(--accent)')
+      .attr('stroke-width', 2);
 
-    g.append('rect').attr('width', iw).attr('height', ih).attr('fill', 'transparent').style('cursor', 'pointer')
+    g.append('rect')
+      .attr('width', iw)
+      .attr('height', ih)
+      .attr('fill', 'transparent')
+      .style('cursor', 'pointer')
       .on('click', (ev: MouseEvent) => {
         const [mx] = d3.pointer(ev);
         onSelect(Math.max(0, Math.min(whiteWin.length - 1, Math.round(x.invert(mx)))));

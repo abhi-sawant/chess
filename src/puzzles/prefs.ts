@@ -21,7 +21,14 @@ export interface PuzzlePrefs {
 }
 
 const KEY = 'chess-stats:puzzles';
-export const DEFAULT_PUZZLE_PREFS: PuzzlePrefs = { difficulty: 'normal', color: 'any', rated: true, autoNext: false, sounds: true, rushMode: 'rush3' };
+export const DEFAULT_PUZZLE_PREFS: PuzzlePrefs = {
+  difficulty: 'normal',
+  color: 'any',
+  rated: true,
+  autoNext: false,
+  sounds: true,
+  rushMode: 'rush3',
+};
 
 export function loadPuzzlePrefs(): PuzzlePrefs {
   try {
@@ -35,7 +42,12 @@ const subs = new Set<(p: PuzzlePrefs) => void>();
 
 export function usePuzzlePrefs(): [PuzzlePrefs, (patch: Partial<PuzzlePrefs>) => void] {
   const [p, setP] = useState(loadPuzzlePrefs);
-  useEffect(() => { subs.add(setP); return () => { subs.delete(setP); }; }, []);
+  useEffect(() => {
+    subs.add(setP);
+    return () => {
+      subs.delete(setP);
+    };
+  }, []);
   const update = useCallback((patch: Partial<PuzzlePrefs>) => {
     const next = { ...loadPuzzlePrefs(), ...patch };
     localStorage.setItem(KEY, JSON.stringify(next));

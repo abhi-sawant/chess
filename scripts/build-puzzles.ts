@@ -4,13 +4,38 @@
 //   npm run puzzles -- --file <path>   use a local lichess_db_puzzle.csv.zst (or .csv)
 // Output: meta.json + gzip TSV shards (one 50-point rating band each, split into chunks of CHUNK puzzles,
 // rows shuffled with a fixed seed). Format: src/puzzles/codec.ts.
-import { appendFileSync, closeSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, readSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  closeSync,
+  createReadStream,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createZstdDecompress, gzipSync } from 'node:zlib';
-import { BAND, META_VERSION, bandOf, encodeRow, parseCsvLine, rng32, shuffle, type PuzzleMeta, type ShardInfo } from '../src/puzzles/codec';
+import {
+  BAND,
+  META_VERSION,
+  bandOf,
+  encodeRow,
+  parseCsvLine,
+  rng32,
+  shuffle,
+  type PuzzleMeta,
+  type ShardInfo,
+} from '../src/puzzles/codec';
 
 const URL = 'https://database.lichess.org/lichess_db_puzzle.csv.zst';
 const CHUNK = 20_000;
@@ -19,13 +44,19 @@ const TMP = join(CACHE, 'bands');
 const OUT = 'public/puzzles';
 
 const args = process.argv.slice(2);
-const arg = (k: string) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : undefined; };
+const arg = (k: string) => {
+  const i = args.indexOf(k);
+  return i >= 0 ? args[i + 1] : undefined;
+};
 const limit = Number(arg('--limit')) || Infinity;
 let file = arg('--file');
 
 async function download(): Promise<string> {
   const dest = join(CACHE, 'lichess_db_puzzle.csv.zst');
-  if (existsSync(dest)) { console.log(`[puzzles] using cached ${dest}`); return dest; }
+  if (existsSync(dest)) {
+    console.log(`[puzzles] using cached ${dest}`);
+    return dest;
+  }
   mkdirSync(CACHE, { recursive: true });
   console.log(`[puzzles] downloading ${URL}`);
   const res = await fetch(URL);
@@ -48,7 +79,11 @@ const openingIx = new Map<string, number>();
 const families = new Set<number>();
 const ix = (list: string[], map: Map<string, number>) => (k: string) => {
   let i = map.get(k);
-  if (i === undefined) { i = list.length; list.push(k); map.set(k, i); }
+  if (i === undefined) {
+    i = list.length;
+    list.push(k);
+    map.set(k, i);
+  }
   return i;
 };
 const themeIdx = ix(themes, themeIx);
@@ -77,11 +112,14 @@ let total = 0;
 let skipped = 0;
 for await (const line of rl) {
   const p = parseCsvLine(line);
-  if (!p) { if (line && !line.startsWith('PuzzleId')) skipped++; continue; }
+  if (!p) {
+    if (line && !line.startsWith('PuzzleId')) skipped++;
+    continue;
+  }
   if (p.openings[0]) families.add(openingIdx(p.openings[0]));
   const band = bandOf(p.rating);
   let rows = buf.get(band);
-  if (!rows) buf.set(band, rows = []);
+  if (!rows) buf.set(band, (rows = []));
   rows.push(encodeRow(p, themeIdx, openingIdx));
   total++;
   if (++buffered >= 200_000) flush();
@@ -91,16 +129,22 @@ for await (const line of rl) {
 flush();
 rl.close();
 raw.destroy();
-console.log(`[puzzles] ${total.toLocaleString()} puzzles in ${readdirSync(TMP).length} bands (${skipped} malformed rows skipped)`);
+console.log(
+  `[puzzles] ${total.toLocaleString()} puzzles in ${readdirSync(TMP).length} bands (${skipped} malformed rows skipped)`,
+);
 
 // ---- pass 2: shuffle each band, write gzip chunks and count themes/openings
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 const shards: ShardInfo[] = [];
 let bytes = 0;
-const bands = readdirSync(TMP).map((f) => Number(f.replace('.tsv', ''))).sort((a, b) => a - b);
+const bands = readdirSync(TMP)
+  .map((f) => Number(f.replace('.tsv', '')))
+  .sort((a, b) => a - b);
 for (const band of bands) {
-  const rows = readFileSync(join(TMP, `${band}.tsv`), 'utf8').split('\n').filter(Boolean);
+  const rows = readFileSync(join(TMP, `${band}.tsv`), 'utf8')
+    .split('\n')
+    .filter(Boolean);
   shuffle(rows, rng32(band + 1));
   for (let c = 0; c * CHUNK < rows.length; c++) {
     const part = rows.slice(c * CHUNK, (c + 1) * CHUNK);
@@ -109,8 +153,15 @@ for (const band of bands) {
     const oc: Record<string, number> = {};
     for (const r of part) {
       const f = r.split('\t');
-      if (f[7]) for (const t of f[7].split(',')) { const k = String(parseInt(t, 36)); tc[k] = (tc[k] ?? 0) + 1; }
-      if (f[9]) { const k = String(parseInt(f[9].split(',')[0], 36)); oc[k] = (oc[k] ?? 0) + 1; }
+      if (f[7])
+        for (const t of f[7].split(',')) {
+          const k = String(parseInt(t, 36));
+          tc[k] = (tc[k] ?? 0) + 1;
+        }
+      if (f[9]) {
+        const k = String(parseInt(f[9].split(',')[0], 36));
+        oc[k] = (oc[k] ?? 0) + 1;
+      }
     }
     const gz = gzipSync(part.join('\n') + '\n', { level: 9 });
     writeFileSync(join(OUT, name), gz);
@@ -121,15 +172,24 @@ for (const band of bands) {
 rmSync(TMP, { recursive: true, force: true });
 
 const meta: PuzzleMeta = {
-  version: META_VERSION, builtAt: new Date().toISOString(), source: URL, total,
-  themes, openings, families: [...families].sort((a, b) => a - b), shards,
+  version: META_VERSION,
+  builtAt: new Date().toISOString(),
+  source: URL,
+  total,
+  themes,
+  openings,
+  families: [...families].sort((a, b) => a - b),
+  shards,
 };
 writeFileSync(join(OUT, 'meta.json'), JSON.stringify(meta));
-writeFileSync(join(OUT, 'SOURCE.txt'), [
-  'Puzzles from the lichess.org open database, released under CC0 1.0 (public domain).',
-  `Source: ${URL}`,
-  'https://database.lichess.org/#puzzles',
-  `Built ${meta.builtAt}: ${total} puzzles, ${shards.length} shards of up to ${CHUNK} (${BAND}-point rating bands).`,
-  '',
-].join('\n'));
+writeFileSync(
+  join(OUT, 'SOURCE.txt'),
+  [
+    'Puzzles from the lichess.org open database, released under CC0 1.0 (public domain).',
+    `Source: ${URL}`,
+    'https://database.lichess.org/#puzzles',
+    `Built ${meta.builtAt}: ${total} puzzles, ${shards.length} shards of up to ${CHUNK} (${BAND}-point rating bands).`,
+    '',
+  ].join('\n'),
+);
 console.log(`[puzzles] wrote ${shards.length} shards, ${(bytes / 1e6).toFixed(1)} MB, to ${OUT}`);

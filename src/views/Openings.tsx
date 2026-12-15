@@ -19,7 +19,9 @@ function Wdl({ o }: { o: Row }) {
   const w = (n: number) => `${o.games ? (n / o.games) * 100 : 0}%`;
   return (
     <span className="wdlbar" title={`${o.wins} won · ${o.draws} drawn · ${o.losses} lost`}>
-      <i style={{ width: w(o.wins), background: 'var(--ok)' }} /><i style={{ width: w(o.draws), background: 'var(--draw)' }} /><i style={{ width: w(o.losses), background: 'var(--bad)' }} />
+      <i style={{ width: w(o.wins), background: 'var(--ok)' }} />
+      <i style={{ width: w(o.draws), background: 'var(--draw)' }} />
+      <i style={{ width: w(o.losses), background: 'var(--bad)' }} />
     </span>
   );
 }
@@ -37,10 +39,17 @@ export default function Openings() {
   const classes = useMemo(() => timeClassesByCount(applyFilters(all ?? [], {})), [all]);
 
   // A family picked from search or the overview opens its variations.
-  useEffect(() => { if (sel && tree.some((t) => t.name === sel)) setOpen(sel); }, [sel, tree]);
+  useEffect(() => {
+    if (sel && tree.some((t) => t.name === sel)) setOpen(sel);
+  }, [sel, tree]);
 
   const selGames = useMemo(
-    () => (sel ? games.filter((g) => g.opening.name === sel || g.opening.family === sel).sort((a, b) => b.playedAt.localeCompare(a.playedAt)) : []),
+    () =>
+      sel
+        ? games
+            .filter((g) => g.opening.name === sel || g.opening.family === sel)
+            .sort((a, b) => b.playedAt.localeCompare(a.playedAt))
+        : [],
     [games, sel],
   );
   const selRow: Row | undefined = useMemo(() => {
@@ -56,7 +65,15 @@ export default function Openings() {
       <section className="card empty">
         <h2>No openings to explore yet</h2>
         <p className="muted">Import games and add your username in Settings so your side of each game is known.</p>
-        <div className="row"><Link className="btnlink primary" to="/import"><Icon name="import" />Import games</Link><Link className="btnlink" to="/settings">Settings</Link></div>
+        <div className="row">
+          <Link className="btnlink primary" to="/import">
+            <Icon name="import" />
+            Import games
+          </Link>
+          <Link className="btnlink" to="/settings">
+            Settings
+          </Link>
+        </div>
       </section>
     );
   }
@@ -67,17 +84,30 @@ export default function Openings() {
       <td style={{ paddingLeft: indent ? 48 : undefined }}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
           {toggle ? (
-            <button className="iconbtn" style={{ width: 24, height: 24, border: 0, borderRadius: 6 }} aria-label={open === name ? 'Hide variations' : 'Show variations'}
-              onClick={(e) => { e.stopPropagation(); toggle(); }}>
+            <button
+              className="iconbtn"
+              style={{ width: 24, height: 24, border: 0, borderRadius: 6 }}
+              aria-label={open === name ? 'Hide variations' : 'Show variations'}
+              onClick={(e) => {
+                e.stopPropagation();
+                toggle();
+              }}
+            >
               <Icon name="chevron" size="sm" className={open === name ? 'rot' : undefined} />
             </button>
-          ) : !indent && <span style={{ width: 24 }} />}
+          ) : (
+            !indent && <span style={{ width: 24 }} />
+          )}
           {!indent && <span className="eco">{o.eco || '—'}</span>}
-          <span style={{ fontWeight: indent ? 400 : 500 }}>{indent ? name.split(':').slice(1).join(':').trim() || name : name}</span>
+          <span style={{ fontWeight: indent ? 400 : 500 }}>
+            {indent ? name.split(':').slice(1).join(':').trim() || name : name}
+          </span>
         </span>
       </td>
       <td>{int(o.games)}</td>
-      <td className="hide-sm"><Wdl o={o} /></td>
+      <td className="hide-sm">
+        <Wdl o={o} />
+      </td>
       <td className={o.winPct < 45 ? 'bad' : ''}>{pct(o.winPct)}</td>
     </tr>
   );
@@ -85,65 +115,161 @@ export default function Openings() {
   return (
     <>
       <div className="pagehead">
-        <div><h1>Openings</h1><p className="sub">Named from the positions you reached, so transpositions land in the right place</p></div>
+        <div>
+          <h1>Openings</h1>
+          <p className="sub">Named from the positions you reached, so transpositions land in the right place</p>
+        </div>
       </div>
       <div className="chips">
         <div className="seg" role="group" aria-label="Colour">
-          {([['', 'Both colours'], ['white', 'As White'], ['black', 'As Black']] as const).map(([v, l]) => (
-            <button key={v} className={(f.color ?? '') === v ? 'on' : ''} onClick={() => set('color', v)}>{l}</button>
+          {(
+            [
+              ['', 'Both colours'],
+              ['white', 'As White'],
+              ['black', 'As Black'],
+            ] as const
+          ).map(([v, l]) => (
+            <button key={v} className={(f.color ?? '') === v ? 'on' : ''} onClick={() => set('color', v)}>
+              {l}
+            </button>
           ))}
         </div>
-        <select className={`chip${f.timeClass ? ' on' : ''}`} value={f.timeClass ?? ''} onChange={(e) => set('timeClass', e.target.value)} aria-label="Time control">
-          <option value="">All time controls</option>{classes.map((c) => <option key={c} value={c}>{c[0].toUpperCase() + c.slice(1)}</option>)}
+        <select
+          className={`chip${f.timeClass ? ' on' : ''}`}
+          value={f.timeClass ?? ''}
+          onChange={(e) => set('timeClass', e.target.value)}
+          aria-label="Time control"
+        >
+          <option value="">All time controls</option>
+          {classes.map((c) => (
+            <option key={c} value={c}>
+              {c[0].toUpperCase() + c.slice(1)}
+            </option>
+          ))}
         </select>
-        <span className="count">{int(games.length)} games · {int(tree.length)} opening families</span>
+        <span className="count">
+          {int(games.length)} games · {int(tree.length)} opening families
+        </span>
       </div>
 
       <div className="ov-r3">
         <section className="card flush">
-          <div className="tw"><table>
-            <thead><tr><th>Opening</th><th>Games</th><th className="hide-sm">Won · drawn · lost</th><th>Win rate</th></tr></thead>
-            <tbody>
-              {tree.map((fam) => [
-                row(fam.name, fam, false, fam.variations.length > 1 ? () => setOpen(open === fam.name ? null : fam.name) : undefined),
-                ...(open === fam.name ? fam.variations.map((v) => row(v.name, v, true)) : []),
-              ])}
-            </tbody>
-          </table></div>
+          <div className="tw">
+            <table>
+              <thead>
+                <tr>
+                  <th>Opening</th>
+                  <th>Games</th>
+                  <th className="hide-sm">Won · drawn · lost</th>
+                  <th>Win rate</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tree.map((fam) => [
+                  row(
+                    fam.name,
+                    fam,
+                    false,
+                    fam.variations.length > 1 ? () => setOpen(open === fam.name ? null : fam.name) : undefined,
+                  ),
+                  ...(open === fam.name ? fam.variations.map((v) => row(v.name, v, true)) : []),
+                ])}
+              </tbody>
+            </table>
+          </div>
         </section>
 
         <section className="card" style={{ alignSelf: 'start', position: 'sticky', top: 16 }}>
           {!sel || !selRow ? (
             <div className="empty" style={{ padding: '40px 8px' }}>
-              <span className="tile" style={{ margin: '0 auto 12px', width: 44, height: 44, borderRadius: 12, background: 'var(--soft)', color: 'var(--accent)' }}><Icon name="openings" /></span>
+              <span
+                className="tile"
+                style={{
+                  margin: '0 auto 12px',
+                  width: 44,
+                  height: 44,
+                  borderRadius: 12,
+                  background: 'var(--soft)',
+                  color: 'var(--accent)',
+                }}
+              >
+                <Icon name="openings" />
+              </span>
               <h2>Pick an opening</h2>
               <p className="muted">See its moves, how you score with it and every game you played in it.</p>
             </div>
           ) : (
             <>
               <div className="cardhead" style={{ alignItems: 'flex-start' }}>
-                <div><span className="eco">{selRow.eco || '—'}</span><h2 style={{ display: 'inline' }}>{sel}</h2></div>
+                <div>
+                  <span className="eco">{selRow.eco || '—'}</span>
+                  <h2 style={{ display: 'inline' }}>{sel}</h2>
+                </div>
               </div>
-              {example && <p className="line-moves" style={{ background: 'var(--sunken)', borderRadius: 10, padding: '10px 12px' }}>{lineText(example.moves.slice(0, example.opening.plies))}</p>}
+              {example && (
+                <p
+                  className="line-moves"
+                  style={{ background: 'var(--sunken)', borderRadius: 10, padding: '10px 12px' }}
+                >
+                  {lineText(example.moves.slice(0, example.opening.plies))}
+                </p>
+              )}
               <div className="stat3">
-                <div><small className="muted">Games</small><div className="big">{int(selRow.games)}</div></div>
-                <div><small className="muted">Win rate</small><div className="big">{pct(selRow.winPct)}</div></div>
-                <div><small className="muted">W · D · L</small><div style={{ fontWeight: 600, marginTop: 8 }}>{selRow.wins} · {selRow.draws} · {selRow.losses}</div></div>
+                <div>
+                  <small className="muted">Games</small>
+                  <div className="big">{int(selRow.games)}</div>
+                </div>
+                <div>
+                  <small className="muted">Win rate</small>
+                  <div className="big">{pct(selRow.winPct)}</div>
+                </div>
+                <div>
+                  <small className="muted">W · D · L</small>
+                  <div style={{ fontWeight: 600, marginTop: 8 }}>
+                    {selRow.wins} · {selRow.draws} · {selRow.losses}
+                  </div>
+                </div>
               </div>
-              <p className="muted" style={{ marginBottom: 6 }}>Newest first, up to 50 games.</p>
-              <div className="tw" style={{ maxHeight: 420, overflowY: 'auto' }}><table>
-                <thead><tr><th>Opponent</th><th className="left">Result</th><th>Date</th><th /></tr></thead>
-                <tbody>
-                  {selGames.slice(0, 50).map((g) => (
-                    <tr key={g.id}>
-                      <td style={{ whiteSpace: 'nowrap' }}><i className={`side${g.myColor === 'black' ? ' b' : ''}`} />{g.opponent}</td>
-                      <td className="left">{g.myResult && <span className={`pill ${g.myResult}`}>{RESULT_LABEL[g.myResult]}</span>}</td>
-                      <td>{new Date(g.playedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</td>
-                      <td><Link to={`/game/${g.id}/review`} className="link">Review</Link></td>
+              <p className="muted" style={{ marginBottom: 6 }}>
+                Newest first, up to 50 games.
+              </p>
+              <div className="tw" style={{ maxHeight: 420, overflowY: 'auto' }}>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Opponent</th>
+                      <th className="left">Result</th>
+                      <th>Date</th>
+                      <th />
                     </tr>
-                  ))}
-                </tbody>
-              </table></div>
+                  </thead>
+                  <tbody>
+                    {selGames.slice(0, 50).map((g) => (
+                      <tr key={g.id}>
+                        <td style={{ whiteSpace: 'nowrap' }}>
+                          <i className={`side${g.myColor === 'black' ? ' b' : ''}`} />
+                          {g.opponent}
+                        </td>
+                        <td className="left">
+                          {g.myResult && <span className={`pill ${g.myResult}`}>{RESULT_LABEL[g.myResult]}</span>}
+                        </td>
+                        <td>
+                          {new Date(g.playedAt).toLocaleDateString(undefined, {
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                          })}
+                        </td>
+                        <td>
+                          <Link to={`/game/${g.id}/review`} className="link">
+                            Review
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </>
           )}
         </section>

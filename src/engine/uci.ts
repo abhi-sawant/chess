@@ -1,9 +1,6 @@
 import { cachedWasmBlobUrl } from './fetchEngine';
 import { engineJsUrl, ENGINES, type EngineId } from './engines';
-import {
-  parseBestmove, parseInfo, sideToMove,
-  type AnalysisResult, type PvLine,
-} from './parse';
+import { parseBestmove, parseInfo, sideToMove, type AnalysisResult, type PvLine } from './parse';
 
 export interface AnalyseOptions {
   depth?: number;
@@ -45,7 +42,9 @@ export class UciEngine implements Analyser {
       for (const l of [...this.listeners]) l(e.data);
     };
     worker.onerror = (e) => {
-      const err = new Error(e.message && e.message !== 'undefined' ? e.message : 'The engine worker crashed or failed to start.');
+      const err = new Error(
+        e.message && e.message !== 'undefined' ? e.message : 'The engine worker crashed or failed to start.',
+      );
       for (const l of [...this.errorListeners]) l(err);
     };
   }
@@ -70,14 +69,31 @@ export class UciEngine implements Analyser {
     return eng;
   }
 
-  private send(cmd: string) { this.worker.postMessage(cmd); }
+  private send(cmd: string) {
+    this.worker.postMessage(cmd);
+  }
 
   private waitFor(match: (line: string) => boolean, timeoutMs = 30_000): Promise<void> {
     return new Promise((resolve, reject) => {
-      const done = () => { clearTimeout(t); this.listeners.delete(fn); this.errorListeners.delete(onErr); };
-      const t = setTimeout(() => { done(); reject(new Error('Engine timed out')); }, timeoutMs);
-      const fn = (line: string) => { if (match(line)) { done(); resolve(); } };
-      const onErr = (err: Error) => { done(); reject(err); };
+      const done = () => {
+        clearTimeout(t);
+        this.listeners.delete(fn);
+        this.errorListeners.delete(onErr);
+      };
+      const t = setTimeout(() => {
+        done();
+        reject(new Error('Engine timed out'));
+      }, timeoutMs);
+      const fn = (line: string) => {
+        if (match(line)) {
+          done();
+          resolve();
+        }
+      };
+      const onErr = (err: Error) => {
+        done();
+        reject(err);
+      };
       this.listeners.add(fn);
       this.errorListeners.add(onErr);
     });
@@ -114,7 +130,11 @@ export class UciEngine implements Analyser {
     const white = sideToMove(fen) === 'w';
     const byRank = new Map<number, PvLine>();
     return new Promise<AnalysisResult>((resolve, reject) => {
-      const onErr = (err: Error) => { this.listeners.delete(fn); this.errorListeners.delete(onErr); reject(err); };
+      const onErr = (err: Error) => {
+        this.listeners.delete(fn);
+        this.errorListeners.delete(onErr);
+        reject(err);
+      };
       this.errorListeners.add(onErr);
       const fn = (line: string) => {
         const info = parseInfo(line, white);
@@ -145,9 +165,14 @@ export class UciEngine implements Analyser {
     let cancelled = false;
     let started = false;
     let finished!: () => void;
-    const done = new Promise<void>((r) => { finished = r; });
+    const done = new Promise<void>((r) => {
+      finished = r;
+    });
     const run = () => {
-      if (cancelled) { finished(); return done; }
+      if (cancelled) {
+        finished();
+        return done;
+      }
       started = true;
       const mpv = Math.max(1, opts.multipv ?? 1);
       if (mpv !== this.multipv) {
@@ -156,7 +181,11 @@ export class UciEngine implements Analyser {
       }
       const white = sideToMove(fen) === 'w';
       const byRank = new Map<number, PvLine>();
-      const end = () => { this.listeners.delete(fn); this.errorListeners.delete(onErr); finished(); };
+      const end = () => {
+        this.listeners.delete(fn);
+        this.errorListeners.delete(onErr);
+        finished();
+      };
       const onErr = () => end();
       const fn = (line: string) => {
         const info = parseInfo(line, white);
@@ -189,7 +218,9 @@ export class UciEngine implements Analyser {
     };
   }
 
-  stop() { this.send('stop'); }
+  stop() {
+    this.send('stop');
+  }
 
   terminate() {
     this.listeners.clear();

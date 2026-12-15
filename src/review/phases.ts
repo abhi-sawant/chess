@@ -35,7 +35,11 @@ export function detectPhases(fens: string[], bookPlies: number): Phases {
   let endgame: number | null = null;
   for (let p = 1; p < fens.length; p++) {
     const c = counts(fens[p]);
-    if (middlegame === null && p > bookPlies && (c.majorsMinors <= 10 || c.whiteBack < 4 || c.blackBack < 4 || p >= 30)) {
+    if (
+      middlegame === null &&
+      p > bookPlies &&
+      (c.majorsMinors <= 10 || c.whiteBack < 4 || c.blackBack < 4 || p >= 30)
+    ) {
       middlegame = p;
     }
     if (endgame === null && c.majorsMinors <= 6) {
@@ -59,5 +63,9 @@ export function phaseAccuracy(review: GameReview, ph: Phases, phase: Phase, colo
   if (mine.length === 0) return null;
   const from = mine[0].ply;
   const to = mine[mine.length - 1].ply;
-  return gameAccuracy(mine.map((m) => m.accuracy), review.whiteWin.slice(from - 1, to + 1), 0);
+  return gameAccuracy(
+    mine.map((m) => m.accuracy),
+    review.whiteWin.slice(from - 1, to + 1),
+    0,
+  );
 }

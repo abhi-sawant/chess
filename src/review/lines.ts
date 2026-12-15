@@ -15,7 +15,11 @@ export interface LineMove {
 export function pvToSan(fen: string, pv: string[], max = Infinity): LineMove[] {
   const out: LineMove[] = [];
   let c: Chess;
-  try { c = new Chess(fen); } catch { return out; }
+  try {
+    c = new Chess(fen);
+  } catch {
+    return out;
+  }
   for (const uci of pv.slice(0, max)) {
     const color = c.turn();
     const moveNo = c.moveNumber();

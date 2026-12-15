@@ -3,7 +3,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useGames } from '../useGames';
 import Icon from './Icon';
 
-interface Hit { kind: 'opening' | 'opponent'; label: string; count: number; to: string }
+interface Hit {
+  kind: 'opening' | 'opponent';
+  label: string;
+  count: number;
+  to: string;
+}
 
 /** Header search: jumps to an opponent's games or an opening in the explorer. Ctrl/⌘ K focuses it. */
 export default function Search() {
@@ -16,7 +21,11 @@ export default function Search() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); ref.current?.focus(); setOpen(true); }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        ref.current?.focus();
+        setOpen(true);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -33,35 +42,78 @@ export default function Search() {
     }
     const top = (m: Map<string, number>, n: number) => [...m].sort((a, b) => b[1] - a[1]).slice(0, n);
     return [
-      ...top(opp, 4).map(([label, count]) => ({ kind: 'opponent' as const, label, count, to: `/games?q=${encodeURIComponent(label)}` })),
-      ...top(ops, 5).map(([label, count]) => ({ kind: 'opening' as const, label, count, to: `/openings?sel=${encodeURIComponent(label)}` })),
+      ...top(opp, 4).map(([label, count]) => ({
+        kind: 'opponent' as const,
+        label,
+        count,
+        to: `/games?q=${encodeURIComponent(label)}`,
+      })),
+      ...top(ops, 5).map(([label, count]) => ({
+        kind: 'opening' as const,
+        label,
+        count,
+        to: `/openings?sel=${encodeURIComponent(label)}`,
+      })),
     ];
   }, [games, q]);
 
-  const go = (h: Hit) => { nav(h.to); setQ(''); setOpen(false); ref.current?.blur(); };
+  const go = (h: Hit) => {
+    nav(h.to);
+    setQ('');
+    setOpen(false);
+    ref.current?.blur();
+  };
 
   return (
     <div className="search">
       <Icon name="search" />
-      <input ref={ref} value={q} placeholder="Search opponents or openings" aria-label="Search opponents or openings"
-        onChange={(e) => { setQ(e.target.value); setIdx(0); setOpen(true); }}
-        onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 120)}
+      <input
+        ref={ref}
+        value={q}
+        placeholder="Search opponents or openings"
+        aria-label="Search opponents or openings"
+        onChange={(e) => {
+          setQ(e.target.value);
+          setIdx(0);
+          setOpen(true);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 120)}
         onKeyDown={(e) => {
-          if (e.key === 'ArrowDown') { e.preventDefault(); setIdx((i) => Math.min(i + 1, hits.length - 1)); }
-          else if (e.key === 'ArrowUp') { e.preventDefault(); setIdx((i) => Math.max(i - 1, 0)); }
-          else if (e.key === 'Enter' && hits[idx]) go(hits[idx]);
-          else if (e.key === 'Escape') { setOpen(false); ref.current?.blur(); }
-        }} />
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            setIdx((i) => Math.min(i + 1, hits.length - 1));
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            setIdx((i) => Math.max(i - 1, 0));
+          } else if (e.key === 'Enter' && hits[idx]) go(hits[idx]);
+          else if (e.key === 'Escape') {
+            setOpen(false);
+            ref.current?.blur();
+          }
+        }}
+      />
       <kbd>Ctrl K</kbd>
       {open && q.trim().length >= 2 && (
         <div className="searchpop" role="listbox">
           {hits.length === 0 && <p className="muted empty">No opponent or opening matches “{q.trim()}”.</p>}
           {hits.map((h, i) => (
-            <Link key={h.kind + h.label} to={h.to} className={i === idx ? 'on' : ''} role="option" aria-selected={i === idx}
-              onMouseDown={(e) => { e.preventDefault(); go(h); }}>
+            <Link
+              key={h.kind + h.label}
+              to={h.to}
+              className={i === idx ? 'on' : ''}
+              role="option"
+              aria-selected={i === idx}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                go(h);
+              }}
+            >
               <Icon name={h.kind === 'opening' ? 'openings' : 'games'} size="sm" />
               {h.label}
-              <small>{h.kind === 'opening' ? 'Opening' : 'Opponent'} · {h.count.toLocaleString()} games</small>
+              <small>
+                {h.kind === 'opening' ? 'Opening' : 'Opponent'} · {h.count.toLocaleString()} games
+              </small>
             </Link>
           ))}
         </div>

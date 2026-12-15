@@ -33,7 +33,11 @@ export interface EnqueueOptions {
   rerun?: boolean;
 }
 
-interface CreatedEngine { engine: Analyser; used: string; notice?: string }
+interface CreatedEngine {
+  engine: Analyser;
+  used: string;
+  notice?: string;
+}
 
 export interface BulkDeps {
   getGame(id: string): Promise<Pick<Game, 'id' | 'moves'> | undefined>;
@@ -51,7 +55,16 @@ export function defaultPoolSize(id: EngineId): number {
   return Math.max(1, Math.min(id === 'full' ? 2 : 4, cores - 1));
 }
 
-const IDLE: BulkState = { status: 'idle', queue: [], active: {}, done: 0, failed: [], total: 0, engine: 'lite', depth: 16 };
+const IDLE: BulkState = {
+  status: 'idle',
+  queue: [],
+  active: {},
+  done: 0,
+  failed: [],
+  total: 0,
+  engine: 'lite',
+  depth: 16,
+};
 
 export function createBulkRunner(deps: BulkDeps) {
   let state: BulkState = IDLE;
@@ -61,7 +74,10 @@ export function createBulkRunner(deps: BulkDeps) {
   let emitTimer: ReturnType<typeof setTimeout> | null = null;
 
   const emit = () => {
-    if (emitTimer) { clearTimeout(emitTimer); emitTimer = null; }
+    if (emitTimer) {
+      clearTimeout(emitTimer);
+      emitTimer = null;
+    }
     for (const s of [...subs]) s();
   };
   /** replace state; progress-only updates are batched so the UI isn't re-rendered for every position */
@@ -100,7 +116,9 @@ export function createBulkRunner(deps: BulkDeps) {
             depth: state.depth,
             multipv: REVIEW_MULTIPV,
             signal,
-            onProgress: (d, tot) => { if (state.active[id]) set({ active: { ...state.active, [id]: [d, tot] } }, true); },
+            onProgress: (d, tot) => {
+              if (state.active[id]) set({ active: { ...state.active, [id]: [d, tot] } }, true);
+            },
           });
           await deps.putReview(makeStoredReview(id, plies, created.used, state.depth));
           set({ done: state.done + 1 });
@@ -128,12 +146,22 @@ export function createBulkRunner(deps: BulkDeps) {
     await Promise.all(Array.from({ length: n }, () => slot(signal, shared)));
     ctrl = null;
     running = null;
-    set({ status: 'idle', queue: [], active: {}, finished: { at: new Date().toISOString(), cancelled: signal.aborted } });
+    set({
+      status: 'idle',
+      queue: [],
+      active: {},
+      finished: { at: new Date().toISOString(), cancelled: signal.aborted },
+    });
   }
 
   return {
     getState: () => state,
-    subscribe(fn: () => void) { subs.add(fn); return () => { subs.delete(fn); }; },
+    subscribe(fn: () => void) {
+      subs.add(fn);
+      return () => {
+        subs.delete(fn);
+      };
+    },
 
     /**
      * Queue games for review. While a run is going, new games join it with that run's engine and depth.
@@ -157,8 +185,17 @@ export function createBulkRunner(deps: BulkDeps) {
         set({ queue: [...state.queue, ...todo], total: state.total + todo.length });
       } else if (!busy) {
         set({
-          status: 'running', queue: todo, active: {}, done: 0, failed: [], total: todo.length,
-          engine: opts.engine, depth: opts.depth, notice: undefined, error: undefined, finished: undefined,
+          status: 'running',
+          queue: todo,
+          active: {},
+          done: 0,
+          failed: [],
+          total: todo.length,
+          engine: opts.engine,
+          depth: opts.depth,
+          notice: undefined,
+          error: undefined,
+          finished: undefined,
         });
         running = run();
       } else {

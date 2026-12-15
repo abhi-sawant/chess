@@ -33,7 +33,9 @@ export default function FirstSyncDialog() {
 
   useEffect(() => {
     if (!open) return;
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') showFirstSync(false); };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') showFirstSync(false);
+    };
     document.addEventListener('keydown', esc);
     return () => document.removeEventListener('keydown', esc);
   }, [open]);
@@ -51,18 +53,31 @@ export default function FirstSyncDialog() {
 
   const status = fs.finishedAt
     ? `${items.toLocaleString()} items arrived in ${formatDuration(elapsed / 1000).replace('about ', '')}.`
-    : failed ? `The download stopped: ${s.error}`
-      : pushing ? `Adding what was already in this browser${p.total ? ` · ${p.done.toLocaleString()} of ${p.total.toLocaleString()}` : ''}…`
-        : p ? `Downloading · ${Math.min(p.done, items).toLocaleString()} of ${items.toLocaleString()} items`
+    : failed
+      ? `The download stopped: ${s.error}`
+      : pushing
+        ? `Adding what was already in this browser${p.total ? ` · ${p.done.toLocaleString()} of ${p.total.toLocaleString()}` : ''}…`
+        : p
+          ? `Downloading · ${Math.min(p.done, items).toLocaleString()} of ${items.toLocaleString()} items`
           : 'Connecting…';
 
   return (
     <div className="modal" onClick={() => showFirstSync(false)}>
-      <div className="card fsync" role="dialog" aria-modal="true" aria-labelledby="fsync-title" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="card fsync"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="fsync-title"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="fsync-head">
-          <span className={`tile${fs.finishedAt ? ' done' : ''}`}><Icon name={fs.finishedAt ? 'check' : 'cloud'} /></span>
+          <span className={`tile${fs.finishedAt ? ' done' : ''}`}>
+            <Icon name={fs.finishedAt ? 'check' : 'cloud'} />
+          </span>
           <div>
-            <h2 id="fsync-title">{fs.finishedAt ? 'Your data is on this browser' : 'Bringing your data to this browser'}</h2>
+            <h2 id="fsync-title">
+              {fs.finishedAt ? 'Your data is on this browser' : 'Bringing your data to this browser'}
+            </h2>
             <small>{account!.email}</small>
           </div>
         </div>
@@ -81,25 +96,41 @@ export default function FirstSyncDialog() {
         </ul>
 
         <div className="fsync-size">
-          <span><small>Download</small><b>{formatSize(downloadChars(u))}</b></span>
-          <span><small>{fs.finishedAt ? 'Took' : 'Estimated time'}</small>
-            <b>{fs.finishedAt ? formatDuration(elapsed / 1000).replace('about ', '') : formatDuration(fs.estimate)}</b></span>
+          <span>
+            <small>Download</small>
+            <b>{formatSize(downloadChars(u))}</b>
+          </span>
+          <span>
+            <small>{fs.finishedAt ? 'Took' : 'Estimated time'}</small>
+            <b>{fs.finishedAt ? formatDuration(elapsed / 1000).replace('about ', '') : formatDuration(fs.estimate)}</b>
+          </span>
         </div>
 
         <div className="fsync-progress">
-          <div className="fsync-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Download progress">
+          <div
+            className="fsync-bar"
+            role="progressbar"
+            aria-valuenow={pct}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Download progress"
+          >
             <i style={{ width: `${pct}%` }} />
           </div>
           <div className="fsync-line">
             <span className={failed ? 'bad' : undefined}>{status}</span>
-            {running && !failed && !pushing && <span className="muted">{pct}% · {left < 10 ? 'almost done' : `${formatDuration(left)} left`}</span>}
+            {running && !failed && !pushing && (
+              <span className="muted">
+                {pct}% · {left < 10 ? 'almost done' : `${formatDuration(left)} left`}
+              </span>
+            )}
           </div>
         </div>
 
         {!fs.finishedAt && (
           <p className="muted fsync-note">
-            You can keep using the app while this runs. Games, stats and reviews fill in as they arrive. Keep this tab open
-            until it finishes; if it closes, the download picks up where it stopped.
+            You can keep using the app while this runs. Games, stats and reviews fill in as they arrive. Keep this tab
+            open until it finishes; if it closes, the download picks up where it stopped.
           </p>
         )}
 

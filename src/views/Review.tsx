@@ -19,7 +19,18 @@ import { exportPgn } from '../review/pgnExport';
 import { detectPhases } from '../review/phases';
 import { judgeAttempt, judgeByWin, retryList } from '../review/retry';
 import {
-  addLine, addMove, fromMoves, gameNodeId, lineEnd, mainlinePly, pathTo, promote, removeNode, ROOT, sameGame, setComment,
+  addLine,
+  addMove,
+  fromMoves,
+  gameNodeId,
+  lineEnd,
+  mainlinePly,
+  pathTo,
+  promote,
+  removeNode,
+  ROOT,
+  sameGame,
+  setComment,
   type MoveTree,
 } from '../review/tree';
 import { bulkProgress, useBulkReview } from '../review/bulkReview';
@@ -49,7 +60,10 @@ type Tab = 'review' | 'analysis' | 'explorer' | 'share';
 /** Pieces each side has captured (from the opponent's missing pieces) and the material balance. */
 function material(fen: string) {
   const board = fen.split(' ')[0];
-  const count = { w: { p: 0, n: 0, b: 0, r: 0, q: 0 } as Record<string, number>, b: { p: 0, n: 0, b: 0, r: 0, q: 0 } as Record<string, number> };
+  const count = {
+    w: { p: 0, n: 0, b: 0, r: 0, q: 0 } as Record<string, number>,
+    b: { p: 0, n: 0, b: 0, r: 0, q: 0 } as Record<string, number>,
+  };
   for (const ch of board) {
     const t = ch.toLowerCase();
     if (!(t in START_SET)) continue;
@@ -57,7 +71,9 @@ function material(fen: string) {
   }
   const captured = (by: 'w' | 'b') => {
     const opp = count[by === 'w' ? 'b' : 'w'];
-    return (['q', 'r', 'b', 'n', 'p'] as const).flatMap((t) => Array(Math.max(0, START_SET[t] - opp[t])).fill(t) as string[]);
+    return (['q', 'r', 'b', 'n', 'p'] as const).flatMap(
+      (t) => Array(Math.max(0, START_SET[t] - opp[t])).fill(t) as string[],
+    );
   };
   const sum = (c: Record<string, number>) => Object.entries(c).reduce((a, [t, n]) => a + VALUE[t] * n, 0);
   return { captured, diff: sum(count.w) - sum(count.b) };
@@ -96,7 +112,10 @@ export default function Review() {
   const [queue, setQueue] = useState<string[]>([]);
   const bulk = useBulkReview();
 
-  const updatePrefs = useCallback((p: ReviewPrefs) => { setPrefs(p); savePrefs(p); }, []);
+  const updatePrefs = useCallback((p: ReviewPrefs) => {
+    setPrefs(p);
+    savePrefs(p);
+  }, []);
   const setEngine = useCallback((engine: EngineId) => updatePrefs({ ...loadPrefs(), engine }), [updatePrefs]);
   const play = useSounds(ui.sounds);
 
@@ -152,35 +171,50 @@ export default function Review() {
     prevNode.current = node.id;
   }, [node, t, play]);
 
-  const select = useCallback((nid: string) => { setQueue([]); setNodeId(nid); }, []);
+  const select = useCallback((nid: string) => {
+    setQueue([]);
+    setNodeId(nid);
+  }, []);
   const go = useCallback((p: number) => select(gameNodeId(Math.max(0, Math.min(total, p)))), [select, total]);
 
-  const addLineAt = useCallback((parentId: string, ucis: string[]) => {
-    if (!t) return;
-    const r = addLine(t, parentId, ucis);
-    setTree(r.tree);
-    select(r.ids.at(-1) ?? parentId);
-  }, [t, select]);
+  const addLineAt = useCallback(
+    (parentId: string, ucis: string[]) => {
+      if (!t) return;
+      const r = addLine(t, parentId, ucis);
+      setTree(r.tree);
+      select(r.ids.at(-1) ?? parentId);
+    },
+    [t, select],
+  );
 
-  const playThrough = useCallback((parentId: string, ucis: string[]) => {
-    if (!t) return;
-    const r = addLine(t, parentId, ucis);
-    setTree(r.tree);
-    setNodeId(parentId);
-    setQueue(r.ids);
-  }, [t]);
+  const playThrough = useCallback(
+    (parentId: string, ucis: string[]) => {
+      if (!t) return;
+      const r = addLine(t, parentId, ucis);
+      setTree(r.tree);
+      setNodeId(parentId);
+      setQueue(r.ids);
+    },
+    [t],
+  );
 
   // step through a queued line, then autoplay
   useEffect(() => {
     if (!queue.length) return;
-    const h = setTimeout(() => { setNodeId(queue[0]); setQueue((q) => q.slice(1)); }, 750);
+    const h = setTimeout(() => {
+      setNodeId(queue[0]);
+      setQueue((q) => q.slice(1));
+    }, 750);
     return () => clearTimeout(h);
   }, [queue]);
 
   useEffect(() => {
     if (!autoplay || !t || !node) return;
     const n = t.nodes[node.id].children[0];
-    if (!n) { setAutoplay(false); return; }
+    if (!n) {
+      setAutoplay(false);
+      return;
+    }
     const h = setTimeout(() => setNodeId(n), ui.autoplayMs);
     return () => clearTimeout(h);
   }, [autoplay, node, t, ui.autoplayMs]);
@@ -194,84 +228,120 @@ export default function Review() {
   const live = useLiveEngine((liveOn || barEngine) && !retry, searchFen, liveOn ? ui.liveLines : 1, prefs.engine);
 
   // ----- retry ("learn from your mistakes")
-  const retryColor: 'w' | 'b' | undefined = game?.myColor === 'black' ? 'b' : game?.myColor === 'white' ? 'w' : undefined;
+  const retryColor: 'w' | 'b' | undefined =
+    game?.myColor === 'black' ? 'b' : game?.myColor === 'white' ? 'w' : undefined;
   const retryCandidates = useMemo(() => {
     if (!review) return [];
-    return retryColor ? retryList(review, retryColor) : [...retryList(review, 'w'), ...retryList(review, 'b')].sort((a, b) => a.ply - b.ply);
+    return retryColor
+      ? retryList(review, retryColor)
+      : [...retryList(review, 'w'), ...retryList(review, 'b')].sort((a, b) => a.ply - b.ply);
   }, [review, retryColor]);
-  const startRetry = useCallback((ply?: number) => {
-    if (!review) return;
-    const list = ply && !retryCandidates.some((m) => m.ply === ply)
-      ? [review.moves[ply - 1]]
-      : retryCandidates;
-    const idx = ply ? Math.max(0, list.findIndex((m) => m.ply === ply)) : 0;
-    setRetry({ list, idx, status: 'try', results: {} });
-    setAutoplay(false);
-    if (list[idx]) setNodeId(gameNodeId(list[idx].ply - 1));
-  }, [review, retryCandidates]);
+  const startRetry = useCallback(
+    (ply?: number) => {
+      if (!review) return;
+      const list = ply && !retryCandidates.some((m) => m.ply === ply) ? [review.moves[ply - 1]] : retryCandidates;
+      const idx = ply
+        ? Math.max(
+            0,
+            list.findIndex((m) => m.ply === ply),
+          )
+        : 0;
+      setRetry({ list, idx, status: 'try', results: {} });
+      setAutoplay(false);
+      if (list[idx]) setNodeId(gameNodeId(list[idx].ply - 1));
+    },
+    [review, retryCandidates],
+  );
   const retryMove = retry?.list[retry.idx];
 
   const probe = live.probe;
-  const attemptRetry = useCallback(async (uci: string) => {
-    if (!retry || !retryMove) return;
-    let san = uci;
-    let after = '';
-    let mate = false;
-    try {
-      const c = new Chess(retryMove.fenBefore);
-      const mv = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
-      san = mv.san; after = c.fen(); mate = c.isCheckmate();
-      uci = mv.from + mv.to + (mv.promotion ?? '');
-    } catch { return; }
-    const m = retryMove;
-    const finish = (v: 'best' | 'good' | 'bad') => {
-      const ok = v !== 'bad';
-      play(ok ? 'correct' : 'wrong');
-      setRetry((r) => r && r.list[r.idx] === m ? {
-        ...r,
-        status: ok ? 'right' : 'wrong',
-        feedback: v === 'best' ? 'Best move!' : v === 'good' ? `Good move. ${m.bestSan ?? 'The engine move'} was slightly better.` : uci === m.uci ? 'That is the move you played in the game.' : "That's not it. Try again.",
-        results: { ...r.results, [m.ply]: r.results[m.ply] === 'failed' ? 'failed' : ok ? 'solved' : 'failed' },
-      } : r);
-    };
-    setRetry({ ...retry, status: 'checking', attempt: { uci, san } });
-    const verdict = mate ? 'best' : judgeAttempt(m, uci);
-    if (verdict !== 'unknown') { finish(verdict); return; }
-    try {
-      const line = await probe(after, 14);
-      const winAttempt = line ? moverPct(winPct(line), m.color) : 50;
-      finish(judgeByWin(m.winBefore, winAttempt));
-    } catch {
-      finish('bad');
-    }
-  }, [retry, retryMove, probe, play]);
+  const attemptRetry = useCallback(
+    async (uci: string) => {
+      if (!retry || !retryMove) return;
+      let san = uci;
+      let after = '';
+      let mate = false;
+      try {
+        const c = new Chess(retryMove.fenBefore);
+        const mv = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+        san = mv.san;
+        after = c.fen();
+        mate = c.isCheckmate();
+        uci = mv.from + mv.to + (mv.promotion ?? '');
+      } catch {
+        return;
+      }
+      const m = retryMove;
+      const finish = (v: 'best' | 'good' | 'bad') => {
+        const ok = v !== 'bad';
+        play(ok ? 'correct' : 'wrong');
+        setRetry((r) =>
+          r && r.list[r.idx] === m
+            ? {
+                ...r,
+                status: ok ? 'right' : 'wrong',
+                feedback:
+                  v === 'best'
+                    ? 'Best move!'
+                    : v === 'good'
+                      ? `Good move. ${m.bestSan ?? 'The engine move'} was slightly better.`
+                      : uci === m.uci
+                        ? 'That is the move you played in the game.'
+                        : "That's not it. Try again.",
+                results: { ...r.results, [m.ply]: r.results[m.ply] === 'failed' ? 'failed' : ok ? 'solved' : 'failed' },
+              }
+            : r,
+        );
+      };
+      setRetry({ ...retry, status: 'checking', attempt: { uci, san } });
+      const verdict = mate ? 'best' : judgeAttempt(m, uci);
+      if (verdict !== 'unknown') {
+        finish(verdict);
+        return;
+      }
+      try {
+        const line = await probe(after, 14);
+        const winAttempt = line ? moverPct(winPct(line), m.color) : 50;
+        finish(judgeByWin(m.winBefore, winAttempt));
+      } catch {
+        finish('bad');
+      }
+    },
+    [retry, retryMove, probe, play],
+  );
 
-  const retryNav = (d: 1 | -1) => setRetry((r) => {
-    if (!r) return r;
-    const idx = r.idx + d;
-    if (idx < 0) return r;
-    if (idx >= r.list.length) {
-      const solved = Object.values(r.results).filter((x) => x === 'solved').length;
-      setNotice(`Retry finished: ${solved} of ${r.list.length} solved.`);
-      return null;
-    }
-    const results = r.results[r.list[r.idx].ply] ? r.results : { ...r.results, [r.list[r.idx].ply]: 'skipped' as const };
-    setNodeId(gameNodeId(r.list[idx].ply - 1));
-    return { ...r, idx, status: 'try', attempt: undefined, feedback: undefined, results };
-  });
+  const retryNav = (d: 1 | -1) =>
+    setRetry((r) => {
+      if (!r) return r;
+      const idx = r.idx + d;
+      if (idx < 0) return r;
+      if (idx >= r.list.length) {
+        const solved = Object.values(r.results).filter((x) => x === 'solved').length;
+        setNotice(`Retry finished: ${solved} of ${r.list.length} solved.`);
+        return null;
+      }
+      const results = r.results[r.list[r.idx].ply]
+        ? r.results
+        : { ...r.results, [r.list[r.idx].ply]: 'skipped' as const };
+      setNodeId(gameNodeId(r.list[idx].ply - 1));
+      return { ...r, idx, status: 'try', attempt: undefined, feedback: undefined, results };
+    });
 
   // ----- board interaction
-  const onBoardMove = useCallback((uci: string) => {
-    if (retry) {
-      if (retry.status === 'try' || retry.status === 'wrong') void attemptRetry(uci);
-      return;
-    }
-    if (!t || !node) return;
-    const r = addMove(t, node.id, uci);
-    if (!r) return;
-    setTree(r.tree);
-    select(r.id);
-  }, [retry, attemptRetry, t, node, select]);
+  const onBoardMove = useCallback(
+    (uci: string) => {
+      if (retry) {
+        if (retry.status === 'try' || retry.status === 'wrong') void attemptRetry(uci);
+        return;
+      }
+      if (!t || !node) return;
+      const r = addMove(t, node.id, uci);
+      if (!r) return;
+      setTree(r.tree);
+      select(r.id);
+    },
+    [retry, attemptRetry, t, node, select],
+  );
 
   const bestUciHere = (): string | undefined => {
     if (!node) return undefined;
@@ -288,30 +358,87 @@ export default function Review() {
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
   keyRef.current = (e: KeyboardEvent) => {
     const tg = e.target as HTMLElement;
-    if (tg.tagName === 'INPUT' || tg.tagName === 'SELECT' || tg.tagName === 'TEXTAREA' || e.ctrlKey || e.metaKey) return;
+    if (tg.tagName === 'INPUT' || tg.tagName === 'SELECT' || tg.tagName === 'TEXTAREA' || e.ctrlKey || e.metaKey)
+      return;
     if (!t || !node) return;
     const k = e.key;
     const siblings = node.parent ? t.nodes[node.parent].children : [ROOT];
     const si = siblings.indexOf(node.id);
     const handled = () => e.preventDefault();
-    if (k === 'Escape') { if (help) setHelp(false); else if (retry) setRetry(null); return; }
+    if (k === 'Escape') {
+      if (help) setHelp(false);
+      else if (retry) setRetry(null);
+      return;
+    }
     if (retry && (k === 'ArrowLeft' || k === 'ArrowRight')) return;
     switch (k) {
-      case 'ArrowRight': { handled(); const n = node.children[0]; if (n) select(n); break; }
-      case 'ArrowLeft': handled(); if (node.parent) select(node.parent); break;
-      case 'Home': handled(); select(ROOT); break;
-      case 'End': handled(); select(lineEnd(t, node.id)); break;
-      case 'ArrowUp': handled(); select(siblings.length > 1 ? siblings[(si - 1 + siblings.length) % siblings.length] : ROOT); break;
-      case 'ArrowDown': handled(); select(siblings.length > 1 ? siblings[(si + 1) % siblings.length] : lineEnd(t, node.id)); break;
-      case ' ': { handled(); const b = bestUciHere(); if (b) onBoardMove(b); break; }
-      case 'l': case 'L': setLiveOn((v) => !v); break;
-      case 'x': case 'X': setLiveOn(true); setThreat((v) => !v); break;
-      case 'f': case 'F': setFlipped((v) => !v); break;
-      case 'a': case 'A': setAutoplay((v) => !v); break;
-      case 'r': case 'R': if (review) { if (retry) setRetry(null); else startRetry(); } break;
-      case 'n': case 'N': if (nextKey !== undefined) go(nextKey); break;
-      case 'p': case 'P': if (prevKey !== undefined) go(prevKey); break;
-      case '?': setHelp((v) => !v); break;
+      case 'ArrowRight': {
+        handled();
+        const n = node.children[0];
+        if (n) select(n);
+        break;
+      }
+      case 'ArrowLeft':
+        handled();
+        if (node.parent) select(node.parent);
+        break;
+      case 'Home':
+        handled();
+        select(ROOT);
+        break;
+      case 'End':
+        handled();
+        select(lineEnd(t, node.id));
+        break;
+      case 'ArrowUp':
+        handled();
+        select(siblings.length > 1 ? siblings[(si - 1 + siblings.length) % siblings.length] : ROOT);
+        break;
+      case 'ArrowDown':
+        handled();
+        select(siblings.length > 1 ? siblings[(si + 1) % siblings.length] : lineEnd(t, node.id));
+        break;
+      case ' ': {
+        handled();
+        const b = bestUciHere();
+        if (b) onBoardMove(b);
+        break;
+      }
+      case 'l':
+      case 'L':
+        setLiveOn((v) => !v);
+        break;
+      case 'x':
+      case 'X':
+        setLiveOn(true);
+        setThreat((v) => !v);
+        break;
+      case 'f':
+      case 'F':
+        setFlipped((v) => !v);
+        break;
+      case 'a':
+      case 'A':
+        setAutoplay((v) => !v);
+        break;
+      case 'r':
+      case 'R':
+        if (review) {
+          if (retry) setRetry(null);
+          else startRetry();
+        }
+        break;
+      case 'n':
+      case 'N':
+        if (nextKey !== undefined) go(nextKey);
+        break;
+      case 'p':
+      case 'P':
+        if (prevKey !== undefined) go(prevKey);
+        break;
+      case '?':
+        setHelp((v) => !v);
+        break;
       default:
     }
   };
@@ -355,7 +482,13 @@ export default function Review() {
 
   if (game === undefined || (game && !t)) return <p className="muted">Loading…</p>;
   if (game === null || !t || !node) {
-    return <div className="card empty"><p className="muted">Game not found. <Link to="/games">Back to games</Link></p></div>;
+    return (
+      <div className="card empty">
+        <p className="muted">
+          Game not found. <Link to="/games">Back to games</Link>
+        </p>
+      </div>
+    );
   }
 
   const baseOrientation = game.myColor ?? 'white';
@@ -383,12 +516,22 @@ export default function Review() {
     if (retry.attempt && retry.status !== 'try' && retry.status !== 'solution') {
       try {
         const c = new Chess(retryMove.fenBefore);
-        c.move({ from: retry.attempt.uci.slice(0, 2), to: retry.attempt.uci.slice(2, 4), promotion: retry.attempt.uci[4] });
+        c.move({
+          from: retry.attempt.uci.slice(0, 2),
+          to: retry.attempt.uci.slice(2, 4),
+          promotion: retry.attempt.uci[4],
+        });
         if (retry.status !== 'wrong') boardFen = c.fen();
         const col = retry.status === 'right' ? '#2f8f5b' : retry.status === 'wrong' ? '#c4493b' : '#888';
-        marks = [{ square: retry.attempt.uci.slice(0, 2), color: col }, { square: retry.attempt.uci.slice(2, 4), color: col }];
-        if (retry.status !== 'wrong') lastMove = { from: retry.attempt.uci.slice(0, 2), to: retry.attempt.uci.slice(2, 4) };
-      } catch { /* ignore */ }
+        marks = [
+          { square: retry.attempt.uci.slice(0, 2), color: col },
+          { square: retry.attempt.uci.slice(2, 4), color: col },
+        ];
+        if (retry.status !== 'wrong')
+          lastMove = { from: retry.attempt.uci.slice(0, 2), to: retry.attempt.uci.slice(2, 4) };
+      } catch {
+        /* ignore */
+      }
     }
     if (retry.status === 'solution' && retryMove.bestUci) {
       arrows.push({ from: retryMove.bestUci.slice(0, 2), to: retryMove.bestUci.slice(2, 4), color: '#15781b' });
@@ -401,8 +544,11 @@ export default function Review() {
       live.lines.forEach((l, i) => {
         if (!l.pv[0]) return;
         arrows.push({
-          from: l.pv[0].slice(0, 2), to: l.pv[0].slice(2, 4),
-          color: threat ? '#882020' : '#003088', width: Math.max(6, 15 - i * 4), opacity: i === 0 ? 0.75 : 0.45,
+          from: l.pv[0].slice(0, 2),
+          to: l.pv[0].slice(2, 4),
+          color: threat ? '#882020' : '#003088',
+          width: Math.max(6, 15 - i * 4),
+          opacity: i === 0 ? 0.75 : 0.45,
         });
       });
     }
@@ -411,8 +557,20 @@ export default function Review() {
 
   // ----- evaluation
   const liveTop = (liveOn || barEngine) && !(liveOn && threat) && live.fen === node.fen ? live.lines[0] : undefined;
-  const scoreNow = retry ? undefined : liveTop ? { cp: liveTop.cp, mate: liveTop.mate } : node.game && review ? review.scores[node.ply] : undefined;
-  const whiteWinRaw = retry ? 50 : liveTop ? winPct(liveTop) : node.game && review ? review.whiteWin[node.ply] : undefined;
+  const scoreNow = retry
+    ? undefined
+    : liveTop
+      ? { cp: liveTop.cp, mate: liveTop.mate }
+      : node.game && review
+        ? review.scores[node.ply]
+        : undefined;
+  const whiteWinRaw = retry
+    ? 50
+    : liveTop
+      ? winPct(liveTop)
+      : node.game && review
+        ? review.whiteWin[node.ply]
+        : undefined;
   // while the engine is still starting on a new position, hold the bar where it was instead of snapping to 50%
   if (whiteWinRaw !== undefined) lastBarRef.current = whiteWinRaw;
   const evalBarWhite = Math.max(0, Math.min(100, whiteWinRaw ?? lastBarRef.current));
@@ -421,7 +579,8 @@ export default function Review() {
   const mat = material(boardFen);
   const clockAt = (c: 'w' | 'b') => {
     if (!clocks) return undefined;
-    for (let p = mainPly; p >= 1; p--) if ((p % 2 === 1) === (c === 'w') && clocks.clocks[p - 1] !== undefined) return clocks.clocks[p - 1];
+    for (let p = mainPly; p >= 1; p--)
+      if ((p % 2 === 1) === (c === 'w') && clocks.clocks[p - 1] !== undefined) return clocks.clocks[p - 1];
     return clocks.base;
   };
   const playerBar = (c: 'w' | 'b') => {
@@ -435,7 +594,12 @@ export default function Review() {
           <i className="sq" style={{ background: c === 'w' ? '#f4f4f4' : '#2b2b2b' }} />
           <strong>{names[c]}</strong>
           <span className="muted">{(c === 'w' ? game.whiteElo : game.blackElo) ?? ''}</span>
-          <span className="caps" title="Captured pieces">{caps.map((p, i) => <span key={i}>{GLYPH[p]}</span>)}{adv > 0 && <span className="muted"> +{adv}</span>}</span>
+          <span className="caps" title="Captured pieces">
+            {caps.map((p, i) => (
+              <span key={i}>{GLYPH[p]}</span>
+            ))}
+            {adv > 0 && <span className="muted"> +{adv}</span>}
+          </span>
         </span>
         {clk !== undefined && <span className={`clock${toMove ? ' on' : ''}`}>{formatClock(clk)}</span>}
       </div>
@@ -443,15 +607,26 @@ export default function Review() {
   };
   const topColor = orientation === 'black' ? 'w' : 'b';
   const bottomColor = topColor === 'w' ? 'b' : 'w';
-  const sans = pathTo(t, node.id).slice(1).map((k) => t.nodes[k].san);
+  const sans = pathTo(t, node.id)
+    .slice(1)
+    .map((k) => t.nodes[k].san);
 
-  const buildPgn = () => exportPgn({
-    pgn: game.pgn, tree: t, review, clocks,
-    annotator: stored ? `Chess Stats (${ENGINES[stored.engine as EngineId]?.label ?? stored.engine}, depth ${stored.depth})` : undefined,
-  });
+  const buildPgn = () =>
+    exportPgn({
+      pgn: game.pgn,
+      tree: t,
+      review,
+      clocks,
+      annotator: stored
+        ? `Chess Stats (${ENGINES[stored.engine as EngineId]?.label ?? stored.engine}, depth ${stored.depth})`
+        : undefined,
+    });
 
   const tabs: { k: Tab; label: string }[] = [
-    { k: 'review', label: 'Review' }, { k: 'analysis', label: 'Engine' }, { k: 'explorer', label: 'Explorer' }, { k: 'share', label: 'Share' },
+    { k: 'review', label: 'Review' },
+    { k: 'analysis', label: 'Engine' },
+    { k: 'explorer', label: 'Explorer' },
+    { k: 'share', label: 'Share' },
   ];
 
   return (
@@ -459,14 +634,30 @@ export default function Review() {
       <div className="pagehead">
         <div>
           <div className="gamehead">
-            <h1 className="players">{game.white} vs {game.black}</h1>
-            {game.myResult && <span className={`pill ${game.myResult}`}>{game.myResult === 'win' ? 'You won' : game.myResult === 'loss' ? 'You lost' : 'Draw'}</span>}
+            <h1 className="players">
+              {game.white} vs {game.black}
+            </h1>
+            {game.myResult && (
+              <span className={`pill ${game.myResult}`}>
+                {game.myResult === 'win' ? 'You won' : game.myResult === 'loss' ? 'You lost' : 'Draw'}
+              </span>
+            )}
           </div>
-          <p className="sub"><span className="eco">{game.opening.eco || '—'}</span>{game.opening.name} · {game.result} · {game.timeControl} · {new Date(game.playedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</p>
+          <p className="sub">
+            <span className="eco">{game.opening.eco || '—'}</span>
+            {game.opening.name} · {game.result} · {game.timeControl} ·{' '}
+            {new Date(game.playedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}
+          </p>
         </div>
         <div className="actions">
-          <button onClick={() => setHelp(true)}><Icon name="keyboard" />Shortcuts</button>
-          <Link className="btnlink" to="/games"><Icon name="back" />All games</Link>
+          <button onClick={() => setHelp(true)}>
+            <Icon name="keyboard" />
+            Shortcuts
+          </button>
+          <Link className="btnlink" to="/games">
+            <Icon name="back" />
+            All games
+          </Link>
         </div>
       </div>
 
@@ -475,8 +666,15 @@ export default function Review() {
           {playerBar(topColor)}
           <div className="boardwrap">
             {ui.evalBar && (
-              <div className="evalbar" title={scoreNow ? `Evaluation ${formatScore(scoreNow)}` : 'Run the review or turn on the engine to see evaluations'}
-                style={{ flexDirection: orientation === 'black' ? 'column' : 'column-reverse' }}>
+              <div
+                className="evalbar"
+                title={
+                  scoreNow
+                    ? `Evaluation ${formatScore(scoreNow)}`
+                    : 'Run the review or turn on the engine to see evaluations'
+                }
+                style={{ flexDirection: orientation === 'black' ? 'column' : 'column-reverse' }}
+              >
                 <div style={{ height: `${evalBarWhite}%`, background: '#f4f4f4', transition: 'height .25s' }} />
                 <div style={{ flex: 1, background: '#2b2b2b' }} />
                 <span className="evaltxt" style={{ [orientation === 'black' ? 'top' : 'bottom']: 4, color: '#555' }}>
@@ -485,39 +683,130 @@ export default function Review() {
               </div>
             )}
             <div style={{ flex: 1, minWidth: 0 }}>
-              <Board fen={boardFen} orientation={orientation} lastMove={lastMove} arrows={arrows} badge={badge} marks={marks}
-                shapes={retry ? [] : shapes[node.id] ?? []}
+              <Board
+                fen={boardFen}
+                orientation={orientation}
+                lastMove={lastMove}
+                arrows={arrows}
+                badge={badge}
+                marks={marks}
+                shapes={retry ? [] : (shapes[node.id] ?? [])}
                 onShapes={retry ? undefined : (s) => setShapes((all) => ({ ...all, [node.id]: s }))}
                 onMove={onBoardMove}
                 movable={retry && retryMove ? retryMove.color : undefined}
-                onWheelStep={retry ? undefined : (d) => {
-                  if (d > 0) { const n = node.children[0]; if (n) select(n); } else if (node.parent) select(node.parent);
-                }} />
+                onWheelStep={
+                  retry
+                    ? undefined
+                    : (d) => {
+                        if (d > 0) {
+                          const n = node.children[0];
+                          if (n) select(n);
+                        } else if (node.parent) select(node.parent);
+                      }
+                }
+              />
             </div>
           </div>
           {playerBar(bottomColor)}
           <div className="row controls">
-            <button onClick={() => select(ROOT)} disabled={!!retry || node.id === ROOT} aria-label="First move" title="Start (Home)"><Icon name="first" /></button>
-            <button onClick={() => node.parent && select(node.parent)} disabled={!!retry || !node.parent} aria-label="Previous move" title="Previous (←)"><Icon name="prev" /></button>
-            <button className={autoplay ? 'primary' : ''} onClick={() => setAutoplay((v) => !v)} disabled={!!retry} aria-label="Autoplay" title="Autoplay (A)"><Icon name={autoplay ? 'pause' : 'play'} /></button>
-            <button onClick={() => node.children[0] && select(node.children[0])} disabled={!!retry || !node.children[0]} aria-label="Next move" title="Next (→)"><Icon name="next" /></button>
-            <button onClick={() => select(lineEnd(t, node.id))} disabled={!!retry || !node.children[0]} aria-label="Last move" title="End"><Icon name="last" /></button>
-            <button onClick={() => setFlipped((v) => !v)} aria-label="Flip board" title="Flip board (F)"><Icon name="flip" /></button>
-            <button className={liveOn ? 'primary' : ''} onClick={() => setLiveOn((v) => !v)} title="Live engine (L)" aria-label="Live engine"><Icon name="cpu" /><span className="ctl-lbl">Engine</span></button>
+            <button
+              onClick={() => select(ROOT)}
+              disabled={!!retry || node.id === ROOT}
+              aria-label="First move"
+              title="Start (Home)"
+            >
+              <Icon name="first" />
+            </button>
+            <button
+              onClick={() => node.parent && select(node.parent)}
+              disabled={!!retry || !node.parent}
+              aria-label="Previous move"
+              title="Previous (←)"
+            >
+              <Icon name="prev" />
+            </button>
+            <button
+              className={autoplay ? 'primary' : ''}
+              onClick={() => setAutoplay((v) => !v)}
+              disabled={!!retry}
+              aria-label="Autoplay"
+              title="Autoplay (A)"
+            >
+              <Icon name={autoplay ? 'pause' : 'play'} />
+            </button>
+            <button
+              onClick={() => node.children[0] && select(node.children[0])}
+              disabled={!!retry || !node.children[0]}
+              aria-label="Next move"
+              title="Next (→)"
+            >
+              <Icon name="next" />
+            </button>
+            <button
+              onClick={() => select(lineEnd(t, node.id))}
+              disabled={!!retry || !node.children[0]}
+              aria-label="Last move"
+              title="End"
+            >
+              <Icon name="last" />
+            </button>
+            <button onClick={() => setFlipped((v) => !v)} aria-label="Flip board" title="Flip board (F)">
+              <Icon name="flip" />
+            </button>
+            <button
+              className={liveOn ? 'primary' : ''}
+              onClick={() => setLiveOn((v) => !v)}
+              title="Live engine (L)"
+              aria-label="Live engine"
+            >
+              <Icon name="cpu" />
+              <span className="ctl-lbl">Engine</span>
+            </button>
             <details className="boardopts">
-              <summary aria-label="Board options" title="Board options"><Icon name="sliders" /><span className="ctl-lbl">&nbsp;Options</span></summary>
+              <summary aria-label="Board options" title="Board options">
+                <Icon name="sliders" />
+                <span className="ctl-lbl">&nbsp;Options</span>
+              </summary>
               <div className="opts">
-                <label><input type="checkbox" checked={ui.arrows} onChange={(e) => setUi({ arrows: e.target.checked })} /> Best-move arrows</label>
-                <label><input type="checkbox" checked={ui.badges} onChange={(e) => setUi({ badges: e.target.checked })} /> Move badges</label>
-                <label><input type="checkbox" checked={ui.evalBar} onChange={(e) => setUi({ evalBar: e.target.checked })} /> Evaluation bar</label>
-                <label><input type="checkbox" checked={ui.sounds} onChange={(e) => setUi({ sounds: e.target.checked })} /> Sounds</label>
-                <label><input type="checkbox" checked={ui.compactMoves} onChange={(e) => setUi({ compactMoves: e.target.checked })} /> Compact move list</label>
-                <label>Autoplay speed{' '}
+                <label>
+                  <input type="checkbox" checked={ui.arrows} onChange={(e) => setUi({ arrows: e.target.checked })} />{' '}
+                  Best-move arrows
+                </label>
+                <label>
+                  <input type="checkbox" checked={ui.badges} onChange={(e) => setUi({ badges: e.target.checked })} />{' '}
+                  Move badges
+                </label>
+                <label>
+                  <input type="checkbox" checked={ui.evalBar} onChange={(e) => setUi({ evalBar: e.target.checked })} />{' '}
+                  Evaluation bar
+                </label>
+                <label>
+                  <input type="checkbox" checked={ui.sounds} onChange={(e) => setUi({ sounds: e.target.checked })} />{' '}
+                  Sounds
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={ui.compactMoves}
+                    onChange={(e) => setUi({ compactMoves: e.target.checked })}
+                  />{' '}
+                  Compact move list
+                </label>
+                <label>
+                  Autoplay speed{' '}
                   <select value={ui.autoplayMs} onChange={(e) => setUi({ autoplayMs: Number(e.target.value) })}>
-                    {[500, 800, 1200, 2000, 3000].map((ms) => <option key={ms} value={ms}>{ms / 1000}s</option>)}
+                    {[500, 800, 1200, 2000, 3000].map((ms) => (
+                      <option key={ms} value={ms}>
+                        {ms / 1000}s
+                      </option>
+                    ))}
                   </select>
                 </label>
-                {Object.values(shapes).some((s) => s.length) && <button className="link" onClick={() => setShapes({})}>Clear all drawings</button>}
+                {Object.values(shapes).some((s) => s.length) && (
+                  <button className="link" onClick={() => setShapes({})}>
+                    Clear all drawings
+                  </button>
+                )}
               </div>
             </details>
           </div>
@@ -526,14 +815,46 @@ export default function Review() {
               <div className="head">
                 {review && clocks ? (
                   <div className="tabs small" role="tablist" aria-label="Game graph">
-                    <button role="tab" aria-selected={graph === 'eval'} className={graph === 'eval' ? 'on' : ''} onClick={() => setGraph('eval')}>Evaluation</button>
-                    <button role="tab" aria-selected={graph === 'time'} className={graph === 'time' ? 'on' : ''} onClick={() => setGraph('time')}>Move times</button>
+                    <button
+                      role="tab"
+                      aria-selected={graph === 'eval'}
+                      className={graph === 'eval' ? 'on' : ''}
+                      onClick={() => setGraph('eval')}
+                    >
+                      Evaluation
+                    </button>
+                    <button
+                      role="tab"
+                      aria-selected={graph === 'time'}
+                      className={graph === 'time' ? 'on' : ''}
+                      onClick={() => setGraph('time')}
+                    >
+                      Move times
+                    </button>
                   </div>
-                ) : <h2>{review ? 'Evaluation' : 'Move times'}</h2>}
+                ) : (
+                  <h2>{review ? 'Evaluation' : 'Move times'}</h2>
+                )}
               </div>
-              {review && (graph === 'eval' || !clocks)
-                ? <EvalGraph whiteWin={review.whiteWin} moves={review.moves} current={mainPly} onSelect={go} phases={phases} />
-                : clocks && <MoveTimeChart spent={clocks.spent} sans={game.moves} moves={review?.moves} current={mainPly} onSelect={go} />}
+              {review && (graph === 'eval' || !clocks) ? (
+                <EvalGraph
+                  whiteWin={review.whiteWin}
+                  moves={review.moves}
+                  current={mainPly}
+                  onSelect={go}
+                  phases={phases}
+                />
+              ) : (
+                clocks && (
+                  <MoveTimeChart
+                    spent={clocks.spent}
+                    sans={game.moves}
+                    moves={review?.moves}
+                    current={mainPly}
+                    onSelect={go}
+                  />
+                )
+              )}
             </div>
           )}
         </div>
@@ -543,13 +864,18 @@ export default function Review() {
             <section className="card">
               {bulkActive ? (
                 <>
-                  <p className="muted" style={{ margin: '0 0 6px' }}>Bulk review is analysing this game…</p>
+                  <p className="muted" style={{ margin: '0 0 6px' }}>
+                    Bulk review is analysing this game…
+                  </p>
                   <progress value={bulkActive[0]} max={bulkActive[1]} style={{ width: '100%' }} />
-                  <p className="muted">Position {bulkActive[0]} of {bulkActive[1]} · whole run {Math.round(bulkProgress(bulk) * 100)}%</p>
+                  <p className="muted">
+                    Position {bulkActive[0]} of {bulkActive[1]} · whole run {Math.round(bulkProgress(bulk) * 100)}%
+                  </p>
                 </>
               ) : (
                 <p className="muted" style={{ margin: 0 }}>
-                  Queued for bulk review (#{bulkPos + 1} of {bulk.queue.length}). The review appears here when it's done.
+                  Queued for bulk review (#{bulkPos + 1} of {bulk.queue.length}). The review appears here when it's
+                  done.
                 </p>
               )}
             </section>
@@ -559,90 +885,201 @@ export default function Review() {
               {review && stored && (
                 <p className="muted" style={{ margin: '0 0 6px' }}>
                   Reviewed with {ENGINES[stored.engine as EngineId]?.label ?? stored.engine}, depth {stored.depth}
-                  {' · '}<button className="link" onClick={() => setShowSetup((s) => !s)} disabled={busy}>Re-run</button>
+                  {' · '}
+                  <button className="link" onClick={() => setShowSetup((s) => !s)} disabled={busy}>
+                    Re-run
+                  </button>
                 </p>
               )}
               {outdated && !askSetup && (
-                <p className="muted">This review was made by an older version and has short engine lines. <button className="link" onClick={() => setShowSetup(true)}>Re-run it</button> for full best-move lines.</p>
+                <p className="muted">
+                  This review was made by an older version and has short engine lines.{' '}
+                  <button className="link" onClick={() => setShowSetup(true)}>
+                    Re-run it
+                  </button>{' '}
+                  for full best-move lines.
+                </p>
               )}
               {askSetup && (
                 <div style={{ display: 'grid', gap: 10, marginTop: review ? 8 : 0 }}>
-                  {!review && <p className="muted">Analyse this game with Stockfish 19, entirely on your device. Nothing is uploaded.</p>}
+                  {!review && (
+                    <p className="muted">
+                      Analyse this game with Stockfish 19, entirely on your device. Nothing is uploaded.
+                    </p>
+                  )}
                   <EnginePicker value={prefs.engine} onChange={setEngine} disabled={busy} />
                   <label className="row">
                     Depth
-                    <select value={prefs.depth} disabled={busy} onChange={(e) => updatePrefs({ ...prefs, depth: Number(e.target.value) })}>
-                      {DEPTHS.map((d) => <option key={d} value={d}>{d}{d === 16 ? ' (balanced)' : d <= 12 ? ' (fast)' : d >= 20 ? ' (slow)' : ''}</option>)}
+                    <select
+                      value={prefs.depth}
+                      disabled={busy}
+                      onChange={(e) => updatePrefs({ ...prefs, depth: Number(e.target.value) })}
+                    >
+                      {DEPTHS.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                          {d === 16 ? ' (balanced)' : d <= 12 ? ' (fast)' : d >= 20 ? ' (slow)' : ''}
+                        </option>
+                      ))}
                     </select>
                   </label>
                   <div className="row">
-                    <button className="primary" onClick={() => void start()} disabled={busy}>{review ? 'Run review again' : 'Start review'}</button>
+                    <button className="primary" onClick={() => void start()} disabled={busy}>
+                      {review ? 'Run review again' : 'Start review'}
+                    </button>
                     {busy && <button onClick={() => abortRef.current?.abort()}>Cancel</button>}
                   </div>
                 </div>
               )}
               {busy && (
                 <div style={{ marginTop: 8 }}>
-                  <progress value={status === 'loading' ? undefined : progress[0]} max={progress[1]} style={{ width: '100%' }} />
-                  <p className="muted">{status === 'loading' ? 'Loading engine…' : `Analysing position ${progress[0]} of ${progress[1]} (${pct}%)`}</p>
+                  <progress
+                    value={status === 'loading' ? undefined : progress[0]}
+                    max={progress[1]}
+                    style={{ width: '100%' }}
+                  />
+                  <p className="muted">
+                    {status === 'loading'
+                      ? 'Loading engine…'
+                      : `Analysing position ${progress[0]} of ${progress[1]} (${pct}%)`}
+                  </p>
                 </div>
               )}
-              {notice && <p className="muted" style={{ marginTop: 8 }}>{notice}</p>}
-              {error && <p className="bad" style={{ marginTop: 8 }}>{error}</p>}
+              {notice && (
+                <p className="muted" style={{ marginTop: 8 }}>
+                  {notice}
+                </p>
+              )}
+              {error && (
+                <p className="bad" style={{ marginTop: 8 }}>
+                  {error}
+                </p>
+              )}
             </section>
           )}
 
           {retry && (
-            <RetryPanel state={retry} names={names}
-              onSolution={() => { if (retryMove) setRetry({ ...retry, status: 'solution', results: { ...retry.results, [retryMove.ply]: retry.results[retryMove.ply] ?? 'failed' } }); }}
+            <RetryPanel
+              state={retry}
+              names={names}
+              onSolution={() => {
+                if (retryMove)
+                  setRetry({
+                    ...retry,
+                    status: 'solution',
+                    results: { ...retry.results, [retryMove.ply]: retry.results[retryMove.ply] ?? 'failed' },
+                  });
+              }}
               onAgain={() => setRetry({ ...retry, status: 'try', attempt: undefined, feedback: undefined })}
-              onNext={() => retryNav(1)} onPrev={() => retryNav(-1)} onExit={() => setRetry(null)} />
+              onNext={() => retryNav(1)}
+              onPrev={() => retryNav(-1)}
+              onExit={() => setRetry(null)}
+            />
           )}
 
           <div className="tabs">
-            {tabs.map((x) => <button key={x.k} className={tab === x.k ? 'on' : ''} onClick={() => setTab(x.k)}>{x.label}</button>)}
+            {tabs.map((x) => (
+              <button key={x.k} className={tab === x.k ? 'on' : ''} onClick={() => setTab(x.k)}>
+                {x.label}
+              </button>
+            ))}
           </div>
 
-          {tab === 'review' && (
-            review ? (
+          {tab === 'review' &&
+            (review ? (
               <>
-                <MoveCard node={node} review={review} openingName={game.opening.name} orientation={orientation}
-                  onLine={addLineAt} onPlayThrough={playThrough}
-                  onRetry={(p) => startRetry(p)} canRetry={(p) => ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(review.moves[p - 1]?.cls)}
-                  onMainline={() => go(mainPly)} prevKey={prevKey} nextKey={nextKey} onGo={go} />
+                <MoveCard
+                  node={node}
+                  review={review}
+                  openingName={game.opening.name}
+                  orientation={orientation}
+                  onLine={addLineAt}
+                  onPlayThrough={playThrough}
+                  onRetry={(p) => startRetry(p)}
+                  canRetry={(p) => ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(review.moves[p - 1]?.cls)}
+                  onMainline={() => go(mainPly)}
+                  prevKey={prevKey}
+                  nextKey={nextKey}
+                  onGo={go}
+                />
                 {!retry && retryCandidates.length > 0 && (
-                  <button className="primary" onClick={() => startRetry()}><Icon name="retry" />Learn from your mistakes ({retryCandidates.length})</button>
+                  <button className="primary" onClick={() => startRetry()}>
+                    <Icon name="retry" />
+                    Learn from your mistakes ({retryCandidates.length})
+                  </button>
                 )}
-                <SummaryPanel review={review} names={names} elos={{ w: game.whiteElo, b: game.blackElo }}
-                  phases={phases} currentPly={mainPly} onGo={go} />
+                <SummaryPanel
+                  review={review}
+                  names={names}
+                  elos={{ w: game.whiteElo, b: game.blackElo }}
+                  phases={phases}
+                  currentPly={mainPly}
+                  onGo={go}
+                />
               </>
             ) : (
-              <section className="card"><p className="muted">Run the review to see move classifications, best moves and lines. The engine and explorer tabs work without it.</p></section>
-            )
-          )}
+              <section className="card">
+                <p className="muted">
+                  Run the review to see move classifications, best moves and lines. The engine and explorer tabs work
+                  without it.
+                </p>
+              </section>
+            ))}
           {tab === 'analysis' && (
-            <EnginePanel live={live} enabled={liveOn} onToggle={() => setLiveOn((v) => !v)}
-              multipv={ui.liveLines} onMultipv={(n) => setUi({ liveLines: n })}
-              threat={threat} onThreat={() => setThreat((v) => !v)}
-              fen={node.fen} searchFen={searchFen} orientation={orientation}
+            <EnginePanel
+              live={live}
+              enabled={liveOn}
+              onToggle={() => setLiveOn((v) => !v)}
+              multipv={ui.liveLines}
+              onMultipv={(n) => setUi({ liveLines: n })}
+              threat={threat}
+              onThreat={() => setThreat((v) => !v)}
+              fen={node.fen}
+              searchFen={searchFen}
+              orientation={orientation}
               onLine={(ucis) => addLineAt(node.id, ucis)}
-              tablebase={ui.tablebase} onEnableTablebase={() => setUi({ tablebase: true })} />
+              tablebase={ui.tablebase}
+              onEnableTablebase={() => setUi({ tablebase: true })}
+            />
           )}
           {tab === 'explorer' && (
-            <ExplorerPanel fen={node.fen} sans={sans} myColor={game.myColor} enabled={ui.explorer} token={ui.lichessToken}
-              onEnable={() => setUi({ explorer: true })} onMove={(uci) => addLineAt(node.id, [uci])} />
+            <ExplorerPanel
+              fen={node.fen}
+              sans={sans}
+              myColor={game.myColor}
+              enabled={ui.explorer}
+              token={ui.lichessToken}
+              onEnable={() => setUi({ explorer: true })}
+              onMove={(uci) => addLineAt(node.id, [uci])}
+            />
           )}
           {tab === 'share' && (
-            <ExportMenu fen={node.fen} buildPgn={buildPgn} gameUrl={game.url}
-              fileName={`${game.white}-vs-${game.black}-${game.playedAt.slice(0, 10)}-review.pgn`.replace(/[^\w.-]+/g, '_')} />
+            <ExportMenu
+              fen={node.fen}
+              buildPgn={buildPgn}
+              gameUrl={game.url}
+              fileName={`${game.white}-vs-${game.black}-${game.playedAt.slice(0, 10)}-review.pgn`.replace(
+                /[^\w.-]+/g,
+                '_',
+              )}
+            />
           )}
 
           <section className="card movescard">
             <div className="row" style={{ justifyContent: 'space-between' }}>
               <h2 style={{ margin: 0 }}>Moves</h2>
-              {!node.game && <button className="link" onClick={() => go(mainPly)}>Back to game</button>}
+              {!node.game && (
+                <button className="link" onClick={() => go(mainPly)}>
+                  Back to game
+                </button>
+              )}
             </div>
-            <MoveList tree={t} current={node.id} review={review} clocks={clocks} compact={ui.compactMoves}
+            <MoveList
+              tree={t}
+              current={node.id}
+              review={review}
+              clocks={clocks}
+              compact={ui.compactMoves}
               onSelect={select}
               onPromote={(nid) => setTree(promote(t, nid))}
               onDelete={(nid) => {
@@ -653,7 +1090,8 @@ export default function Review() {
               onComment={(nid) => {
                 const text = window.prompt('Comment for this move', t.nodes[nid]?.comment ?? '');
                 if (text !== null) setTree(setComment(t, nid, text.trim()));
-              }} />
+              }}
+            />
           </section>
         </div>
       </div>

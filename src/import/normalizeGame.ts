@@ -37,9 +37,15 @@ export function timeClassFromControl(tc: string | undefined): TimeClass {
 }
 
 const API_TERM: Record<string, Termination> = {
-  checkmated: 'checkmate', resigned: 'resignation', timeout: 'timeout', abandoned: 'abandoned',
-  repetition: 'repetition', stalemate: 'stalemate', agreed: 'agreement',
-  insufficient: 'insufficient', timevsinsufficient: 'insufficient',
+  checkmated: 'checkmate',
+  resigned: 'resignation',
+  timeout: 'timeout',
+  abandoned: 'abandoned',
+  repetition: 'repetition',
+  stalemate: 'stalemate',
+  agreed: 'agreement',
+  insufficient: 'insufficient',
+  timevsinsufficient: 'insufficient',
 };
 
 function termFromHeader(text: string): Termination | undefined {
@@ -57,7 +63,10 @@ function termFromHeader(text: string): Termination | undefined {
 
 function slugToName(urlOrSlug: string): string {
   const s = urlOrSlug.split('/openings/').pop() ?? urlOrSlug;
-  return s.replace(/-?\d.*$/, '').replace(/-/g, ' ').trim();
+  return s
+    .replace(/-?\d.*$/, '')
+    .replace(/-/g, ' ')
+    .trim();
 }
 
 function toIso(date?: string, time?: string): string | undefined {
@@ -138,10 +147,19 @@ export function normalizeGame(pgn: string, api?: ApiGame): Game {
 
   return {
     id: fingerprint(white, black, startedAt, moves),
-    platform, url, playedAt, timeControl, timeClass, white, black,
+    platform,
+    url,
+    playedAt,
+    timeControl,
+    timeClass,
+    white,
+    black,
     whiteElo: api?.white?.rating ?? elo(h.WhiteElo),
     blackElo: api?.black?.rating ?? elo(h.BlackElo),
-    result, termination, moves, pgn,
+    result,
+    termination,
+    moves,
+    pgn,
     opening: detectOpening(moves),
     sourceOpening: sourceRaw ? (sourceRaw.includes('/') ? slugToName(sourceRaw) : sourceRaw) : undefined,
   };
@@ -154,7 +172,14 @@ export function deriveMine<T extends Game>(g: T, usernames: UsernameEntry[]): T 
   const b = mine.has(g.black.toLowerCase());
   const color = w && !b ? 'white' : b && !w ? 'black' : undefined;
   if (!color) {
-    return { ...g, myColor: undefined, myResult: undefined, myRating: undefined, oppRating: undefined, opponent: undefined };
+    return {
+      ...g,
+      myColor: undefined,
+      myResult: undefined,
+      myRating: undefined,
+      oppRating: undefined,
+      opponent: undefined,
+    };
   }
   const myResult: MyResult =
     g.result === '1/2-1/2' ? 'draw' : (g.result === '1-0') === (color === 'white') ? 'win' : 'loss';

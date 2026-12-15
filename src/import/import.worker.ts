@@ -22,12 +22,19 @@ self.onmessage = async (e: MessageEvent<WorkerIn>) => {
   const msg = e.data;
   try {
     if ('chesscom' in msg) {
-      const result = await runChesscomSync(msg.chesscom, { full: msg.full, onProgress: (progress) => post({ type: 'sync-progress', progress }) });
+      const result = await runChesscomSync(msg.chesscom, {
+        full: msg.full,
+        onProgress: (progress) => post({ type: 'sync-progress', progress }),
+      });
       post({ type: 'sync-done', result });
       return;
     }
     if ('lichess' in msg) {
-      const result = await runLichessSync(msg.lichess, { token: msg.token, full: msg.full, onProgress: (progress) => post({ type: 'lichess-progress', progress }) });
+      const result = await runLichessSync(msg.lichess, {
+        token: msg.token,
+        full: msg.full,
+        onProgress: (progress) => post({ type: 'lichess-progress', progress }),
+      });
       post({ type: 'lichess-done', result });
       return;
     }

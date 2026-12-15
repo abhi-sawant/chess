@@ -32,11 +32,22 @@ export function setThemePref(p: ThemePref) {
   applyTheme();
 }
 
-media?.addEventListener('change', () => { if (getThemePref() === 'system') applyTheme(); });
+media?.addEventListener('change', () => {
+  if (getThemePref() === 'system') applyTheme();
+});
 
-const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
+const subscribe = (f: () => void) => {
+  subs.add(f);
+  return () => {
+    subs.delete(f);
+  };
+};
 
 /** The theme actually shown ('light' or 'dark'). */
 export function useTheme(): 'light' | 'dark' {
-  return useSyncExternalStore(subscribe, () => resolvedTheme(), () => 'light');
+  return useSyncExternalStore(
+    subscribe,
+    () => resolvedTheme(),
+    () => 'light',
+  );
 }

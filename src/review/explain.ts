@@ -17,7 +17,11 @@ export function moverMate(s: Score | undefined, color: 'w' | 'b'): number | unde
  */
 export function materialSwing(fen: string, pv: string[], mover: 'w' | 'b'): number {
   let c: Chess;
-  try { c = new Chess(fen); } catch { return 0; }
+  try {
+    c = new Chess(fen);
+  } catch {
+    return 0;
+  }
   const base = materialDiff(c, mover);
   let last = base;
   for (let i = 0; i < Math.min(pv.length, 10); i++) {
@@ -61,11 +65,14 @@ export function forkTargets(fen: string, uci: string): string[] {
         if (!sq || sq.color === me || sq.type === 'p') continue;
         if (!c.attackers(sq.square, me).includes(to)) continue;
         const defended = c.attackers(sq.square, sq.color === 'w' ? 'w' : 'b').length > 0;
-        if (sq.type === 'k' || VALUE[sq.type] > myVal || !defended) targets.push(sq.type === 'k' ? 'king' : `${NAME[sq.type]} on ${sq.square}`);
+        if (sq.type === 'k' || VALUE[sq.type] > myVal || !defended)
+          targets.push(sq.type === 'k' ? 'king' : `${NAME[sq.type]} on ${sq.square}`);
       }
     }
     if (targets.length >= 2) return targets;
-  } catch { /* illegal line */ }
+  } catch {
+    /* illegal line */
+  }
   return [];
 }
 
@@ -105,13 +112,16 @@ export function explainMove(m: MoveReview, ctx: ExplainContext = {}): string[] {
     default:
   }
 
-  const good = m.cls === 'brilliant' || m.cls === 'great' || m.cls === 'best' || m.cls === 'excellent' || m.cls === 'good';
+  const good =
+    m.cls === 'brilliant' || m.cls === 'great' || m.cls === 'best' || m.cls === 'excellent' || m.cls === 'good';
   const playedSwing = materialSwing(m.fenBefore, m.playedPv, me);
   const bestSwing = m.bestPv.length ? materialSwing(m.fenBefore, m.bestPv, me) : 0;
 
   if (good) {
-    if (m.cls === 'brilliant') out.push('A brilliant sacrifice: you give up material, but the position more than holds.');
-    else if (m.cls === 'great') out.push('A great find: the only move that keeps your advantage. Everything else is clearly worse.');
+    if (m.cls === 'brilliant')
+      out.push('A brilliant sacrifice: you give up material, but the position more than holds.');
+    else if (m.cls === 'great')
+      out.push('A great find: the only move that keeps your advantage. Everything else is clearly worse.');
     else if (m.cls === 'best') out.push("The engine's top choice.");
     else if (m.cls === 'excellent') out.push('An excellent move, practically as good as the best one.');
     else out.push(`A solid move${m.bestSan ? `, though ${m.bestSan} was a little stronger` : ''}.`);
@@ -131,13 +141,16 @@ export function explainMove(m: MoveReview, ctx: ExplainContext = {}): string[] {
   } else if (mateBest !== undefined && mateBest > 0 && !(mateAfter !== undefined && mateAfter > 0)) {
     out.push(`You missed a forced checkmate in ${mateBest}${m.bestSan ? `, starting with ${m.bestSan}` : ''}.`);
   } else if (mateBest !== undefined && mateBest > 0 && mateAfter !== undefined && mateAfter > mateBest) {
-    out.push(`Still mating, but slower: ${m.bestSan ?? 'the best move'} mates in ${mateBest}, this takes ${mateAfter}.`);
+    out.push(
+      `Still mating, but slower: ${m.bestSan ?? 'the best move'} mates in ${mateBest}, this takes ${mateAfter}.`,
+    );
   }
 
   const reply = m.playedPv[1];
   if (playedSwing <= -2 && playedSwing < bestSwing - 1) {
     const hit = capturedByReply(m.fenAfter, reply);
-    if (hit && hit.square === m.uci.slice(2, 4)) out.push(`This hangs your ${hit.name}: it can be taken on ${hit.square}.`);
+    if (hit && hit.square === m.uci.slice(2, 4))
+      out.push(`This hangs your ${hit.name}: it can be taken on ${hit.square}.`);
     else if (hit && hit.name !== 'pawn') out.push(`This leaves your ${hit.name} on ${hit.square} en prise.`);
     else out.push(`This loses ${materialWord(playedSwing)}.`);
   }

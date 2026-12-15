@@ -2,9 +2,7 @@ import { Chess, type Move } from 'chess.js';
 import type { Game } from '../db/schema';
 import { gameAccuracy, moveAccuracy } from './accuracy';
 import { classify } from './classify';
-import {
-  CLS_ORDER, type Cls, type GameReview, type MoveReview, type PlyAnalysis, type SideSummary,
-} from './types';
+import { CLS_ORDER, type Cls, type GameReview, type MoveReview, type PlyAnalysis, type SideSummary } from './types';
 import { moverPct, scoreOfPly, whiteWinOfPly, winPct } from './winProbability';
 
 const VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
@@ -71,9 +69,10 @@ export function buildReview(game: Pick<Game, 'moves' | 'opening'>, plies: PlyAna
 
     // same-depth eval of the played move if it appeared among MultiPV lines, else the next position's eval
     const matched = before.lines.find((l) => l.pv[0] === uci);
-    const winAfter = matched && after.terminalWhiteWin === undefined
-      ? moverPct(winPct(matched), color)
-      : moverPct(whiteWinOfPly(after), color);
+    const winAfter =
+      matched && after.terminalWhiteWin === undefined
+        ? moverPct(winPct(matched), color)
+        : moverPct(whiteWinOfPly(after), color);
 
     const { cls, loss } = classify({
       playedUci: uci,
@@ -87,10 +86,17 @@ export function buildReview(game: Pick<Game, 'moves' | 'opening'>, plies: PlyAna
     });
 
     moves.push({
-      ply: i, color, san: m.san, uci,
-      fenBefore: before.fen, fenAfter: after.fen,
-      cls, loss, accuracy: moveAccuracy(loss),
-      winBefore: winBest, winAfter,
+      ply: i,
+      color,
+      san: m.san,
+      uci,
+      fenBefore: before.fen,
+      fenAfter: after.fen,
+      cls,
+      loss,
+      accuracy: moveAccuracy(loss),
+      winBefore: winBest,
+      winAfter,
       scoreAfter: scoreOfPly(after),
       bestUci,
       bestSan: bestUci && bestUci !== uci ? uciToSan(before.fen, bestUci) : undefined,
@@ -114,7 +120,11 @@ export function buildReview(game: Pick<Game, 'moves' | 'opening'>, plies: PlyAna
     for (const m of mine) counts[m.cls]++;
     return {
       counts,
-      accuracy: gameAccuracy(mine.map((m) => m.accuracy), whiteWin, color === 'w' ? 0 : 1),
+      accuracy: gameAccuracy(
+        mine.map((m) => m.accuracy),
+        whiteWin,
+        color === 'w' ? 0 : 1,
+      ),
     };
   };
 

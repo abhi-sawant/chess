@@ -37,14 +37,21 @@ async function usernamesOf(db: ChessDB): Promise<UsernameEntry[]> {
 async function rederive(db: ChessDB) {
   const usernames = await usernamesOf(db);
   const all = await db.games.toArray();
-  await chunked(all.map((g) => deriveMine(g, usernames)), (part) => db.games.bulkPut(part));
+  await chunked(
+    all.map((g) => deriveMine(g, usernames)),
+    (part) => db.games.bulkPut(part),
+  );
 }
 
 function gameAdapter(db: ChessDB): Adapter<Game> {
   return {
     kind: 'game',
-    async stamps() { return new Map((await db.games.toCollection().primaryKeys()).map((k) => [k, '1'])); },
-    async get(keys) { return byKey(keys, await db.games.bulkGet(keys)); },
+    async stamps() {
+      return new Map((await db.games.toCollection().primaryKeys()).map((k) => [k, '1']));
+    },
+    async get(keys) {
+      return byKey(keys, await db.games.bulkGet(keys));
+    },
     // a game's content never changes (its id is a fingerprint of it)
     stampOf: () => '1',
     // my* fields depend on this browser's usernames and are re-derived where the game lands
@@ -55,9 +62,14 @@ function gameAdapter(db: ChessDB): Adapter<Game> {
     async put(values) {
       if (!values.length) return;
       const usernames = await usernamesOf(db);
-      await chunked(values.map((v) => deriveMine(v.wire as Game, usernames)), (part) => db.games.bulkPut(part));
+      await chunked(
+        values.map((v) => deriveMine(v.wire as Game, usernames)),
+        (part) => db.games.bulkPut(part),
+      );
     },
-    async remove(keys) { await chunked(keys, (part) => db.games.bulkDelete(part)); },
+    async remove(keys) {
+      await chunked(keys, (part) => db.games.bulkDelete(part));
+    },
     resolve: () => 'remote',
   };
 }
@@ -67,14 +79,27 @@ function reviewAdapter(db: ChessDB): Adapter<StoredReview> {
     kind: 'review',
     async stamps() {
       const m = new Map<string, string>();
-      await db.reviews.orderBy('createdAt').eachKey((k, c) => { m.set(c.primaryKey as string, String(k)); });
+      await db.reviews.orderBy('createdAt').eachKey((k, c) => {
+        m.set(c.primaryKey as string, String(k));
+      });
       return m;
     },
-    async get(keys) { return byKey(keys, await db.reviews.bulkGet(keys)); },
+    async get(keys) {
+      return byKey(keys, await db.reviews.bulkGet(keys));
+    },
     stampOf: (r) => r.createdAt,
-    async toWire(r) { return r; },
-    async put(values) { await chunked(values.map((v) => v.wire as StoredReview), (part) => db.reviews.bulkPut(part)); },
-    async remove(keys) { await chunked(keys, (part) => db.reviews.bulkDelete(part)); },
+    async toWire(r) {
+      return r;
+    },
+    async put(values) {
+      await chunked(
+        values.map((v) => v.wire as StoredReview),
+        (part) => db.reviews.bulkPut(part),
+      );
+    },
+    async remove(keys) {
+      await chunked(keys, (part) => db.reviews.bulkDelete(part));
+    },
     // the newer analysis format wins, then the more recent analysis
     resolve(local, remote) {
       const r = remote as StoredReview;
@@ -89,14 +114,27 @@ function annotationAdapter(db: ChessDB): Adapter<Annotation> {
     kind: 'annotation',
     async stamps() {
       const m = new Map<string, string>();
-      await db.annotations.orderBy('updatedAt').eachKey((k, c) => { m.set(c.primaryKey as string, String(k)); });
+      await db.annotations.orderBy('updatedAt').eachKey((k, c) => {
+        m.set(c.primaryKey as string, String(k));
+      });
       return m;
     },
-    async get(keys) { return byKey(keys, await db.annotations.bulkGet(keys)); },
+    async get(keys) {
+      return byKey(keys, await db.annotations.bulkGet(keys));
+    },
     stampOf: (a) => a.updatedAt,
-    async toWire(a) { return a; },
-    async put(values) { await chunked(values.map((v) => v.wire as Annotation), (part) => db.annotations.bulkPut(part)); },
-    async remove(keys) { await chunked(keys, (part) => db.annotations.bulkDelete(part)); },
+    async toWire(a) {
+      return a;
+    },
+    async put(values) {
+      await chunked(
+        values.map((v) => v.wire as Annotation),
+        (part) => db.annotations.bulkPut(part),
+      );
+    },
+    async remove(keys) {
+      await chunked(keys, (part) => db.annotations.bulkDelete(part));
+    },
     resolve: (local, remote) => ((remote as Annotation).updatedAt >= local.updatedAt ? 'remote' : 'local'),
   };
 }
@@ -116,7 +154,9 @@ function settingAdapter(db: ChessDB): Adapter<SyncedSetting> {
       return byKey(ok, (await db.settings.bulkGet(ok)) as (SyncedSetting | undefined)[]);
     },
     stampOf: (r) => hashValue(r.value),
-    async toWire(r) { return r.value; },
+    async toWire(r) {
+      return r.value;
+    },
     async put(values) {
       for (const { key, wire } of values) {
         if (key === 'usernames') {
@@ -157,13 +197,18 @@ const attemptKey = (a: Pick<PuzzleAttempt, 'at' | 'puzzleId'>) => `${a.at}|${a.p
 function runAdapter(db: ChessDB): Adapter<PuzzleRun> {
   return {
     kind: 'puzzleRun',
-    async stamps() { return new Map((await db.puzzleRuns.toArray()).map((r) => [runKey(r), '1'])); },
+    async stamps() {
+      return new Map((await db.puzzleRuns.toArray()).map((r) => [runKey(r), '1']));
+    },
     async get(keys) {
       const want = new Set(keys);
       return new Map((await db.puzzleRuns.toArray()).filter((r) => want.has(runKey(r))).map((r) => [runKey(r), r]));
     },
     stampOf: () => '1',
-    async toWire(r) { const { id: _id, ...rest } = r; return rest; },
+    async toWire(r) {
+      const { id: _id, ...rest } = r;
+      return rest;
+    },
     async put(values) {
       const ids = new Map((await db.puzzleRuns.toArray()).map((r) => [runKey(r), r.id]));
       const rows = values.map(({ key, wire }) => {
@@ -194,7 +239,9 @@ function attemptAdapter(db: ChessDB): Adapter<PuzzleAttempt> {
     },
     async get(keys) {
       const want = new Set(keys);
-      return new Map((await db.puzzleAttempts.toArray()).filter((a) => want.has(attemptKey(a))).map((a) => [attemptKey(a), a]));
+      return new Map(
+        (await db.puzzleAttempts.toArray()).filter((a) => want.has(attemptKey(a))).map((a) => [attemptKey(a), a]),
+      );
     },
     stampOf: (a) => String(a.vote ?? 0),
     async toWire(a) {
@@ -222,13 +269,16 @@ function attemptAdapter(db: ChessDB): Adapter<PuzzleAttempt> {
       await db.puzzleAttempts.bulkDelete(ids);
     },
     // only the vote changes after an attempt is recorded: keep a vote over no vote
-    resolve: (local, remote) => (local.vote !== undefined && (remote as WireAttempt).vote === undefined ? 'local' : 'remote'),
+    resolve: (local, remote) =>
+      local.vote !== undefined && (remote as WireAttempt).vote === undefined ? 'local' : 'remote',
   };
 }
 
 function byKey<T>(keys: string[], values: (T | undefined)[]): Map<string, T> {
   const m = new Map<string, T>();
-  values.forEach((v, i) => { if (v !== undefined) m.set(keys[i], v); });
+  values.forEach((v, i) => {
+    if (v !== undefined) m.set(keys[i], v);
+  });
   return m;
 }
 
@@ -238,6 +288,11 @@ function byKey<T>(keys: string[], values: (T | undefined)[]): Map<string, T> {
  */
 export function makeAdapters(db: ChessDB): Adapter[] {
   return [
-    settingAdapter(db), gameAdapter(db), reviewAdapter(db), annotationAdapter(db), runAdapter(db), attemptAdapter(db),
+    settingAdapter(db),
+    gameAdapter(db),
+    reviewAdapter(db),
+    annotationAdapter(db),
+    runAdapter(db),
+    attemptAdapter(db),
   ] as Adapter[];
 }

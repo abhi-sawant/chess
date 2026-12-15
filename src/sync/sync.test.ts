@@ -22,11 +22,17 @@ class FakeServer {
         const u = this.user(userId);
         const reset = epoch !== u.epoch;
         const from = reset ? 0 : since;
-        const rows = [...u.items.values()].filter((i) => i.seq > from).sort((a, b) => a.seq - b.seq).slice(0, this.pullLimit);
+        const rows = [...u.items.values()]
+          .filter((i) => i.seq > from)
+          .sort((a, b) => a.seq - b.seq)
+          .slice(0, this.pullLimit);
         return {
           items: rows.map(({ seq: _s, ...i }) => i),
           cursor: rows.length ? rows[rows.length - 1].seq : from,
-          more: rows.length === this.pullLimit, epoch: u.epoch, head: u.seq, reset,
+          more: rows.length === this.pullLimit,
+          epoch: u.epoch,
+          head: u.seq,
+          reset,
         };
       },
       push: async (epoch, items): Promise<PushResult> => {
@@ -59,16 +65,37 @@ function device() {
   dbs.push(d);
   return d;
 }
-afterEach(async () => { for (const d of dbs.splice(0)) { d.close(); await d.delete(); } });
+afterEach(async () => {
+  for (const d of dbs.splice(0)) {
+    d.close();
+    await d.delete();
+  }
+});
 
 const game = (id: string, white = 'me', black = 'opp'): Game => ({
-  id, platform: 'chesscom', playedAt: '2026-01-01T10:00:00Z', timeControl: '600', timeClass: 'rapid',
-  white, black, whiteElo: 1500, blackElo: 1400, result: '1-0', termination: 'resignation',
-  moves: ['e4', 'e5'], pgn: '1. e4 e5 1-0',
+  id,
+  platform: 'chesscom',
+  playedAt: '2026-01-01T10:00:00Z',
+  timeControl: '600',
+  timeClass: 'rapid',
+  white,
+  black,
+  whiteElo: 1500,
+  blackElo: 1400,
+  result: '1-0',
+  termination: 'resignation',
+  moves: ['e4', 'e5'],
+  pgn: '1. e4 e5 1-0',
   opening: { eco: 'C20', name: "King's Pawn Game", family: "King's Pawn Game", plies: 2 },
 });
 const review = (gameId: string, createdAt: string, version = 2): StoredReview => ({
-  gameId, engine: 'lite', depth: 16, multipv: 3, version, createdAt, plies: [],
+  gameId,
+  engine: 'lite',
+  depth: 16,
+  multipv: 3,
+  version,
+  createdAt,
+  plies: [],
 });
 const sync = (db: ChessDB, server: FakeServer, userId = 1) => runSync({ db, api: server.api(userId), userId });
 
@@ -108,7 +135,12 @@ describe('runSync', () => {
     await a.settings.put({ key: 'usernames', value: [{ platform: 'chesscom', name: 'me' }] });
     await a.games.bulkPut([game('g1'), game('g2', 'opp', 'me')]);
     await a.reviews.put(review('g1', '2026-02-01T00:00:00Z'));
-    await a.annotations.put({ gameId: 'g1', tree: { nodes: {}, seq: 1 }, shapes: { m1: [{ from: 'e2', to: 'e4', brush: 'green' }] }, updatedAt: '2026-02-02T00:00:00Z' });
+    await a.annotations.put({
+      gameId: 'g1',
+      tree: { nodes: {}, seq: 1 },
+      shapes: { m1: [{ from: 'e2', to: 'e4', brush: 'green' }] },
+      updatedAt: '2026-02-02T00:00:00Z',
+    });
     await sync(a, server);
 
     server.pullLimit = 2; // forces paging
@@ -197,11 +229,40 @@ describe('runSync', () => {
     const server = new FakeServer();
     const a = device();
     const b = device();
-    await b.puzzleRuns.add({ mode: 'rush3', at: '2025-01-01T00:00:00Z', score: 1, moves: 1, errors: 0, bestCombo: 1, highest: 900, ms: 1, puzzles: [] } as PuzzleRun);
-    const runId = (await a.puzzleRuns.add({ mode: 'storm', at: '2026-01-01T00:00:00Z', score: 5, moves: 9, errors: 1, bestCombo: 4, highest: 1500, ms: 180000, puzzles: [] } as PuzzleRun)) as number;
+    await b.puzzleRuns.add({
+      mode: 'rush3',
+      at: '2025-01-01T00:00:00Z',
+      score: 1,
+      moves: 1,
+      errors: 0,
+      bestCombo: 1,
+      highest: 900,
+      ms: 1,
+      puzzles: [],
+    } as PuzzleRun);
+    const runId = (await a.puzzleRuns.add({
+      mode: 'storm',
+      at: '2026-01-01T00:00:00Z',
+      score: 5,
+      moves: 9,
+      errors: 1,
+      bestCombo: 4,
+      highest: 1500,
+      ms: 180000,
+      puzzles: [],
+    } as PuzzleRun)) as number;
     const attempt: PuzzleAttempt = {
-      puzzleId: 'p1', at: '2026-01-01T00:01:00Z', mode: 'storm', solved: true, hinted: false, ms: 3000,
-      puzzleRating: 1400, themes: ['fork'], fen: 'x', firstMove: 'e2e4', runId,
+      puzzleId: 'p1',
+      at: '2026-01-01T00:01:00Z',
+      mode: 'storm',
+      solved: true,
+      hinted: false,
+      ms: 3000,
+      puzzleRating: 1400,
+      themes: ['fork'],
+      fen: 'x',
+      firstMove: 'e2e4',
+      runId,
     };
     const attemptId = (await a.puzzleAttempts.add(attempt)) as number;
     await a.settings.put({ key: 'puzzleRating', value: { rating: 1600, rd: 80, vol: 0.06, games: 30 } });

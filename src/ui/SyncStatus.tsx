@@ -16,15 +16,23 @@ export default function SyncStatus() {
     const pct = Math.min(99, Math.round(downloadFraction(fs.usage, s.progress) * 100));
     const label = s.state === 'error' ? `Download stopped: ${s.error}` : `Downloading your data · ${pct}%`;
     return (
-      <button className={`syncstat first ${s.state}`} onClick={() => showFirstSync(true)} title={label} aria-label={label}>
+      <button
+        className={`syncstat first ${s.state}`}
+        onClick={() => showFirstSync(true)}
+        title={label}
+        aria-label={label}
+      >
         <Icon name={s.state === 'error' ? 'cloudoff' : 'cloud'} />
         <span>{s.state === 'error' ? 'Stopped' : `${pct}%`}</span>
       </button>
     );
   }
-  const title = s.state === 'syncing' ? 'Syncing with your account…'
-    : s.state === 'error' ? `Sync failed: ${s.error}`
-      : `Synced ${timeAgo(s.lastSyncedAt)} · ${account.email}`;
+  const title =
+    s.state === 'syncing'
+      ? 'Syncing with your account…'
+      : s.state === 'error'
+        ? `Sync failed: ${s.error}`
+        : `Synced ${timeAgo(s.lastSyncedAt)} · ${account.email}`;
   return (
     <Link to="/settings#account" className={`iconbtn syncstat ${s.state}`} title={title} aria-label={title}>
       <Icon name={s.state === 'error' ? 'cloudoff' : 'cloud'} />

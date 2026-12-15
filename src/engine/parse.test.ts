@@ -5,7 +5,14 @@ describe('parseInfo', () => {
   const line = 'info depth 14 seldepth 20 multipv 2 score cp 35 nodes 1000 nps 5000 time 20 pv e2e4 e7e5 g1f3';
   it('parses a white-to-move score as-is', () => {
     expect(parseInfo(line, true)).toEqual({
-      multipv: 2, depth: 14, cp: 35, mate: undefined, pv: ['e2e4', 'e7e5', 'g1f3'], seldepth: 20, nodes: 1000, nps: 5000,
+      multipv: 2,
+      depth: 14,
+      cp: 35,
+      mate: undefined,
+      pv: ['e2e4', 'e7e5', 'g1f3'],
+      seldepth: 20,
+      nodes: 1000,
+      nps: 5000,
     });
   });
   it('flips sign to white perspective when black is to move', () => {

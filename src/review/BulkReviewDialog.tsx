@@ -34,7 +34,10 @@ export default function BulkReviewDialog({ games, reviewed, onClose, onQueued }:
   const [msg, setMsg] = useState('');
   const joining = bulk.status === 'running';
 
-  const updatePrefs = useCallback((p: ReviewPrefs) => { setPrefs(p); savePrefs(p); }, []);
+  const updatePrefs = useCallback((p: ReviewPrefs) => {
+    setPrefs(p);
+    savePrefs(p);
+  }, []);
   const setEngine = useCallback((engine: EngineId) => updatePrefs({ ...loadPrefs(), engine }), [updatePrefs]);
 
   const already = games.filter((g) => reviewed.has(g.id)).length;
@@ -47,10 +50,17 @@ export default function BulkReviewDialog({ games, reviewed, onClose, onQueued }:
   async function go() {
     setBusy(true);
     setMsg('');
-    const r = await bulkReview().enqueue(games.map((g) => g.id), { engine, depth, rerun });
+    const r = await bulkReview().enqueue(
+      games.map((g) => g.id),
+      { engine, depth, rerun },
+    );
     setBusy(false);
     if (r.queued === 0) {
-      setMsg(bulk.status === 'cancelling' ? 'The current run is still stopping. Try again in a moment.' : 'Nothing to do: these games are already reviewed or queued.');
+      setMsg(
+        bulk.status === 'cancelling'
+          ? 'The current run is still stopping. Try again in a moment.'
+          : 'Nothing to do: these games are already reviewed or queued.',
+      );
       return;
     }
     onQueued?.();
@@ -59,11 +69,21 @@ export default function BulkReviewDialog({ games, reviewed, onClose, onQueued }:
 
   return (
     <div className="modal" onClick={onClose}>
-      <div className="card" role="dialog" aria-modal="true" aria-labelledby="bulk-title"
-        onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480, width: '100%', display: 'grid', gap: 12 }}>
+      <div
+        className="card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="bulk-title"
+        onClick={(e) => e.stopPropagation()}
+        style={{ maxWidth: 480, width: '100%', display: 'grid', gap: 12 }}
+      >
         <div className="row" style={{ justifyContent: 'space-between' }}>
-          <h2 id="bulk-title" style={{ margin: 0 }}>Review {games.length.toLocaleString()} game{games.length === 1 ? '' : 's'}</h2>
-          <button className="link" onClick={onClose} aria-label="Close">✕</button>
+          <h2 id="bulk-title" style={{ margin: 0 }}>
+            Review {games.length.toLocaleString()} game{games.length === 1 ? '' : 's'}
+          </h2>
+          <button className="link" onClick={onClose} aria-label="Close">
+            ✕
+          </button>
         </div>
         <p className="muted" style={{ margin: 0 }}>
           Games are analysed one after another with Stockfish 19 on your device and saved as they finish. You can keep
@@ -72,16 +92,25 @@ export default function BulkReviewDialog({ games, reviewed, onClose, onQueued }:
 
         {joining ? (
           <p className="muted" style={{ margin: 0 }}>
-            A bulk review is already running. These games join it and use its settings
-            ({engine === 'lite-mt' ? 'multi-thread Lite' : engine === 'full' ? 'Full NNUE' : 'Lite'}, depth {depth}).
+            A bulk review is already running. These games join it and use its settings (
+            {engine === 'lite-mt' ? 'multi-thread Lite' : engine === 'full' ? 'Full NNUE' : 'Lite'}, depth {depth}).
           </p>
         ) : (
           <>
             <EnginePicker value={prefs.engine} onChange={setEngine} disabled={busy} />
             <label className="row">
               Depth
-              <select value={prefs.depth} disabled={busy} onChange={(e) => updatePrefs({ ...prefs, depth: Number(e.target.value) })}>
-                {DEPTHS.map((d) => <option key={d} value={d}>{d}{d === 16 ? ' (balanced)' : d <= 12 ? ' (fast)' : d >= 20 ? ' (slow)' : ''}</option>)}
+              <select
+                value={prefs.depth}
+                disabled={busy}
+                onChange={(e) => updatePrefs({ ...prefs, depth: Number(e.target.value) })}
+              >
+                {DEPTHS.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                    {d === 16 ? ' (balanced)' : d <= 12 ? ' (fast)' : d >= 20 ? ' (slow)' : ''}
+                  </option>
+                ))}
               </select>
             </label>
           </>
@@ -90,16 +119,27 @@ export default function BulkReviewDialog({ games, reviewed, onClose, onQueued }:
         {already > 0 && (
           <label className="row" style={{ gap: 8 }}>
             <input type="checkbox" checked={rerun} onChange={(e) => setRerun(e.target.checked)} disabled={busy} />
-            <span>Re-run the {already.toLocaleString()} already reviewed <span className="muted">(otherwise skipped)</span></span>
+            <span>
+              Re-run the {already.toLocaleString()} already reviewed <span className="muted">(otherwise skipped)</span>
+            </span>
           </label>
         )}
 
         <p className="muted" style={{ margin: 0 }}>
-          {todo.length === 0
-            ? 'Every one of these games already has a review.'
-            : <>{todo.length.toLocaleString()} game{todo.length === 1 ? '' : 's'}, {positions.toLocaleString()} positions · {duration(est)} (rough estimate)</>}
+          {todo.length === 0 ? (
+            'Every one of these games already has a review.'
+          ) : (
+            <>
+              {todo.length.toLocaleString()} game{todo.length === 1 ? '' : 's'}, {positions.toLocaleString()} positions
+              · {duration(est)} (rough estimate)
+            </>
+          )}
         </p>
-        {msg && <p className="bad" style={{ margin: 0 }}>{msg}</p>}
+        {msg && (
+          <p className="bad" style={{ margin: 0 }}>
+            {msg}
+          </p>
+        )}
 
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <button onClick={onClose}>Cancel</button>

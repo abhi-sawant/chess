@@ -8,7 +8,12 @@ export const LICHESS_API = 'https://lichess.org/api/';
 
 export type LichessErrorKind = 'invalid' | 'no-token' | 'auth' | 'not-found' | 'rate-limit' | 'network' | 'http';
 export class LichessError extends Error {
-  constructor(message: string, readonly kind: LichessErrorKind) { super(message); }
+  constructor(
+    message: string,
+    readonly kind: LichessErrorKind,
+  ) {
+    super(message);
+  }
 }
 
 /** One line of the NDJSON export; only the fields the app uses. */
@@ -47,12 +52,19 @@ const PERF_TYPES = 'ultraBullet,bullet,blitz,rapid,classical,correspondence';
 /** Lichess usernames are 2–30 letters, digits, "_" or "-", and case-insensitive. */
 export function normalizeUsername(name: string): string {
   const n = name.trim().replace(/^@/, '');
-  if (!/^[A-Za-z0-9_-]{2,30}$/.test(n)) throw new LichessError(`"${name.trim()}" isn't a valid Lichess username.`, 'invalid');
+  if (!/^[A-Za-z0-9_-]{2,30}$/.test(n))
+    throw new LichessError(`"${name.trim()}" isn't a valid Lichess username.`, 'invalid');
   return n.toLowerCase();
 }
 
 export function gamesUrl(username: string, since?: number): string {
-  const q = new URLSearchParams({ sort: 'dateAsc', perfType: PERF_TYPES, pgnInJson: 'true', clocks: 'true', opening: 'true' });
+  const q = new URLSearchParams({
+    sort: 'dateAsc',
+    perfType: PERF_TYPES,
+    pgnInJson: 'true',
+    clocks: 'true',
+    opening: 'true',
+  });
   if (since) q.set('since', String(since));
   return `${LICHESS_API}games/user/${encodeURIComponent(username)}?${q}`;
 }
@@ -60,26 +72,40 @@ export function gamesUrl(username: string, since?: number): string {
 /** Opens the export, retrying before the first byte: network errors and 5xx after a pause, 429 after a minute. */
 async function open(url: string, o: StreamOpts): Promise<Response> {
   const sleep = o.sleep ?? wait;
-  const init: RequestInit = { signal: o.signal, headers: { Accept: 'application/x-ndjson', Authorization: `Bearer ${o.token}` } };
+  const init: RequestInit = {
+    signal: o.signal,
+    headers: { Accept: 'application/x-ndjson', Authorization: `Bearer ${o.token}` },
+  };
   let rateLimited = 0;
-  for (let attempt = 0; ; ) {
+  for (let attempt = 0; ;) {
     let res: Response;
     try {
       res = o.fetch ? await o.fetch(url, init) : await fetch(url, init);
     } catch (e) {
       if (o.signal?.aborted) throw e;
-      if (attempt < RETRY_DELAYS.length) { await sleep(RETRY_DELAYS[attempt++]); continue; }
+      if (attempt < RETRY_DELAYS.length) {
+        await sleep(RETRY_DELAYS[attempt++]);
+        continue;
+      }
       throw new LichessError(NETWORK_MSG, 'network');
     }
     if (res.ok) return res;
-    if (res.status === 401) throw new LichessError('Lichess rejected the API token. Check it in Settings, or create a new one.', 'auth');
+    if (res.status === 401)
+      throw new LichessError('Lichess rejected the API token. Check it in Settings, or create a new one.', 'auth');
     // With a valid token a 404 means the account doesn't exist (or is closed).
-    if (res.status === 404) throw new LichessError('No Lichess player with that username, or the account is closed.', 'not-found');
+    if (res.status === 404)
+      throw new LichessError('No Lichess player with that username, or the account is closed.', 'not-found');
     if (res.status === 429) {
-      if (rateLimited++ < RATE_LIMIT_RETRIES) { await sleep(RATE_LIMIT_WAIT); continue; }
+      if (rateLimited++ < RATE_LIMIT_RETRIES) {
+        await sleep(RATE_LIMIT_WAIT);
+        continue;
+      }
       throw new LichessError('Lichess is limiting requests. Wait a few minutes and sync again.', 'rate-limit');
     }
-    if (res.status >= 500 && attempt < RETRY_DELAYS.length) { await sleep(RETRY_DELAYS[attempt++]); continue; }
+    if (res.status >= 500 && attempt < RETRY_DELAYS.length) {
+      await sleep(RETRY_DELAYS[attempt++]);
+      continue;
+    }
     throw new LichessError(`Lichess answered with an error (${res.status}).`, 'http');
   }
 }
@@ -91,7 +117,10 @@ async function open(url: string, o: StreamOpts): Promise<Response> {
  */
 export async function streamGames(rawName: string, o: StreamOpts, onGame: (g: LichessGame) => void): Promise<void> {
   if (!o.token.trim()) {
-    throw new LichessError('Lichess only lets you download games with a personal API token. Add one on the Import page (no scopes needed).', 'no-token');
+    throw new LichessError(
+      'Lichess only lets you download games with a personal API token. Add one on the Import page (no scopes needed).',
+      'no-token',
+    );
   }
   const username = normalizeUsername(rawName);
   const res = await open(gamesUrl(username, o.since), { ...o, token: o.token.trim() });
@@ -101,7 +130,8 @@ export async function streamGames(rawName: string, o: StreamOpts, onGame: (g: Li
     if (!text.trim()) return; // keep-alive blank lines
     try {
       const g = JSON.parse(text) as Partial<LichessGame>;
-      if (g && typeof g.id === 'string' && typeof g.pgn === 'string' && typeof g.createdAt === 'number') onGame(g as LichessGame);
+      if (g && typeof g.id === 'string' && typeof g.pgn === 'string' && typeof g.createdAt === 'number')
+        onGame(g as LichessGame);
       else o.onBad?.(text.slice(0, 80));
     } catch {
       o.onBad?.(text.slice(0, 80));
@@ -109,7 +139,10 @@ export async function streamGames(rawName: string, o: StreamOpts, onGame: (g: Li
   };
 
   try {
-    if (!res.body) { for (const l of (await res.text()).split('\n')) line(l); return; }
+    if (!res.body) {
+      for (const l of (await res.text()).split('\n')) line(l);
+      return;
+    }
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buf = '';
@@ -118,11 +151,17 @@ export async function streamGames(rawName: string, o: StreamOpts, onGame: (g: Li
       if (done) break;
       buf += decoder.decode(value, { stream: true });
       let nl: number;
-      while ((nl = buf.indexOf('\n')) >= 0) { line(buf.slice(0, nl)); buf = buf.slice(nl + 1); }
+      while ((nl = buf.indexOf('\n')) >= 0) {
+        line(buf.slice(0, nl));
+        buf = buf.slice(nl + 1);
+      }
     }
     line(buf + decoder.decode());
   } catch (e) {
     if (o.signal?.aborted || e instanceof LichessError) throw e;
-    throw new LichessError('The connection to Lichess dropped part-way. Games received so far are kept; sync again to continue.', 'network');
+    throw new LichessError(
+      'The connection to Lichess dropped part-way. Games received so far are kept; sync again to continue.',
+      'network',
+    );
   }
 }
