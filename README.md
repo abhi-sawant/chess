@@ -206,7 +206,7 @@ Puzzles load in small batches as you play, and the ones you have fetched are cac
   - **Export backup** downloads a `.jsonl` file with your usernames, games, engine reviews, annotations, puzzle rating,
     puzzle history and runs. It is written in pages, so even a very large library exports.
   - **Restore from backup** imports such a file (older `.json` backups still work).
-  - **Delete all games** and **Reset puzzle progress**.
+  - **Delete all games**, **Delete all reviews** (keeps games and annotations) and **Reset puzzle progress**.
 
 > Browser storage is lost if you clear site data or switch browsers, so keep a backup (or sign in to sync). Backup
 > files do **not** include the Chess.com and Lichess sync state: the next sync re-fetches all months.

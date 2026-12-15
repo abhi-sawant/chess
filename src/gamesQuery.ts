@@ -1,7 +1,7 @@
 import Dexie, { type Collection } from 'dexie';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { GameFact } from './db/gameFacts';
-import { db, type Game, type MyResult, type TimeClass } from './db/schema';
+import { db, type Game, type MyResult, type Platform, type TimeClass } from './db/schema';
 import { QUEUE_DAYS } from './ui/reviewQueue';
 
 /**
@@ -14,6 +14,7 @@ export interface GamesFilter {
   timeClass: TimeClass | 'all';
   result: MyResult | 'all';
   review: 'all' | 'reviewed' | 'unreviewed' | 'todo';
+  platform: Platform | 'all';
   search: string;
 }
 
@@ -25,9 +26,10 @@ type Facts = Collection<GameFact, string>;
 /** Newest-first facts matching the filter, narrowed by the best index and the rest while the cursor walks. */
 function matching(f: GamesFilter, cutoff?: string): Facts {
   const t = db.gameFacts;
-  const { timeClass: tc, result: res, review: rv } = f;
+  const { timeClass: tc, result: res, review: rv, platform: pf } = f;
   let c: Facts;
   let tcDone = false;
+  let pfDone = false;
   if (rv === 'todo') {
     // unreviewed losses from the QUEUE_DAYS before the newest game
     c = t.where('[reviewed+myResult+playedAt]').between([0, 'loss', cutoff ?? hi], [0, 'loss', hi], true, true);
@@ -37,6 +39,9 @@ function matching(f: GamesFilter, cutoff?: string): Facts {
       res !== 'all'
         ? t.where('[reviewed+myResult+playedAt]').between([r, res, lo], [r, res, hi])
         : t.where('[reviewed+playedAt]').between([r, lo], [r, hi]);
+  } else if (pf !== 'all' && tc === 'all' && res === 'all') {
+    c = t.where('[platform+playedAt]').between([pf, lo], [pf, hi]);
+    pfDone = true;
   } else if (tc !== 'all' && res !== 'all') {
     c = t.where('[timeClass+myResult+playedAt]').between([tc, res, lo], [tc, res, hi]);
     tcDone = true;
@@ -51,8 +56,12 @@ function matching(f: GamesFilter, cutoff?: string): Facts {
   c = c.reverse();
   const needle = f.search.trim().toLowerCase();
   const wantTc = tc !== 'all' && !tcDone && rv !== 'todo';
-  if (!wantTc && !needle) return c;
-  return c.filter((g) => (!wantTc || g.timeClass === tc) && (!needle || (g.q ?? '').includes(needle)));
+  const wantPf = pf !== 'all' && !pfDone;
+  if (!wantTc && !wantPf && !needle) return c;
+  return c.filter(
+    (g) =>
+      (!wantTc || g.timeClass === tc) && (!wantPf || g.platform === pf) && (!needle || (g.q ?? '').includes(needle)),
+  );
 }
 
 async function queueCutoff(): Promise<string | undefined> {
@@ -107,5 +116,8 @@ export function useOpeningCount(): number | undefined {
 
 /** Size of the "To review" queue. undefined while loading. */
 export function useReviewQueueCount(): number | undefined {
-  return useLiveQuery(() => countGames({ timeClass: 'all', result: 'all', review: 'todo', search: '' }), []);
+  return useLiveQuery(
+    () => countGames({ timeClass: 'all', result: 'all', review: 'todo', platform: 'all', search: '' }),
+    [],
+  );
 }

@@ -48,6 +48,7 @@ import MoveList from '../review/ui/MoveList';
 import RetryPanel, { type RetryState } from '../review/ui/RetryPanel';
 import ShortcutHelp from '../review/ui/ShortcutHelp';
 import Icon from '../ui/Icon';
+import { PLATFORM_LABEL } from '../ui/reviewQueue';
 import SummaryPanel from '../review/ui/SummaryPanel';
 import { soundForSan, useSounds } from '../review/ui/useSounds';
 
@@ -636,7 +637,7 @@ export default function Review() {
           </div>
           <p className="sub">
             <span className="eco">{game.opening.eco || '—'}</span>
-            {game.opening.name} · {game.result} · {game.timeControl} ·{' '}
+            {game.opening.name} · {game.result} · {game.timeControl} · {PLATFORM_LABEL[game.platform]} ·{' '}
             {new Date(game.playedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}
           </p>
         </div>

@@ -330,6 +330,22 @@ export class ChessDB extends Dexie {
           last = page[page.length - 1].id;
         }
       });
+    // additive: the Games page filters by platform
+    this.version(12).stores({
+      games: 'id',
+      gameFacts:
+        'id, playedAt, [platform+playedAt], [timeClass+playedAt], [myResult+playedAt], [timeClass+myResult+playedAt], [reviewed+playedAt], [reviewed+myResult+playedAt], [myResult+opening.family]',
+      imports: '++id, at',
+      settings: 'key',
+      reviews: 'gameId, createdAt, version',
+      annotations: 'gameId, updatedAt',
+      puzzleAttempts: '++id, puzzleId, at, mode, *themes, runId',
+      puzzleRuns: '++id, mode, at',
+      chesscomMonths: 'id, username',
+      chesscomStats: 'username',
+      syncMeta: 'id',
+      lichessSync: 'username',
+    });
   }
 }
 

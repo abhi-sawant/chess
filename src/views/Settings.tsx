@@ -82,6 +82,21 @@ export default function Settings() {
     await db.annotations.clear();
     setMsg('All games deleted.');
   }
+  async function clearAllReviews() {
+    const n = await db.reviews.count();
+    if (!n) {
+      setMsg('There are no saved reviews.');
+      return;
+    }
+    if (
+      !window.confirm(
+        `Delete all ${n.toLocaleString()} saved engine reviews from this browser${account ? " and from your account's cloud copy" : ''}? Your games and annotations stay. Reviewed games go back to unreviewed and need a new analysis. Export a backup first if you want to keep them.`,
+      )
+    )
+      return;
+    await clearReviews(db);
+    setMsg(`Deleted ${n.toLocaleString()} reviews.`);
+  }
   async function resetPuzzles() {
     if (
       !window.confirm(
@@ -247,6 +262,9 @@ export default function Settings() {
           />
           <button className="danger" onClick={() => void clearAll()} disabled={!gameCount}>
             Delete all games
+          </button>
+          <button className="danger" onClick={() => void clearAllReviews()} disabled={!gameCount}>
+            Delete all reviews
           </button>
           <button className="danger" onClick={() => void resetPuzzles()}>
             Reset puzzle progress

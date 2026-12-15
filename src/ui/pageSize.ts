@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 export const PAGE_SIZES = [5, 10, 25, 50, 75, 100];
 const KEY = 'chess-stats:page-size';
-const DEFAULT = 50;
+const DEFAULT = 10;
 
 function load(): number {
   try {

@@ -5,6 +5,7 @@ import { useGameFacts } from '../db/useGameFacts';
 import { applyFilters, openingTree, timeClassesByCount, type Filters } from '../stats';
 import { db } from '../db/schema';
 import Icon from '../ui/Icon';
+import { PLATFORM_LABEL } from '../ui/reviewQueue';
 
 const int = (n: number) => n.toLocaleString();
 const pct = (n: number) => `${n.toFixed(1)}%`;
@@ -278,6 +279,10 @@ export default function Openings() {
                         <td className="c-main" style={{ overflowWrap: 'anywhere' }}>
                           <i className={`side${g.myColor === 'black' ? ' b' : ''}`} />
                           {g.opponent}
+                          <span className="muted" style={{ fontSize: 12 }}>
+                            {' '}
+                            · {PLATFORM_LABEL[g.platform]}
+                          </span>
                         </td>
                         <td className="left c-end">
                           {g.myResult && <span className={`pill ${g.myResult}`}>{RESULT_LABEL[g.myResult]}</span>}

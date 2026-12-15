@@ -7,6 +7,25 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
 
+## 1.2.0 — 2026-12-15
+
+You can now filter the Games list by site, and every game shows which site it came from. Accuracy scores are a little
+higher and closer to Chess.com's.
+
+### Added
+
+- The Games list has a **Platform** filter (Chess.com, Lichess, PGN), which works together with the other filters.
+- Games show their site on the Overview cards, in the Openings game list and on the review page.
+- Settings has a **Delete all reviews** button. It removes your saved engine reviews and keeps your games and
+  annotations. Reviewed games go back to unreviewed, so you can run a fresh analysis.
+
+### Changed
+
+- The Games list now shows 10 rows per page by default (it was 50). If you picked a size before, it is kept.
+- Accuracy is calculated with a gentler curve, so new reviews score about 1 to 5 points higher, most on strong games.
+  This matches Chess.com's accuracy better. Reviews you already saved keep their old accuracy; run a review again to
+  update one.
+
 ## 1.1.0 — 2026-12-15
 
 Chess Stats now copes with libraries of tens of thousands of games, and the Overview keeps your Chess.com, Lichess and

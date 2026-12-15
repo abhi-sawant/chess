@@ -135,10 +135,11 @@ endings, opening tree.
 Ratings from Chess.com, Lichess and PGN are different pools: never merge them into one series. `ratingByPlatform`
 gives one series per site, and the Overview rating card draws one line per site. They are consumed by `views/Dashboard`, `Games` and `Openings`. Charts are hand-rolled d3 in
 `src/charts/`. `ui/reviewQueue.ts` defines the "To review" queue: unreviewed losses from the 30 days before the newest
-game. It feeds the sidebar badge, the Dashboard card and `Games?review=todo`. The Games table is paginated with `ui/Pagination.tsx` (sizes 5-100, default 50, remembered in `localStorage` key `chess-stats:page-size` by `ui/pageSize.ts`) and reads one page at a
+game. It feeds the sidebar badge, the Dashboard card and `Games?review=todo`. The Games table is paginated with `ui/Pagination.tsx` (sizes 5-100, default 10, remembered in `localStorage` key `chess-stats:page-size` by `ui/pageSize.ts`) and reads one page at a
 time from IndexedDB through `src/gamesQuery.ts`, never the whole library (plan for ~100k games). Every filter (time
-control, result, reviewed / not reviewed / To review) picks a compound index on `gameFacts` (newest first, count and
-offset come from the index); search is a substring test on the facts' `q` text while the cursor walks slim rows (the
+control, result, platform, reviewed / not reviewed / To review) picks a compound index on `gameFacts` (newest first, count and
+offset come from the index; the platform filter has its own `[platform+playedAt]` index, schema v12, used when it is the only
+filter and otherwise tested while the cursor walks); search is a substring test on the facts' `q` text while the cursor walks slim rows (the
 input is debounced). Only the page's ids are then loaded from `games`. The app shell's counts and the "To review" badge
 are index queries too (`useGamesCount`, `useReviewQueueCount`, `useOpeningCount`). There is no set of reviewed ids
 anywhere: read `GameFact.reviewed`. Whole-library stats (Dashboard, Openings) read `useGameFacts()` from

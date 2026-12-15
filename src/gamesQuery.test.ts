@@ -13,7 +13,7 @@ const T0 = Date.parse('2026-01-01T00:00:00Z');
 function game(i: number): Game {
   return {
     id: `g${String(i).padStart(4, '0')}`,
-    platform: 'chesscom',
+    platform: i % 13 < 6 ? 'chesscom' : i % 13 < 10 ? 'lichess' : 'other',
     playedAt: new Date(T0 + i * DAY).toISOString(),
     timeControl: '300',
     timeClass: CLASSES[i % 3],
@@ -32,6 +32,7 @@ const F = (f: Partial<GamesFilter> = {}): GamesFilter => ({
   timeClass: 'all',
   result: 'all',
   review: 'all',
+  platform: 'all',
   search: '',
   ...f,
 });
@@ -45,6 +46,7 @@ function expected(f: GamesFilter): Game[] {
   const needle = f.search.trim().toLowerCase();
   return games
     .filter((g) => f.timeClass === 'all' || g.timeClass === f.timeClass)
+    .filter((g) => f.platform === 'all' || g.platform === f.platform)
     .filter((g) => f.result === 'all' || g.myResult === f.result)
     .filter((g) => f.review === 'all' || (f.review === 'reviewed') === reviewed.has(g.id))
     .filter((g) => !needle || `${g.white} ${g.black} ${g.opening.name}`.toLowerCase().includes(needle))
@@ -67,6 +69,10 @@ describe('gamesQuery', () => {
     ['time control', { timeClass: 'blitz' }],
     ['result', { result: 'loss' }],
     ['time control and result', { timeClass: 'rapid', result: 'win' }],
+    ['platform', { platform: 'lichess' }],
+    ['platform with time control', { platform: 'chesscom', timeClass: 'blitz' }],
+    ['platform with result and search', { platform: 'other', result: 'loss', search: 'italian' }],
+    ['platform with reviewed', { platform: 'chesscom', review: 'reviewed' }],
     ['search', { search: 'sicilian' }],
     ['search and result', { search: 'opp3', result: 'draw' }],
     ['reviewed', { review: 'reviewed' }],

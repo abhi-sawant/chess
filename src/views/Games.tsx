@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type Game, type TimeClass } from '../db/schema';
+import { db, type Game, type Platform, type TimeClass } from '../db/schema';
 import BulkReviewDialog from '../review/BulkReviewDialog';
 import { useBulkReview } from '../review/bulkReview';
 import { allGameIds, countGames, pageGames, useGamesCount, type GamesFilter } from '../gamesQuery';
@@ -38,6 +38,7 @@ export default function Games() {
   const [dq, setDq] = useState(q); // the search the queries use, debounced so typing doesn't scan the library
   const [tc, setTc] = useState<TimeClass | 'all'>('all');
   const [result, setResult] = useState<'all' | 'win' | 'loss' | 'draw'>('all');
+  const [platform, setPlatform] = useState<Platform | 'all'>('all');
   const rv = (params.get('review') as ReviewFilter | null) ?? 'all';
   const [pageSize, setPageSize] = usePageSize();
   const [pageRaw, setPage] = useState(1);
@@ -48,7 +49,7 @@ export default function Games() {
   const allBox = useRef<HTMLInputElement>(null);
 
   // a selection only makes sense for the rows it was made on
-  useEffect(() => setSelected(new Set()), [dq, tc, result, rv]);
+  useEffect(() => setSelected(new Set()), [dq, tc, result, platform, rv]);
 
   useEffect(() => {
     if (q === dq) return;
@@ -72,7 +73,10 @@ export default function Games() {
     setParams(p, { replace: true });
   };
 
-  const filter = useMemo<GamesFilter>(() => ({ timeClass: tc, result, review: rv, search: dq }), [tc, result, rv, dq]);
+  const filter = useMemo<GamesFilter>(
+    () => ({ timeClass: tc, result, review: rv, platform, search: dq }),
+    [tc, result, rv, platform, dq],
+  );
   // The table reads one indexed page at a time (gamesQuery.ts); the library is never loaded whole.
   const total = useKept(useLiveQuery(() => countGames(filter), [filter]));
   const page = Math.min(pageRaw, Math.max(1, Math.ceil((total ?? 0) / pageSize)));
@@ -209,6 +213,22 @@ export default function Games() {
             <option value="win">Wins</option>
             <option value="loss">Losses</option>
             <option value="draw">Draws</option>
+          </select>
+          <select
+            className={`chip${platform !== 'all' ? ' on' : ''}`}
+            value={platform}
+            onChange={(e) => {
+              setPlatform(e.target.value as Platform | 'all');
+              setPage(1);
+            }}
+            aria-label="Platform"
+          >
+            <option value="all">All platforms</option>
+            {(Object.keys(PLATFORM_LABEL) as Platform[]).map((p) => (
+              <option key={p} value={p}>
+                {PLATFORM_LABEL[p]}
+              </option>
+            ))}
           </select>
           <span className="count">{count.toLocaleString()} games</span>
         </div>

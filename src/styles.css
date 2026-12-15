@@ -407,6 +407,18 @@ p {
   border-radius: 12px;
   color: var(--fg2);
 }
+/* an icon button that is a link looks like the real buttons */
+a.iconbtn {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  text-decoration: none;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
+}
+a.iconbtn:hover {
+  background: var(--sunken);
+}
 
 .pagehead {
   display: flex;
@@ -2920,9 +2932,6 @@ button.on {
 }
 
 /* account sync indicator (topbar) */
-.syncstat {
-  color: var(--muted);
-}
 .syncstat.syncing {
   color: var(--accent);
 }

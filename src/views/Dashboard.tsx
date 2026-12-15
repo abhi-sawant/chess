@@ -113,7 +113,7 @@ function ContinueCard({ mine, queue }: { mine: GameFact[]; queue: GameFact[] }) 
           <h3>Last review: vs {last.opponent}</h3>
           <p className="muted">
             {last.opening.name} · you {last.myResult === 'win' ? 'won' : last.myResult === 'loss' ? 'lost' : 'drew'} as{' '}
-            {last.myColor} · {shortDate(last.playedAt)}
+            {last.myColor} · {PLATFORM_LABEL[last.platform]} · {shortDate(last.playedAt)}
           </p>
           <div className="acc">
             <div>
@@ -166,7 +166,7 @@ function ContinueCard({ mine, queue }: { mine: GameFact[]; queue: GameFact[] }) 
         <div>
           <h3>Review your latest loss</h3>
           <p className="muted">
-            vs {todo.opponent} · {todo.opening.name} · {shortDate(todo.playedAt)}
+            vs {todo.opponent} · {todo.opening.name} · {PLATFORM_LABEL[todo.platform]} · {shortDate(todo.playedAt)}
           </p>
           <p className="muted" style={{ margin: '12px 0' }}>
             Stockfish finds the moves that cost you the game. It runs on this device; nothing is uploaded.
@@ -573,7 +573,7 @@ export default function Dashboard() {
                           {g.oppRating ? ` (${g.oppRating})` : ''}
                         </b>
                         <small>
-                          {g.opening.name} · as {g.myColor} · {shortDate(g.playedAt)}
+                          {g.opening.name} · as {g.myColor} · {PLATFORM_LABEL[g.platform]} · {shortDate(g.playedAt)}
                         </small>
                       </div>
                     </Link>
