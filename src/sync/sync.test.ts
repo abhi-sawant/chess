@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ChessDB, type Game } from '../db/schema';
-import type { PuzzleAttempt, PuzzleRun } from '../puzzles/types';
+import type { PuzzleAttempt } from '../puzzles/types';
 import type { StoredReview } from '../review/types';
 import { ApiError, type PullResult, type PushResult, type SyncApi, type WireItem } from './api';
 import { decode, encode } from './codec';
@@ -239,8 +239,8 @@ describe('runSync', () => {
       highest: 900,
       ms: 1,
       puzzles: [],
-    } as PuzzleRun);
-    const runId = (await a.puzzleRuns.add({
+    });
+    const runId = await a.puzzleRuns.add({
       mode: 'storm',
       at: '2026-01-01T00:00:00Z',
       score: 5,
@@ -250,7 +250,7 @@ describe('runSync', () => {
       highest: 1500,
       ms: 180000,
       puzzles: [],
-    } as PuzzleRun)) as number;
+    });
     const attempt: PuzzleAttempt = {
       puzzleId: 'p1',
       at: '2026-01-01T00:01:00Z',
@@ -264,7 +264,7 @@ describe('runSync', () => {
       firstMove: 'e2e4',
       runId,
     };
-    const attemptId = (await a.puzzleAttempts.add(attempt)) as number;
+    const attemptId = await a.puzzleAttempts.add(attempt);
     await a.settings.put({ key: 'puzzleRating', value: { rating: 1600, rd: 80, vol: 0.06, games: 30 } });
     await sync(a, server);
     await sync(b, server);

@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import EvalGraph from '../charts/EvalGraph';
 import MoveTimeChart from '../charts/MoveTimeChart';
@@ -37,11 +37,12 @@ import { bulkProgress, useBulkReview } from '../review/bulkReview';
 import { makeStoredReview, REVIEW_MULTIPV, REVIEW_VERSION, type Cls, type MoveReview } from '../review/types';
 import { useUiPrefs } from '../review/uiPrefs';
 import { useLiveEngine } from '../review/useLiveEngine';
-import { formatScore, moverPct, winPct } from '../review/winProbability';
+import { moverPct, winPct } from '../review/winProbability';
 import EnginePanel from '../review/ui/EnginePanel';
 import ExplorerPanel from '../review/ui/ExplorerPanel';
 import ExportMenu from '../review/ui/ExportMenu';
 import MoveCard from '../review/ui/MoveCard';
+import EvalBar from '../review/ui/EvalBar';
 import MoveList from '../review/ui/MoveList';
 import RetryPanel, { type RetryState } from '../review/ui/RetryPanel';
 import ShortcutHelp from '../review/ui/ShortcutHelp';
@@ -104,7 +105,6 @@ export default function Review() {
   const [tab, setTab] = useState<Tab>('review');
   const [graph, setGraph] = useState<'eval' | 'time'>('eval');
   const [liveOn, setLiveOn] = useState(false);
-  const lastBarRef = useRef(50);
   const [threat, setThreat] = useState(false);
   const [retry, setRetry] = useState<RetryState | null>(null);
   const [autoplay, setAutoplay] = useState(false);
@@ -258,9 +258,9 @@ export default function Review() {
   const attemptRetry = useCallback(
     async (uci: string) => {
       if (!retry || !retryMove) return;
-      let san = uci;
-      let after = '';
-      let mate = false;
+      let san: string;
+      let after: string;
+      let mate: boolean;
       try {
         const c = new Chess(retryMove.fenBefore);
         const mv = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
@@ -355,8 +355,7 @@ export default function Review() {
   const prevKey = [...keyPlies].reverse().find((p) => p < mainPly);
   const nextKey = keyPlies.find((p) => p > mainPly);
 
-  const keyRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
-  keyRef.current = (e: KeyboardEvent) => {
+  const onKey = useEffectEvent((e: KeyboardEvent) => {
     const tg = e.target as HTMLElement;
     if (tg.tagName === 'INPUT' || tg.tagName === 'SELECT' || tg.tagName === 'TEXTAREA' || e.ctrlKey || e.metaKey)
       return;
@@ -441,9 +440,9 @@ export default function Review() {
         break;
       default:
     }
-  };
+  });
   useEffect(() => {
-    const fn = (e: KeyboardEvent) => keyRef.current(e);
+    const fn = (e: KeyboardEvent) => onKey(e);
     window.addEventListener('keydown', fn);
     return () => window.removeEventListener('keydown', fn);
   }, []);
@@ -564,16 +563,7 @@ export default function Review() {
       : node.game && review
         ? review.scores[node.ply]
         : undefined;
-  const whiteWinRaw = retry
-    ? 50
-    : liveTop
-      ? winPct(liveTop)
-      : node.game && review
-        ? review.whiteWin[node.ply]
-        : undefined;
-  // while the engine is still starting on a new position, hold the bar where it was instead of snapping to 50%
-  if (whiteWinRaw !== undefined) lastBarRef.current = whiteWinRaw;
-  const evalBarWhite = Math.max(0, Math.min(100, whiteWinRaw ?? lastBarRef.current));
+  const whiteWin = retry ? 50 : liveTop ? winPct(liveTop) : node.game && review ? review.whiteWin[node.ply] : undefined;
 
   // ----- player bars
   const mat = material(boardFen);
@@ -665,23 +655,7 @@ export default function Review() {
         <div className="boardcol">
           {playerBar(topColor)}
           <div className="boardwrap">
-            {ui.evalBar && (
-              <div
-                className="evalbar"
-                title={
-                  scoreNow
-                    ? `Evaluation ${formatScore(scoreNow)}`
-                    : 'Run the review or turn on the engine to see evaluations'
-                }
-                style={{ flexDirection: orientation === 'black' ? 'column' : 'column-reverse' }}
-              >
-                <div style={{ height: `${evalBarWhite}%`, background: '#f4f4f4', transition: 'height .25s' }} />
-                <div style={{ flex: 1, background: '#2b2b2b' }} />
-                <span className="evaltxt" style={{ [orientation === 'black' ? 'top' : 'bottom']: 4, color: '#555' }}>
-                  {scoreNow ? formatScore(scoreNow) : ''}
-                </span>
-              </div>
-            )}
+            {ui.evalBar && <EvalBar whiteWin={whiteWin} score={scoreNow} orientation={orientation} />}
             <div style={{ flex: 1, minWidth: 0 }}>
               <Board
                 fen={boardFen}

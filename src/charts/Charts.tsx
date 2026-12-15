@@ -80,7 +80,7 @@ export function RatingChart({
           .tickSize(-(w - m.l - m.r))
           .tickFormat(d3.format(',')),
       )
-      .call((a) => grid(a as never, hero ? 'var(--hero-line)' : AXIS_LINE));
+      .call((a) => grid(a, hero ? 'var(--hero-line)' : AXIS_LINE));
     const gid = `rg${++gradId}`;
     const grad = svg
       .append('defs')
@@ -133,7 +133,7 @@ export function RatingChart({
       .style('stroke', ink)
       .attr('stroke-width', 2.5)
       .attr('display', 'none');
-    const bis = d3.bisector((r: { d: Date }) => r.d).center;
+    const bis = d3.bisector((r: { d: Date }) => r.d);
     const fd = d3.utcFormat('%-d %b %Y');
     svg
       .append('rect')
@@ -144,7 +144,7 @@ export function RatingChart({
       .attr('fill', 'transparent')
       .on('pointermove', (ev) => {
         const [px] = d3.pointer(ev);
-        const r = rows[bis(rows, x.invert(px))];
+        const r = rows[bis.center(rows, x.invert(px))];
         dot.attr('display', null).attr('cx', x(r.d)).attr('cy', y(r.v));
         showTip(el, x(r.d), y(r.v), [fd(r.d), `${label} rating ${r.v}`]);
       })

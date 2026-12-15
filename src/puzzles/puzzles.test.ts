@@ -236,7 +236,7 @@ describe('stats', () => {
     before?: number,
     after?: number,
   ): PuzzleAttempt => ({
-    puzzleId: `${day}${themes}`,
+    puzzleId: `${day}${themes.join()}`,
     at: `2026-01-${String(day).padStart(2, '0')}T10:00:00Z`,
     mode: 'rated',
     solved,
@@ -259,7 +259,7 @@ describe('stats', () => {
     expect(performance([{ puzzleRating: 1500, solved: true }])).toBe(1900);
   });
   it('splits themes into strengths and improvement areas', () => {
-    const as = [...Array(3)].flatMap((_, i) => [at(i + 1, true, ['fork']), at(i + 1, false, ['pin'])]);
+    const as = Array.from({ length: 3 }).flatMap((_, i) => [at(i + 1, true, ['fork']), at(i + 1, false, ['pin'])]);
     const st = themeStats(as);
     const { weak, strong } = strengths(st, 1500);
     expect(weak.map((s) => s.theme)).toEqual(['pin']);
@@ -321,15 +321,13 @@ describe('schema v4', () => {
   it('upgrades a version 3 database and keeps its games', async () => {
     const name = 'upgrade-test';
     const old = new Dexie(name);
-    old
-      .version(3)
-      .stores({
-        games: 'id, playedAt, platform, timeClass, myColor, importId',
-        imports: '++id, at',
-        settings: 'key',
-        reviews: 'gameId',
-        annotations: 'gameId',
-      });
+    old.version(3).stores({
+      games: 'id, playedAt, platform, timeClass, myColor, importId',
+      imports: '++id, at',
+      settings: 'key',
+      reviews: 'gameId',
+      annotations: 'gameId',
+    });
     await old.table('games').put({ id: 'g', playedAt: '2026-01-01' });
     old.close();
     const db = new ChessDB(name);

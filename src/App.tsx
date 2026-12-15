@@ -100,7 +100,7 @@ export default function App() {
   // A new page starts at the top; a #fragment (e.g. /settings#account) is scrolled to by the page itself.
   useEffect(() => {
     if (!loc.hash) window.scrollTo(0, 0);
-  }, [loc.pathname]);
+  }, [loc.pathname, loc.hash]);
 
   return (
     <div className="shell">

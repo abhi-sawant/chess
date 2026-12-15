@@ -1,5 +1,5 @@
 import { Chess } from 'chess.js';
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import {
   ExplorerAuthError,
   fetchLichessExplorer,
@@ -46,6 +46,12 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
   const key = `${source}|${fen}|${mineOnly}`;
   const remote = source !== 'mine';
 
+  // An effect event: `key` stands for the position, and `sans` is a new array on every move-tree change.
+  const load = useEffectEvent((signal: AbortSignal) =>
+    source === 'mine'
+      ? localExplorer(sans, mineOnly ? myColor : undefined)
+      : fetchLichessExplorer(source, fen, token || undefined, signal),
+  );
   useEffect(() => {
     if (remote && !enabled) {
       setRes(null);
@@ -53,11 +59,7 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
     }
     const ctrl = new AbortController();
     setRes({ key });
-    const p =
-      source === 'mine'
-        ? localExplorer(sans, mineOnly ? myColor : undefined)
-        : fetchLichessExplorer(source, fen, token || undefined, ctrl.signal);
-    p.then(
+    load(ctrl.signal).then(
       (data) => {
         if (!ctrl.signal.aborted) setRes({ key, data });
       },
@@ -66,7 +68,7 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
       },
     );
     return () => ctrl.abort();
-  }, [key, enabled, token]);
+  }, [key, remote, enabled, token]);
 
   const play = (san: string) => {
     try {

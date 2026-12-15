@@ -78,7 +78,7 @@ export default function FirstSyncDialog() {
             <h2 id="fsync-title">
               {fs.finishedAt ? 'Your data is on this browser' : 'Bringing your data to this browser'}
             </h2>
-            <small>{account!.email}</small>
+            <small>{account.email}</small>
           </div>
         </div>
 

@@ -1,5 +1,5 @@
 import { Chess, type Square } from 'chess.js';
-import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import type { Shape } from '../db/schema';
 import { CLS_STYLE } from './clsStyle';
 import type { Cls } from './types';
@@ -8,7 +8,7 @@ import type { Cls } from './types';
 const GLYPH: Record<string, string> = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟︎' };
 const PIECE_FONT = '"Segoe UI Symbol","Noto Sans Symbols 2","Apple Symbols",serif';
 
-export const BRUSH: Record<Shape['brush'], string> = {
+const BRUSH: Record<Shape['brush'], string> = {
   green: '#15781b',
   red: '#882020',
   blue: '#003088',
@@ -139,8 +139,7 @@ export default function Board({
   }, [fen]);
 
   // native listener so the page doesn't scroll while stepping through moves
-  const wheelRef = useRef(onWheelStep);
-  wheelRef.current = onWheelStep;
+  const wheelStep = useEffectEvent((dir: 1 | -1) => onWheelStep?.(dir));
   const hasWheel = Boolean(onWheelStep);
   useEffect(() => {
     const el = svgRef.current;
@@ -151,7 +150,7 @@ export default function Board({
       const now = performance.now();
       if (Math.abs(e.deltaY) < 4 || now - last < 90) return;
       last = now;
-      wheelRef.current?.(e.deltaY > 0 ? 1 : -1);
+      wheelStep(e.deltaY > 0 ? 1 : -1);
     };
     el.addEventListener('wheel', fn, { passive: false });
     return () => el.removeEventListener('wheel', fn);

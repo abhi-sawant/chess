@@ -22,7 +22,7 @@ export interface Puzzle {
 }
 
 /** Training angle: everything, one theme, one opening family, or puzzles from my games. */
-export type Angle = 'mix' | 'mine' | `opening:${string}` | string;
+export type Angle = 'mix' | 'mine' | `opening:${string}` | (string & {});
 
 export type PuzzleMode = 'rated' | 'casual' | 'storm' | 'streak' | 'rush' | 'mine' | 'daily';
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { loadPrefs } from '../../engine/prefs';
 import Board, { type BoardArrow } from '../../review/Board';
@@ -40,6 +40,8 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
   const [done, setDone] = useState<PuzzleAttempt>();
   const [last, setLast] = useState<MoveResult>();
   const [hint, setHint] = useState(0);
+  /** a hint or the solution was used on this puzzle, so it does not count as solved */
+  const [hinted, setHinted] = useState(false);
   const [viewIdx, setViewIdx] = useState(-1);
   const [engineOn, setEngineOn] = useState(false);
   const [vote, setVote] = useState<1 | -1>();
@@ -47,9 +49,8 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
 
   const seen = useRef<Set<string> | null>(null);
   const recorded = useRef<string | null>(null);
-  const hinted = useRef(false);
   const started = useRef(0);
-  const rand = useMemo(() => rng32(Date.now() & 0x7fffffff), []);
+  const [rand] = useState(() => rng32(Date.now() & 0x7fffffff));
 
   const isMine = angle === 'mine';
   const mode: PuzzleMode = fixedMode ?? (isMine ? 'mine' : prefs.rated ? 'rated' : 'casual');
@@ -58,7 +59,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
   // ---- choosing the next puzzle
   const next = useCallback(async () => {
     if (fixed) {
-      navigate('/puzzles');
+      void navigate('/puzzles');
       return;
     }
     setError('');
@@ -88,37 +89,41 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
   const readyKey = fixed
     ? fixed.id
     : `${angle}|${isMine ? mine !== undefined : Boolean(meta)}|${profile !== undefined}`;
-  useEffect(() => {
+  // An effect event, so a new rating or preference does not swap the puzzle being solved.
+  const loadFirst = useEffectEvent(() => {
     if (fixed) {
       setPuzzle(fixed);
       return;
     }
     setPuzzle(undefined);
     if ((isMine ? mine : meta) && profile) void next();
+  });
+  useEffect(() => {
+    loadFirst();
   }, [readyKey]);
 
   // reset per puzzle
   useEffect(() => {
     recorded.current = null;
-    hinted.current = false;
     started.current = 0;
     setDone(undefined);
     setLast(undefined);
     setHint(0);
+    setHinted(false);
     setViewIdx(-1);
     setEngineOn(false);
     setVote(undefined);
   }, [puzzle]);
 
   const record = useCallback(
-    async (p: Puzzle, solved: boolean) => {
+    async (p: Puzzle, solved: boolean, usedHint: boolean) => {
       if (recorded.current === p.id) return;
       recorded.current = p.id;
       seen.current?.add(p.id);
       const a = await recordSolve(p, {
         mode,
         solved,
-        hinted: hinted.current,
+        hinted: usedHint,
         ms: started.current ? performance.now() - started.current : 0,
       });
       setDone(a);
@@ -130,10 +135,10 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
     (r: MoveResult, s: SolveState) => {
       setLast(r);
       setHint(0);
-      if (r === 'wrong') void record(s.puzzle, false);
-      if (r === 'solved') void record(s.puzzle, !s.failed && !hinted.current);
+      if (r === 'wrong') void record(s.puzzle, false, hinted);
+      if (r === 'solved') void record(s.puzzle, !s.failed && !hinted, hinted);
     },
-    [record],
+    [record, hinted],
   );
 
   const solver = useSolver(puzzle, { sounds: prefs.sounds, onResult });
@@ -143,7 +148,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
   }, [st]);
 
   const finished = st?.status === 'solved';
-  const clean = finished && !st.failed && !hinted.current;
+  const clean = finished && !st.failed && !hinted;
   const line = useMemo(() => (puzzle && finished ? solutionFens(puzzle) : []), [puzzle, finished]);
   useEffect(() => {
     if (finished) setViewIdx(line.length - 1);
@@ -161,12 +166,12 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
     if (r === 'wrong') showFlash(uci);
   };
   const doHint = () => {
-    hinted.current = true;
+    setHinted(true);
     setHint((h) => Math.min(2, h + 1));
   };
   const doSolution = () => {
-    hinted.current = true;
-    if (puzzle) void record(puzzle, false);
+    setHinted(true);
+    if (puzzle) void record(puzzle, false, true);
     solver.giveUp();
   };
 

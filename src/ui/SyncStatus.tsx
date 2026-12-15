@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { useAccount } from '../sync/account';
 import { downloadFraction } from '../sync/eta';
 import { showFirstSync, useSyncStatus } from '../sync/scheduler';
-import { timeAgo } from './AccountCard';
+import { timeAgo } from './timeAgo';
 import Icon from './Icon';
 
 /** Small topbar indicator, shown only when signed in to sync. Links to the account settings. */

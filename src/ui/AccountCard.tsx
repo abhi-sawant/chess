@@ -3,6 +3,7 @@ import { useAccount } from '../sync/account';
 import { api, ApiError, type Me } from '../sync/api';
 import { deleteAccount, signIn, signOut, syncNow, useSyncStatus, wipeCloud } from '../sync/scheduler';
 import Icon from './Icon';
+import { timeAgo } from './timeAgo';
 
 const KIND_LABEL: Record<string, [string, string]> = {
   game: ['game', 'games'],
@@ -11,15 +12,6 @@ const KIND_LABEL: Record<string, [string, string]> = {
   puzzleAttempt: ['puzzle result', 'puzzle results'],
   puzzleRun: ['puzzle run', 'puzzle runs'],
 };
-
-export function timeAgo(iso?: string): string {
-  if (!iso) return 'never';
-  const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
-  if (s < 45) return 'just now';
-  if (s < 3600) return `${Math.round(s / 60)} min ago`;
-  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
-  return new Date(iso).toLocaleDateString();
-}
 
 /** Settings card: optional account for backing up and syncing data across browsers. */
 export default function AccountCard() {
@@ -215,7 +207,7 @@ function SignedIn({ email, token }: { email: string; token: string }) {
           <b>Cloud copy</b>
           <small>
             {me
-              ? `${kinds.length ? kinds.map(([k, v]) => `${v!.toLocaleString()} ${KIND_LABEL[k][v === 1 ? 0 : 1]}`).join(' · ') : 'Empty'}`
+              ? `${kinds.length ? kinds.map(([k, v]) => `${v.toLocaleString()} ${KIND_LABEL[k][v === 1 ? 0 : 1]}`).join(' · ') : 'Empty'}`
               : '…'}
           </small>
         </div>

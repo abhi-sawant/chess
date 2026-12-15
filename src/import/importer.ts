@@ -42,7 +42,7 @@ export async function runImport(input: string | Extracted, opts: ImportOptions):
     unmatched: 0,
     rows: [],
   };
-  const importId = (await db.imports.add(log)) as number;
+  const importId = await db.imports.add(log);
 
   for (let i = 0; i < items.length; i += CHUNK) {
     const batch: { game: Game; label: string }[] = [];

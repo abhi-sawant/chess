@@ -80,7 +80,7 @@ function reviewAdapter(db: ChessDB): Adapter<StoredReview> {
     async stamps() {
       const m = new Map<string, string>();
       await db.reviews.orderBy('createdAt').eachKey((k, c) => {
-        m.set(c.primaryKey as string, String(k));
+        m.set(c.primaryKey, k as string);
       });
       return m;
     },
@@ -115,7 +115,7 @@ function annotationAdapter(db: ChessDB): Adapter<Annotation> {
     async stamps() {
       const m = new Map<string, string>();
       await db.annotations.orderBy('updatedAt').eachKey((k, c) => {
-        m.set(c.primaryKey as string, String(k));
+        m.set(c.primaryKey, k as string);
       });
       return m;
     },

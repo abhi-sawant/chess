@@ -156,7 +156,7 @@ export function createBulkRunner(deps: BulkDeps) {
 
   return {
     getState: () => state,
-    subscribe(fn: () => void) {
+    subscribe: (fn: () => void) => {
       subs.add(fn);
       return () => {
         subs.delete(fn);

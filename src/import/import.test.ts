@@ -85,7 +85,7 @@ describe('real data', () => {
     expect(again.added).toBe(0);
 
     const before = await db.games.count();
-    const firstPgn = (Object.values(JSON.parse(text))[0] as { games: { pgn: string }[] }).games[0].pgn;
+    const firstPgn = Object.values(JSON.parse(text) as Record<string, { games: { pgn: string }[] }>)[0].games[0].pgn;
     const single = await runImport(firstPgn, { source: 'paste', usernames });
     expect(single.added).toBe(0);
     expect(await db.games.count()).toBe(before);

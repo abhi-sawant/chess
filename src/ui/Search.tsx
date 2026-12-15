@@ -58,7 +58,7 @@ export default function Search() {
   }, [games, q]);
 
   const go = (h: Hit) => {
-    nav(h.to);
+    void nav(h.to);
     setQ('');
     setOpen(false);
     ref.current?.blur();

@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { db } from '../../db/schema';
 import { uciToSan } from '../../review/buildReview';
 import { soundForSan, useSounds } from '../../review/ui/useSounds';
@@ -71,12 +71,17 @@ export function useSolver(
   const [state, setState] = useState<SolveState>();
   const soundFn = useSounds(o.sounds);
   const soundRef = useRef(soundFn);
-  soundRef.current = soundFn;
   const sound = useCallback((k: Parameters<typeof soundFn>[0]) => soundRef.current(k), []);
   const onResult = useRef(o.onResult);
-  onResult.current = o.onResult;
   const stateRef = useRef(state);
-  stateRef.current = state;
+  // Latest values for the stable callbacks and timers below.
+  useLayoutEffect(() => {
+    soundRef.current = soundFn;
+    onResult.current = o.onResult;
+  });
+  useLayoutEffect(() => {
+    stateRef.current = state;
+  }, [state]);
   const timer = useRef<number>(undefined);
   const setupDelay = o.setupDelay ?? 500;
   const replyDelay = o.replyDelay ?? 350;

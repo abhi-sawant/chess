@@ -3,7 +3,7 @@ import { db, type Game } from '../db/schema';
 
 /** Ids of games that have a stored engine review. undefined while loading. */
 export function useReviewedIds(): Set<string> | undefined {
-  return useLiveQuery(async () => new Set((await db.reviews.toCollection().primaryKeys()) as string[]), []);
+  return useLiveQuery(async () => new Set(await db.reviews.toCollection().primaryKeys()), []);
 }
 
 export const QUEUE_DAYS = 30;

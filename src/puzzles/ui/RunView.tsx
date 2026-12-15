@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Board from '../../review/Board';
 import Icon, { type IconName } from '../../ui/Icon';
@@ -60,7 +60,7 @@ export default function RunView({ kind }: { kind: RunKind }) {
   const prefetch = useRef(new Map<number, Promise<Puzzle | undefined>>());
   const attempts = useRef<PuzzleAttempt[]>([]);
   const shownAt = useRef(0);
-  const rand = useMemo(() => rng32(Date.now() & 0x7fffffff), []);
+  const [rand] = useState(() => rng32(Date.now() & 0x7fffffff));
   const seen = useRef<Set<string>>(new Set());
 
   const dispatch = useCallback((e: RunEvent) => {

@@ -29,7 +29,7 @@ export async function downloadEngine(
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    chunks.push(value as Uint8Array<ArrayBuffer>);
+    chunks.push(value);
     loaded += value.length;
     onProgress(loaded, total || loaded);
   }

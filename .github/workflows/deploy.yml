@@ -1,7 +1,7 @@
 name: Deploy
 
 # Ships master to the MilesWeb cPanel host over FTPS:
-# - web: tests and builds the app, uploads dist/ to the docroot of chess.slowatcoding.com.
+# - web: lints, tests and builds the app, uploads dist/ to the docroot of chess.slowatcoding.com.
 # - backend: tests the PHP API (backend-test.yml), uploads backend/ to the folder of api.chess.slowatcoding.com
 #   (the one that holds public/, src/, config/; see backend/SETUP.md section 4.6).
 # Each part runs only when a push touches it. A manual run (Actions → Deploy → Run workflow) picks the parts.
@@ -111,6 +111,11 @@ jobs:
 
       # postinstall copies the Stockfish builds into public/engines/.
       - run: npm ci
+
+      # Quick checks first, so a style or lint error fails before the slow tests.
+      - run: npm run format:check
+
+      - run: npm run lint
 
       # Includes the full games-data.json import (about 100 s).
       - run: npm test

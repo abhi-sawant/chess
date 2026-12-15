@@ -34,7 +34,9 @@ references. Keep UI changes consistent with them.
 ```
 npm install              # postinstall copies Stockfish builds into public/engines/
 npm run dev              # http://localhost:5173 (also the "chess-stats" config in .claude/launch.json)
-npm run build            # tsc --noEmit && vite build  (tsc is the only type/lint check)
+npm run build            # tsc --noEmit && vite build
+npm run lint             # eslint, warnings fail (lint:fix applies the automatic fixes)
+npm run format           # prettier --write . (format:check only reports)
 npm run preview          # serve dist/ with the COOP/COEP headers
 npm test                 # vitest run; includes a full import of games-data.json (~100 s)
 npx vitest run src/review/review.test.ts          # one file
@@ -56,6 +58,17 @@ Tests run in the `node` environment (`src/**/*.test.ts` only, no component tests
 `fake-indexeddb/auto` and reads `games-data.json` from the repo root (a large real Chess.com bulk export used as a
 fixture), so run vitest from the repo root. Other tests inject fakes (a fake `Analyser` engine, a fake `fetch` for the
 Chess.com client, injectable deps for the bulk-review runner) instead of real Stockfish or network.
+
+Formatting and linting: run `npm run format` and `npm run lint` before finishing a change: `deploy.yml`
+runs `format:check` and `lint` before the tests, and a failure stops the web deploy.
+- Prettier (`.prettierrc.json`): 120 columns, single quotes. `.prettierignore` skips Markdown, `public/` and
+  generated JSON.
+- ESLint (`eslint.config.js`, flat config): type-aware typescript-eslint, React hooks and React refresh rules. Prefix
+  a deliberately unused name with `_`. Fix a finding rather than disabling it. Don't read or write refs during render:
+  use `useEffectEvent` for the latest values inside an effect, or a layout effect that updates the ref.
+- Two TypeScript versions are installed on purpose. `tsc` is TypeScript 7 (`@typescript/native`). The `typescript`
+  package is an alias for TypeScript 6 (`@typescript/typescript6`), because typescript-eslint needs the JavaScript API
+  that 7 does not have. Go back to a single `typescript` once typescript-eslint supports 7.
 
 `scripts/build-puzzles.ts` uses `zlib.createZstdDecompress`, so it needs a Node version with built-in zstd (the repo is
 developed on Node 26).
@@ -145,8 +158,8 @@ Other review modules:
 - `explorer.ts` is the lichess explorer/tablebase client plus a "mine" explorer built from the user's own games.
 - `retry.ts` drives "Learn from your mistakes". `clocks.ts` parses `%clk`. `pgnExport.ts` writes annotated PGN.
   `lines.ts` formats PVs.
-- `ui/` holds the review sub-panels. Move sounds are synthesized with WebAudio (`ui/useSounds.ts`), so there are no
-  audio files.
+- `ui/` holds the review sub-panels. `EvalBar.tsx` holds its last value while the engine starts on a new position.
+  Move sounds are synthesized with WebAudio (`ui/useSounds.ts`), so there are no audio files.
 - Analysis code depends on the `Analyser` interface, so tests use a fake engine instead of Stockfish.
 
 **Puzzles: `src/puzzles/`.** A lichess-style trainer over the CC0 lichess puzzle database (all ~5.6M puzzles).
