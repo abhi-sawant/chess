@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { loadPrefs } from '../../engine/prefs';
 import Board, { type BoardArrow } from '../../review/Board';
 import { useLiveEngine } from '../../review/useLiveEngine';
@@ -212,9 +214,9 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
           Review some games first. Every mistake, miss and blunder you make becomes a puzzle here.
         </p>
         <div className="row">
-          <Link className="btnlink primary" to="/games">
-            Go to games
-          </Link>
+          <Button asChild>
+            <Link to="/games">Go to games</Link>
+          </Button>
         </div>
       </section>
     );
@@ -241,30 +243,42 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
         />
         {finished && line.length > 0 && (
           <div className="row controls">
-            <button onClick={() => setViewIdx(0)} disabled={viewIdx <= 0} aria-label="First move">
+            <Button
+              className="px-2.5 @max-[500px]:px-0"
+              variant="outline"
+              onClick={() => setViewIdx(0)}
+              disabled={viewIdx <= 0}
+              aria-label="First move"
+            >
               <Icon name="first" />
-            </button>
-            <button
+            </Button>
+            <Button
+              className="px-2.5 @max-[500px]:px-0"
+              variant="outline"
               onClick={() => setViewIdx((i) => Math.max(0, i - 1))}
               disabled={viewIdx <= 0}
               aria-label="Previous move"
             >
               <Icon name="prev" />
-            </button>
-            <button
+            </Button>
+            <Button
+              className="px-2.5 @max-[500px]:px-0"
+              variant="outline"
               onClick={() => setViewIdx((i) => Math.min(line.length - 1, i + 1))}
               disabled={viewIdx >= line.length - 1}
               aria-label="Next move"
             >
               <Icon name="next" />
-            </button>
-            <button
+            </Button>
+            <Button
+              className="px-2.5 @max-[500px]:px-0"
+              variant="outline"
               onClick={() => setViewIdx(line.length - 1)}
               disabled={viewIdx >= line.length - 1}
               aria-label="Last move"
             >
               <Icon name="last" />
-            </button>
+            </Button>
           </div>
         )}
       </div>
@@ -297,10 +311,10 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                 )}
               </div>
               <div className="row" style={{ marginTop: 12 }}>
-                <button className="primary" onClick={() => void next()}>
+                <Button onClick={() => void next()}>
                   {fixed ? 'More puzzles' : 'Next puzzle'}
                   <Icon name="next" />
-                </button>
+                </Button>
                 <button className={engineOn ? 'on' : ''} onClick={() => setEngineOn((v) => !v)}>
                   <Icon name="cpu" />
                   {engineOn ? 'Hide engine' : 'Engine'}
@@ -333,13 +347,11 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                 </div>
               </div>
               <div className="row" style={{ marginTop: 12 }}>
-                <button className="primary" onClick={solver.retry}>
-                  Try again
-                </button>
-                <button onClick={doSolution}>
+                <Button onClick={solver.retry}>Try again</Button>
+                <Button variant="outline" onClick={doSolution}>
                   <Icon name="eye" />
                   View solution
-                </button>
+                </Button>
               </div>
             </>
           ) : (
@@ -354,14 +366,14 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                 </div>
               </div>
               <div className="row" style={{ marginTop: 12 }}>
-                <button onClick={doHint} disabled={hint >= 2}>
+                <Button variant="outline" onClick={doHint} disabled={hint >= 2}>
                   <Icon name="bulb" />
                   {hint ? 'More help' : 'Hint'}
-                </button>
-                <button onClick={doSolution}>
+                </Button>
+                <Button variant="outline" onClick={doSolution}>
                   <Icon name="eye" />
                   View solution
-                </button>
+                </Button>
               </div>
             </>
           )}
@@ -406,9 +418,9 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                       : 'Casual, unrated'}
                 </p>
               </div>
-              <Link to="/puzzles/themes" className="btnlink">
-                Change
-              </Link>
+              <Button asChild variant="outline">
+                <Link to="/puzzles/themes">Change</Link>
+              </Button>
             </div>
             {!isMine && (
               <>
@@ -457,10 +469,9 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                     <b>Rated</b>
                     <small>Solved puzzles change your puzzle rating</small>
                   </div>
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={prefs.rated}
-                    onChange={(e) => setPrefs({ rated: e.target.checked })}
+                    onCheckedChange={(v) => setPrefs({ rated: v === true })}
                     aria-label="Rated"
                   />
                 </div>
@@ -471,10 +482,9 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                 <b>Jump to next puzzle</b>
                 <small>Right after a clean solve</small>
               </div>
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={prefs.autoNext}
-                onChange={(e) => setPrefs({ autoNext: e.target.checked })}
+                onCheckedChange={(v) => setPrefs({ autoNext: v === true })}
                 aria-label="Jump to next puzzle"
               />
             </div>
@@ -482,10 +492,9 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
               <div>
                 <b>Sounds</b>
               </div>
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={prefs.sounds}
-                onChange={(e) => setPrefs({ sounds: e.target.checked })}
+                onCheckedChange={(v) => setPrefs({ sounds: v === true })}
                 aria-label="Sounds"
               />
             </div>
@@ -579,16 +588,20 @@ function PuzzleInfo({
       )}
       <div className="row" style={{ marginTop: 10 }}>
         {puzzle.gameUrl && (
-          <a className="btnlink" href={puzzle.gameUrl} target="_blank" rel="noreferrer noopener">
-            <Icon name="ext" />
-            Source game on lichess
-          </a>
+          <Button asChild variant="outline">
+            <a href={puzzle.gameUrl} target="_blank" rel="noreferrer noopener">
+              <Icon name="ext" />
+              Source game on lichess
+            </a>
+          </Button>
         )}
         {puzzle.gameId && (
-          <Link className="btnlink" to={`/game/${puzzle.gameId}/review?ply=${(puzzle.ply ?? 1) - 1}`}>
-            <Icon name="review" />
-            Open in review
-          </Link>
+          <Button asChild variant="outline">
+            <Link to={`/game/${puzzle.gameId}/review?ply=${(puzzle.ply ?? 1) - 1}`}>
+              <Icon name="review" />
+              Open in review
+            </Link>
+          </Button>
         )}
       </div>
     </section>

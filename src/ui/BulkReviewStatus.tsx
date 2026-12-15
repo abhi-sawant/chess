@@ -5,6 +5,7 @@ import { db } from '../db/schema';
 import type { EngineId } from '../engine/engines';
 import { bulkProgress, bulkReview, useBulkReview, useSavedBulkQueue } from '../review/bulkReview';
 import Icon from './Icon';
+import { Button } from '@/components/ui/button';
 
 function etaText(ms: number): string {
   const min = Math.round(ms / 60_000);
@@ -60,17 +61,22 @@ export default function BulkReviewStatus() {
     };
     return (
       <div className="bulkstat">
-        <button onClick={() => void resume()} title="Continue the bulk review that was interrupted">
+        <Button
+          variant="outline"
+          className="h-10 rounded-xl"
+          onClick={() => void resume()}
+          title="Continue the bulk review that was interrupted"
+        >
           <Icon name="cpu" />
           <span>Resume review · {saved.ids.length.toLocaleString()} left</span>
-        </button>
-        <button
-          className="link"
+        </Button>
+        <Button
+          variant="link"
           aria-label="Discard the unfinished review"
           onClick={() => void db.settings.delete('bulkQueue')}
         >
           ✕
-        </button>
+        </Button>
       </div>
     );
   }
@@ -92,7 +98,9 @@ export default function BulkReviewStatus() {
 
   return (
     <div className="bulkstat" ref={ref}>
-      <button
+      <Button
+        variant="outline"
+        className="h-10 rounded-xl"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="dialog"
@@ -105,7 +113,7 @@ export default function BulkReviewStatus() {
             <i style={{ width: `${pct}%` }} />
           </span>
         )}
-      </button>
+      </Button>
       {open && (
         <div className="pop" role="dialog" aria-label="Bulk review">
           <b>
@@ -153,22 +161,25 @@ export default function BulkReviewStatus() {
           )}
           <div className="row" style={{ justifyContent: 'flex-end' }}>
             {running ? (
-              <button onClick={() => bulkReview().cancel()} disabled={s.status === 'cancelling'}>
+              <Button variant="outline" onClick={() => bulkReview().cancel()} disabled={s.status === 'cancelling'}>
                 Stop
-              </button>
+              </Button>
             ) : (
               <>
-                <Link className="btnlink" to="/games?review=reviewed" onClick={() => setOpen(false)}>
-                  Reviewed games
-                </Link>
-                <button
+                <Button asChild variant="outline">
+                  <Link to="/games?review=reviewed" onClick={() => setOpen(false)}>
+                    Reviewed games
+                  </Link>
+                </Button>
+                <Button
+                  variant="outline"
                   onClick={() => {
                     bulkReview().dismiss();
                     setOpen(false);
                   }}
                 >
                   Dismiss
-                </button>
+                </Button>
               </>
             )}
           </div>

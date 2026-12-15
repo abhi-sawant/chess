@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { useState } from 'react';
 
 interface Props {
@@ -35,21 +36,26 @@ export default function ExportMenu({ fen, buildPgn, fileName, gameUrl }: Props) 
     <section className="card">
       <h2>Share &amp; export</h2>
       <div className="row">
-        <button onClick={() => void copy(fen, 'FEN')}>Copy FEN</button>
-        <button onClick={() => void copy(buildPgn(), 'PGN')}>Copy annotated PGN</button>
-        <button onClick={download}>Download PGN</button>
-        <a
-          className="btnlink"
-          href={`https://lichess.org/analysis/standard/${fen.replace(/ /g, '_')}`}
-          target="_blank"
-          rel="noreferrer"
-        >
-          Open position on lichess ↗
-        </a>
-        {gameUrl && (
-          <a className="btnlink" href={gameUrl} target="_blank" rel="noreferrer">
-            Original game ↗
+        <Button variant="outline" onClick={() => void copy(fen, 'FEN')}>
+          Copy FEN
+        </Button>
+        <Button variant="outline" onClick={() => void copy(buildPgn(), 'PGN')}>
+          Copy annotated PGN
+        </Button>
+        <Button variant="outline" onClick={download}>
+          Download PGN
+        </Button>
+        <Button asChild variant="outline">
+          <a href={`https://lichess.org/analysis/standard/${fen.replace(/ /g, '_')}`} target="_blank" rel="noreferrer">
+            Open position on lichess ↗
           </a>
+        </Button>
+        {gameUrl && (
+          <Button asChild variant="outline">
+            <a href={gameUrl} target="_blank" rel="noreferrer">
+              Original game ↗
+            </a>
+          </Button>
         )}
       </div>
       <input className="fenbox" readOnly value={fen} onFocus={(e) => e.currentTarget.select()} aria-label="FEN" />

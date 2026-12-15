@@ -4,6 +4,9 @@ import type { EngineId } from '../engine/engines';
 import { DEPTHS, loadPrefs, savePrefs, type ReviewPrefs } from '../engine/prefs';
 import { bulkReview, defaultPoolSize, useBulkReview } from './bulkReview';
 import EnginePicker from './EnginePicker';
+import { Button } from '@/components/ui/button';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Checkbox } from '@/components/ui/checkbox';
 
 /** very rough seconds per position at each depth (MultiPV 3, one single-thread engine) */
 const SEC_PER_POS: Record<number, number> = { 12: 0.15, 14: 0.3, 16: 0.6, 18: 1.2, 20: 2.5 };
@@ -127,9 +130,9 @@ export default function BulkReviewDialog({ ids, onClose, onQueued }: Props) {
           <h2 id="bulk-title" style={{ margin: 0 }}>
             Review {ids.length.toLocaleString()} game{ids.length === 1 ? '' : 's'}
           </h2>
-          <button className="link" onClick={onClose} aria-label="Close">
+          <Button variant="link" onClick={onClose} aria-label="Close">
             ✕
-          </button>
+          </Button>
         </div>
         <p className="muted" style={{ margin: 0 }}>
           Games are analysed one after another with Stockfish 19 on your device and saved as they finish. You can keep
@@ -146,25 +149,25 @@ export default function BulkReviewDialog({ ids, onClose, onQueued }: Props) {
             <EnginePicker value={prefs.engine} onChange={setEngine} disabled={busy} />
             <label className="row">
               Depth
-              <select
+              <NativeSelect
                 value={prefs.depth}
                 disabled={busy}
                 onChange={(e) => updatePrefs({ ...prefs, depth: Number(e.target.value) })}
               >
                 {DEPTHS.map((d) => (
-                  <option key={d} value={d}>
+                  <NativeSelectOption key={d} value={d}>
                     {d}
                     {d === 16 ? ' (balanced)' : d <= 12 ? ' (fast)' : d >= 20 ? ' (slow)' : ''}
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
           </>
         )}
 
         {already > 0 && (
           <label className="row" style={{ gap: 8 }}>
-            <input type="checkbox" checked={rerun} onChange={(e) => setRerun(e.target.checked)} disabled={busy} />
+            <Checkbox checked={rerun} onCheckedChange={(v) => setRerun(v === true)} disabled={busy} />
             <span>
               Re-run the {already.toLocaleString()} already reviewed <span className="muted">(otherwise skipped)</span>
             </span>
@@ -197,10 +200,12 @@ export default function BulkReviewDialog({ ids, onClose, onQueued }: Props) {
         )}
 
         <div className="row" style={{ justifyContent: 'flex-end' }}>
-          <button onClick={onClose}>Cancel</button>
-          <button className="primary" onClick={() => void go()} disabled={busy || !counts || todoCount === 0}>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={() => void go()} disabled={busy || !counts || todoCount === 0}>
             {joining ? 'Add to queue' : 'Start review'}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

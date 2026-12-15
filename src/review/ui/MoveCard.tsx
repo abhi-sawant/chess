@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { useMemo, useState } from 'react';
 import { CLS_STYLE } from '../clsStyle';
 import { explainMove } from '../explain';
@@ -66,12 +67,12 @@ export default function MoveCard({
 
   const nav = (
     <div className="row" style={{ marginTop: 10 }}>
-      <button onClick={() => prevKey !== undefined && onGo(prevKey)} disabled={prevKey === undefined}>
+      <Button variant="outline" onClick={() => prevKey !== undefined && onGo(prevKey)} disabled={prevKey === undefined}>
         ◀ Key moment
-      </button>
-      <button onClick={() => nextKey !== undefined && onGo(nextKey)} disabled={nextKey === undefined}>
+      </Button>
+      <Button variant="outline" onClick={() => nextKey !== undefined && onGo(nextKey)} disabled={nextKey === undefined}>
         Key moment ▶
-      </button>
+      </Button>
     </div>
   );
 
@@ -85,7 +86,9 @@ export default function MoveCard({
           Move pieces on the board to keep exploring. Turn on the engine (L) for live evaluation of this position.
         </p>
         <div className="row" style={{ marginTop: 8 }}>
-          <button onClick={onMainline}>↩ Back to game</button>
+          <Button variant="outline" onClick={onMainline}>
+            ↩ Back to game
+          </Button>
         </div>
       </section>
     );
@@ -133,12 +136,20 @@ export default function MoveCard({
               {m.bestScore && <span className="muted"> · {formatScore(m.bestScore)}</span>}
             </span>
             <span className="row" style={{ gap: 6 }}>
-              <button onClick={() => onLine(parentId, m.bestPv.slice(0, 1))} title="Show the best move on the board">
+              <Button
+                variant="outline"
+                onClick={() => onLine(parentId, m.bestPv.slice(0, 1))}
+                title="Show the best move on the board"
+              >
                 Show
-              </button>
-              <button onClick={() => onPlayThrough(parentId, m.bestPv)} title="Play through the whole engine line">
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => onPlayThrough(parentId, m.bestPv)}
+                title="Play through the whole engine line"
+              >
                 ▶ Play line
-              </button>
+              </Button>
             </span>
           </div>
           <div className="lineblock">
@@ -155,7 +166,9 @@ export default function MoveCard({
         <div className="bestline">
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <span className="muted">{notBest ? `After ${m.san}, the engine expects` : 'Engine continuation'}</span>
-            <button onClick={() => onPlayThrough(gameNodeId(m.ply), m.playedPv.slice(1))}>▶ Play line</button>
+            <Button variant="outline" onClick={() => onPlayThrough(gameNodeId(m.ply), m.playedPv.slice(1))}>
+              ▶ Play line
+            </Button>
           </div>
           <div className="lineblock">
             <LineView
@@ -169,9 +182,9 @@ export default function MoveCard({
 
       {data.alts.length > 1 && (
         <div style={{ marginTop: 8 }}>
-          <button className="link" onClick={() => setShowAlts((s) => !s)}>
+          <Button variant="link" onClick={() => setShowAlts((s) => !s)}>
             {showAlts ? 'Hide' : 'Show'} top engine lines ({data.alts.length})
-          </button>
+          </Button>
           {showAlts && (
             <div className="alts">
               {data.alts.map((a, k) => (
@@ -194,7 +207,11 @@ export default function MoveCard({
       )}
 
       <div className="row" style={{ marginTop: 10 }}>
-        {onRetry && canRetry(m.ply) && <button onClick={() => onRetry(m.ply)}>↻ Retry this move</button>}
+        {onRetry && canRetry(m.ply) && (
+          <Button variant="outline" onClick={() => onRetry(m.ply)}>
+            ↻ Retry this move
+          </Button>
+        )}
       </div>
       {nav}
     </section>

@@ -9,6 +9,9 @@ import type { LichessProgress, LichessSyncResult } from '../import/lichessSync';
 import { useUiPrefs } from '../review/uiPrefs';
 import { useUsernames } from '../useGames';
 import Icon from '../ui/Icon';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 
 const newWorker = () => new Worker(new URL('../import/import.worker.ts', import.meta.url), { type: 'module' });
 
@@ -84,7 +87,7 @@ function ChesscomSync({ onSummary }: { onSummary: (s: ImportSummary | null) => v
         can have new games.
       </p>
       <div className="row">
-        <input
+        <Input
           placeholder="Chess.com username"
           value={name}
           list="cc-users"
@@ -100,24 +103,22 @@ function ChesscomSync({ onSummary }: { onSummary: (s: ImportSummary | null) => v
           ))}
         </datalist>
         {busy ? (
-          <button onClick={cancel}>Cancel</button>
+          <Button variant="outline" onClick={cancel}>
+            Cancel
+          </Button>
         ) : (
-          <button className="primary" disabled={!name.trim()} onClick={() => sync()}>
+          <Button disabled={!name.trim()} onClick={() => sync()}>
             <Icon name="retry" />
             Sync games
-          </button>
+          </Button>
         )}
         {!busy && lastSync && (
           <span className="muted">
             Last synced {new Date(lastSync).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} ·{' '}
             {months!.length} months ·{' '}
-            <button
-              className="link"
-              onClick={() => sync(true)}
-              title="Download every month again, not only recent ones"
-            >
+            <Button variant="link" onClick={() => sync(true)} title="Download every month again, not only recent ones">
               re-download all
-            </button>
+            </Button>
           </span>
         )}
       </div>
@@ -220,7 +221,7 @@ function LichessSync({ onSummary }: { onSummary: (s: ImportSummary | null) => vo
         games.
       </p>
       <div className="row" style={{ marginBottom: 10 }}>
-        <input
+        <Input
           type="password"
           autoComplete="off"
           spellCheck={false}
@@ -239,7 +240,7 @@ function LichessSync({ onSummary }: { onSummary: (s: ImportSummary | null) => vo
         </span>
       </div>
       <div className="row">
-        <input
+        <Input
           placeholder="Lichess username"
           value={name}
           list="li-users"
@@ -255,21 +256,23 @@ function LichessSync({ onSummary }: { onSummary: (s: ImportSummary | null) => vo
           ))}
         </datalist>
         {busy ? (
-          <button onClick={cancel}>Cancel</button>
+          <Button variant="outline" onClick={cancel}>
+            Cancel
+          </Button>
         ) : (
-          <button className="primary" disabled={!name.trim() || !token} onClick={() => sync()}>
+          <Button disabled={!name.trim() || !token} onClick={() => sync()}>
             <Icon name="retry" />
             Sync games
-          </button>
+          </Button>
         )}
         {!busy && last && (
           <span className="muted">
             Last synced{' '}
             {new Date(last.fetchedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} ·{' '}
             {last.games.toLocaleString()} games ·{' '}
-            <button className="link" onClick={() => sync(true)} title="Download your whole history again">
+            <Button variant="link" onClick={() => sync(true)} title="Download your whole history again">
               re-download all
-            </button>
+            </Button>
           </span>
         )}
       </div>
@@ -413,9 +416,9 @@ export default function ImportView() {
           </span>
           <b style={{ color: 'var(--fg)', display: 'block', marginBottom: 2 }}>Drop .pgn or .json files here</b>
           or{' '}
-          <button className="link" onClick={() => fileRef.current?.click()}>
+          <Button variant="link" onClick={() => fileRef.current?.click()}>
             choose files
-          </button>{' '}
+          </Button>{' '}
           from your computer
           <input
             ref={fileRef}
@@ -429,7 +432,8 @@ export default function ImportView() {
         <p className="muted" style={{ margin: '16px 0 6px' }}>
           Or paste text{text && ` (${(text.length / 1024).toFixed(0)} KB from ${source})`}
         </p>
-        <textarea
+        <Textarea
+          className="min-h-35 resize-y font-mono text-xs"
           value={
             text.length > 200_000
               ? `${text.slice(0, 2000)}\n…(${(text.length / 1024).toFixed(0)} KB loaded, preview truncated)`
@@ -443,19 +447,20 @@ export default function ImportView() {
           placeholder="Paste a PGN, a Chess.com month JSON, or the full multi-month JSON"
         />
         <div className="row" style={{ marginTop: 12 }}>
-          <button className="primary" disabled={busy || !text.trim()} onClick={run}>
+          <Button disabled={busy || !text.trim()} onClick={run}>
             <Icon name="import" />
             {busy ? 'Importing…' : 'Import games'}
-          </button>
+          </Button>
           {text && !busy && (
-            <button
+            <Button
+              variant="outline"
               onClick={() => {
                 setText('');
                 setSummary(null);
               }}
             >
               Clear
-            </button>
+            </Button>
           )}
           {busy && progress && (
             <span className="muted">
@@ -505,9 +510,13 @@ export default function ImportView() {
               )}
               <div className="row">
                 {summary.suggestions.map((s) => (
-                  <button key={`${s.platform}:${s.name}`} onClick={() => void addUsername(s.platform, s.name)}>
+                  <Button
+                    variant="outline"
+                    key={`${s.platform}:${s.name}`}
+                    onClick={() => void addUsername(s.platform, s.name)}
+                  >
                     {s.name} ({s.platform}, {s.count} games)
-                  </button>
+                  </Button>
                 ))}
                 <Link to="/settings">Edit usernames</Link>
               </div>
@@ -515,10 +524,10 @@ export default function ImportView() {
           )}
           {summary.rows.length > 0 && (
             <>
-              <button className="link" onClick={() => setShowRows((v) => !v)}>
+              <Button variant="link" onClick={() => setShowRows((v) => !v)}>
                 {showRows ? 'Hide' : 'Show'} skipped games ({summary.rows.length}
                 {summary.rows.length >= 2000 ? '+' : ''})
-              </button>
+              </Button>
               {showRows && (
                 <div className="tw" style={{ maxHeight: 320, overflow: 'auto' }}>
                   <table className="cards">
@@ -548,12 +557,12 @@ export default function ImportView() {
             </>
           )}
           <div className="row" style={{ marginTop: 12 }}>
-            <Link className="btnlink primary" to="/">
-              Go to overview
-            </Link>
-            <Link className="btnlink" to="/games">
-              Browse games
-            </Link>
+            <Button asChild>
+              <Link to="/">Go to overview</Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link to="/games">Browse games</Link>
+            </Button>
           </div>
         </section>
       )}

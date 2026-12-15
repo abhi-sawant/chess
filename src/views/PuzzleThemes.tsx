@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Input } from '@/components/ui/input';
 import type { PuzzleMeta } from '../puzzles/codec';
 import { useAttempts } from '../puzzles/store';
 import { themeStats, type ThemeStat } from '../puzzles/stats';
@@ -141,7 +142,7 @@ export function PuzzleOpenings() {
         <section className="card">
           <div className="cardhead">
             <h2>{list.length} openings</h2>
-            <input
+            <Input
               type="search"
               placeholder="Filter openings"
               value={q}

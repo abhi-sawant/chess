@@ -4,6 +4,8 @@ import { api, ApiError, type Me } from '../sync/api';
 import { deleteAccount, signIn, signOut, syncNow, useSyncStatus, wipeCloud } from '../sync/scheduler';
 import Icon from './Icon';
 import { timeAgo } from './timeAgo';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
 const KIND_LABEL: Record<string, [string, string]> = {
   game: ['game', 'games'],
@@ -77,7 +79,7 @@ function SignIn() {
             void send();
           }}
         >
-          <input
+          <Input
             type="email"
             autoComplete="email"
             placeholder="you@example.com"
@@ -87,9 +89,9 @@ function SignIn() {
             aria-label="Email address"
             required
           />
-          <button className="primary" type="submit" disabled={busy || !email.includes('@')}>
+          <Button type="submit" disabled={busy || !email.includes('@')}>
             {busy ? 'Sending…' : 'Email me a code'}
-          </button>
+          </Button>
         </form>
       ) : (
         <>
@@ -103,7 +105,7 @@ function SignIn() {
               void verify();
             }}
           >
-            <input
+            <Input
               inputMode="numeric"
               autoComplete="one-time-code"
               placeholder="123456"
@@ -113,10 +115,11 @@ function SignIn() {
               style={{ width: 130, letterSpacing: 3 }}
               aria-label="Sign-in code"
             />
-            <button className="primary" type="submit" disabled={busy || code.length !== 6}>
+            <Button type="submit" disabled={busy || code.length !== 6}>
               {busy ? 'Signing in…' : 'Sign in'}
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="outline"
               type="button"
               onClick={() => {
                 setStep('email');
@@ -125,10 +128,10 @@ function SignIn() {
               disabled={busy}
             >
               Use another email
-            </button>
-            <button type="button" onClick={() => void send()} disabled={busy}>
+            </Button>
+            <Button variant="outline" type="button" onClick={() => void send()} disabled={busy}>
               Send a new code
-            </button>
+            </Button>
           </form>
         </>
       )}
@@ -193,13 +196,13 @@ function SignedIn({ email, token }: { email: string; token: string }) {
           <small className={status.state === 'error' ? 'bad' : undefined}>{line}</small>
         </div>
         <div className="row">
-          <button className="primary" onClick={() => void syncNow()} disabled={syncing}>
+          <Button onClick={() => void syncNow()} disabled={syncing}>
             <Icon name="cloud" />
             {syncing ? 'Syncing…' : 'Sync now'}
-          </button>
-          <button onClick={() => void act(signOut)} disabled={busy}>
+          </Button>
+          <Button variant="outline" onClick={() => void act(signOut)} disabled={busy}>
             Sign out
-          </button>
+          </Button>
         </div>
       </div>
       <div className="setting">
@@ -216,8 +219,8 @@ function SignedIn({ email, token }: { email: string; token: string }) {
         Changes sync automatically a few seconds after you make them. Signing out keeps everything in this browser.
       </p>
       <div className="row">
-        <button
-          className="danger"
+        <Button
+          variant="danger"
           disabled={busy || syncing}
           onClick={() => {
             if (
@@ -229,9 +232,9 @@ function SignedIn({ email, token }: { email: string; token: string }) {
           }}
         >
           Delete cloud copy
-        </button>
-        <button
-          className="danger"
+        </Button>
+        <Button
+          variant="danger"
           disabled={busy || syncing}
           onClick={() => {
             if (
@@ -243,7 +246,7 @@ function SignedIn({ email, token }: { email: string; token: string }) {
           }}
         >
           Delete account
-        </button>
+        </Button>
       </div>
       {err && (
         <p className="bad" style={{ marginTop: 8 }}>

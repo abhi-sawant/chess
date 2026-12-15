@@ -2,6 +2,7 @@ import { Chess } from 'chess.js';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
 import { useUsernames } from '../useGames';
 import type { GameFact } from '../db/gameFacts';
 import { useGameFacts } from '../db/useGameFacts';
@@ -145,14 +146,16 @@ function ContinueCard({ mine, queue }: { mine: GameFact[]; queue: GameFact[] }) 
             </p>
           )}
           <div className="row">
-            <Link className="btnlink primary" to={`/game/${last.id}/review`}>
-              <Icon name="retry" />
-              Open review
-            </Link>
-            {todo && (
-              <Link className="btnlink" to={`/game/${todo.id}/review`}>
-                Next loss
+            <Button asChild>
+              <Link to={`/game/${last.id}/review`}>
+                <Icon name="retry" />
+                Open review
               </Link>
+            </Button>
+            {todo && (
+              <Button asChild variant="outline">
+                <Link to={`/game/${todo.id}/review`}>Next loss</Link>
+              </Button>
             )}
           </div>
         </div>
@@ -171,10 +174,12 @@ function ContinueCard({ mine, queue }: { mine: GameFact[]; queue: GameFact[] }) 
           <p className="muted" style={{ margin: '12px 0' }}>
             Stockfish finds the moves that cost you the game. It runs on this device; nothing is uploaded.
           </p>
-          <Link className="btnlink primary" to={`/game/${todo.id}/review`}>
-            <Icon name="review" />
-            Start review
-          </Link>
+          <Button asChild>
+            <Link to={`/game/${todo.id}/review`}>
+              <Icon name="review" />
+              Start review
+            </Link>
+          </Button>
         </div>
       </section>
     );
@@ -186,9 +191,9 @@ function ContinueCard({ mine, queue }: { mine: GameFact[]; queue: GameFact[] }) 
         No unreviewed losses in the last {QUEUE_DAYS} days. Open any game from Games to review it.
       </p>
       <div>
-        <Link className="btnlink" to="/games">
-          Browse games
-        </Link>
+        <Button asChild variant="outline">
+          <Link to="/games">Browse games</Link>
+        </Button>
       </div>
     </section>
   );
@@ -243,10 +248,12 @@ export default function Dashboard() {
           Paste or drop a PGN, a Chess.com month or a full Chess.com export. Everything stays in this browser.
         </p>
         <div className="row">
-          <Link className="btnlink primary" to="/import">
-            <Icon name="import" />
-            Import games
-          </Link>
+          <Button asChild>
+            <Link to="/import">
+              <Icon name="import" />
+              Import games
+            </Link>
+          </Button>
         </div>
       </section>
     );
@@ -257,9 +264,9 @@ export default function Dashboard() {
         <h2>{int(all.length)} games imported, none matched to you yet</h2>
         <p className="muted">Add your username for each site so the app knows which side you played.</p>
         <div className="row">
-          <Link className="btnlink primary" to="/settings">
-            Add usernames
-          </Link>
+          <Button asChild>
+            <Link to="/settings">Add usernames</Link>
+          </Button>
         </div>
       </section>
     );
@@ -340,15 +347,15 @@ export default function Dashboard() {
           ))}
         </select>
         {filtered && (
-          <button
-            className="link"
+          <Button
+            variant="link"
             onClick={() => {
               setF({});
               setRange('');
             }}
           >
             Reset
-          </button>
+          </Button>
         )}
         <span className="count">{games_(games.length)} in view</span>
       </div>
@@ -358,14 +365,15 @@ export default function Dashboard() {
           <h2>No games match these filters</h2>
           <p className="muted">Try a longer date range or another time control.</p>
           <div className="row">
-            <button
+            <Button
+              variant="outline"
               onClick={() => {
                 setF({});
                 setRange('');
               }}
             >
               Reset filters
-            </button>
+            </Button>
           </div>
         </section>
       ) : (

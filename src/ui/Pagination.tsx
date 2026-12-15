@@ -1,3 +1,4 @@
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import Icon from './Icon';
 import { PAGE_SIZES } from './pageSize';
 
@@ -62,13 +63,17 @@ export default function Pagination({
         </div>
         <label className="pager-size">
           <span>Results per page</span>
-          <select value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))}>
+          <NativeSelect
+            className="h-8.5 font-medium"
+            value={pageSize}
+            onChange={(e) => onPageSize(Number(e.target.value))}
+          >
             {PAGE_SIZES.map((n) => (
-              <option key={n} value={n}>
+              <NativeSelectOption key={n} value={n}>
                 {n}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </label>
       </div>
       <div className="pager-range muted">

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
 import { RatingChart } from '../charts/Charts';
 import { provisional } from '../puzzles/glicko';
 import { useAttempts, usePuzzleProfile } from '../puzzles/store';
@@ -238,9 +239,9 @@ export function PuzzleHistory() {
         <section className="card empty">
           <h2>Nothing here yet</h2>
           <div className="row">
-            <Link to="/puzzles" className="btnlink primary">
-              Solve a puzzle
-            </Link>
+            <Button asChild>
+              <Link to="/puzzles">Solve a puzzle</Link>
+            </Button>
           </div>
         </section>
       )}
@@ -275,7 +276,9 @@ export function PuzzleHistory() {
       </div>
       {rows.length > limit && (
         <div className="row" style={{ justifyContent: 'center' }}>
-          <button onClick={() => setLimit((l) => l + 60)}>Show more</button>
+          <Button variant="outline" onClick={() => setLimit((l) => l + 60)}>
+            Show more
+          </Button>
         </div>
       )}
     </>

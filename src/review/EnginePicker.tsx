@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { useEffect, useState } from 'react';
 import { DEFAULT_ENGINE, ENGINES, unavailableReason, type EngineId } from '../engine/engines';
 import { downloadEngine, isEngineCached, removeEngine } from '../engine/fetchEngine';
@@ -79,13 +80,17 @@ export default function EnginePicker({ value, onChange, disabled }: Props) {
                       </span>
                     </>
                   ) : fullCached ? (
-                    <button className="link" disabled={disabled} onClick={() => void remove()}>
+                    <Button variant="link" disabled={disabled} onClick={() => void remove()}>
                       Downloaded · remove
-                    </button>
+                    </Button>
                   ) : (
-                    <button disabled={disabled || fullCached === null} onClick={() => void download()}>
+                    <Button
+                      variant="outline"
+                      disabled={disabled || fullCached === null}
+                      onClick={() => void download()}
+                    >
                       Download (~94 MB)
-                    </button>
+                    </Button>
                   )}
                 </span>
               )}

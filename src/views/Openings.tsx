@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useGameFacts } from '../db/useGameFacts';
 import { applyFilters, openingTree, timeClassesByCount, type Filters } from '../stats';
 import { db } from '../db/schema';
+import { Button } from '@/components/ui/button';
 import Icon from '../ui/Icon';
 import { PLATFORM_LABEL } from '../ui/reviewQueue';
 
@@ -79,13 +80,15 @@ export default function Openings() {
         <h2>No openings to explore yet</h2>
         <p className="muted">Import games and add your username in Settings so your side of each game is known.</p>
         <div className="row">
-          <Link className="btnlink primary" to="/import">
-            <Icon name="import" />
-            Import games
-          </Link>
-          <Link className="btnlink" to="/settings">
-            Settings
-          </Link>
+          <Button asChild>
+            <Link to="/import">
+              <Icon name="import" />
+              Import games
+            </Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link to="/settings">Settings</Link>
+          </Button>
         </div>
       </section>
     );
@@ -200,7 +203,9 @@ export default function Openings() {
           </div>
           {tree.length > shown.length && (
             <div className="row" style={{ justifyContent: 'center', padding: 12 }}>
-              <button onClick={() => setShowAll(true)}>Show all {int(tree.length)} families</button>
+              <Button variant="outline" onClick={() => setShowAll(true)}>
+                Show all {int(tree.length)} families
+              </Button>
             </div>
           )}
         </section>

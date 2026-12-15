@@ -51,6 +51,9 @@ import Icon from '../ui/Icon';
 import { PLATFORM_LABEL } from '../ui/reviewQueue';
 import SummaryPanel from '../review/ui/SummaryPanel';
 import { soundForSan, useSounds } from '../review/ui/useSounds';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
 const KEY_MOMENTS = new Set<Cls>(['brilliant', 'great', 'miss', 'mistake', 'blunder']);
 const START_SET: Record<string, number> = { p: 8, n: 2, b: 2, r: 2, q: 1 };
@@ -642,14 +645,16 @@ export default function Review() {
           </p>
         </div>
         <div className="actions">
-          <button onClick={() => setHelp(true)}>
+          <Button variant="outline" onClick={() => setHelp(true)}>
             <Icon name="keyboard" />
             Shortcuts
-          </button>
-          <Link className="btnlink" to="/games">
-            <Icon name="back" />
-            All games
-          </Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link to="/games">
+              <Icon name="back" />
+              All games
+            </Link>
+          </Button>
         </div>
       </div>
 
@@ -685,59 +690,75 @@ export default function Review() {
           </div>
           {playerBar(bottomColor)}
           <div className="row controls">
-            <button
+            <Button
+              className="px-2.5 @max-[500px]:px-0"
+              variant="outline"
               onClick={() => select(ROOT)}
               disabled={!!retry || node.id === ROOT}
               aria-label="First move"
               title="Start (Home)"
             >
               <Icon name="first" />
-            </button>
-            <button
+            </Button>
+            <Button
+              className="px-2.5 @max-[500px]:px-0"
+              variant="outline"
               onClick={() => node.parent && select(node.parent)}
               disabled={!!retry || !node.parent}
               aria-label="Previous move"
               title="Previous (←)"
             >
               <Icon name="prev" />
-            </button>
-            <button
-              className={autoplay ? 'primary' : ''}
+            </Button>
+            <Button
+              className="px-2.5 @max-[500px]:px-0"
+              variant={autoplay ? 'default' : 'outline'}
               onClick={() => setAutoplay((v) => !v)}
               disabled={!!retry}
               aria-label="Autoplay"
               title="Autoplay (A)"
             >
               <Icon name={autoplay ? 'pause' : 'play'} />
-            </button>
-            <button
+            </Button>
+            <Button
+              className="px-2.5 @max-[500px]:px-0"
+              variant="outline"
               onClick={() => node.children[0] && select(node.children[0])}
               disabled={!!retry || !node.children[0]}
               aria-label="Next move"
               title="Next (→)"
             >
               <Icon name="next" />
-            </button>
-            <button
+            </Button>
+            <Button
+              className="px-2.5 @max-[500px]:px-0"
+              variant="outline"
               onClick={() => select(lineEnd(t, node.id))}
               disabled={!!retry || !node.children[0]}
               aria-label="Last move"
               title="End"
             >
               <Icon name="last" />
-            </button>
-            <button onClick={() => setFlipped((v) => !v)} aria-label="Flip board" title="Flip board (F)">
+            </Button>
+            <Button
+              className="px-2.5 @max-[500px]:px-0"
+              variant="outline"
+              onClick={() => setFlipped((v) => !v)}
+              aria-label="Flip board"
+              title="Flip board (F)"
+            >
               <Icon name="flip" />
-            </button>
-            <button
-              className={liveOn ? 'primary' : ''}
+            </Button>
+            <Button
+              className="px-2.5 @max-[500px]:px-0"
+              variant={liveOn ? 'default' : 'outline'}
               onClick={() => setLiveOn((v) => !v)}
               title="Live engine (L)"
               aria-label="Live engine"
             >
               <Icon name="cpu" />
               <span className="ctl-lbl">Engine</span>
-            </button>
+            </Button>
             <details className="boardopts">
               <summary aria-label="Board options" title="Board options">
                 <Icon name="sliders" />
@@ -745,43 +766,37 @@ export default function Review() {
               </summary>
               <div className="opts">
                 <label>
-                  <input type="checkbox" checked={ui.arrows} onChange={(e) => setUi({ arrows: e.target.checked })} />{' '}
-                  Best-move arrows
+                  <Checkbox checked={ui.arrows} onCheckedChange={(v) => setUi({ arrows: v === true })} /> Best-move
+                  arrows
                 </label>
                 <label>
-                  <input type="checkbox" checked={ui.badges} onChange={(e) => setUi({ badges: e.target.checked })} />{' '}
-                  Move badges
+                  <Checkbox checked={ui.badges} onCheckedChange={(v) => setUi({ badges: v === true })} /> Move badges
                 </label>
                 <label>
-                  <input type="checkbox" checked={ui.evalBar} onChange={(e) => setUi({ evalBar: e.target.checked })} />{' '}
-                  Evaluation bar
+                  <Checkbox checked={ui.evalBar} onCheckedChange={(v) => setUi({ evalBar: v === true })} /> Evaluation
+                  bar
                 </label>
                 <label>
-                  <input type="checkbox" checked={ui.sounds} onChange={(e) => setUi({ sounds: e.target.checked })} />{' '}
-                  Sounds
+                  <Checkbox checked={ui.sounds} onCheckedChange={(v) => setUi({ sounds: v === true })} /> Sounds
                 </label>
                 <label>
-                  <input
-                    type="checkbox"
-                    checked={ui.compactMoves}
-                    onChange={(e) => setUi({ compactMoves: e.target.checked })}
-                  />{' '}
+                  <Checkbox checked={ui.compactMoves} onCheckedChange={(v) => setUi({ compactMoves: v === true })} />{' '}
                   Compact move list
                 </label>
                 <label>
                   Autoplay speed{' '}
-                  <select value={ui.autoplayMs} onChange={(e) => setUi({ autoplayMs: Number(e.target.value) })}>
+                  <NativeSelect value={ui.autoplayMs} onChange={(e) => setUi({ autoplayMs: Number(e.target.value) })}>
                     {[500, 800, 1200, 2000, 3000].map((ms) => (
-                      <option key={ms} value={ms}>
+                      <NativeSelectOption key={ms} value={ms}>
                         {ms / 1000}s
-                      </option>
+                      </NativeSelectOption>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
                 {Object.values(shapes).some((s) => s.length) && (
-                  <button className="link" onClick={() => setShapes({})}>
+                  <Button className="px-2.5 @max-[500px]:px-0" variant="link" onClick={() => setShapes({})}>
                     Clear all drawings
-                  </button>
+                  </Button>
                 )}
               </div>
             </details>
@@ -862,17 +877,17 @@ export default function Review() {
                 <p className="muted" style={{ margin: '0 0 6px' }}>
                   Reviewed with {ENGINES[stored.engine as EngineId]?.label ?? stored.engine}, depth {stored.depth}
                   {' · '}
-                  <button className="link" onClick={() => setShowSetup((s) => !s)} disabled={busy}>
+                  <Button variant="link" onClick={() => setShowSetup((s) => !s)} disabled={busy}>
                     Re-run
-                  </button>
+                  </Button>
                 </p>
               )}
               {outdated && !askSetup && (
                 <p className="muted">
                   This review was made by an older version and has short engine lines.{' '}
-                  <button className="link" onClick={() => setShowSetup(true)}>
+                  <Button variant="link" onClick={() => setShowSetup(true)}>
                     Re-run it
-                  </button>{' '}
+                  </Button>{' '}
                   for full best-move lines.
                 </p>
               )}
@@ -886,24 +901,28 @@ export default function Review() {
                   <EnginePicker value={prefs.engine} onChange={setEngine} disabled={busy} />
                   <label className="row">
                     Depth
-                    <select
+                    <NativeSelect
                       value={prefs.depth}
                       disabled={busy}
                       onChange={(e) => updatePrefs({ ...prefs, depth: Number(e.target.value) })}
                     >
                       {DEPTHS.map((d) => (
-                        <option key={d} value={d}>
+                        <NativeSelectOption key={d} value={d}>
                           {d}
                           {d === 16 ? ' (balanced)' : d <= 12 ? ' (fast)' : d >= 20 ? ' (slow)' : ''}
-                        </option>
+                        </NativeSelectOption>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </label>
                   <div className="row">
-                    <button className="primary" onClick={() => void start()} disabled={busy}>
+                    <Button onClick={() => void start()} disabled={busy}>
                       {review ? 'Run review again' : 'Start review'}
-                    </button>
-                    {busy && <button onClick={() => abortRef.current?.abort()}>Cancel</button>}
+                    </Button>
+                    {busy && (
+                      <Button variant="outline" onClick={() => abortRef.current?.abort()}>
+                        Cancel
+                      </Button>
+                    )}
                   </div>
                 </div>
               )}
@@ -979,10 +998,10 @@ export default function Review() {
                   onGo={go}
                 />
                 {!retry && retryCandidates.length > 0 && (
-                  <button className="primary" onClick={() => startRetry()}>
+                  <Button onClick={() => startRetry()}>
                     <Icon name="retry" />
                     Learn from your mistakes ({retryCandidates.length})
-                  </button>
+                  </Button>
                 )}
                 <SummaryPanel
                   review={review}
@@ -1049,9 +1068,9 @@ export default function Review() {
             <div className="row" style={{ justifyContent: 'space-between' }}>
               <h2 style={{ margin: 0 }}>Moves</h2>
               {!node.game && (
-                <button className="link" onClick={() => go(mainPly)}>
+                <Button variant="link" onClick={() => go(mainPly)}>
                   Back to game
-                </button>
+                </Button>
               )}
             </div>
             <MoveList

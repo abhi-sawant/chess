@@ -1,3 +1,6 @@
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Chess } from 'chess.js';
 import { useEffect, useMemo, useState } from 'react';
 import { fetchTablebase, pieceCount, type TablebaseResult, type TbCategory } from '../explorer';
@@ -106,21 +109,25 @@ export default function EnginePanel({
     <section className="card">
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <label className="row switch">
-          <input type="checkbox" checked={enabled} onChange={onToggle} /> <strong>Stockfish</strong>
+          <Checkbox checked={enabled} onCheckedChange={() => onToggle()} /> <strong>Stockfish</strong>
           {enabled && top && <span className="big evalnow">{formatScore(top)}</span>}
         </label>
         {enabled && (
           <span className="row" style={{ gap: 6 }}>
-            <button className={threat ? 'primary' : ''} onClick={onThreat} title="Show what the opponent threatens (X)">
+            <Button
+              variant={threat ? 'default' : 'outline'}
+              onClick={onThreat}
+              title="Show what the opponent threatens (X)"
+            >
               Threat
-            </button>
-            <select value={multipv} onChange={(e) => onMultipv(Number(e.target.value))} aria-label="Engine lines">
+            </Button>
+            <NativeSelect value={multipv} onChange={(e) => onMultipv(Number(e.target.value))} aria-label="Engine lines">
               {[1, 2, 3, 4, 5].map((n) => (
-                <option key={n} value={n}>
+                <NativeSelectOption key={n} value={n}>
                   {n} line{n > 1 ? 's' : ''}
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
           </span>
         )}
       </div>
@@ -161,9 +168,9 @@ export default function EnginePanel({
           {!tablebase && (
             <p className="muted">
               7 pieces or fewer: perfect play is known.{' '}
-              <button className="link" onClick={onEnableTablebase}>
+              <Button variant="link" onClick={onEnableTablebase}>
                 Look it up on lichess
-              </button>{' '}
+              </Button>{' '}
               (sends only this position).
             </p>
           )}

@@ -4,6 +4,7 @@ import type { SyncKind } from '../sync/api';
 import { downloadChars, downloadFraction, formatDuration, formatSize, itemCount, remainingSeconds } from '../sync/eta';
 import { showFirstSync, syncNow, useSyncStatus } from '../sync/scheduler';
 import Icon, { type IconName } from './Icon';
+import { Button } from '@/components/ui/button';
 
 const KINDS: { kind: SyncKind; icon: IconName; one: string; many: string }[] = [
   { kind: 'game', icon: 'games', one: 'game', many: 'games' },
@@ -135,10 +136,14 @@ export default function FirstSyncDialog() {
         )}
 
         <div className="row fsync-actions">
-          {failed && <button onClick={() => void syncNow()}>Try again</button>}
-          <button className="primary" onClick={() => showFirstSync(false)} autoFocus>
+          {failed && (
+            <Button variant="outline" onClick={() => void syncNow()}>
+              Try again
+            </Button>
+          )}
+          <Button onClick={() => showFirstSync(false)} autoFocus>
             {fs.finishedAt ? 'Done' : 'Continue in background'}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

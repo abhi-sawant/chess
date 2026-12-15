@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { applyUpdate, dismissOfflineReady, dismissUpdate, usePwa } from '../pwa/pwa';
 import { useBulkReview } from '../review/bulkReview';
 import Icon from './Icon';
+import { Button } from '@/components/ui/button';
 
 /** Bottom pill for service worker events: a new version waiting, or the app becoming available offline. */
 export default function PwaPrompt() {
@@ -20,10 +21,12 @@ export default function PwaPrompt() {
       <div className="pwabar" role="status">
         <Icon name="retry" />
         <span>A new version is ready.{busy && <small>Reloading stops the bulk review in progress.</small>}</span>
-        <button onClick={dismissUpdate}>Later</button>
-        <button className="primary" onClick={applyUpdate}>
+        <Button variant="outline" className="rounded-full" onClick={dismissUpdate}>
+          Later
+        </Button>
+        <Button className="rounded-full" onClick={applyUpdate}>
           Reload
-        </button>
+        </Button>
       </div>
     );
   }

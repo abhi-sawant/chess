@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
 import Board from '../../review/Board';
 import Icon, { type IconName } from '../../ui/Icon';
 import { rng32 } from '../codec';
@@ -233,10 +234,10 @@ export default function RunView({ kind }: { kind: RunKind }) {
             </div>
           )}
           <div className="row">
-            <button className="primary" onClick={() => void start()} disabled={!meta}>
+            <Button onClick={() => void start()} disabled={!meta}>
               <Icon name="play" />
               Start {kind === 'rush' ? RUNS[mode].label.replace('Puzzle Rush · ', '') : ''}
-            </button>
+            </Button>
           </div>
         </section>
         <RecentRuns runs={history} />
@@ -319,11 +320,13 @@ export default function RunView({ kind }: { kind: RunKind }) {
           </div>
           {err && <p className="muted">{err}</p>}
           <div className="row" style={{ marginTop: 12 }}>
-            <button className="primary" onClick={() => void start()}>
+            <Button onClick={() => void start()}>
               <Icon name="retry" />
               Play again
-            </button>
-            <button onClick={() => setPhase('intro')}>Back</button>
+            </Button>
+            <Button variant="outline" onClick={() => setPhase('intro')}>
+              Back
+            </Button>
           </div>
         </section>
         <section className="card">
@@ -421,7 +424,8 @@ export default function RunView({ kind }: { kind: RunKind }) {
           )}
           <div className="row" style={{ marginTop: 12 }}>
             {cfg.skips > 0 && (
-              <button
+              <Button
+                variant="outline"
                 disabled={run.skipsLeft <= 0 || !puzzle || st?.status !== 'play'}
                 onClick={() => {
                   if (!puzzle) return;
@@ -431,9 +435,11 @@ export default function RunView({ kind }: { kind: RunKind }) {
               >
                 <Icon name="last" />
                 Skip ({run.skipsLeft})
-              </button>
+              </Button>
             )}
-            <button onClick={() => dispatch({ type: 'end', now: performance.now() })}>End run</button>
+            <Button variant="outline" onClick={() => dispatch({ type: 'end', now: performance.now() })}>
+              End run
+            </Button>
           </div>
         </section>
         <section className="card">

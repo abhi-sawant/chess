@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import type { MoveReview } from '../types';
 import { ClsDot } from './MoveCard';
 
@@ -31,7 +32,9 @@ export default function RetryPanel({ state, names, onSolution, onAgain, onNext, 
         <h2>Learn from your mistakes</h2>
         <p className="muted">No inaccuracies, mistakes or blunders to retry. Well played!</p>
         <div className="row" style={{ marginTop: 8 }}>
-          <button onClick={onExit}>Close</button>
+          <Button variant="outline" onClick={onExit}>
+            Close
+          </Button>
         </div>
       </section>
     );
@@ -84,23 +87,28 @@ export default function RetryPanel({ state, names, onSolution, onAgain, onNext, 
         )}
       </p>
       <div className="row" style={{ marginTop: 10 }}>
-        {state.status === 'wrong' && (
-          <button className="primary" onClick={onAgain}>
-            Try again
-          </button>
+        {state.status === 'wrong' && <Button onClick={onAgain}>Try again</Button>}
+        {(state.status === 'try' || state.status === 'wrong') && (
+          <Button variant="outline" onClick={onSolution}>
+            Show solution
+          </Button>
         )}
-        {(state.status === 'try' || state.status === 'wrong') && <button onClick={onSolution}>Show solution</button>}
-        <button onClick={onPrev} disabled={state.idx === 0}>
+        <Button variant="outline" onClick={onPrev} disabled={state.idx === 0}>
           ◀ Previous
-        </button>
-        <button className={state.status === 'right' || state.status === 'solution' ? 'primary' : ''} onClick={onNext}>
+        </Button>
+        <Button
+          variant={state.status === 'right' || state.status === 'solution' ? 'default' : 'outline'}
+          onClick={onNext}
+        >
           {state.idx + 1 === state.list.length
             ? 'Finish'
             : state.status === 'right' || state.status === 'solution'
               ? 'Next ▶'
               : 'Skip ▶'}
-        </button>
-        <button onClick={onExit}>Exit</button>
+        </Button>
+        <Button variant="outline" onClick={onExit}>
+          Exit
+        </Button>
       </div>
     </section>
   );

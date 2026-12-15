@@ -15,6 +15,10 @@ import AccountCard from '../ui/AccountCard';
 import InstallCard from '../ui/InstallCard';
 import { useAccount } from '../sync/account';
 import { PLATFORM_LABEL } from '../ui/reviewQueue';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
 const PLATFORMS: Platform[] = ['chesscom', 'lichess', 'other'];
 
@@ -137,22 +141,22 @@ export default function Settings() {
           ))}
         </div>
         <div className="row">
-          <select value={platform} onChange={(e) => setPlatform(e.target.value as Platform)}>
+          <NativeSelect value={platform} onChange={(e) => setPlatform(e.target.value as Platform)}>
             {PLATFORMS.map((p) => (
-              <option key={p} value={p}>
+              <NativeSelectOption key={p} value={p}>
                 {PLATFORM_LABEL[p]}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
-          <input
+          </NativeSelect>
+          <Input
             placeholder="Username"
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && void add()}
           />
-          <button className="primary" onClick={() => void add()} disabled={!name.trim()}>
+          <Button onClick={() => void add()} disabled={!name.trim()}>
             Add
-          </button>
+          </Button>
         </div>
       </section>
 
@@ -181,16 +185,15 @@ export default function Settings() {
         <h2>Game review</h2>
         <div style={{ display: 'grid', gap: 8 }}>
           <label className="row">
-            <input type="checkbox" checked={ui.sounds} onChange={(e) => setUi({ sounds: e.target.checked })} /> Move
-            sounds
+            <Checkbox checked={ui.sounds} onCheckedChange={(v) => setUi({ sounds: v === true })} /> Move sounds
           </label>
           <label className="row">
-            <input type="checkbox" checked={ui.arrows} onChange={(e) => setUi({ arrows: e.target.checked })} /> Show
-            best-move arrows on the board
+            <Checkbox checked={ui.arrows} onCheckedChange={(v) => setUi({ arrows: v === true })} /> Show best-move
+            arrows on the board
           </label>
           <label className="row">
-            <input type="checkbox" checked={ui.badges} onChange={(e) => setUi({ badges: e.target.checked })} /> Show
-            move classification badges on the board
+            <Checkbox checked={ui.badges} onCheckedChange={(v) => setUi({ badges: v === true })} /> Show move
+            classification badges on the board
           </label>
           <p className="muted" style={{ marginTop: 6 }}>
             Optional online lookups. Both are off until you turn them on and send only the board position (FEN) to
@@ -198,12 +201,12 @@ export default function Settings() {
             Lichess sync card on the Import page.
           </p>
           <label className="row">
-            <input type="checkbox" checked={ui.explorer} onChange={(e) => setUi({ explorer: e.target.checked })} />{' '}
-            Opening explorer (Masters and Lichess databases)
+            <Checkbox checked={ui.explorer} onCheckedChange={(v) => setUi({ explorer: v === true })} /> Opening explorer
+            (Masters and Lichess databases)
           </label>
           <label className="row">
-            <input type="checkbox" checked={ui.tablebase} onChange={(e) => setUi({ tablebase: e.target.checked })} />{' '}
-            Endgame tablebase (7 pieces or fewer)
+            <Checkbox checked={ui.tablebase} onCheckedChange={(v) => setUi({ tablebase: v === true })} /> Endgame
+            tablebase (7 pieces or fewer)
           </label>
         </div>
       </section>
@@ -248,11 +251,13 @@ export default function Settings() {
           )}
         </p>
         <div className="row">
-          <button className="primary" onClick={() => void exportAll()} disabled={gameCount === undefined}>
+          <Button onClick={() => void exportAll()} disabled={gameCount === undefined}>
             <Icon name="database" />
             Export backup
-          </button>
-          <button onClick={() => fileRef.current?.click()}>Restore from backup</button>
+          </Button>
+          <Button variant="outline" onClick={() => fileRef.current?.click()}>
+            Restore from backup
+          </Button>
           <input
             ref={fileRef}
             type="file"
@@ -260,15 +265,15 @@ export default function Settings() {
             hidden
             onChange={(e) => e.target.files?.[0] && void restore(e.target.files[0])}
           />
-          <button className="danger" onClick={() => void clearAll()} disabled={!gameCount}>
+          <Button variant="danger" onClick={() => void clearAll()} disabled={!gameCount}>
             Delete all games
-          </button>
-          <button className="danger" onClick={() => void clearAllReviews()} disabled={!gameCount}>
+          </Button>
+          <Button variant="danger" onClick={() => void clearAllReviews()} disabled={!gameCount}>
             Delete all reviews
-          </button>
-          <button className="danger" onClick={() => void resetPuzzles()}>
+          </Button>
+          <Button variant="danger" onClick={() => void resetPuzzles()}>
             Reset puzzle progress
-          </button>
+          </Button>
         </div>
         {msg && (
           <p className="muted" style={{ marginTop: 8 }}>

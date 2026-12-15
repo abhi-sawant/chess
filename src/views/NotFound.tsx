@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import Icon from '../ui/Icon';
+import { Button } from '@/components/ui/button';
 
 /** Catch-all for paths no route matches: a stale bookmark, a mistyped URL or a game deleted on another device. */
 export default function NotFound() {
@@ -11,14 +12,18 @@ export default function NotFound() {
         Nothing lives at <code>{pathname}</code>. The link may be old or mistyped.
       </p>
       <div className="row">
-        <Link className="btnlink primary" to="/">
-          <Icon name="overview" />
-          Go to overview
-        </Link>
-        <Link className="btnlink" to="/games">
-          <Icon name="games" />
-          Browse games
-        </Link>
+        <Button asChild>
+          <Link to="/">
+            <Icon name="overview" />
+            Go to overview
+          </Link>
+        </Button>
+        <Button asChild variant="outline">
+          <Link to="/games">
+            <Icon name="games" />
+            Browse games
+          </Link>
+        </Button>
       </div>
     </section>
   );

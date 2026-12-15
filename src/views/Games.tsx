@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Game, type Platform, type TimeClass } from '../db/schema';
 import BulkReviewDialog from '../review/BulkReviewDialog';
 import { useBulkReview } from '../review/bulkReview';
 import { allGameIds, countGames, pageGames, useGamesCount, type GamesFilter } from '../gamesQuery';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
 import Icon from '../ui/Icon';
 import Pagination from '../ui/Pagination';
 import { usePageSize } from '../ui/pageSize';
@@ -46,7 +49,6 @@ export default function Games() {
   const [selecting, setSelecting] = useState(false);
   const [bulkFor, setBulkFor] = useState<string[] | null>(null);
   const bulk = useBulkReview();
-  const allBox = useRef<HTMLInputElement>(null);
 
   // a selection only makes sense for the rows it was made on
   useEffect(() => setSelected(new Set()), [dq, tc, result, platform, rv]);
@@ -97,9 +99,6 @@ export default function Games() {
   const count = total ?? 0;
   const selCount = selected.size;
   const allOn = count > 0 && selCount === count;
-  useEffect(() => {
-    if (allBox.current) allBox.current.indeterminate = selCount > 0 && !allOn;
-  }, [selCount, allOn]);
   const selectAll = async () => {
     if (allOn) return setSelected(new Set());
     setSelecting(true);
@@ -130,10 +129,12 @@ export default function Games() {
         <h2>No games yet</h2>
         <p className="muted">Import games from Chess.com, Lichess or any PGN to browse and review them.</p>
         <div className="row">
-          <Link className="btnlink primary" to="/import">
-            <Icon name="import" />
-            Import games
-          </Link>
+          <Button asChild>
+            <Link to="/import">
+              <Icon name="import" />
+              Import games
+            </Link>
+          </Button>
         </div>
       </section>
     );
@@ -152,10 +153,10 @@ export default function Games() {
         </div>
         <div className="actions">
           {count > 0 && (
-            <button onClick={() => void reviewMatching()}>
+            <Button variant="outline" onClick={() => void reviewMatching()}>
               <Icon name="cpu" />
               Review {count === library ? 'all' : 'these'} {count.toLocaleString()}
-            </button>
+            </Button>
           )}
           <div className="seg" role="group" aria-label="Review status">
             {(
@@ -175,7 +176,7 @@ export default function Games() {
       </div>
       {rv !== 'todo' && (
         <div className="chips">
-          <input
+          <Input
             placeholder="Search opponent or opening"
             value={q}
             style={{ width: 260, height: 32, borderRadius: 999 }}
@@ -247,13 +248,11 @@ export default function Games() {
               <thead>
                 <tr>
                   <th className="selcol">
-                    <input
-                      ref={allBox}
-                      type="checkbox"
-                      checked={allOn}
+                    <Checkbox
+                      checked={allOn ? true : selCount > 0 ? 'indeterminate' : false}
                       aria-label={`Select all ${count} games`}
                       disabled={selecting}
-                      onChange={() => void selectAll()}
+                      onCheckedChange={() => void selectAll()}
                     />
                   </th>
                   <th className="left">Opponent</th>
@@ -275,10 +274,10 @@ export default function Games() {
                   return (
                     <tr key={g.id} className={`hover${on ? ' sel' : ''}`}>
                       <td className="selcol c-pick">
-                        <input
-                          type="checkbox"
+                        <Checkbox
+                          className="max-sm:size-5.5"
                           checked={on}
-                          onChange={() => toggle(g.id)}
+                          onCheckedChange={() => toggle(g.id)}
                           aria-label={`Select ${g.opponent ? `game vs ${g.opponent}` : `${g.white} vs ${g.black}`}`}
                         />
                       </td>
@@ -324,19 +323,21 @@ export default function Games() {
                         })}
                       </td>
                       <td className="c-act">
-                        <Link
-                          to={`/game/${g.id}/review`}
-                          className={done || act || queued ? 'btnlink' : 'btnlink primary'}
-                          style={{ height: 32 }}
+                        <Button
+                          asChild
+                          variant={done || act || queued ? 'outline' : 'default'}
+                          className="h-8 max-sm:w-full"
                         >
-                          {act
-                            ? `Reviewing ${Math.round((act[0] / Math.max(1, act[1])) * 100)}%`
-                            : queued
-                              ? 'Queued'
-                              : done
-                                ? 'Open review'
-                                : 'Review'}
-                        </Link>
+                          <Link to={`/game/${g.id}/review`}>
+                            {act
+                              ? `Reviewing ${Math.round((act[0] / Math.max(1, act[1])) * 100)}%`
+                              : queued
+                                ? 'Queued'
+                                : done
+                                  ? 'Open review'
+                                  : 'Review'}
+                          </Link>
+                        </Button>
                       </td>
                     </tr>
                   );
@@ -361,13 +362,13 @@ export default function Games() {
       {selCount > 0 && (
         <div className="bulkbar" role="region" aria-label="Selected games">
           <b>{selCount.toLocaleString()} selected</b>
-          <button className="link" onClick={() => setSelected(new Set())}>
+          <Button variant="link" onClick={() => setSelected(new Set())}>
             Clear
-          </button>
-          <button className="primary" onClick={() => void reviewSelected()}>
+          </Button>
+          <Button className="rounded-full" onClick={() => void reviewSelected()}>
             <Icon name="cpu" />
             Review selected
-          </button>
+          </Button>
         </div>
       )}
       {bulkFor && (

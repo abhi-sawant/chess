@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { promptInstall, requestPersistentStorage, usePwa } from '../pwa/pwa';
+import { Button } from '@/components/ui/button';
 
 /** Settings card: install as an app, offline support and protection of local data from browser eviction. */
 export default function InstallCard() {
@@ -23,11 +24,7 @@ export default function InstallCard() {
                   : "Use your browser's Install app option, in the address bar or the menu."}
           </small>
         </div>
-        {pwa.canInstall && (
-          <button className="primary" onClick={() => void promptInstall()}>
-            Install app
-          </button>
-        )}
+        {pwa.canInstall && <Button onClick={() => void promptInstall()}>Install app</Button>}
       </div>
       <div className="setting">
         <div>
@@ -53,7 +50,9 @@ export default function InstallCard() {
           </small>
         </div>
         {pwa.persisted === false && !denied && (
-          <button onClick={() => void requestPersistentStorage().then((ok) => setDenied(!ok))}>Turn on</button>
+          <Button variant="outline" onClick={() => void requestPersistentStorage().then((ok) => setDenied(!ok))}>
+            Turn on
+          </Button>
         )}
       </div>
     </section>

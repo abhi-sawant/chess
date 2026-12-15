@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
 import Icon, { type IconName } from '../ui/Icon';
 import { dailyPuzzle, todayKey } from '../puzzles/daily';
 import { provisional } from '../puzzles/glicko';
@@ -142,9 +143,9 @@ export function PuzzleSingle() {
         <section className="card empty">
           <h2>Puzzle not found</h2>
           <div className="row">
-            <Link to="/puzzles" className="btnlink">
-              All puzzles
-            </Link>
+            <Button asChild variant="outline">
+              <Link to="/puzzles">All puzzles</Link>
+            </Button>
           </div>
         </section>
       ) : puzzle ? (

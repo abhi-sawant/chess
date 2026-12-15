@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
 import Icon from '../../ui/Icon';
 
 export function NotInstalled() {
@@ -14,9 +15,9 @@ export function NotInstalled() {
         <code>npm run puzzles</code> and reload this page. Puzzles from your own reviewed games work without it.
       </p>
       <div className="row">
-        <Link className="btnlink" to="/puzzles/train/mine">
-          Puzzles from my games
-        </Link>
+        <Button asChild variant="outline">
+          <Link to="/puzzles/train/mine">Puzzles from my games</Link>
+        </Button>
       </div>
     </section>
   );

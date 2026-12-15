@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ClockData } from '../clocks';
 import { formatSpent } from '../clocks';
@@ -177,33 +178,39 @@ export default function MoveList({
       {blocks}
       {menu && menuNode && (
         <div className="ctxmenu" style={{ left: menu.x, top: menu.y }} onPointerDown={(e) => e.stopPropagation()}>
-          <button
+          <Button
+            variant="ghost"
+            className="justify-start"
             onClick={() => {
               onComment(menu.id);
               setMenu(null);
             }}
           >
             {menuNode.comment ? 'Edit comment' : 'Add comment'}
-          </button>
+          </Button>
           {!menuNode.game && (
-            <button
+            <Button
+              variant="ghost"
+              className="justify-start"
               onClick={() => {
                 onPromote(menu.id);
                 setMenu(null);
               }}
             >
               Promote variation
-            </button>
+            </Button>
           )}
           {!menuNode.game && (
-            <button
+            <Button
+              variant="ghost"
+              className="justify-start"
               onClick={() => {
                 onDelete(menu.id);
                 setMenu(null);
               }}
             >
               Delete from here
-            </button>
+            </Button>
           )}
         </div>
       )}

@@ -21,6 +21,7 @@ import { promptInstall, usePwa } from './pwa/pwa';
 import { useAccount } from './sync/account';
 import { useGamesCount, useOpeningCount, useReviewQueueCount } from './gamesQuery';
 import { setThemePref, useTheme } from './theme';
+import { Button } from '@/components/ui/button';
 
 const TITLES: Record<string, string> = {
   '/': 'Overview',
@@ -215,10 +216,12 @@ export default function App() {
           >
             <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
           </button>
-          <Link to="/import" className="btnlink primary hide-sm" style={{ height: 40, borderRadius: 12 }}>
-            <Icon name="import" />
-            Import games
-          </Link>
+          <Button asChild className="hide-sm" style={{ height: 40, borderRadius: 12 }}>
+            <Link to="/import">
+              <Icon name="import" />
+              Import games
+            </Link>
+          </Button>
         </header>
         <Routes>
           <Route path="/" element={<Dashboard />} />

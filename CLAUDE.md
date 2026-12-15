@@ -297,6 +297,12 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
   (`prettier-plugin-tailwindcss`), but only under `src/components/**`: on the legacy views it trims the spaces inside
   template-literal class names (`' active'` -> `'active'`). Use `cn()` for conditional classes in new code.
   `src/components/ui/**` is exempt from the `only-export-components` lint rule.
+- Primitives in use: `Button` (variants `default`, `outline` = the plain button, `danger`, `link`, `ghost`; wrap a
+  router `Link` with `asChild`), `Input`, `Textarea`, `NativeSelect` (a styled native `<select>`, kept native on purpose:
+  phones get their own picker, and empty-string option values work) and `Checkbox` (Radix, `checked` can be
+  `'indeterminate'`). Legacy rules that target a button by context (`.controls button`, `.pwabar button`, ...) lose to
+  the Button utilities, so size those with classes on the Button instead. Left raw on purpose: buttons with legacy
+  widget classes (`chip`, `seg`, `tabs`, `pg`, `nav`, `iconbtn`, `mv`), selects inside `.chip`, radios and file inputs.
 - Icons: `lucide-react`. `ui/Icon.tsx` maps the app's semantic icon names (`overview`, `chevron`, `cloud`, ... they are
   data in the nav, puzzle modes and sync kinds) to Lucide glyphs; add a new name there. The `.ico` classes in
   `styles.css` still size and stroke them until the call sites move to `size-*` utilities.

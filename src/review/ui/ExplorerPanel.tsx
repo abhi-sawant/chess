@@ -1,3 +1,5 @@
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Chess } from 'chess.js';
 import { useEffect, useEffectEvent, useState } from 'react';
 import {
@@ -99,8 +101,8 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
       )}
       {source === 'mine' && myColor && (
         <label className="row muted" style={{ marginTop: 4 }}>
-          <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} /> Only games where
-          I played {myColor}
+          <Checkbox checked={mineOnly} onCheckedChange={(v) => setMineOnly(v === true)} /> Only games where I played{' '}
+          {myColor}
         </label>
       )}
       {remote && !enabled && (
@@ -109,9 +111,9 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
             The Masters and Lichess databases come from lichess.org. Turning this on sends only the board position (FEN)
             to explorer.lichess.ovh; your games and usernames stay here.
           </p>
-          <button className="primary" style={{ marginTop: 6 }} onClick={onEnable}>
+          <Button style={{ marginTop: 6 }} onClick={onEnable}>
             Enable lichess explorer
-          </button>
+          </Button>
         </div>
       )}
       {res?.error && (
