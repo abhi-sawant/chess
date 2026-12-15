@@ -4,6 +4,7 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } fro
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import EvalGraph from '../charts/EvalGraph';
 import MoveTimeChart from '../charts/MoveTimeChart';
+import { putReviews } from '../db/gameFacts';
 import { db, type Shape } from '../db/schema';
 import { createEngine } from '../engine/createEngine';
 import { ENGINES, type EngineId } from '../engine/engines';
@@ -11,7 +12,7 @@ import { DEPTHS, loadPrefs, savePrefs, type ReviewPrefs } from '../engine/prefs'
 import type { UciEngine } from '../engine/uci';
 import { AbortError, analyzeGame, gameFens } from '../review/analyzeGame';
 import Board, { type BoardArrow } from '../review/Board';
-import { buildReview } from '../review/buildReview';
+import { buildReview, makeStoredReview } from '../review/buildReview';
 import { formatClock, parseClocks } from '../review/clocks';
 import EnginePicker from '../review/EnginePicker';
 import { nullMoveFen } from '../review/lines';
@@ -34,7 +35,7 @@ import {
   type MoveTree,
 } from '../review/tree';
 import { bulkProgress, useBulkReview } from '../review/bulkReview';
-import { makeStoredReview, REVIEW_MULTIPV, REVIEW_VERSION, type Cls, type MoveReview } from '../review/types';
+import { REVIEW_MULTIPV, REVIEW_VERSION, type Cls, type MoveReview } from '../review/types';
 import { useUiPrefs } from '../review/uiPrefs';
 import { useLiveEngine } from '../review/useLiveEngine';
 import { moverPct, winPct } from '../review/winProbability';
@@ -468,7 +469,7 @@ export default function Review() {
         signal: ctrl.signal,
         onProgress: (d, tot) => setProgress([d, tot]),
       });
-      await db.reviews.put(makeStoredReview(game.id, plies, created.used, prefs.depth));
+      await putReviews(db, [makeStoredReview(game, plies, created.used, prefs.depth)]);
       setShowSetup(false);
     } catch (e) {
       if (!(e instanceof AbortError)) setError((e as Error).message || 'Review failed');

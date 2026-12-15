@@ -75,9 +75,18 @@ developed on Node 26).
 
 ## Architecture
 
-**Data layer: `src/db/schema.ts`.** A single Dexie DB `chess-stats` with tables `games`, `imports`, `settings`,
+**Data layer: `src/db/schema.ts`.** A single Dexie DB `chess-stats` with tables `games`, `gameFacts`, `imports`, `settings`,
 `reviews`, `annotations`, `puzzleAttempts`, `puzzleRuns`, `chesscomMonths`, `chesscomStats`, `lichessSync` and `syncMeta`. To change the
-schema, add a new `this.version(n)` block that restates all stores. Never edit older versions. `settings` rows are keyed:
+schema, add a new `this.version(n)` block that restates all stores. Never edit older versions. `gameFacts` is a derived, local-only table with one slim row
+per game (`db/gameFacts.ts`: the fields the stats read, plus `reviewed` 0/1, the lowercased search text `q` and the move
+count `plies`; no PGN or moves). The Games list, its search, the To review queue and the sidebar counts all run over
+`gameFacts` (compound indexes, schema v11) and load only the page shown from `games`, which keeps just its key as an
+index (every extra index is paid on each insert). **Every write to `games` must go through
+`addGames` / `putGames` / `deleteGames` / `clearGames`, and every write to `reviews` through `putReviews` /
+`deleteReviews` / `clearReviews`, all in `db/gameFacts.ts`**: they update the facts (including `reviewed`) in the same
+transaction (a Dexie hook can't, implicit transactions only cover the written table). `ensureFacts` rebuilds the
+facts if the row counts ever differ. `reviews.version` is indexed so outdated reviews are found without loading them.
+Never load every review or every full game (`toArray()` on `games` or `reviews`); page by key, or use the facts. `settings` rows are keyed:
 `usernames`, `puzzleRating` and `syncState`. `reviews.createdAt` and `annotations.updatedAt` are indexed because sync
 uses them as change stamps. Views read data reactively with `useLiveQuery` (see `src/useGames.ts`).
 
@@ -86,12 +95,16 @@ Small UI preferences are in `localStorage`, not Dexie. Each module owns its key,
 - `review-prefs` (engine, depth) in `engine/prefs.ts`.
 - `review-ui` (sounds, arrows, badges, explorer, tablebase, Lichess token) in `review/uiPrefs.ts`.
 - `puzzles` in `puzzles/prefs.ts`.
+- `page-size` (rows per page) in `ui/pageSize.ts`.
 - `account` (sync sign-in token, email, user id) in `sync/account.ts`.
 
-**Backup: `views/Settings.tsx`.** Export/restore is a JSON file, `version: 2`, holding usernames, games, puzzle rating,
-attempts and runs. Restore also accepts `version: 1`. It does not include reviews, annotations, Chess.com sync state or
-account sync state (restored rows are picked up by the next account sync like any other write).
-If you add user data that should survive a restore, extend both export and restore and bump the version.
+**Backup: `src/backup.ts` (used by `views/Settings.tsx`).** Export/restore is newline-delimited JSON (`.jsonl`),
+`version: 3`: a header line (usernames, puzzle rating) then one `{"t": kind, "v": record}` line per game, review,
+annotation, puzzle run and attempt. It is written and read a page at a time (Blobs per page, a streamed reader), so a 50k
+library never becomes one giant string. Restore also accepts the old single-object `version: 1` and `2` files. It does
+not include Chess.com/Lichess sync state or account sync state (restored rows are picked up by the next account sync
+like any other write). If you add user data that should survive a restore, extend both export and restore and bump
+the version.
 
 **Import pipeline: `src/import/`.** `views/Import.tsx` posts work to `import.worker.ts`. The worker takes either raw
 text (`runImport` in `importer.ts`) or `{ chesscom: username, full? }` (sync). Then:
@@ -114,12 +127,26 @@ text (`runImport` in `importer.ts`) or `{ chesscom: username, full? }` (sync). T
   `review/uiPrefs.ts` in the Import page card and travels in the worker message, because workers can't read `localStorage`.
 - `deriveMine()` fills the `my*` fields (`myColor`, `myResult`, `myRating`, `opponent`, ...) from the usernames in
   Settings. `rederiveAll()` re-runs it over all games when usernames change. Games with no matching username have no
-  `myResult` and are excluded by `stats/applyFilters` and most views.
+  `myResult` and are excluded by `stats/applyFilters` and most views. `import/rederive.ts` pages through the games by key
+  and rewrites only those whose `my*` fields changed.
 
-**Stats: `src/stats/index.ts`.** Pure functions over `Game[]`: filters, summary, rating series, monthly, splits,
-endings, opening tree. They are consumed by `views/Dashboard`, `Games` and `Openings`. Charts are hand-rolled d3 in
+**Stats: `src/stats/index.ts`.** Pure functions over `GameFact[]` (a `Game` also fits): filters, summary, rating series, monthly, splits,
+endings, opening tree.
+Ratings from Chess.com, Lichess and PGN are different pools: never merge them into one series. `ratingByPlatform`
+gives one series per site, and the Overview rating card draws one line per site. They are consumed by `views/Dashboard`, `Games` and `Openings`. Charts are hand-rolled d3 in
 `src/charts/`. `ui/reviewQueue.ts` defines the "To review" queue: unreviewed losses from the 30 days before the newest
-game. It feeds the sidebar badge, the Dashboard card and `Games?review=todo`.
+game. It feeds the sidebar badge, the Dashboard card and `Games?review=todo`. The Games table is paginated with `ui/Pagination.tsx` (sizes 5-100, default 50, remembered in `localStorage` key `chess-stats:page-size` by `ui/pageSize.ts`) and reads one page at a
+time from IndexedDB through `src/gamesQuery.ts`, never the whole library (plan for ~100k games). Every filter (time
+control, result, reviewed / not reviewed / To review) picks a compound index on `gameFacts` (newest first, count and
+offset come from the index); search is a substring test on the facts' `q` text while the cursor walks slim rows (the
+input is debounced). Only the page's ids are then loaded from `games`. The app shell's counts and the "To review" badge
+are index queries too (`useGamesCount`, `useReviewQueueCount`, `useOpeningCount`). There is no set of reviewed ids
+anywhere: read `GameFact.reviewed`. Whole-library stats (Dashboard, Openings) read `useGameFacts()` from
+`db/useGameFacts.ts` (a shared store, oldest first, reloaded at most every 1.5 s while writes stream in, not a live
+query), never full games; stats functions rely on that order but still sort if handed unsorted input. Load a
+single full `Game` with `db.games.get(id)` when one is needed (the board, an opening's move list). There is no
+`useGames()` any more: don't add a hook that loads every full game. The header search (`ui/Search.tsx`) also walks the
+facts. The Openings list shows the top 60 families until "Show all".
 
 **Engine: `src/engine/`.**
 - `engines.ts` defines the three builds: `lite` (the default), `lite-mt` (multi-thread, needs SharedArrayBuffer) and
@@ -141,8 +168,11 @@ game. It feeds the sidebar badge, the Dashboard card and `Games?review=todo`.
    comment there before changing them), phases (`phases.ts`), estimated rating and ACPL (`rating.ts`), and explanations
    (`explain.ts`).
 
-Raw plies are cached and everything else is recomputed from them, so classification and accuracy changes need no
-re-analysis. Bump `REVIEW_VERSION` in `review/types.ts` only when the stored analysis shape or content changes. Older
+Raw plies are cached and everything else is recomputed from them when a review is opened. The one exception is
+`StoredReview.accuracy` (both sides), computed by `makeStoredReview` when the review finishes and only read after that
+(the Games list shows it; never recompute it for display). Dexie v8 backfilled older reviews, and the review sync adapter
+fills it for reviews arriving from a device without it. If the accuracy method ever changes, tell the user and offer a
+re-review rather than silently recomputing. Bump `REVIEW_VERSION` in `review/types.ts` only when the stored analysis shape or content changes. Older
 reviews are flagged as outdated, not discarded, and bulk review re-runs them.
 
 Other review modules:
@@ -150,8 +180,12 @@ Other review modules:
   get generated ids, and `children[0]` is the main line. User trees, comments and drawn shapes persist in
   `db.annotations`.
 - `bulkReview.ts` is a singleton runner outside React, so a run survives in-app navigation. It analyses a queue of
-  games with a pool of engines (`defaultPoolSize`). It is started from `BulkReviewDialog.tsx` (Games page selection),
-  and its progress shows in `ui/BulkReviewStatus.tsx` in the top bar.
+  games with a pool of engines (`defaultPoolSize`). It is started from `BulkReviewDialog.tsx` (Games page selection;
+  it takes ids and counts from the facts, never full games, and warns when the reviews may not fit in browser
+  storage), and its progress, time left and a "Resume review" chip show in `ui/BulkReviewStatus.tsx` in the top bar.
+  `enqueue` asks `deps.upToDate(ids)` (facts' `reviewed` flag minus the `version` index) once instead of reading each
+  review. The queue is taken in place (never copy a 50k-id array per game) and is saved to `settings` key `bulkQueue`
+  at most every 15 s, so an interrupted run can be resumed after a reload.
 - `useLiveEngine.ts` drives the interactive live engine panel. It also feeds the eval bar: when the bar is on and the
   position has no stored review eval (a user variation, or an unreviewed game), `Review.tsx` runs it with 1 line even if
   the Engine panel is off.
@@ -176,9 +210,9 @@ Other review modules:
 - `glicko.ts` is Glicko-2 for the user's puzzle rating. `run.ts` is the Storm/Streak/Rush reducer (Rush has 3 min,
   5 min and Survival). `daily.ts` holds the daily puzzle. `stats.ts` covers performance, theme strengths and
   weaknesses, and the rating series. `themes.ts` holds the theme groups and labels. `fromGames.ts` turns reviewed
-  mistakes into puzzles (`mine`).
+  mistakes into puzzles (`mine`; `useMyPuzzles` reads only the newest 300 reviewed games).
 - `store.ts` `PuzzleStore` is the persistence seam the puzzle UI uses (Dexie now; meant to be swapped for an API
-  backend later). Rating lives in `settings` under `puzzleRating`. Settings backup/restore currently reads and writes
+  backend later). Rating lives in `settings` under `puzzleRating`. `backup.ts` currently reads and writes
   the puzzle tables directly.
 - Views: `views/Puzzles.tsx` (hub, train, single, daily, runs), `PuzzleThemes.tsx` (themes, openings) and
   `PuzzleDashboard.tsx` (+ history). Shared UI is in `puzzles/ui/` (`Trainer`, `RunView`, hooks).
@@ -188,13 +222,15 @@ Other review modules:
   `.env.production` at the live API). Its `SyncApi` interface is what the engine needs, so tests use an in-memory fake.
 - `engine.ts` `runSync` pulls changes since a cursor, applies them, then pushes local changes. Change detection is a
   diff of each item's stamp against `db.syncMeta` (the last stamp both sides agreed on), so app code needs no write
-  hooks: any write to a synced table is picked up. A `syncMeta` key with no local row is pushed as a delete.
+  hooks: any write to a synced table is picked up. The diff is limited to the `kinds` the scheduler saw written since
+  the last successful run (everything after a reset or at start), so an idle run reads no game keys. Items are
+  compressed and decompressed 16 at a time. A `syncMeta` key with no local row is pushed as a delete.
   `syncState` holds `{userId, epoch, cursor}`; a different user or a server epoch change clears `syncMeta` and merges.
 - `kinds.ts` has one adapter per kind (key, stamp, wire form, conflict rule). Games upload without `my*`/`importId`
   and are re-derived with local usernames on arrival. Puzzle attempts reference runs by `mode|at` on the wire, not by
   local auto-ids. Adding a synced table means adding an adapter here (order matters) and a kind in `backend/src/Sync.php`.
 - `codec.ts` gzip + base64 via `CompressionStream`. `scheduler.ts` is a singleton started from `main.tsx`: it syncs
-  15 s after writes (`Dexie.on('storagemutated')`), on start, every 5 min while visible and on `online`, and holds the
+  15 s after writes (`Dexie.on('storagemutated')`, which also records the dirty kinds), on start, every 5 min while visible and on `online`, and holds the
   account actions (sign in/out, wipe, delete). A 401 signs the browser out and keeps local data.
 - UI: `ui/AccountCard.tsx` (Settings), `ui/SyncStatus.tsx` (top bar, only when signed in), the sidebar privacy card.
   Storage used and the per-account quota are never shown to users (the 413 message has no figure either).

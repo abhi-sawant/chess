@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { db, getUsernames, type Game, type Platform, type UsernameEntry } from '../db/schema';
+import { db, type Platform, type UsernameEntry } from '../db/schema';
 import { clearPuzzleCache } from '../puzzles/source';
 import { puzzleStore } from '../puzzles/store';
-import type { Glicko, PuzzleAttempt, PuzzleRun } from '../puzzles/types';
 import { rederiveAll } from '../import/importer';
 import { useUiPrefs } from '../review/uiPrefs';
-import { useGames, useUsernames } from '../useGames';
+import { useUsernames } from '../useGames';
+import { useGamesCount } from '../gamesQuery';
+import { buildBackup, restoreBackup } from '../backup';
+import { clearGames, clearReviews } from '../db/gameFacts';
 import { getThemePref, setThemePref, useTheme, type ThemePref } from '../theme';
 import Icon from '../ui/Icon';
 import AccountCard from '../ui/AccountCard';
@@ -18,7 +20,7 @@ const PLATFORMS: Platform[] = ['chesscom', 'lichess', 'other'];
 
 export default function Settings() {
   const usernames = useUsernames();
-  const games = useGames();
+  const gameCount = useGamesCount();
   const [name, setName] = useState('');
   const [platform, setPlatform] = useState<Platform>('chesscom');
   const [msg, setMsg] = useState('');
@@ -45,48 +47,25 @@ export default function Settings() {
     setName('');
   }
   async function exportAll() {
-    const data = {
-      version: 2,
-      exportedAt: new Date().toISOString(),
-      usernames: await getUsernames(),
-      games: await db.games.toArray(),
-      puzzleRating: await puzzleStore.profile(),
-      puzzleAttempts: await db.puzzleAttempts.toArray(),
-      puzzleRuns: await db.puzzleRuns.toArray(),
-    };
-    const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `chess-stats-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    setMsg('Preparing the backup…');
+    try {
+      const url = URL.createObjectURL(await buildBackup());
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `chess-stats-backup-${new Date().toISOString().slice(0, 10)}.jsonl`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      setMsg('');
+    } catch (e) {
+      setMsg(`Export failed: ${(e as Error).message}`);
+    }
   }
   async function restore(file: File) {
+    setMsg('Restoring…');
     try {
-      const data = JSON.parse(await file.text()) as {
-        version?: number;
-        usernames?: UsernameEntry[];
-        games?: Game[];
-        puzzleRating?: Glicko;
-        puzzleAttempts?: PuzzleAttempt[];
-        puzzleRuns?: PuzzleRun[];
-      };
-      if ((data.version !== 1 && data.version !== 2) || !Array.isArray(data.games))
-        throw new Error('Not a Chess Stats backup file.');
-      for (let i = 0; i < data.games.length; i += 500) await db.games.bulkPut(data.games.slice(i, i + 500));
-      if (data.usernames?.length) await db.settings.put({ key: 'usernames', value: data.usernames });
-      // puzzle progress (version 2): replaces what is here, ids included
-      if (data.puzzleAttempts?.length) {
-        await db.puzzleAttempts.clear();
-        await db.puzzleAttempts.bulkPut(data.puzzleAttempts);
-      }
-      if (data.puzzleRuns?.length) {
-        await db.puzzleRuns.clear();
-        await db.puzzleRuns.bulkPut(data.puzzleRuns);
-      }
-      if (data.puzzleRating?.games) await puzzleStore.saveProfile(data.puzzleRating);
+      const r = await restoreBackup(file);
       setMsg(
-        `Restored ${data.games.length.toLocaleString()} games${data.puzzleAttempts?.length ? ` and ${data.puzzleAttempts.length.toLocaleString()} puzzle results` : ''}.`,
+        `Restored ${r.games.toLocaleString()} games${r.reviews ? `, ${r.reviews.toLocaleString()} reviews` : ''}${r.puzzleResults ? ` and ${r.puzzleResults.toLocaleString()} puzzle results` : ''}.`,
       );
     } catch (e) {
       setMsg(`Restore failed: ${(e as Error).message}`);
@@ -97,9 +76,9 @@ export default function Settings() {
       ? "Delete all games, reviews and annotations from this browser AND from your account's cloud copy? Export a backup first if you want to keep them."
       : 'Delete all games and import history from this browser? Export a backup first if you want to keep them.';
     if (!window.confirm(msg)) return;
-    await db.games.clear();
+    await clearGames(db);
     await db.imports.clear();
-    await db.reviews.clear();
+    await clearReviews(db);
     await db.annotations.clear();
     setMsg('All games deleted.');
   }
@@ -243,18 +222,18 @@ export default function Settings() {
         <p className="muted" style={{ marginBottom: 10 }}>
           {account ? (
             <>
-              Everything is stored in this browser ({games ? games.length.toLocaleString() : '…'} games) and synced to
-              your account. A backup file is still a good idea.
+              Everything is stored in this browser ({gameCount !== undefined ? gameCount.toLocaleString() : '…'} games)
+              and synced to your account. A backup file is still a good idea.
             </>
           ) : (
             <>
-              Everything is stored only in this browser ({games ? games.length.toLocaleString() : '…'} games). Clearing
-              site data or switching browsers loses it, so keep a backup or sign in above to sync.
+              Everything is stored only in this browser ({gameCount !== undefined ? gameCount.toLocaleString() : '…'}{' '}
+              games). Clearing site data or switching browsers loses it, so keep a backup or sign in above to sync.
             </>
           )}
         </p>
         <div className="row">
-          <button className="primary" onClick={() => void exportAll()} disabled={!games}>
+          <button className="primary" onClick={() => void exportAll()} disabled={gameCount === undefined}>
             <Icon name="database" />
             Export backup
           </button>
@@ -262,11 +241,11 @@ export default function Settings() {
           <input
             ref={fileRef}
             type="file"
-            accept=".json"
+            accept=".jsonl,.json"
             hidden
             onChange={(e) => e.target.files?.[0] && void restore(e.target.files[0])}
           />
-          <button className="danger" onClick={() => void clearAll()} disabled={!games?.length}>
+          <button className="danger" onClick={() => void clearAll()} disabled={!gameCount}>
             Delete all games
           </button>
           <button className="danger" onClick={() => void resetPuzzles()}>

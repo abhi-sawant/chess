@@ -7,6 +7,35 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
 
+## 1.1.0 — 2026-12-15
+
+Chess Stats now copes with libraries of tens of thousands of games, and the Overview keeps your Chess.com, Lichess and
+PGN ratings apart.
+
+### Added
+
+- The Games table shows the accuracy of each reviewed game.
+- The Games list is paginated. Pick 5 to 100 rows per page; the choice is remembered.
+- An interrupted bulk review can be resumed. If you close or reload the tab mid-run, a **Resume review** button in the
+  top bar carries on with the games that were left, and the top bar shows the time left.
+- Before a big bulk review, the dialog shows how much browser storage it will need and warns when it may not fit.
+- Backups now include your engine reviews and board annotations, and restoring brings them back.
+
+### Changed
+
+- The Overview rating card shows one line per site (Chess.com, Lichess, PGN) instead of mixing them into one series.
+- The Games list, search, the To review queue and the sidebar counts are much faster and use far less memory on a
+  large library. They no longer load every game.
+- The Openings list shows the top 60 families first, with a **Show all** button.
+- Backups are written as `.jsonl` a page at a time, so even a very large library exports. Older `.json` backups still
+  restore.
+- Account sync is faster. It sends and receives bigger batches, and an idle sync no longer scans your whole library.
+
+### Fixed
+
+- Typing in the Games search no longer stalls on a big library.
+- Changing a Games filter no longer blanks the page while the new results load.
+
 ## 1.0.0 — 2026-12-15
 
 The first major version of Chess Stats. Review accuracy is closer to Chess.com, and the app is easier to use on

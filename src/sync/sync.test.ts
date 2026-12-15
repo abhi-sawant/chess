@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it } from 'vitest';
+import { addGames } from '../db/gameFacts';
 import { ChessDB, type Game } from '../db/schema';
 import type { PuzzleAttempt } from '../puzzles/types';
 import type { StoredReview } from '../review/types';
@@ -312,5 +313,24 @@ describe('runSync', () => {
     expect(s?.cursor).toBe(1);
     const r = await sync(a, server);
     expect(r.pulled).toBe(0);
+  });
+});
+
+describe('kind-limited push', () => {
+  it('only diffs the kinds that were written since the last run', async () => {
+    const server = new FakeServer();
+    const a = device();
+    await addGames(a, [game('g1')]);
+    await sync(a, server);
+    expect(server.live(1, 'game')).toHaveLength(1);
+
+    // a new game, but the caller says only reviews changed: the game is not looked at (and not pushed)
+    await addGames(a, [game('g2', 'me', 'opp2')]);
+    await runSync({ db: a, api: server.api(1), userId: 1, kinds: new Set(['review']) });
+    expect(server.live(1, 'game')).toHaveLength(1);
+
+    // once games are named, it goes up
+    await runSync({ db: a, api: server.api(1), userId: 1, kinds: new Set(['game']) });
+    expect(server.live(1, 'game')).toHaveLength(2);
   });
 });

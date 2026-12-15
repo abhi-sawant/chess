@@ -1,4 +1,5 @@
-import type { Game, Platform, TimeClass, Termination } from '../db/schema';
+import type { GameFact } from '../db/gameFacts';
+import type { Platform, TimeClass, Termination } from '../db/schema';
 
 export interface Filters {
   platform?: Platform;
@@ -9,7 +10,7 @@ export interface Filters {
 }
 
 /** Games where one of your usernames matched, narrowed by the filters. */
-export function applyFilters(games: Game[], f: Filters): Game[] {
+export function applyFilters(games: GameFact[], f: Filters): GameFact[] {
   return games.filter(
     (g) =>
       g.myResult &&
@@ -23,6 +24,13 @@ export function applyFilters(games: Game[], f: Filters): Game[] {
 
 const pct = (n: number, d: number) => (d ? Math.round((n / d) * 1000) / 10 : 0);
 
+const byTime = (a: GameFact, b: GameFact) => (a.playedAt < b.playedAt ? -1 : a.playedAt > b.playedAt ? 1 : 0);
+/** Oldest first. The facts store already reads in this order, so this is one check pass and no copy or sort. */
+function chrono(games: GameFact[]): GameFact[] {
+  for (let i = 1; i < games.length; i++) if (games[i - 1].playedAt > games[i].playedAt) return [...games].sort(byTime);
+  return games;
+}
+
 export interface Summary {
   games: number;
   wins: number;
@@ -32,23 +40,30 @@ export interface Summary {
   first?: string;
   last?: string;
 }
-export function summary(games: Game[]): Summary {
-  const wins = games.filter((g) => g.myResult === 'win').length;
-  const losses = games.filter((g) => g.myResult === 'loss').length;
-  const sorted = [...games].sort((a, b) => a.playedAt.localeCompare(b.playedAt));
+export function summary(games: GameFact[]): Summary {
+  let wins = 0;
+  let losses = 0;
+  let first: string | undefined;
+  let last: string | undefined;
+  for (const g of games) {
+    if (g.myResult === 'win') wins++;
+    else if (g.myResult === 'loss') losses++;
+    if (first === undefined || g.playedAt < first) first = g.playedAt;
+    if (last === undefined || g.playedAt > last) last = g.playedAt;
+  }
   return {
     games: games.length,
     wins,
     losses,
     draws: games.length - wins - losses,
     winPct: pct(wins, games.length),
-    first: sorted[0]?.playedAt.slice(0, 10),
-    last: sorted[sorted.length - 1]?.playedAt.slice(0, 10),
+    first: first?.slice(0, 10),
+    last: last?.slice(0, 10),
   };
 }
 
 /** Time classes present, most-played first. Used to pick the rating chart's default. */
-export function timeClassesByCount(games: Game[]): TimeClass[] {
+export function timeClassesByCount(games: GameFact[]): TimeClass[] {
   const m = new Map<TimeClass, number>();
   games.forEach((g) => m.set(g.timeClass, (m.get(g.timeClass) ?? 0) + 1));
   return [...m].sort((a, b) => b[1] - a[1]).map(([k]) => k);
@@ -59,13 +74,35 @@ export interface RatingPoint {
   rating: number;
 }
 /** Last rating of each day, for one time class (ratings of different pools are not comparable). */
-export function ratingDaily(games: Game[], timeClass: TimeClass): RatingPoint[] {
+export function ratingDaily(games: GameFact[], timeClass: TimeClass): RatingPoint[] {
   const m = new Map<string, number>();
-  [...games]
-    .filter((g) => g.timeClass === timeClass && g.myRating)
-    .sort((a, b) => a.playedAt.localeCompare(b.playedAt))
-    .forEach((g) => m.set(g.playedAt.slice(0, 10), g.myRating!));
+  for (const g of chrono(games))
+    if (g.timeClass === timeClass && g.myRating) m.set(g.playedAt.slice(0, 10), g.myRating);
   return [...m].map(([date, rating]) => ({ date, rating }));
+}
+
+export interface PlatformRating {
+  platform: Platform;
+  series: RatingPoint[];
+  /** Rated games behind the series. */
+  games: number;
+}
+/**
+ * One rating series per site for a time class, most-played site first. Chess.com, Lichess and PGN ratings are
+ * different pools (Glicko variants, different populations), so they are never merged into one line.
+ */
+export function ratingByPlatform(games: GameFact[], timeClass: TimeClass): PlatformRating[] {
+  // one pass: the rated games of this time class, grouped by site (input order is kept, so a sorted input stays sorted)
+  const groups = new Map<Platform, GameFact[]>();
+  for (const g of games) {
+    if (g.timeClass !== timeClass || !g.myRating) continue;
+    const arr = groups.get(g.platform);
+    if (arr) arr.push(g);
+    else groups.set(g.platform, [g]);
+  }
+  return [...groups]
+    .sort((a, b) => b[1].length - a[1].length)
+    .map(([platform, rated]) => ({ platform, games: rated.length, series: ratingDaily(rated, timeClass) }));
 }
 
 export interface RatingSummary {
@@ -89,7 +126,7 @@ export interface MonthRow {
   draws: number;
   losses: number;
 }
-export function monthly(games: Game[]): MonthRow[] {
+export function monthly(games: GameFact[]): MonthRow[] {
   const m = new Map<string, MonthRow>();
   games.forEach((g) => {
     const k = g.playedAt.slice(0, 7);
@@ -122,15 +159,15 @@ export interface SplitRow {
   winPct: number;
   group: 'color' | 'opponent';
 }
-export function splits(games: Game[]): SplitRow[] {
-  const mk = (label: string, group: SplitRow['group'], arr: Game[]): SplitRow => ({
+export function splits(games: GameFact[]): SplitRow[] {
+  const mk = (label: string, group: SplitRow['group'], arr: GameFact[]): SplitRow => ({
     label,
     group,
     games: arr.length,
     winPct: pct(arr.filter((g) => g.myResult === 'win').length, arr.length),
   });
   const rated = games.filter((g) => g.myRating && g.oppRating);
-  const gap = (g: Game) => g.oppRating! - g.myRating!;
+  const gap = (g: GameFact) => g.oppRating! - g.myRating!;
   return [
     mk(
       'As White',
@@ -187,7 +224,7 @@ export interface EndingRow {
   lost: number;
 }
 /** Decisive games only: "won" = how the opponent lost, "lost" = how you lost. */
-export function endings(games: Game[]): EndingRow[] {
+export function endings(games: GameFact[]): EndingRow[] {
   const m = new Map<Termination, EndingRow>();
   games.forEach((g) => {
     if (g.myResult === 'draw') return;
@@ -208,7 +245,7 @@ export interface OpeningRow {
   draws: number;
   winPct: number;
 }
-function tally(map: Map<string, OpeningRow>, key: string, eco: string, g: Game) {
+function tally(map: Map<string, OpeningRow>, key: string, eco: string, g: GameFact) {
   const o = map.get(key) ?? { name: key, eco, games: 0, wins: 0, losses: 0, draws: 0, winPct: 0 };
   o.games++;
   if (g.myResult === 'win') o.wins++;
@@ -222,7 +259,7 @@ export interface OpeningFamily extends OpeningRow {
   variations: OpeningRow[];
 }
 /** Families (name before the colon) with their variations, most played first. */
-export function openingTree(games: Game[]): OpeningFamily[] {
+export function openingTree(games: GameFact[]): OpeningFamily[] {
   const fam = new Map<string, OpeningRow>();
   const vars = new Map<string, Map<string, OpeningRow>>();
   games.forEach((g) => {
@@ -236,7 +273,7 @@ export function openingTree(games: Game[]): OpeningFamily[] {
     .map((f) => ({ ...f, variations: [...vars.get(f.name)!.values()].sort((a, b) => b.games - a.games) }));
 }
 
-export function topOpenings(games: Game[], n = 12): OpeningRow[] {
+export function topOpenings(games: GameFact[], n = 12): OpeningRow[] {
   return openingTree(games)
     .slice(0, n)
     .map(({ variations: _v, ...row }) => row);

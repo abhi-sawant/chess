@@ -1,0 +1,116 @@
+import 'fake-indexeddb/auto';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { StoredReview } from '../review/types';
+import {
+  addGames,
+  clearGames,
+  clearReviews,
+  deleteGames,
+  deleteReviews,
+  ensureFacts,
+  putGames,
+  putReviews,
+  toFact,
+} from './gameFacts';
+import { db, type Game } from './schema';
+
+function game(i: number, over: Partial<Game> = {}): Game {
+  return {
+    id: `g${i}`,
+    platform: 'lichess',
+    playedAt: `2026-01-${String(i + 1).padStart(2, '0')}T10:00:00.000Z`,
+    timeControl: '600',
+    timeClass: 'rapid',
+    white: 'me',
+    black: `opp${i}`,
+    result: '1-0',
+    termination: 'checkmate',
+    moves: ['e4', 'e5'],
+    pgn: '1. e4 e5 1-0',
+    opening: { eco: 'C20', name: "King's Pawn Game", family: "King's Pawn Game", plies: 2 },
+    myColor: 'white',
+    myResult: 'win',
+    myRating: 1500,
+    oppRating: 1480,
+    opponent: `opp${i}`,
+    ...over,
+  };
+}
+
+const facts = () => db.gameFacts.orderBy('id').toArray();
+
+describe('gameFacts', () => {
+  beforeEach(async () => {
+    await clearGames(db);
+  });
+
+  it('keeps only the fields the stats read', () => {
+    const f = toFact(game(1));
+    expect(f).not.toHaveProperty('pgn');
+    expect(f).not.toHaveProperty('moves');
+    expect(f.opening).toEqual({ eco: 'C20', name: "King's Pawn Game", family: "King's Pawn Game" });
+  });
+
+  it('follows adds, updates, deletes and clear', async () => {
+    await addGames(db, [game(1), game(2), game(3)]);
+    expect((await facts()).map((f) => f.id)).toEqual(['g1', 'g2', 'g3']);
+
+    await putGames(db, [game(2, { myResult: 'loss' })]); // e.g. usernames changed
+    expect((await db.gameFacts.get('g2'))?.myResult).toBe('loss');
+
+    await deleteGames(db, ['g1']);
+    expect((await facts()).map((f) => f.id)).toEqual(['g2', 'g3']);
+
+    await clearGames(db);
+    expect(await db.gameFacts.count()).toBe(0);
+    expect(await db.games.count()).toBe(0);
+  });
+
+  it('rolls both tables back together when a write fails', async () => {
+    await addGames(db, [game(1)]);
+    await expect(addGames(db, [game(2), game(1)])).rejects.toThrow(); // g1 already exists
+    expect(await db.games.count()).toBe(1);
+    expect(await db.gameFacts.count()).toBe(1);
+  });
+
+  it('rebuilds the facts when they drift from the games', async () => {
+    await db.games.bulkPut([game(1), game(2)]); // a write that bypassed the helpers
+    expect(await db.gameFacts.count()).toBe(0);
+    await ensureFacts(db);
+    expect((await facts()).map((f) => f.id)).toEqual(['g1', 'g2']);
+  });
+});
+
+const review = (gameId: string) => ({ gameId, version: 2, plies: [] }) as unknown as StoredReview;
+const flags = async () => (await facts()).map((f) => f.reviewed);
+
+describe('reviewed flag on the facts', () => {
+  beforeEach(async () => {
+    await clearGames(db);
+    await db.reviews.clear();
+  });
+
+  it('follows the review helpers', async () => {
+    await addGames(db, [game(0), game(1), game(2)]);
+    expect(await flags()).toEqual([0, 0, 0]);
+    await putReviews(db, [review('g0'), review('g2')]);
+    expect(await flags()).toEqual([1, 0, 1]);
+    await deleteReviews(db, ['g0']);
+    expect(await flags()).toEqual([0, 0, 1]);
+    await clearReviews(db);
+    expect(await flags()).toEqual([0, 0, 0]);
+    expect(await db.reviews.count()).toBe(0);
+  });
+
+  it('keeps the flag when a game is rewritten, and sets it for a game added after its review', async () => {
+    await addGames(db, [game(0)]);
+    await putReviews(db, [review('g0'), review('g1')]); // g1 has no game yet
+    await putGames(db, [game(0, { myResult: 'loss' })]);
+    await addGames(db, [game(1)]);
+    expect(await flags()).toEqual([1, 1]);
+  });
+
+  it('stores search text and move count', async () => {
+    expect(toFact(game(3))).toMatchObject({ q: "me opp3 king's pawn game", plies: 2, reviewed: 0 });
+  });
+});

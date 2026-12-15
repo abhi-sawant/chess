@@ -1,0 +1,114 @@
+import 'fake-indexeddb/auto';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { putGames, putReviews } from './db/gameFacts';
+import { db, type Game, type MyResult, type TimeClass } from './db/schema';
+import type { StoredReview } from './review/types';
+import { allGameIds, countGames, pageGames, type GamesFilter } from './gamesQuery';
+
+const CLASSES: TimeClass[] = ['bullet', 'blitz', 'rapid'];
+const RESULTS: Array<MyResult | undefined> = ['win', 'loss', 'draw', undefined];
+const DAY = 86_400_000;
+const T0 = Date.parse('2026-01-01T00:00:00Z');
+
+function game(i: number): Game {
+  return {
+    id: `g${String(i).padStart(4, '0')}`,
+    platform: 'chesscom',
+    playedAt: new Date(T0 + i * DAY).toISOString(),
+    timeControl: '300',
+    timeClass: CLASSES[i % 3],
+    white: i % 2 ? 'me' : `opp${i % 7}`,
+    black: i % 2 ? `opp${i % 7}` : 'me',
+    result: '1-0',
+    termination: 'resignation',
+    moves: [],
+    pgn: '',
+    opening: { eco: 'C20', name: i % 5 === 0 ? 'Sicilian Defense' : 'Italian Game', family: 'x', plies: 3 },
+    myResult: RESULTS[i % 4],
+  };
+}
+
+const F = (f: Partial<GamesFilter> = {}): GamesFilter => ({
+  timeClass: 'all',
+  result: 'all',
+  review: 'all',
+  search: '',
+  ...f,
+});
+const N = 120;
+const games = Array.from({ length: N }, (_, i) => game(i));
+// reviewed: every 10th game
+const reviewed = new Set(games.filter((_, i) => i % 10 === 0).map((g) => g.id));
+
+/** the plain in-memory answer the indexed query has to match */
+function expected(f: GamesFilter): Game[] {
+  const needle = f.search.trim().toLowerCase();
+  return games
+    .filter((g) => f.timeClass === 'all' || g.timeClass === f.timeClass)
+    .filter((g) => f.result === 'all' || g.myResult === f.result)
+    .filter((g) => f.review === 'all' || (f.review === 'reviewed') === reviewed.has(g.id))
+    .filter((g) => !needle || `${g.white} ${g.black} ${g.opening.name}`.toLowerCase().includes(needle))
+    .sort((a, b) => b.playedAt.localeCompare(a.playedAt));
+}
+
+describe('gamesQuery', () => {
+  beforeAll(async () => {
+    await putGames(db, games);
+    await putReviews(
+      db,
+      games
+        .filter((g) => reviewed.has(g.id))
+        .map((g) => ({ gameId: g.id, version: 2, plies: [] }) as unknown as StoredReview),
+    );
+  });
+
+  const cases: Array<[string, Partial<GamesFilter>]> = [
+    ['no filter', {}],
+    ['time control', { timeClass: 'blitz' }],
+    ['result', { result: 'loss' }],
+    ['time control and result', { timeClass: 'rapid', result: 'win' }],
+    ['search', { search: 'sicilian' }],
+    ['search and result', { search: 'opp3', result: 'draw' }],
+    ['reviewed', { review: 'reviewed' }],
+    ['reviewed with filters', { review: 'reviewed', timeClass: 'bullet', result: 'win' }],
+    ['not reviewed', { review: 'unreviewed' }],
+    ['not reviewed with time control', { review: 'unreviewed', timeClass: 'blitz', search: 'italian' }],
+  ];
+
+  for (const [name, part] of cases) {
+    it(`matches the in-memory answer: ${name}`, async () => {
+      const f = F(part);
+      const want = expected(f).map((g) => g.id);
+      expect(await countGames(f)).toBe(want.length);
+      expect((await pageGames(f, 0, 1000)).map((g) => g.id)).toEqual(want);
+      expect(await allGameIds(f)).toHaveLength(want.length);
+    });
+  }
+
+  it('pages without gaps or overlap', async () => {
+    const f = F({ timeClass: 'blitz' });
+    const want = expected(f).map((g) => g.id);
+    const got: string[] = [];
+    for (let off = 0; off < want.length; off += 7) got.push(...(await pageGames(f, off, 7)).map((g) => g.id));
+    expect(got).toEqual(want);
+    expect(await pageGames(f, want.length, 7)).toEqual([]);
+  });
+
+  it('pages a search and the reviewed list too', async () => {
+    for (const f of [F({ search: 'italian' }), F({ review: 'reviewed' }), F({ review: 'unreviewed' })]) {
+      const want = expected(f).map((g) => g.id);
+      expect((await pageGames(f, 5, 6)).map((g) => g.id)).toEqual(want.slice(5, 11));
+    }
+  });
+
+  it('builds the To review queue: unreviewed losses in the 30 days before the newest game', async () => {
+    const newest = Date.parse(games.filter((g) => g.myResult).at(-1)!.playedAt);
+    const want = games
+      .filter((g) => g.myResult === 'loss' && !reviewed.has(g.id) && Date.parse(g.playedAt) >= newest - 30 * DAY)
+      .map((g) => g.id)
+      .reverse();
+    expect(want.length).toBeGreaterThan(0);
+    expect((await pageGames(F({ review: 'todo' }), 0, 100)).map((g) => g.id)).toEqual(want);
+    expect(await countGames(F({ review: 'todo' }))).toBe(want.length);
+  });
+});

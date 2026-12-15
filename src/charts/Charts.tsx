@@ -14,14 +14,28 @@ const bottomAxis = (a: d3.Selection<SVGGElement, unknown, null, undefined>) => {
 };
 let gradId = 0;
 
-/** hero: drawn in white for the filled green rating card. */
+export interface RatingLine {
+  key: string;
+  label: string;
+  data: RatingPoint[];
+  /** Stroke colour; defaults to the chart's ink. */
+  color?: string;
+}
+
+/**
+ * hero: drawn in white for the filled green rating card. Pass `lines` for one line per site; `data` is the
+ * single-series shorthand. Several lines get end labels instead of an area fill, so sites stay tellable apart
+ * without relying on colour alone.
+ */
 export function RatingChart({
   data,
+  lines,
   label,
   hero,
   height = 260,
 }: {
-  data: RatingPoint[];
+  data?: RatingPoint[];
+  lines?: RatingLine[];
   label: string;
   hero?: boolean;
   height?: number;
@@ -29,11 +43,14 @@ export function RatingChart({
   const [ref, w] = useWidth<HTMLDivElement>();
   useEffect(() => {
     const el = ref.current;
-    if (!el || !w || !data.length) return;
+    const ls = (lines ?? (data ? [{ key: 'one', label, data }] : [])).filter((l) => l.data.length);
+    if (!el || !w || !ls.length) return;
+    const multi = ls.length > 1;
     const parse = d3.utcParse('%Y-%m-%d');
-    const rows = data.map((r) => ({ d: parse(r.date)!, v: r.rating }));
+    const all = ls.map((l) => ({ ...l, rows: l.data.map((r) => ({ d: parse(r.date)!, v: r.rating })) }));
+    const flat = all.flatMap((l) => l.rows);
     const h = height;
-    const m = { t: 12, r: 12, b: 28, l: 46 };
+    const m = { t: 12, r: multi ? 12 : 12, b: 28, l: 46 };
     const ink = hero ? 'var(--hero-fg)' : 'var(--accent)';
     d3.select(el).select('svg').remove();
     const svg = d3
@@ -42,14 +59,17 @@ export function RatingChart({
       .attr('width', w)
       .attr('height', h)
       .attr('role', 'img')
-      .attr('aria-label', `${label} rating by day, from ${rows[0].v} to ${rows[rows.length - 1].v}`);
+      .attr(
+        'aria-label',
+        all.map((l) => `${l.label} rating by day, from ${l.rows[0].v} to ${l.rows[l.rows.length - 1].v}`).join('. '),
+      );
     const x = d3
       .scaleUtc()
-      .domain(d3.extent(rows, (r) => r.d) as [Date, Date])
+      .domain(d3.extent(flat, (r) => r.d) as [Date, Date])
       .range([m.l, w - m.r]);
     const y = d3
       .scaleLinear()
-      .domain([d3.min(rows, (r) => r.v)! - 30, d3.max(rows, (r) => r.v)! + 30])
+      .domain([d3.min(flat, (r) => r.v)! - 30, d3.max(flat, (r) => r.v)! + 30])
       .nice()
       .range([h - m.b, m.t]);
     svg
@@ -81,58 +101,66 @@ export function RatingChart({
           .tickFormat(d3.format(',')),
       )
       .call((a) => grid(a, hero ? 'var(--hero-line)' : AXIS_LINE));
-    const gid = `rg${++gradId}`;
-    const grad = svg
-      .append('defs')
-      .append('linearGradient')
-      .attr('id', gid)
-      .attr('x1', 0)
-      .attr('x2', 0)
-      .attr('y1', 0)
-      .attr('y2', 1);
-    grad
-      .append('stop')
-      .attr('offset', 0)
-      .style('stop-color', ink)
-      .style('stop-opacity', hero ? 0.22 : 0.18);
-    grad.append('stop').attr('offset', 1).style('stop-color', ink).style('stop-opacity', 0);
     const curve = d3.curveMonotoneX;
-    svg
-      .append('path')
-      .datum(rows)
-      .attr('fill', `url(#${gid})`)
-      .attr(
-        'd',
-        d3
-          .area<{ d: Date; v: number }>()
-          .curve(curve)
-          .x((r) => x(r.d))
-          .y0(h - m.b)
-          .y1((r) => y(r.v)),
-      );
-    svg
-      .append('path')
-      .datum(rows)
-      .attr('fill', 'none')
-      .attr('stroke', ink)
-      .attr('stroke-width', 2.25)
-      .attr(
-        'd',
-        d3
-          .line<{ d: Date; v: number }>()
-          .curve(curve)
-          .x((r) => x(r.d))
-          .y((r) => y(r.v)),
-      );
-    const last = rows[rows.length - 1];
-    svg.append('circle').attr('cx', x(last.d)).attr('cy', y(last.v)).attr('r', 4.5).style('fill', ink);
-    const dot = svg
-      .append('circle')
-      .attr('r', 5)
-      .style('fill', hero ? 'var(--hero)' : 'var(--panel)')
-      .style('stroke', ink)
-      .attr('stroke-width', 2.5)
-      .attr('display', 'none');
+    if (!multi) {
+      const gid = `rg${++gradId}`;
+      const grad = svg
+        .append('defs')
+        .append('linearGradient')
+        .attr('id', gid)
+        .attr('x1', 0)
+        .attr('x2', 0)
+        .attr('y1', 0)
+        .attr('y2', 1);
+      grad
+        .append('stop')
+        .attr('offset', 0)
+        .style('stop-color', ink)
+        .style('stop-opacity', hero ? 0.22 : 0.18);
+      grad.append('stop').attr('offset', 1).style('stop-color', ink).style('stop-opacity', 0);
+      svg
+        .append('path')
+        .datum(all[0].rows)
+        .attr('fill', `url(#${gid})`)
+        .attr(
+          'd',
+          d3
+            .area<{ d: Date; v: number }>()
+            .curve(curve)
+            .x((r) => x(r.d))
+            .y0(h - m.b)
+            .y1((r) => y(r.v)),
+        );
+    }
+    const colour = (l: { color?: string }) => l.color ?? ink;
+    all.forEach((l) => {
+      svg
+        .append('path')
+        .datum(l.rows)
+        .attr('fill', 'none')
+        .attr('stroke', colour(l))
+        .attr('stroke-width', 2.25)
+        .attr('stroke-linejoin', 'round')
+        .attr(
+          'd',
+          d3
+            .line<{ d: Date; v: number }>()
+            .curve(curve)
+            .x((r) => x(r.d))
+            .y((r) => y(r.v)),
+        );
+      const last = l.rows[l.rows.length - 1];
+      svg.append('circle').attr('cx', x(last.d)).attr('cy', y(last.v)).attr('r', 4.5).style('fill', colour(l));
+    });
+    const dots = all.map((l) =>
+      svg
+        .append('circle')
+        .attr('r', 5)
+        .style('fill', hero ? 'var(--hero)' : 'var(--panel)')
+        .style('stroke', colour(l))
+        .attr('stroke-width', 2.5)
+        .attr('display', 'none'),
+    );
     const bis = d3.bisector((r: { d: Date }) => r.d);
     const fd = d3.utcFormat('%-d %b %Y');
     svg
@@ -144,15 +172,30 @@ export function RatingChart({
       .attr('fill', 'transparent')
       .on('pointermove', (ev) => {
         const [px] = d3.pointer(ev);
-        const r = rows[bis.center(rows, x.invert(px))];
-        dot.attr('display', null).attr('cx', x(r.d)).attr('cy', y(r.v));
-        showTip(el, x(r.d), y(r.v), [fd(r.d), `${label} rating ${r.v}`]);
+        const at = x.invert(px);
+        // each line reports its own nearest day, so the readout never blends two sites
+        const hits = all.map((l) => l.rows[bis.center(l.rows, at)]);
+        const nearest = hits.reduce((a, r) => (Math.abs(+r.d - +at) < Math.abs(+a.d - +at) ? r : a));
+        hits.forEach((r, i) => dots[i].attr('display', null).attr('cx', x(r.d)).attr('cy', y(r.v)));
+        showTip(
+          el,
+          x(nearest.d),
+          y(nearest.v),
+          multi
+            ? [
+                fd(nearest.d),
+                ...all.map(
+                  (l, i) => `${l.label} ${hits[i].v}${+hits[i].d === +nearest.d ? '' : ` · ${fd(hits[i].d)}`}`,
+                ),
+              ]
+            : [fd(nearest.d), `${label} rating ${nearest.v}`],
+        );
       })
       .on('pointerleave', () => {
-        dot.attr('display', 'none');
+        dots.forEach((d) => d.attr('display', 'none'));
         hideTip(el);
       });
-  }, [data, w, label, ref, hero, height]);
+  }, [data, lines, w, label, ref, hero, height]);
   return <div className="chart" ref={ref} />;
 }
 

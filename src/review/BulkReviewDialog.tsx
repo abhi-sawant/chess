@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
-import type { Game } from '../db/schema';
+import { useCallback, useEffect, useState } from 'react';
+import { db } from '../db/schema';
 import type { EngineId } from '../engine/engines';
 import { DEPTHS, loadPrefs, savePrefs, type ReviewPrefs } from '../engine/prefs';
 import { bulkReview, defaultPoolSize, useBulkReview } from './bulkReview';
@@ -17,16 +17,54 @@ function duration(sec: number): string {
   return `about ${h < 10 ? h.toFixed(1) : Math.round(h)} hours`;
 }
 
+const GB = 1024 ** 3;
+/** stored bytes per position when there is no review yet to measure (3 candidate lines of up to 20 moves) */
+const BYTES_PER_POS = 800;
+
+interface Counts {
+  /** games that already have a review (current or outdated) */
+  already: number;
+  /** positions to analyse with and without re-running the reviewed ones */
+  posTodo: number;
+  posAll: number;
+  /** projected storage for the reviews to be written, and what the browser still allows */
+  needBytes: number;
+  freeBytes?: number;
+}
+
+/** Counts from the slim facts rows (reviewed flag and move count), so a 50k selection never loads a game. */
+async function countsFor(ids: string[]): Promise<Counts> {
+  let already = 0;
+  let posTodo = 0;
+  let posAll = 0;
+  for (let i = 0; i < ids.length; i += 2000) {
+    for (const f of await db.gameFacts.bulkGet(ids.slice(i, i + 2000))) {
+      if (!f) continue;
+      const n = (f.plies ?? 40) + 1;
+      posAll += n;
+      if (f.reviewed) already++;
+      else posTodo += n;
+    }
+  }
+  // measure a few real reviews for the size per position, if any exist
+  let perPos = BYTES_PER_POS;
+  const sample = await db.reviews.limit(8).toArray();
+  const pos = sample.reduce((a, r) => a + r.plies.length, 0);
+  if (pos > 0) perPos = sample.reduce((a, r) => a + JSON.stringify(r).length, 0) / pos;
+  const est = await navigator.storage?.estimate?.().catch(() => undefined);
+  const freeBytes = est?.quota !== undefined && est.usage !== undefined ? est.quota - est.usage : undefined;
+  return { already, posTodo, posAll, needBytes: posTodo * perPos, freeBytes };
+}
+
 interface Props {
-  games: Game[];
-  /** ids that already have a stored review */
-  reviewed: Set<string>;
+  /** ids of the games to review */
+  ids: string[];
   onClose: () => void;
   /** called after games were queued */
   onQueued?: () => void;
 }
 
-export default function BulkReviewDialog({ games, reviewed, onClose, onQueued }: Props) {
+export default function BulkReviewDialog({ ids, onClose, onQueued }: Props) {
   const bulk = useBulkReview();
   const [prefs, setPrefs] = useState<ReviewPrefs>(loadPrefs);
   const [rerun, setRerun] = useState(false);
@@ -40,9 +78,18 @@ export default function BulkReviewDialog({ games, reviewed, onClose, onQueued }:
   }, []);
   const setEngine = useCallback((engine: EngineId) => updatePrefs({ ...loadPrefs(), engine }), [updatePrefs]);
 
-  const already = games.filter((g) => reviewed.has(g.id)).length;
-  const todo = rerun ? games : games.filter((g) => !reviewed.has(g.id));
-  const positions = todo.reduce((a, g) => a + g.moves.length + 1, 0);
+  const [counts, setCounts] = useState<Counts>();
+  useEffect(() => {
+    let live = true;
+    void countsFor(ids).then((c) => live && setCounts(c));
+    return () => {
+      live = false;
+    };
+  }, [ids]);
+  const already = counts?.already ?? 0;
+  const todoCount = rerun ? ids.length : ids.length - already;
+  const positions = counts ? (rerun ? counts.posAll : counts.posTodo) : 0;
+  const lowSpace = !!counts && counts.freeBytes !== undefined && counts.needBytes > counts.freeBytes * 0.8;
   const engine = joining ? bulk.engine : prefs.engine;
   const depth = joining ? bulk.depth : prefs.depth;
   const est = (positions * (SEC_PER_POS[depth] ?? 0.6)) / defaultPoolSize(engine);
@@ -50,10 +97,9 @@ export default function BulkReviewDialog({ games, reviewed, onClose, onQueued }:
   async function go() {
     setBusy(true);
     setMsg('');
-    const r = await bulkReview().enqueue(
-      games.map((g) => g.id),
-      { engine, depth, rerun },
-    );
+    // a big run is worth keeping the data of: ask the browser not to evict it (no prompt in most browsers)
+    if (ids.length >= 200) void navigator.storage?.persist?.();
+    const r = await bulkReview().enqueue(ids, { engine, depth, rerun });
     setBusy(false);
     if (r.queued === 0) {
       setMsg(
@@ -79,7 +125,7 @@ export default function BulkReviewDialog({ games, reviewed, onClose, onQueued }:
       >
         <div className="row" style={{ justifyContent: 'space-between' }}>
           <h2 id="bulk-title" style={{ margin: 0 }}>
-            Review {games.length.toLocaleString()} game{games.length === 1 ? '' : 's'}
+            Review {ids.length.toLocaleString()} game{ids.length === 1 ? '' : 's'}
           </h2>
           <button className="link" onClick={onClose} aria-label="Close">
             ✕
@@ -126,15 +172,24 @@ export default function BulkReviewDialog({ games, reviewed, onClose, onQueued }:
         )}
 
         <p className="muted" style={{ margin: 0 }}>
-          {todo.length === 0 ? (
+          {!counts ? (
+            'Counting…'
+          ) : todoCount === 0 ? (
             'Every one of these games already has a review.'
           ) : (
             <>
-              {todo.length.toLocaleString()} game{todo.length === 1 ? '' : 's'}, {positions.toLocaleString()} positions
-              · {duration(est)} (rough estimate)
+              {todoCount.toLocaleString()} game{todoCount === 1 ? '' : 's'}, {positions.toLocaleString()} positions ·{' '}
+              {duration(est)} (rough estimate)
             </>
           )}
         </p>
+        {counts && todoCount > 0 && counts.needBytes > 0.5 * GB && (
+          <p className={lowSpace ? 'bad' : 'muted'} style={{ margin: 0 }}>
+            The reviews will take about {(counts.needBytes / GB).toFixed(1)} GB of browser storage
+            {counts.freeBytes !== undefined ? ` (about ${(counts.freeBytes / GB).toFixed(1)} GB is free)` : ''}.
+            {lowSpace ? ' That may not fit: review fewer games, or free up disk space.' : ''}
+          </p>
+        )}
         {msg && (
           <p className="bad" style={{ margin: 0 }}>
             {msg}
@@ -143,7 +198,7 @@ export default function BulkReviewDialog({ games, reviewed, onClose, onQueued }:
 
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <button onClick={onClose}>Cancel</button>
-          <button className="primary" onClick={() => void go()} disabled={busy || todo.length === 0}>
+          <button className="primary" onClick={() => void go()} disabled={busy || !counts || todoCount === 0}>
             {joining ? 'Add to queue' : 'Start review'}
           </button>
         </div>

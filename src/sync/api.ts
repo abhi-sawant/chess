@@ -98,7 +98,8 @@ export const api = {
 
 export function syncApi(token: string): SyncApi {
   return {
-    pull: (since, epoch) => request<PullResult>('GET', `/sync/pull?since=${since}&epoch=${epoch}&limit=500`, { token }),
+    pull: (since, epoch) =>
+      request<PullResult>('GET', `/sync/pull?since=${since}&epoch=${epoch}&limit=1000`, { token }),
     push: (epoch, items) => request<PushResult>('POST', '/sync/push', { token, body: { epoch, items } }),
   };
 }

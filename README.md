@@ -203,13 +203,13 @@ Puzzles load in small batches as you play, and the ones you have fetched are cac
     Import page.
 - **Engine and licenses**: Stockfish GPLv3 notice, source links and puzzle credits.
 - **Your data**:
-  - **Export backup** downloads a JSON file with your usernames, games, puzzle rating, puzzle history and runs.
-  - **Restore from backup** imports such a file.
+  - **Export backup** downloads a `.jsonl` file with your usernames, games, engine reviews, annotations, puzzle rating,
+    puzzle history and runs. It is written in pages, so even a very large library exports.
+  - **Restore from backup** imports such a file (older `.json` backups still work).
   - **Delete all games** and **Reset puzzle progress**.
 
 > Browser storage is lost if you clear site data or switch browsers, so keep a backup (or sign in to sync). Backup
-> files do **not** include engine reviews, your board annotations or the Chess.com and Lichess sync state. Reviews can be
-> regenerated, and the next Chess.com sync re-fetches all months.
+> files do **not** include the Chess.com and Lichess sync state: the next sync re-fetches all months.
 
 ## Account and sync (optional)
 

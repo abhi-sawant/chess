@@ -1,4 +1,5 @@
 import { Chess } from 'chess.js';
+import Dexie from 'dexie';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { db } from '../../db/schema';
@@ -25,19 +26,26 @@ export function usePuzzleMeta(): PuzzleMeta | null | undefined {
   return meta;
 }
 
+/** How many of the newest reviewed games feed the "from your games" puzzles. */
+const MY_PUZZLE_GAMES = 300;
+
 /** Puzzles built from the owner's reviewed games (newest games first). */
 export function useMyPuzzles(): Puzzle[] | undefined {
   return useLiveQuery(async () => {
-    const reviews = await db.reviews.toArray();
-    const games = await db.games.bulkGet(reviews.map((r) => r.gameId));
+    // only the newest reviewed games: loading every review (tens of KB each) would not scale to a big library
+    const ids = await db.gameFacts
+      .where('[reviewed+playedAt]')
+      .between([1, Dexie.minKey], [1, Dexie.maxKey])
+      .reverse()
+      .filter((f) => !!f.myColor)
+      .limit(MY_PUZZLE_GAMES)
+      .primaryKeys();
+    const [reviews, games] = await Promise.all([db.reviews.bulkGet(ids), db.games.bulkGet(ids)]);
     const out: Puzzle[] = [];
-    const pairs = reviews
-      .map((r, i) => ({ r, g: games[i] }))
-      .filter((x) => x.g?.myColor)
-      .sort((a, b) => b.g!.playedAt.localeCompare(a.g!.playedAt));
+    const pairs = ids.map((_, i) => ({ r: reviews[i], g: games[i] })).filter((x) => x.r && x.g);
     for (const { r, g } of pairs) {
       try {
-        out.push(...puzzlesFromGame(g!, r));
+        out.push(...puzzlesFromGame(g!, r!));
       } catch {
         /* skip broken review */
       }

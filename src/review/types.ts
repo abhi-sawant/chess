@@ -36,6 +36,8 @@ export interface StoredReview {
   version: number;
   createdAt: string;
   plies: PlyAnalysis[];
+  /** Per-side game accuracy, stored when the review finishes. Absent only if it could not be computed. */
+  accuracy?: { white: number; black: number };
 }
 
 /** 2: full-length PVs (up to 20 plies). Version 1 reviews still render, with short lines. */
@@ -43,19 +45,6 @@ export const REVIEW_VERSION = 2;
 
 /** MultiPV used by stored game reviews (single and bulk). */
 export const REVIEW_MULTIPV = 3;
-
-/** The record stored in db.reviews for a finished analysis. */
-export function makeStoredReview(gameId: string, plies: PlyAnalysis[], engine: string, depth: number): StoredReview {
-  return {
-    gameId,
-    engine,
-    depth,
-    multipv: REVIEW_MULTIPV,
-    version: REVIEW_VERSION,
-    createdAt: new Date().toISOString(),
-    plies,
-  };
-}
 
 /** One engine candidate in a position: first move, its score (white perspective) and full line in UCI. */
 export interface Candidate {

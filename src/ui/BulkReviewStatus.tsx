@@ -2,12 +2,27 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { db } from '../db/schema';
-import { bulkProgress, bulkReview, useBulkReview } from '../review/bulkReview';
+import type { EngineId } from '../engine/engines';
+import { bulkProgress, bulkReview, useBulkReview, useSavedBulkQueue } from '../review/bulkReview';
 import Icon from './Icon';
+
+function etaText(ms: number): string {
+  const min = Math.round(ms / 60_000);
+  if (min < 1) return 'under a minute';
+  if (min < 90) return `about ${min} min`;
+  const h = min / 60;
+  return h < 48 ? `about ${h < 10 ? h.toFixed(1) : Math.round(h)} h` : `about ${Math.round(h / 24)} days`;
+}
 
 /** Topbar indicator for a running (or just finished) bulk review, with details and cancel in a popover. */
 export default function BulkReviewStatus() {
   const s = useBulkReview();
+  const saved = useSavedBulkQueue();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 10_000);
+    return () => clearInterval(t);
+  }, []);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const activeIds = Object.keys(s.active);
@@ -36,11 +51,35 @@ export default function BulkReviewStatus() {
     };
   }, [open]);
 
-  if (s.status === 'idle' && !s.finished) return null;
+  if (s.status === 'idle' && !s.finished) {
+    if (!saved) return null;
+    // a bulk review was interrupted (tab closed or reloaded): offer to carry on with what was left
+    const resume = async () => {
+      const r = await bulkReview().enqueue(saved.ids, { engine: saved.engine as EngineId, depth: saved.depth });
+      if (r.queued === 0) await db.settings.delete('bulkQueue');
+    };
+    return (
+      <div className="bulkstat">
+        <button onClick={() => void resume()} title="Continue the bulk review that was interrupted">
+          <Icon name="cpu" />
+          <span>Resume review · {saved.ids.length.toLocaleString()} left</span>
+        </button>
+        <button
+          className="link"
+          aria-label="Discard the unfinished review"
+          onClick={() => void db.settings.delete('bulkQueue')}
+        >
+          ✕
+        </button>
+      </div>
+    );
+  }
 
   const finished = s.done + s.failed.length;
   const pct = Math.round(bulkProgress(s) * 100);
   const running = s.status !== 'idle';
+  const left = s.total - finished;
+  const eta = running && s.startedAt && s.done >= 3 && left > 0 ? etaText(((now - s.startedAt) / s.done) * left) : '';
   const label = running
     ? s.status === 'cancelling'
       ? 'Stopping…'
@@ -74,6 +113,7 @@ export default function BulkReviewStatus() {
           </b>
           <span className="muted">
             {s.done} of {s.total} done{s.queue.length ? ` · ${s.queue.length} waiting` : ''} · depth {s.depth}
+            {eta && ` · ${eta} left`}
           </span>
           {running && <progress value={pct} max={100} style={{ width: '100%' }} />}
           {activeIds.length > 0 && (

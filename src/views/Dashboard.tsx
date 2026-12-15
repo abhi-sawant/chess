@@ -2,12 +2,14 @@ import { Chess } from 'chess.js';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useGames, useUsernames } from '../useGames';
+import { useUsernames } from '../useGames';
+import type { GameFact } from '../db/gameFacts';
+import { useGameFacts } from '../db/useGameFacts';
 import {
   applyFilters,
   endings,
   monthly,
-  ratingDaily,
+  ratingByPlatform,
   ratingSummary,
   splits,
   summary,
@@ -15,15 +17,15 @@ import {
   topOpenings,
   type Filters,
 } from '../stats';
-import { db, type Game, type Platform, type TimeClass } from '../db/schema';
-import { MonthChart, RatingChart, SplitChart } from '../charts/Charts';
+import { db, type Platform, type TimeClass } from '../db/schema';
+import { MonthChart, RatingChart, SplitChart, type RatingLine } from '../charts/Charts';
 import { buildReview } from '../review/buildReview';
 import { CLS_STYLE } from '../review/clsStyle';
 import { CLS_LABEL, type Cls } from '../review/types';
 import ChesscomRatings from '../ui/ChesscomRatings';
 import Icon from '../ui/Icon';
 import MiniBoard from '../ui/MiniBoard';
-import { PLATFORM_LABEL, QUEUE_DAYS, reviewQueue, shortDate, useReviewedIds } from '../ui/reviewQueue';
+import { PLATFORM_LABEL, QUEUE_DAYS, reviewQueue, shortDate } from '../ui/reviewQueue';
 
 const int = (n: number) => n.toLocaleString();
 const signed = (n: number) => (n > 0 ? `+${int(n)}` : n < 0 ? `−${int(-n)}` : '0');
@@ -41,6 +43,12 @@ const PLURAL: Partial<Record<Cls, string>> = {
   miss: 'misses',
   inaccuracy: 'inaccuracies',
 };
+/** Line colours on the green hero card: Chess.com white, Lichess amber, PGN sky. Names label them too. */
+const PLATFORM_INK: Record<Platform, string> = {
+  chesscom: 'var(--hero-fg)',
+  lichess: 'var(--plat-lichess)',
+  other: 'var(--plat-other)',
+};
 const games_ = (n: number) => `${int(n)} game${n === 1 ? '' : 's'}`;
 
 function daysAgo(n: number) {
@@ -48,14 +56,16 @@ function daysAgo(n: number) {
 }
 
 /** The most recently played reviewed game, with its worst move; otherwise the newest loss waiting for review. */
-function ContinueCard({ mine, reviewed, queue }: { mine: Game[]; reviewed: Set<string>; queue: Game[] }) {
-  const last = useMemo(
+function ContinueCard({ mine, queue }: { mine: GameFact[]; queue: GameFact[] }) {
+  // the stats rows are slim; the two games shown here are loaded in full (moves are needed for the board)
+  const lastId = useMemo(
     () =>
       mine
-        .filter((g) => reviewed.has(g.id))
-        .reduce<Game | undefined>((a, g) => (!a || g.playedAt > a.playedAt ? g : a), undefined),
-    [mine, reviewed],
+        .filter((g) => g.reviewed)
+        .reduce<GameFact | undefined>((a, g) => (!a || g.playedAt > a.playedAt ? g : a), undefined)?.id,
+    [mine],
   );
+  const last = useLiveQuery(async () => (lastId ? await db.games.get(lastId) : undefined), [lastId]);
   const stored = useLiveQuery(async () => (last ? ((await db.reviews.get(last.id)) ?? null) : null), [last?.id]);
   const built = useMemo(() => {
     if (!last || !stored) return undefined;
@@ -65,7 +75,8 @@ function ContinueCard({ mine, reviewed, queue }: { mine: Game[]; reviewed: Set<s
       return undefined;
     }
   }, [last, stored]);
-  const todo = queue[0];
+  const todoId = queue[0]?.id;
+  const todo = useLiveQuery(async () => (todoId ? await db.games.get(todoId) : undefined), [todoId]);
   const todoFen = useMemo(() => {
     if (!todo) return undefined;
     const c = new Chess();
@@ -184,10 +195,9 @@ function ContinueCard({ mine, reviewed, queue }: { mine: Game[]; reviewed: Set<s
 }
 
 export default function Dashboard() {
-  const all = useGames();
+  const all = useGameFacts();
   const nav = useNavigate();
   const usernames = useUsernames();
-  const reviewed = useReviewedIds();
   const [f, setF] = useState<Filters>({});
   const [range, setRange] = useState('');
   const [ratingClass, setRatingClass] = useState<TimeClass | ''>('');
@@ -198,9 +208,23 @@ export default function Dashboard() {
   const classes = useMemo(() => timeClassesByCount(games), [games]);
   const rc: TimeClass | undefined =
     (ratingClass && classes.includes(ratingClass) ? ratingClass : classes[0]) || undefined;
-  const series = useMemo(() => (rc ? ratingDaily(games, rc) : []), [games, rc]);
-  const rs = useMemo(() => ratingSummary(series), [series]);
-  const queue = useMemo(() => (reviewed ? reviewQueue(mine, reviewed) : []), [mine, reviewed]);
+  // one series per site: ratings from Chess.com, Lichess and PGN files are different pools and never merge
+  const byPlatform = useMemo(
+    () =>
+      (rc ? ratingByPlatform(games, rc) : []).map((p) => ({
+        ...p,
+        summary: ratingSummary(p.series),
+        label: PLATFORM_LABEL[p.platform],
+      })),
+    [games, rc],
+  );
+  const lines = useMemo<RatingLine[]>(
+    () => byPlatform.map((p) => ({ key: p.platform, label: p.label, data: p.series, color: PLATFORM_INK[p.platform] })),
+    [byPlatform],
+  );
+  const multiSite = byPlatform.length > 1;
+  const plottable = lines.some((l) => l.data.length > 1);
+  const queue = useMemo(() => reviewQueue(mine), [mine]);
   const ends = useMemo(() => endings(games), [games]);
   const lastPlayed = useMemo(() => {
     const m = new Map<string, string>();
@@ -210,7 +234,7 @@ export default function Dashboard() {
     return m;
   }, [games]);
 
-  if (!all || !usernames || !reviewed) return <p className="muted">Loading…</p>;
+  if (!all || !usernames) return <p className="muted">Loading…</p>;
   if (all.length === 0) {
     return (
       <section className="card empty">
@@ -350,27 +374,52 @@ export default function Dashboard() {
             <section className="card hero ratingcard" aria-label="Rating">
               <div>
                 <small style={{ textTransform: 'capitalize' }}>{rc ?? 'Rating'} rating</small>
-                <div className="num">{rs ? int(rs.now) : '–'}</div>
-                {rs && (
-                  <span className="delta">
-                    <Icon name={rs.change >= 0 ? 'up' : 'down'} size="sm" />
-                    {signed(rs.change)} in view
-                  </span>
+                {multiSite ? (
+                  <div className="sites">
+                    {byPlatform.map((p) => (
+                      <div key={p.platform} className="site">
+                        <span className="who">
+                          <i style={{ background: PLATFORM_INK[p.platform] }} />
+                          {p.label}
+                        </span>
+                        <div className="num">{p.summary ? int(p.summary.now) : '–'}</div>
+                        {p.summary && (
+                          <span className="delta">
+                            <Icon name={p.summary.change >= 0 ? 'up' : 'down'} size="sm" />
+                            {signed(p.summary.change)}
+                          </span>
+                        )}
+                        <span className="meta">
+                          Peak {p.summary ? int(p.summary.peak) : '–'} · {games_(p.games)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <>
+                    <div className="num">{byPlatform[0]?.summary ? int(byPlatform[0].summary.now) : '–'}</div>
+                    {byPlatform[0]?.summary && (
+                      <span className="delta">
+                        <Icon name={byPlatform[0].summary.change >= 0 ? 'up' : 'down'} size="sm" />
+                        {signed(byPlatform[0].summary.change)} in view
+                      </span>
+                    )}
+                    <div className="stats">
+                      <div>
+                        <span>Peak</span>
+                        <b>{byPlatform[0]?.summary ? int(byPlatform[0].summary.peak) : '–'}</b>
+                      </div>
+                      <div>
+                        <span>From peak</span>
+                        <b>{byPlatform[0]?.summary ? signed(byPlatform[0].summary.belowPeak) : '–'}</b>
+                      </div>
+                      <div>
+                        <span>Games</span>
+                        <b>{int(byPlatform[0]?.games ?? 0)}</b>
+                      </div>
+                    </div>
+                  </>
                 )}
-                <div className="stats">
-                  <div>
-                    <span>Peak</span>
-                    <b>{rs ? int(rs.peak) : '–'}</b>
-                  </div>
-                  <div>
-                    <span>From peak</span>
-                    <b>{rs ? signed(rs.belowPeak) : '–'}</b>
-                  </div>
-                  <div>
-                    <span>Games</span>
-                    <b>{int(rc ? games.filter((g) => g.timeClass === rc).length : 0)}</b>
-                  </div>
-                </div>
               </div>
               <div style={{ minWidth: 0 }}>
                 {classes.length > 1 && (
@@ -389,8 +438,8 @@ export default function Dashboard() {
                     </div>
                   </div>
                 )}
-                {series.length > 1 ? (
-                  <RatingChart data={series} label={rc ?? ''} hero height={236} />
+                {plottable ? (
+                  <RatingChart lines={lines} label={rc ?? ''} hero height={236} />
                 ) : (
                   <p className="muted" style={{ paddingTop: 60, textAlign: 'center' }}>
                     Play more {rc} games to see a rating trend.
@@ -398,7 +447,7 @@ export default function Dashboard() {
                 )}
               </div>
             </section>
-            <ContinueCard mine={mine} reviewed={reviewed} queue={queue} />
+            <ContinueCard mine={mine} queue={queue} />
           </div>
 
           <div className="kpis">
@@ -440,7 +489,7 @@ export default function Dashboard() {
               </span>
               <div>
                 <small>Reviewed</small>
-                <span className="v">{int(games.filter((g) => reviewed.has(g.id)).length)}</span>
+                <span className="v">{int(games.filter((g) => g.reviewed).length)}</span>
                 <em className="muted">games</em>
               </div>
             </section>

@@ -1,6 +1,8 @@
+import { addGames } from '../db/gameFacts';
 import { db, getUsernames, type Game, type ImportLog, type SkippedRow, type UsernameEntry } from '../db/schema';
 import { extract, type Extracted } from './detect';
 import { deriveMine, normalizeGame, SkipGame } from './normalizeGame';
+import { rederiveGames } from './rederive';
 
 export interface ImportSummary extends ImportLog {
   /** Most common player names among added games that matched none of your usernames. */
@@ -84,7 +86,7 @@ export async function runImport(input: string | Extracted, opts: ImportOptions):
         }
       }
     });
-    if (fresh.length) await db.games.bulkAdd(fresh);
+    if (fresh.length) await addGames(db, fresh);
     added += fresh.length;
     opts.onProgress?.(Math.min(i + CHUNK, items.length), items.length);
   }
@@ -97,6 +99,5 @@ export async function runImport(input: string | Extracted, opts: ImportOptions):
 
 /** Recomputes myColor/myResult/etc. for every game after the usernames list changes. */
 export async function rederiveAll(usernames: UsernameEntry[]): Promise<void> {
-  const all = await db.games.toArray();
-  await db.games.bulkPut(all.map((g) => deriveMine(g, usernames)));
+  await rederiveGames(db, usernames);
 }

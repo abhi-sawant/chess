@@ -1,8 +1,11 @@
 // How each kind of local data maps to sync items: its key, its change stamp, its wire form, and what wins
 // when both this browser and the server changed it since the last sync.
 import type { Annotation, ChessDB, Game, SettingsRow, UsernameEntry } from '../db/schema';
+import { deleteGames, deleteReviews, putGames, putReviews } from '../db/gameFacts';
 import { deriveMine } from '../import/normalizeGame';
+import { rederiveGames } from '../import/rederive';
 import type { Glicko, PuzzleAttempt, PuzzleRun } from '../puzzles/types';
+import { reviewAccuracy } from '../review/buildReview';
 import type { StoredReview } from '../review/types';
 import type { SyncKind } from './api';
 import { hashValue } from './codec';
@@ -35,12 +38,7 @@ async function usernamesOf(db: ChessDB): Promise<UsernameEntry[]> {
 }
 
 async function rederive(db: ChessDB) {
-  const usernames = await usernamesOf(db);
-  const all = await db.games.toArray();
-  await chunked(
-    all.map((g) => deriveMine(g, usernames)),
-    (part) => db.games.bulkPut(part),
-  );
+  await rederiveGames(db, await usernamesOf(db));
 }
 
 function gameAdapter(db: ChessDB): Adapter<Game> {
@@ -64,11 +62,11 @@ function gameAdapter(db: ChessDB): Adapter<Game> {
       const usernames = await usernamesOf(db);
       await chunked(
         values.map((v) => deriveMine(v.wire as Game, usernames)),
-        (part) => db.games.bulkPut(part),
+        (part) => putGames(db, part),
       );
     },
     async remove(keys) {
-      await chunked(keys, (part) => db.games.bulkDelete(part));
+      await chunked(keys, (part) => deleteGames(db, part));
     },
     resolve: () => 'remote',
   };
@@ -94,11 +92,20 @@ function reviewAdapter(db: ChessDB): Adapter<StoredReview> {
     async put(values) {
       await chunked(
         values.map((v) => v.wire as StoredReview),
-        (part) => db.reviews.bulkPut(part),
+        async (part) => {
+          // a review from a device that predates stored accuracy: store it once on arrival
+          const missing = part.filter((r) => !r.accuracy);
+          const games = await db.games.bulkGet(missing.map((r) => r.gameId));
+          missing.forEach((r, i) => {
+            const g = games[i];
+            if (g) r.accuracy = reviewAccuracy(g, r.plies);
+          });
+          await putReviews(db, part);
+        },
       );
     },
     async remove(keys) {
-      await chunked(keys, (part) => db.reviews.bulkDelete(part));
+      await chunked(keys, (part) => deleteReviews(db, part));
     },
     // the newer analysis format wins, then the more recent analysis
     resolve(local, remote) {

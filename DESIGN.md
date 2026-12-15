@@ -53,7 +53,7 @@ Tokens live in `src/styles.css`. Light values are on `:root` and dark values on 
 ## Charts
 - Charts are hand-rolled d3 in `src/charts/`. They read CSS variables only, so they follow the theme.
 - Grid lines are dashed, at 22% of `--muted`. There is no left axis domain line.
-- `RatingChart` has a `hero` variant that draws in white on the green hero card. It uses a gradient area and a marked last point.
+- `RatingChart` has a `hero` variant that draws in white on the green hero card. It uses a gradient area and a marked last point. With ratings from several sites it takes `lines` (one per site: Chess.com white, Lichess `--plat-lichess` amber, PGN `--plat-other` sky) and drops the area fill; the rating card then lists a block per site, which doubles as the legend.
 
 ## Motion
 - Hover and press transitions only, 120–180 ms.

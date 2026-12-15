@@ -2,7 +2,17 @@ import { Chess, type Move } from 'chess.js';
 import type { Game } from '../db/schema';
 import { gameAccuracy, moveAccuracy } from './accuracy';
 import { classify } from './classify';
-import { CLS_ORDER, type Cls, type GameReview, type MoveReview, type PlyAnalysis, type SideSummary } from './types';
+import {
+  CLS_ORDER,
+  REVIEW_MULTIPV,
+  REVIEW_VERSION,
+  type Cls,
+  type GameReview,
+  type MoveReview,
+  type PlyAnalysis,
+  type SideSummary,
+  type StoredReview,
+} from './types';
 import { moverPct, scoreOfPly, whiteWinOfPly, winPct } from './winProbability';
 
 const VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
@@ -125,4 +135,33 @@ export function buildReview(game: Pick<Game, 'moves' | 'opening'>, plies: PlyAna
   };
 
   return { moves, scores, whiteWin, white: summary('w'), black: summary('b') };
+}
+
+/** Both sides' accuracy for a game, or undefined if the plies don't replay against the moves. */
+export function reviewAccuracy(game: Pick<Game, 'moves' | 'opening'>, plies: PlyAnalysis[]): StoredReview['accuracy'] {
+  try {
+    const r = buildReview(game, plies);
+    return { white: r.white.accuracy, black: r.black.accuracy };
+  } catch {
+    return undefined;
+  }
+}
+
+/** The record stored in db.reviews for a finished analysis. Accuracy is computed here, once, and stored. */
+export function makeStoredReview(
+  game: Pick<Game, 'id' | 'moves' | 'opening'>,
+  plies: PlyAnalysis[],
+  engine: string,
+  depth: number,
+): StoredReview {
+  return {
+    gameId: game.id,
+    engine,
+    depth,
+    multipv: REVIEW_MULTIPV,
+    version: REVIEW_VERSION,
+    createdAt: new Date().toISOString(),
+    plies,
+    accuracy: reviewAccuracy(game, plies),
+  };
 }

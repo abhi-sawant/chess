@@ -25,11 +25,27 @@ export interface SyncDeps {
   api: SyncApi;
   userId: number;
   onProgress?: (p: SyncProgress) => void;
+  /**
+   * Kinds whose local data may have changed since the last run. Only these are diffed for the push, so an idle run
+   * doesn't read every game key and stamp. Omit it (or reset the sync state) to diff everything.
+   */
+  kinds?: ReadonlySet<SyncKind>;
 }
 
-const MAX_BATCH_ITEMS = 400;
-const MAX_BATCH_CHARS = 1_500_000; // base64 chars per push request
+const MAX_BATCH_ITEMS = 800; // the server accepts 1000 by default
+const MAX_BATCH_CHARS = 3_000_000; // base64 chars per push request (the server accepts 8 MB by default)
 const READ_CHUNK = 50;
+const CODEC_PARALLEL = 16; // items compressed or decompressed at once
+
+/** Runs fn over items with at most `n` in flight, keeping the order of results. */
+async function mapLimit<T, R>(items: T[], n: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array<R>(items.length);
+  for (let i = 0; i < items.length; i += n) {
+    const part = await Promise.all(items.slice(i, i + n).map(fn));
+    part.forEach((r, k) => (out[i + k] = r));
+  }
+  return out;
+}
 
 export const metaId = (kind: SyncKind, key: string) => `${kind}:${key}`;
 
@@ -54,10 +70,12 @@ async function metaFor(db: ChessDB, kind: SyncKind): Promise<Map<string, string>
   return new Map(rows.map((r) => [r.id.slice(prefix.length), r.stamp]));
 }
 
-export async function runSync({ db, api, userId, onProgress }: SyncDeps): Promise<SyncResult> {
+export async function runSync({ db, api, userId, onProgress, kinds }: SyncDeps): Promise<SyncResult> {
   const adapters = makeAdapters(db);
   let state = await loadSyncState(db);
+  let diffAll = !kinds;
   if (!state || state.userId !== userId) {
+    diffAll = true;
     await db.syncMeta.clear();
     state = { userId, epoch: 0, cursor: 0 };
     await saveSyncState(db, state);
@@ -70,6 +88,7 @@ export async function runSync({ db, api, userId, onProgress }: SyncDeps): Promis
     const res = await api.pull(state.cursor, state.epoch);
     if (res.reset) {
       // new account, or the cloud copy was wiped: start over and merge
+      diffAll = true;
       await db.syncMeta.clear();
       state = { ...state, epoch: res.epoch, cursor: 0 };
     }
@@ -91,6 +110,7 @@ export async function runSync({ db, api, userId, onProgress }: SyncDeps): Promis
   let pushed = 0;
   const pending: { adapter: Adapter; changed: string[]; deleted: string[]; meta: Map<string, string> }[] = [];
   for (const adapter of adapters) {
+    if (!diffAll && !kinds!.has(adapter.kind)) continue;
     const local = await adapter.stamps();
     const meta = await metaFor(db, adapter.kind);
     const changed = [...local].filter(([k, s]) => meta.get(k) !== s).map(([k]) => k);
@@ -125,10 +145,16 @@ export async function runSync({ db, api, userId, onProgress }: SyncDeps): Promis
     for (let i = 0; i < changed.length; i += READ_CHUNK) {
       const keys = changed.slice(i, i + READ_CHUNK);
       const values = await adapter.get(keys);
-      for (const key of keys) {
-        const v = values.get(key);
-        if (v === undefined) continue; // deleted meanwhile; the next run sends the tombstone
-        const data = await encode(await adapter.toWire(v));
+      // compress a few items at a time (the work is native), then batch them in order
+      const encoded = await mapLimit(
+        keys.filter((k) => values.has(k)), // a key missing here was deleted meanwhile; the next run sends the tombstone
+        CODEC_PARALLEL,
+        async (key) => {
+          const v = values.get(key)!;
+          return { key, v, data: await encode(await adapter.toWire(v)) };
+        },
+      );
+      for (const { key, v, data } of encoded) {
         if (batch.length && chars + data.length > MAX_BATCH_CHARS) await flush();
         batch.push({ kind: adapter.kind, key, stamp: adapter.stampOf(v), deleted: false, data });
         chars += data.length;
@@ -160,6 +186,17 @@ export async function applyRemote(db: ChessDB, adapters: Adapter[], items: WireI
     const metaPut: { id: string; stamp: string }[] = [];
     const metaDel: string[] = [];
 
+    // decompress the items that will actually be stored a few at a time, before the (sequential) merge below
+    const needed = keys.filter((k) => {
+      const it = group.get(k)!;
+      const lv = local.get(k);
+      return !it.deleted && (lv === undefined ? undefined : adapter.stampOf(lv)) !== it.stamp;
+    });
+    const decoded = new Map<string, unknown>();
+    (await mapLimit(needed, CODEC_PARALLEL, async (k) => [k, await decode(group.get(k)!.data!)] as const)).forEach(
+      ([k, v]) => decoded.set(k, v),
+    );
+
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i];
       const item = group.get(key)!;
@@ -178,7 +215,7 @@ export async function applyRemote(db: ChessDB, adapters: Adapter[], items: WireI
         metaPut.push({ id, stamp: item.stamp });
         continue;
       }
-      const wire = await decode(item.data!);
+      const wire = decoded.get(key);
       if (lv === undefined || !dirty) {
         puts.push({ key, wire });
       } else {

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useGames } from '../useGames';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useGameFacts } from '../db/useGameFacts';
 import { applyFilters, openingTree, timeClassesByCount, type Filters } from '../stats';
-import type { Game } from '../db/schema';
+import { db } from '../db/schema';
 import Icon from '../ui/Icon';
 
 const int = (n: number) => n.toLocaleString();
@@ -26,17 +27,22 @@ function Wdl({ o }: { o: Row }) {
   );
 }
 
+const FAMILY_LIMIT = 60;
+
 export default function Openings() {
-  const all = useGames();
+  const all = useGameFacts();
   const [params, setParams] = useSearchParams();
   const [f, setF] = useState<Filters>({});
   const [open, setOpen] = useState<string | null>(null); // expanded family
+  const [showAll, setShowAll] = useState(false); // a big library has hundreds of families: render the top ones first
   const sel = params.get('sel');
   const setSel = (name: string) => setParams({ sel: name }, { replace: true });
 
   const games = useMemo(() => applyFilters(all ?? [], f), [all, f]);
   const tree = useMemo(() => openingTree(games), [games]);
-  const classes = useMemo(() => timeClassesByCount(applyFilters(all ?? [], {})), [all]);
+  const mine = useMemo(() => applyFilters(all ?? [], {}), [all]);
+  const hasMine = mine.length > 0;
+  const classes = useMemo(() => timeClassesByCount(mine), [mine]);
 
   // A family picked from search or the overview opens its variations.
   useEffect(() => {
@@ -61,10 +67,12 @@ export default function Openings() {
     const fam = tree.find((t) => t.name === sel);
     return fam ?? tree.flatMap((t) => t.variations).find((v) => v.name === sel);
   }, [tree, sel]);
-  const example: Game | undefined = selGames.find((g) => g.opening.name === sel) ?? selGames[0];
+  const exampleId = (selGames.find((g) => g.opening.name === sel) ?? selGames[0])?.id;
+  // only this one game is loaded in full, for the opening's move list
+  const example = useLiveQuery(async () => (exampleId ? await db.games.get(exampleId) : undefined), [exampleId]);
 
   if (!all) return <p className="muted">Loading…</p>;
-  if (applyFilters(all, {}).length === 0) {
+  if (!hasMine) {
     return (
       <section className="card empty">
         <h2>No openings to explore yet</h2>
@@ -81,6 +89,7 @@ export default function Openings() {
       </section>
     );
   }
+  const shown = showAll ? tree : tree.filter((t, i) => i < FAMILY_LIMIT || t.name === open || t.name === sel);
   const set = (k: keyof Filters, v: string) => setF((p) => ({ ...p, [k]: v || undefined }));
 
   const row = (name: string, o: Row, indent: boolean, toggle?: () => void) => (
@@ -176,7 +185,7 @@ export default function Openings() {
                 </tr>
               </thead>
               <tbody>
-                {tree.map((fam) => [
+                {shown.map((fam) => [
                   row(
                     fam.name,
                     fam,
@@ -188,6 +197,11 @@ export default function Openings() {
               </tbody>
             </table>
           </div>
+          {tree.length > shown.length && (
+            <div className="row" style={{ justifyContent: 'center', padding: 12 }}>
+              <button onClick={() => setShowAll(true)}>Show all {int(tree.length)} families</button>
+            </div>
+          )}
         </section>
 
         <section className="card opening-detail">

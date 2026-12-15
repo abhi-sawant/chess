@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import Dashboard from './views/Dashboard';
 import Games from './views/Games';
@@ -19,10 +19,8 @@ import PwaPrompt from './ui/PwaPrompt';
 import FirstSyncDialog from './ui/FirstSyncDialog';
 import { promptInstall, usePwa } from './pwa/pwa';
 import { useAccount } from './sync/account';
-import { reviewQueue, useReviewedIds } from './ui/reviewQueue';
-import { useGames } from './useGames';
+import { useGamesCount, useOpeningCount, useReviewQueueCount } from './gamesQuery';
 import { setThemePref, useTheme } from './theme';
-import { openingTree } from './stats';
 
 const TITLES: Record<string, string> = {
   '/': 'Overview',
@@ -68,8 +66,7 @@ function NavItem({
 }
 
 export default function App() {
-  const games = useGames();
-  const reviewed = useReviewedIds();
+  const gameCount = useGamesCount();
   const puzzleRating = usePuzzleProfile();
   const theme = useTheme();
   const account = useAccount();
@@ -78,9 +75,8 @@ export default function App() {
   const [menu, setMenu] = useState(false);
   useEffect(() => setMenu(false), [loc.pathname, loc.search]);
 
-  const mine = useMemo(() => (games ?? []).filter((g) => g.myResult), [games]);
-  const queue = useMemo(() => (reviewed ? reviewQueue(mine, reviewed) : []), [mine, reviewed]);
-  const openingCount = useMemo(() => openingTree(mine).length, [mine]);
+  const queueCount = useReviewQueueCount() ?? 0;
+  const openingCount = useOpeningCount() ?? 0;
   const inReview = /^\/game\/[^/]+\/review\/?$/.test(loc.pathname);
   const inPuzzles = loc.pathname.startsWith('/puzzles');
   const title = inReview
@@ -120,10 +116,10 @@ export default function App() {
             to="/games"
             icon="games"
             label="Games"
-            extra={games ? n(games.length) : null}
+            extra={gameCount !== undefined ? n(gameCount) : null}
             active={loc.pathname === '/games' && !loc.search.includes('review=todo')}
           />
-          <NavItem to="/openings" icon="openings" label="Openings" extra={mine.length ? n(openingCount) : null} />
+          <NavItem to="/openings" icon="openings" label="Openings" extra={openingCount ? n(openingCount) : null} />
           <NavLink
             to="/games?review=todo"
             className={() => `nav${loc.pathname === '/games' && loc.search.includes('review=todo') ? ' active' : ''}`}
@@ -131,7 +127,7 @@ export default function App() {
             <span className="tile">
               <Icon name="review" />
             </span>
-            To review{queue.length > 0 && <span className="badge">{queue.length}</span>}
+            To review{queueCount > 0 && <span className="badge">{queueCount}</span>}
           </NavLink>
         </nav>
         <div className="navgrp">Train</div>
@@ -165,16 +161,20 @@ export default function App() {
           {account ? (
             <>
               <p>
-                {games ? `${games.length.toLocaleString()} game${games.length === 1 ? '' : 's'}` : 'Your games'} live in
-                this browser and are backed up to your account.
+                {gameCount !== undefined
+                  ? `${gameCount.toLocaleString()} game${gameCount === 1 ? '' : 's'}`
+                  : 'Your games'}{' '}
+                live in this browser and are backed up to your account.
               </p>
               <Link to="/settings#account">Account and sync</Link>
             </>
           ) : (
             <>
               <p>
-                {games ? `${games.length.toLocaleString()} game${games.length === 1 ? '' : 's'}` : 'Your games'} live
-                only in this browser. Keep a backup before clearing site data.
+                {gameCount !== undefined
+                  ? `${gameCount.toLocaleString()} game${gameCount === 1 ? '' : 's'}`
+                  : 'Your games'}{' '}
+                live only in this browser. Keep a backup before clearing site data.
               </p>
               <Link to="/settings#data">Back up games</Link>
             </>

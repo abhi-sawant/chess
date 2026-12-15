@@ -1,10 +1,13 @@
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useSyncExternalStore } from 'react';
-import { db, type Game } from '../db/schema';
+import { putReviews } from '../db/gameFacts';
+import { db, type Game, type SavedBulkQueue } from '../db/schema';
 import { createEngine } from '../engine/createEngine';
 import type { EngineId } from '../engine/engines';
 import type { Analyser } from '../engine/uci';
 import { AbortError, analyzeGame } from './analyzeGame';
-import { makeStoredReview, REVIEW_MULTIPV, REVIEW_VERSION, type StoredReview } from './types';
+import { makeStoredReview } from './buildReview';
+import { REVIEW_MULTIPV, REVIEW_VERSION, type StoredReview } from './types';
 
 /** Reviews many games in the background, outside React, so a run survives navigation inside the app. */
 
@@ -15,6 +18,8 @@ export interface BulkState {
   /** game ids being analysed now -> [positions done, positions total] */
   active: Record<string, [number, number]>;
   done: number;
+  /** when the run started (ms), for the time-left estimate */
+  startedAt?: number;
   failed: { id: string; error: string }[];
   /** games in the current (or last) run */
   total: number;
@@ -40,13 +45,18 @@ interface CreatedEngine {
 }
 
 export interface BulkDeps {
-  getGame(id: string): Promise<Pick<Game, 'id' | 'moves'> | undefined>;
-  getReview(id: string): Promise<Pick<StoredReview, 'version'> | undefined>;
+  getGame(id: string): Promise<Pick<Game, 'id' | 'moves' | 'opening'> | undefined>;
+  /** which of these ids already have an up-to-date review (asked in one go, never one game at a time) */
+  upToDate(ids: string[]): Promise<Set<string>>;
   putReview(r: StoredReview): Promise<unknown>;
   makeEngine(id: EngineId): Promise<CreatedEngine>;
   /** how many engines to run side by side for this build */
   poolSize(id: EngineId): number;
+  /** keeps what is left of the queue so a reload can offer to resume it; null clears it */
+  saveQueue?(q: SavedBulkQueue | null): Promise<unknown>;
 }
+
+const SAVE_EVERY_MS = 15_000;
 
 /** Engines run side by side: single-thread builds one per spare core (max 4; 2 for the 94 MB build), multi-thread alone. */
 export function defaultPoolSize(id: EngineId): number {
@@ -81,6 +91,26 @@ export function createBulkRunner(deps: BulkDeps) {
     for (const s of [...subs]) s();
   };
   /** replace state; progress-only updates are batched so the UI isn't re-rendered for every position */
+  let saveTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Throttled: a 50k-id queue is rewritten at most every SAVE_EVERY_MS, not once per game. */
+  const persist = (now = false) => {
+    if (!deps.saveQueue) return;
+    const write = () => {
+      saveTimer = null;
+      const ids = [...Object.keys(state.active), ...state.queue];
+      void deps
+        .saveQueue?.(
+          state.status === 'running' && ids.length
+            ? { ids, engine: state.engine, depth: state.depth, savedAt: new Date().toISOString() }
+            : null,
+        )
+        .catch(() => undefined);
+    };
+    if (now) {
+      if (saveTimer) clearTimeout(saveTimer);
+      write();
+    } else saveTimer ??= setTimeout(write, SAVE_EVERY_MS);
+  };
   const set = (patch: Partial<BulkState>, lazy = false) => {
     state = { ...state, ...patch };
     if (!lazy) emit();
@@ -108,7 +138,9 @@ export function createBulkRunner(deps: BulkDeps) {
         }
         const id = state.queue[0];
         if (!id) break;
-        set({ queue: state.queue.slice(1), active: { ...state.active, [id]: [0, 1] } });
+        // taken in place: copying a 50k-id queue for every game would be quadratic
+        state.queue.shift();
+        set({ queue: state.queue, active: { ...state.active, [id]: [0, 1] } });
         try {
           const game = await deps.getGame(id);
           if (!game) throw new Error('Game not found');
@@ -120,8 +152,9 @@ export function createBulkRunner(deps: BulkDeps) {
               if (state.active[id]) set({ active: { ...state.active, [id]: [d, tot] } }, true);
             },
           });
-          await deps.putReview(makeStoredReview(id, plies, created.used, state.depth));
+          await deps.putReview(makeStoredReview(game, plies, created.used, state.depth));
           set({ done: state.done + 1 });
+          persist();
         } catch (e) {
           if (e instanceof AbortError || signal.aborted) break;
           set({ failed: [...state.failed, { id, error: (e as Error).message || 'Review failed' }] });
@@ -152,6 +185,7 @@ export function createBulkRunner(deps: BulkDeps) {
       active: {},
       finished: { at: new Date().toISOString(), cancelled: signal.aborted },
     });
+    persist(true);
   }
 
   return {
@@ -171,18 +205,14 @@ export function createBulkRunner(deps: BulkDeps) {
       const busy = state.status !== 'idle';
       const taken = new Set([...state.queue, ...Object.keys(state.active)]);
       const fresh = [...new Set(ids)].filter((id) => !taken.has(id));
-      const todo: string[] = [];
-      for (const id of fresh) {
-        if (!opts.rerun) {
-          const r = await deps.getReview(id);
-          if (r && r.version >= REVIEW_VERSION) continue;
-        }
-        todo.push(id);
-      }
+      const done = opts.rerun ? new Set<string>() : await deps.upToDate(fresh);
+      const todo = fresh.filter((id) => !done.has(id));
       const skipped = ids.length - todo.length;
       if (!todo.length) return { queued: 0, skipped };
       if (busy && state.status === 'running') {
-        set({ queue: [...state.queue, ...todo], total: state.total + todo.length });
+        for (const id of todo) state.queue.push(id);
+        set({ queue: state.queue, total: state.total + todo.length });
+        persist(true);
       } else if (!busy) {
         set({
           status: 'running',
@@ -193,10 +223,12 @@ export function createBulkRunner(deps: BulkDeps) {
           total: todo.length,
           engine: opts.engine,
           depth: opts.depth,
+          startedAt: Date.now(),
           notice: undefined,
           error: undefined,
           finished: undefined,
         });
+        persist(true);
         running = run();
       } else {
         return { queued: 0, skipped: ids.length };
@@ -209,12 +241,14 @@ export function createBulkRunner(deps: BulkDeps) {
       if (state.status !== 'running') return;
       set({ status: 'cancelling', queue: [] });
       ctrl?.abort();
+      persist(true);
     },
 
     /** Take one waiting game out of the queue. */
     remove(id: string) {
       if (!state.queue.includes(id)) return;
       set({ queue: state.queue.filter((q) => q !== id), total: state.total - 1 });
+      persist();
     },
 
     /** Clear the finished summary. */
@@ -229,6 +263,28 @@ export function createBulkRunner(deps: BulkDeps) {
 
 export type BulkRunner = ReturnType<typeof createBulkRunner>;
 
+/**
+ * Ids that already have a current-version review: the facts' reviewed flag (one slim row each) minus the few
+ * reviews the `version` index lists as outdated. Nothing is loaded one game at a time and no review is read.
+ */
+async function upToDateIds(ids: string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  const stale = new Set(await db.reviews.where('version').below(REVIEW_VERSION).primaryKeys());
+  for (let i = 0; i < ids.length; i += 1000) {
+    const facts = await db.gameFacts.bulkGet(ids.slice(i, i + 1000));
+    for (const f of facts) if (f?.reviewed && !stale.has(f.id)) out.add(f.id);
+  }
+  return out;
+}
+
+/** What is left of a bulk review that was interrupted (tab closed, reload). undefined while loading. */
+export function useSavedBulkQueue(): SavedBulkQueue | null | undefined {
+  return useLiveQuery(async () => {
+    const row = await db.settings.get('bulkQueue');
+    return row?.key === 'bulkQueue' ? row.value : null;
+  }, []);
+}
+
 let singleton: BulkRunner | null = null;
 
 /** The app-wide runner, backed by IndexedDB and Stockfish workers. Created on first use. */
@@ -236,8 +292,9 @@ export function bulkReview(): BulkRunner {
   if (singleton) return singleton;
   singleton = createBulkRunner({
     getGame: (id) => db.games.get(id),
-    getReview: (id) => db.reviews.get(id),
-    putReview: (r) => db.reviews.put(r),
+    upToDate: upToDateIds,
+    putReview: (r) => putReviews(db, [r]),
+    saveQueue: (q) => (q ? db.settings.put({ key: 'bulkQueue', value: q }) : db.settings.delete('bulkQueue')),
     makeEngine: (id) => createEngine(id),
     poolSize: defaultPoolSize,
   });

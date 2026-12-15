@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useGames } from '../useGames';
+import { db } from '../db/schema';
 import Icon from './Icon';
 
 interface Hit {
@@ -12,7 +12,6 @@ interface Hit {
 
 /** Header search: jumps to an opponent's games or an opening in the explorer. Ctrl/⌘ K focuses it. */
 export default function Search() {
-  const games = useGames();
   const nav = useNavigate();
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
@@ -31,31 +30,46 @@ export default function Search() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const hits = useMemo<Hit[]>(() => {
+  // Scanned on demand (debounced) over the slim facts rows (no PGN or moves are read), so the header never keeps the
+  // whole library in memory and a keystroke costs a cursor walk over small rows.
+  const [hits, setHits] = useState<Hit[]>([]);
+  useEffect(() => {
     const needle = q.trim().toLowerCase();
-    if (!games || needle.length < 2) return [];
-    const opp = new Map<string, number>();
-    const ops = new Map<string, number>();
-    for (const g of games) {
-      if (g.opponent?.toLowerCase().includes(needle)) opp.set(g.opponent, (opp.get(g.opponent) ?? 0) + 1);
-      if (g.opening.name.toLowerCase().includes(needle)) ops.set(g.opening.name, (ops.get(g.opening.name) ?? 0) + 1);
+    if (needle.length < 2) {
+      setHits([]);
+      return;
     }
-    const top = (m: Map<string, number>, n: number) => [...m].sort((a, b) => b[1] - a[1]).slice(0, n);
-    return [
-      ...top(opp, 4).map(([label, count]) => ({
-        kind: 'opponent' as const,
-        label,
-        count,
-        to: `/games?q=${encodeURIComponent(label)}`,
-      })),
-      ...top(ops, 5).map(([label, count]) => ({
-        kind: 'opening' as const,
-        label,
-        count,
-        to: `/openings?sel=${encodeURIComponent(label)}`,
-      })),
-    ];
-  }, [games, q]);
+    let stale = false;
+    const t = setTimeout(() => void run(), 200);
+    const run = async () => {
+      const opp = new Map<string, number>();
+      const ops = new Map<string, number>();
+      await db.gameFacts.each((g) => {
+        if (g.opponent?.toLowerCase().includes(needle)) opp.set(g.opponent, (opp.get(g.opponent) ?? 0) + 1);
+        if (g.opening.name.toLowerCase().includes(needle)) ops.set(g.opening.name, (ops.get(g.opening.name) ?? 0) + 1);
+      });
+      if (stale) return;
+      const top = (m: Map<string, number>, n: number) => [...m].sort((x, y) => y[1] - x[1]).slice(0, n);
+      setHits([
+        ...top(opp, 4).map(([label, count]) => ({
+          kind: 'opponent' as const,
+          label,
+          count,
+          to: `/games?q=${encodeURIComponent(label)}`,
+        })),
+        ...top(ops, 5).map(([label, count]) => ({
+          kind: 'opening' as const,
+          label,
+          count,
+          to: `/openings?sel=${encodeURIComponent(label)}`,
+        })),
+      ]);
+    };
+    return () => {
+      stale = true;
+      clearTimeout(t);
+    };
+  }, [q]);
 
   const go = (h: Hit) => {
     void nav(h.to);

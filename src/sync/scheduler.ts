@@ -5,7 +5,7 @@ import Dexie from 'dexie';
 import { useSyncExternalStore } from 'react';
 import { db } from '../db/schema';
 import { getAccount, setAccount, subscribeAccount } from './account';
-import { api, ApiError, syncApi, type Usage } from './api';
+import { api, ApiError, syncApi, type SyncKind, type Usage } from './api';
 import { loadSyncState, resetSyncState, runSync, type SyncProgress } from './engine';
 import { connectionMbps, estimateSeconds } from './eta';
 
@@ -38,6 +38,20 @@ export const FIRST_SYNC_MIN_ITEMS = 300;
 const AFTER_CHANGE_MS = 15_000;
 const PERIOD_MS = 5 * 60_000;
 const WATCHED = /\/(games|reviews|annotations|settings|puzzleAttempts|puzzleRuns)\//;
+/** Which sync kind each watched table feeds. */
+const KIND_OF: Record<string, SyncKind> = {
+  games: 'game',
+  reviews: 'review',
+  annotations: 'annotation',
+  settings: 'setting',
+  puzzleAttempts: 'puzzleAttempt',
+  puzzleRuns: 'puzzleRun',
+};
+/**
+ * Kinds written locally since the last successful run. Only these are diffed for the push (diffing 50k game keys
+ * every few minutes for nothing is wasted work). Everything is dirty at start, as nothing is known yet.
+ */
+const dirty = new Set<SyncKind>(Object.values(KIND_OF));
 
 let status: SyncStatus = { state: getAccount() ? 'idle' : 'off' };
 const subs = new Set<() => void>();
@@ -78,12 +92,17 @@ export function syncNow(): Promise<void> {
     let retries = 0;
     do {
       again = false;
+      let taken = new Set<SyncKind>();
       const account = getAccount();
       if (!account) break;
       set({ state: 'syncing', progress: undefined, error: undefined });
       try {
         await prepareFirstSync(account.token, account.userId);
+        // taken before the run: a write that lands during it stays dirty for the next one
+        taken = new Set(dirty);
+        dirty.clear();
         const r = await runSync({
+          kinds: taken,
           db,
           api: syncApi(account.token),
           userId: account.userId,
@@ -96,6 +115,7 @@ export function syncNow(): Promise<void> {
           firstSync: status.firstSync && { ...status.firstSync, finishedAt: status.firstSync.finishedAt ?? Date.now() },
         });
       } catch (e) {
+        taken.forEach((k) => dirty.add(k)); // the run did not finish: nothing it covered is known to be pushed
         const err = e instanceof ApiError ? e : null;
         if (err?.status === 401) {
           await forget('Your sign-in expired or was removed. Sign in again to keep syncing.');
@@ -152,8 +172,15 @@ export function startSync() {
   if (started || typeof window === 'undefined') return;
   started = true;
   Dexie.on('storagemutated', (parts) => {
-    if (running || Date.now() < quietUntil) return;
-    if (Object.keys(parts).some((k) => WATCHED.test(k))) scheduleSync(AFTER_CHANGE_MS);
+    let watched = false;
+    for (const k of Object.keys(parts)) {
+      const t = WATCHED.exec(k)?.[1];
+      if (t) {
+        dirty.add(KIND_OF[t]);
+        watched = true;
+      }
+    }
+    if (watched && !running && Date.now() >= quietUntil) scheduleSync(AFTER_CHANGE_MS);
   });
   window.addEventListener('online', () => scheduleSync(1000));
   document.addEventListener('visibilitychange', () => {

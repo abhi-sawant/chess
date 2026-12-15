@@ -1,4 +1,6 @@
 import Dexie, { type Table } from 'dexie';
+import { reviewAccuracy } from '../review/buildReview';
+import { toFact, type GameFact } from './gameFacts';
 import type { MoveTree } from '../review/tree';
 import type { StoredReview } from '../review/types';
 import type { Glicko, PuzzleAttempt, PuzzleRun } from '../puzzles/types';
@@ -131,10 +133,20 @@ export interface SyncMetaRow {
 export type SettingsRow =
   | { key: 'usernames'; value: UsernameEntry[] }
   | { key: 'puzzleRating'; value: Glicko }
-  | { key: 'syncState'; value: SyncState };
+  | { key: 'syncState'; value: SyncState }
+  | { key: 'bulkQueue'; value: SavedBulkQueue };
+
+/** What is left of an interrupted bulk review (review/bulkReview.ts), so it can be resumed after a reload. */
+export interface SavedBulkQueue {
+  ids: string[];
+  engine: string;
+  depth: number;
+  savedAt: string;
+}
 
 export class ChessDB extends Dexie {
   games!: Table<Game, string>;
+  gameFacts!: Table<GameFact, string>;
   imports!: Table<ImportLog, number>;
   settings!: Table<SettingsRow, string>;
   reviews!: Table<StoredReview, string>;
@@ -216,6 +228,108 @@ export class ChessDB extends Dexie {
       syncMeta: 'id',
       lichessSync: 'username',
     });
+    // one-time: store the accuracy of reviews made before it was saved with them
+    this.version(8)
+      .stores({
+        games: 'id, playedAt, platform, timeClass, myColor, importId',
+        imports: '++id, at',
+        settings: 'key',
+        reviews: 'gameId, createdAt',
+        annotations: 'gameId, updatedAt',
+        puzzleAttempts: '++id, puzzleId, at, mode, *themes, runId',
+        puzzleRuns: '++id, mode, at',
+        chesscomMonths: 'id, username',
+        chesscomStats: 'username',
+        syncMeta: 'id',
+        lichessSync: 'username',
+      })
+      .upgrade(async (tx) => {
+        const games = tx.table<Game, string>('games');
+        const reviews = tx.table<StoredReview, string>('reviews');
+        for (const id of await reviews.toCollection().primaryKeys()) {
+          const r = await reviews.get(id);
+          const g = r && !r.accuracy ? await games.get(id) : undefined;
+          if (r && g) await reviews.put({ ...r, accuracy: reviewAccuracy(g, r.plies) });
+        }
+      });
+    // additive: compound indexes so the Games list can filter by time control / result and still read newest first
+    // straight from an index (see gamesQuery.ts), which keeps paging fast with a very large library
+    this.version(9).stores({
+      games:
+        'id, playedAt, platform, timeClass, myColor, importId, [timeClass+playedAt], [myResult+playedAt], [timeClass+myResult+playedAt], [myResult+opening.family]',
+      imports: '++id, at',
+      settings: 'key',
+      reviews: 'gameId, createdAt',
+      annotations: 'gameId, updatedAt',
+      puzzleAttempts: '++id, puzzleId, at, mode, *themes, runId',
+      puzzleRuns: '++id, mode, at',
+      chesscomMonths: 'id, username',
+      chesscomStats: 'username',
+      syncMeta: 'id',
+      lichessSync: 'username',
+    });
+    // one small stats row per game (see gameFacts.ts), so Dashboard and Openings never load every PGN
+    this.version(10)
+      .stores({
+        games:
+          'id, playedAt, platform, timeClass, myColor, importId, [timeClass+playedAt], [myResult+playedAt], [timeClass+myResult+playedAt], [myResult+opening.family]',
+        gameFacts: 'id',
+        imports: '++id, at',
+        settings: 'key',
+        reviews: 'gameId, createdAt',
+        annotations: 'gameId, updatedAt',
+        puzzleAttempts: '++id, puzzleId, at, mode, *themes, runId',
+        puzzleRuns: '++id, mode, at',
+        chesscomMonths: 'id, username',
+        chesscomStats: 'username',
+        syncMeta: 'id',
+        lichessSync: 'username',
+      })
+      .upgrade(async (tx) => {
+        const facts: GameFact[] = [];
+        await tx
+          .table<Game, string>('games')
+          .toCollection()
+          .each((g) => {
+            facts.push(toFact(g));
+          });
+        const table = tx.table<GameFact, string>('gameFacts');
+        for (let i = 0; i < facts.length; i += 500) await table.bulkPut(facts.slice(i, i + 500));
+      });
+    // Paging, search and review state move to the slim facts table, so `games` keeps only its key (every extra index
+    // is paid on each of the 50k+ inserts). Reviews gain a `version` index so outdated ones are found without
+    // loading them. Facts get the reviewed flag and search text and are rebuilt page by page.
+    this.version(11)
+      .stores({
+        games: 'id',
+        gameFacts:
+          'id, playedAt, [timeClass+playedAt], [myResult+playedAt], [timeClass+myResult+playedAt], [reviewed+playedAt], [reviewed+myResult+playedAt], [myResult+opening.family]',
+        imports: '++id, at',
+        settings: 'key',
+        reviews: 'gameId, createdAt, version',
+        annotations: 'gameId, updatedAt',
+        puzzleAttempts: '++id, puzzleId, at, mode, *themes, runId',
+        puzzleRuns: '++id, mode, at',
+        chesscomMonths: 'id, username',
+        chesscomStats: 'username',
+        syncMeta: 'id',
+        lichessSync: 'username',
+      })
+      .upgrade(async (tx) => {
+        const games = tx.table<Game, string>('games');
+        const facts = tx.table<GameFact, string>('gameFacts');
+        const reviewed = new Set(await tx.table<StoredReview, string>('reviews').toCollection().primaryKeys());
+        await facts.clear();
+        let last: string | undefined;
+        for (;;) {
+          const page = await (last === undefined ? games.orderBy('id') : games.where('id').above(last))
+            .limit(500)
+            .toArray();
+          if (!page.length) break;
+          await facts.bulkPut(page.map((g) => toFact(g, reviewed.has(g.id) ? 1 : 0)));
+          last = page[page.length - 1].id;
+        }
+      });
   }
 }
 

@@ -1,3 +1,4 @@
+import type { Game } from '../db/schema';
 import { describe, expect, it } from 'vitest';
 import type { Analyser } from '../engine/uci';
 import { bulkProgress, createBulkRunner, type BulkDeps } from './bulkReview';
@@ -39,8 +40,8 @@ function setup(
   // only the "bad" game (1.h4) reaches a position with this pawn structure
   const failFen = opts.failGame ? 'PPPPPPP1' : undefined;
   const deps: BulkDeps = {
-    getGame: async (id) => (GAMES[id] ? { id, moves: GAMES[id] } : undefined),
-    getReview: async (id) => stored.get(id),
+    getGame: async (id) => (GAMES[id] ? { id, moves: GAMES[id], opening: { plies: 0 } as Game['opening'] } : undefined),
+    upToDate: async (ids) => new Set(ids.filter((id) => (stored.get(id)?.version ?? 0) >= REVIEW_VERSION)),
     putReview: async (r) => {
       stored.set(r.gameId, r);
     },
