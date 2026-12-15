@@ -7,6 +7,29 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
 
+## 1.0.0 — 2026-12-15
+
+The first major version of Chess Stats. Review accuracy is closer to Chess.com, and the app is easier to use on
+phones and tablets.
+
+### Changed
+
+- Accuracy in game reviews is now calibrated against Chess.com's own scores. In our test games the average gap fell
+  from about 8 points to about 6, so treat it as an estimate. Your saved reviews pick up the new numbers without a
+  new analysis, so expect them to change.
+- The estimated game rating is more realistic, and usually lower than before.
+- On phones, wide tables (games, openings, imports, puzzle results by theme) are now easy-to-read cards.
+- On phones and small tablets, the review summary compares both players in one table. While you retry a mistake, the
+  prompt sits right under the board.
+- On phones and tablets, picking an opening shows its details above the list, with a button back to all openings.
+- On phones, the puzzle menu scrolls sideways and search results use the full width of the screen.
+
+### Fixed
+
+- On phones, the board options menu in a review no longer runs off the left edge of the screen.
+- The number on the evaluation bar is no longer cut off. It now shows one decimal.
+- The middlegame and endgame labels on the evaluation graph are no longer cut off near the right edge.
+
 ## 0.2.0 — 2026-12-15
 
 ### Added

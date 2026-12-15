@@ -199,8 +199,8 @@ Puzzles load in small batches as you play, and the ones you have fetched are cac
   - move sounds,
   - best-move arrows,
   - classification badges,
-  - the opt-in lichess opening explorer and tablebase,
-  - an optional Lichess API token, if the explorer asks for one.
+  - the opt-in lichess opening explorer and tablebase. If the explorer asks for a Lichess API token, add it on the
+    Import page.
 - **Engine and licenses**: Stockfish GPLv3 notice, source links and puzzle credits.
 - **Your data**:
   - **Export backup** downloads a JSON file with your usernames, games, puzzle rating, puzzle history and runs.
@@ -322,9 +322,9 @@ the backend's `config.php`.
 
 The repo's GitHub Actions deploy and release from `master`. To use them for your own host:
 
-- **Deploy** (`.github/workflows/deploy.yml`): a push that touches the app tests it, builds it and uploads `dist/` to
-  the web host over FTPS. A push that touches `backend/` runs the API smoke test against MySQL and uploads the API.
-  Only changed files are uploaded. Puzzle shards, the server's `config.php` and `storage/` are never touched. If the
+- **Deploy** (`.github/workflows/deploy.yml`): a push that touches the app lints and tests it, builds it and uploads
+  `dist/` to the web host over FTPS. A push that touches `backend/` runs the API smoke test against MySQL and uploads
+  the API. Only changed files are uploaded. Puzzle shards, the server's `config.php` and `storage/` are never touched. If the
   database schema changed, the backend upload waits until you import the migration and run Deploy by hand. Set these
   repository secrets: `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD`, `FTP_WEB_DIR` and `FTP_API_DIR` (the two target
   folders as the FTP account sees them, ending in `/`).
