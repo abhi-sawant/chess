@@ -46,7 +46,7 @@ export default function Pagination({
             ) : (
               <button
                 key={p}
-                className={`pg num${p === page ? 'on' : ''}`}
+                className={`pg num${p === page ? ' on' : ''}`}
                 aria-current={p === page ? 'page' : undefined}
                 aria-label={`Page ${p}`}
                 onClick={() => onPage(p)}

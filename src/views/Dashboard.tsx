@@ -289,13 +289,13 @@ export default function Dashboard() {
       </div>
 
       <div className="chips" role="group" aria-label="Filters">
-        <button className={`chip${!f.timeClass ? 'on' : ''}`} onClick={() => set('timeClass', '')}>
+        <button className={`chip${!f.timeClass ? ' on' : ''}`} onClick={() => set('timeClass', '')}>
           All time controls
         </button>
         {allClasses.map((c) => (
           <button
             key={c}
-            className={`chip${f.timeClass === c ? 'on' : ''}`}
+            className={`chip${f.timeClass === c ? ' on' : ''}`}
             onClick={() => set('timeClass', c)}
             style={{ textTransform: 'capitalize' }}
           >
@@ -304,7 +304,7 @@ export default function Dashboard() {
         ))}
         {platforms.length > 1 && (
           <select
-            className={`chip${f.platform ? 'on' : ''}`}
+            className={`chip${f.platform ? ' on' : ''}`}
             value={f.platform ?? ''}
             onChange={(e) => set('platform', e.target.value)}
             aria-label="Platform"
@@ -318,7 +318,7 @@ export default function Dashboard() {
           </select>
         )}
         <select
-          className={`chip${f.color ? 'on' : ''}`}
+          className={`chip${f.color ? ' on' : ''}`}
           value={f.color ?? ''}
           onChange={(e) => set('color', e.target.value)}
           aria-label="Colour"
@@ -328,7 +328,7 @@ export default function Dashboard() {
           <option value="black">As Black</option>
         </select>
         <select
-          className={`chip${range ? 'on' : ''}`}
+          className={`chip${range ? ' on' : ''}`}
           value={range}
           onChange={(e) => pickRange(e.target.value)}
           aria-label="Date range"

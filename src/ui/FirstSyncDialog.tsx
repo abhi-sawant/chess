@@ -71,7 +71,7 @@ export default function FirstSyncDialog() {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="fsync-head">
-          <span className={`tile${fs.finishedAt ? 'done' : ''}`}>
+          <span className={`tile${fs.finishedAt ? ' done' : ''}`}>
             <Icon name={fs.finishedAt ? 'check' : 'cloud'} />
           </span>
           <div>

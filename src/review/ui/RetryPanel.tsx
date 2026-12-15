@@ -50,7 +50,7 @@ export default function RetryPanel({ state, names, onSolution, onAgain, onNext, 
         {state.list.map((x, i) => (
           <span
             key={x.ply}
-            className={`rdot ${state.results[x.ply] ?? ''}${i === state.idx ? 'cur' : ''}`}
+            className={`rdot ${state.results[x.ply] ?? ''}${i === state.idx ? ' cur' : ''}`}
             title={`${Math.ceil(x.ply / 2)}. ${x.san}`}
           />
         ))}

@@ -380,7 +380,7 @@ export default function RunView({ kind }: { kind: RunKind }) {
               <small>solved</small>
             </div>
             {timed && (
-              <div className={`pz-clock${remaining < 20_000 ? 'low' : ''}`}>
+              <div className={`pz-clock${remaining < 20_000 ? ' low' : ''}`}>
                 {fmtClock(remaining)}
                 {bonusFresh && <span className="pz-bonus">+{run.bonus!.ms / 1000}s</span>}
               </div>
@@ -390,7 +390,7 @@ export default function RunView({ kind }: { kind: RunKind }) {
             <p className="muted">{timed ? 'The clock starts with your first move.' : 'Take your time.'}</p>
           )}
           <p style={{ margin: '10px 0' }}>
-            <i className={`side${color === 'b' ? 'b' : ''}`} />
+            <i className={`side${color === 'b' ? ' b' : ''}`} />
             {puzzle ? (
               <>
                 Your turn: <b>{color === 'w' ? 'White' : 'Black'}</b> to move

@@ -46,7 +46,7 @@ export function PuzzleNav() {
   return (
     <nav className="chips pz-nav" aria-label="Puzzles" ref={nav}>
       {links.map(([to, label]) => (
-        <NavLink key={to} to={to} end className={({ isActive }) => `chip${isActive ? 'on' : ''}`}>
+        <NavLink key={to} to={to} end className={({ isActive }) => `chip${isActive ? ' on' : ''}`}>
           {label}
         </NavLink>
       ))}

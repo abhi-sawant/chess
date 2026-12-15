@@ -396,7 +396,7 @@ export default function ImportView() {
           <code>games-data.json</code>. Games already in your library are skipped.
         </p>
         <div
-          className={`drop${over ? 'over' : ''}`}
+          className={`drop${over ? ' over' : ''}`}
           onDragOver={(e) => {
             e.preventDefault();
             setOver(true);
@@ -488,7 +488,7 @@ export default function ImportView() {
               <div className="muted">already in library</div>
             </div>
             <div>
-              <div className={`big${summary.failed ? 'bad' : ''}`}>{summary.failed.toLocaleString()}</div>
+              <div className={`big${summary.failed ? ' bad' : ''}`}>{summary.failed.toLocaleString()}</div>
               <div className="muted">could not be read</div>
             </div>
           </div>

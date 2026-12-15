@@ -271,7 +271,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
 
       <div className="sidecol">
         <section
-          className={`card pz-status${finished ? (clean ? 'ok' : 'fail') : st?.status === 'wrong' ? 'fail' : ''}`}
+          className={`card pz-status${finished ? (clean ? ' ok' : ' fail') : st?.status === 'wrong' ? ' fail' : ''}`}
         >
           {!puzzle || !st ? (
             <p className="muted">{error || (loading || !puzzle ? 'Finding a puzzle…' : 'Get ready…')}</p>
@@ -346,7 +346,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
             <>
               <div className="pz-head">
                 <span className="tile">
-                  <i className={`side${color === 'b' ? 'b' : ''}`} />
+                  <i className={`side${color === 'b' ? ' b' : ''}`} />
                 </span>
                 <div>
                   <b>{last === 'correct' ? 'Best move! Keep going…' : 'Your turn'}</b>
@@ -370,7 +370,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
               {line.map((m, i) => (
                 <button
                   key={i}
-                  className={`lmv${i === viewIdx ? 'active' : ''}${i === 0 ? 'setup' : ''}`}
+                  className={`lmv${i === viewIdx ? ' active' : ''}${i === 0 ? ' setup' : ''}`}
                   onClick={() => setViewIdx(i)}
                 >
                   {moveNumber(puzzle!.fen, i)}
@@ -536,7 +536,7 @@ function PuzzleInfo({
         {puzzle.source === 'lichess' && attempt?.id !== undefined && (
           <div className="row" style={{ gap: 4 }}>
             <button
-              className={`iconbtn${vote === 1 ? 'on' : ''}`}
+              className={`iconbtn${vote === 1 ? ' on' : ''}`}
               onClick={() => onVote(1)}
               aria-label="Good puzzle"
               title="Good puzzle"
@@ -544,7 +544,7 @@ function PuzzleInfo({
               <Icon name="thumbup" />
             </button>
             <button
-              className={`iconbtn${vote === -1 ? 'on' : ''}`}
+              className={`iconbtn${vote === -1 ? ' on' : ''}`}
               onClick={() => onVote(-1)}
               aria-label="Bad puzzle"
               title="Bad puzzle"

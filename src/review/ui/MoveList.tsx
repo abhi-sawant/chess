@@ -61,7 +61,7 @@ export default function MoveList({
       <button
         key={n.id}
         ref={active ? activeRef : undefined}
-        className={`${main ? 'mv' : 'vmv'}${active ? 'active' : ''}`}
+        className={`${main ? 'mv' : 'vmv'}${active ? ' active' : ''}`}
         title={m ? CLS_LABEL[m.cls] : undefined}
         onClick={() => onSelect(n.id)}
         onContextMenu={(e) => {

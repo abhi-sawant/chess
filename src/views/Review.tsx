@@ -593,7 +593,7 @@ export default function Review() {
             {adv > 0 && <span className="muted"> +{adv}</span>}
           </span>
         </span>
-        {clk !== undefined && <span className={`clock${toMove ? 'on' : ''}`}>{formatClock(clk)}</span>}
+        {clk !== undefined && <span className={`clock${toMove ? ' on' : ''}`}>{formatClock(clk)}</span>}
       </div>
     );
   };
@@ -653,7 +653,7 @@ export default function Review() {
         </div>
       </div>
 
-      <div className={`review${retry ? 'retrying' : ''}`}>
+      <div className={`review${retry ? ' retrying' : ''}`}>
         <div className="boardcol">
           {playerBar(topColor)}
           <div className="boardwrap">

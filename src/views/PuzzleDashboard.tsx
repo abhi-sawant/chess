@@ -228,7 +228,7 @@ export function PuzzleHistory() {
       <PuzzleNav />
       <div className="chips">
         {(['all', 'solved', 'failed'] as const).map((f) => (
-          <button key={f} className={`chip${filter === f ? 'on' : ''}`} onClick={() => setFilter(f)}>
+          <button key={f} className={`chip${filter === f ? ' on' : ''}`} onClick={() => setFilter(f)}>
             {f === 'all' ? 'All' : f === 'solved' ? 'Solved' : 'Failed'}
           </button>
         ))}
