@@ -1,0 +1,106 @@
+/*
+  Entry stylesheet: Tailwind v4 + shadcn tokens on top of the legacy sheet.
+
+  Cascade order matters. `legacy` sits above Tailwind's Preflight (so the old element rules keep winning over
+  the reset) and below `components` / `utilities` (so a utility class or a shadcn component always beats an old
+  global rule such as `button` or `input`). Delete `styles.css` rules as the screens move to utilities.
+*/
+@layer theme, base, legacy, components, utilities;
+
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/preflight.css' layer(base);
+@import 'tailwindcss/utilities.css' layer(utilities);
+@import './styles.css' layer(legacy);
+@import 'tw-animate-css';
+
+/*
+  Preflight compat: the old sheet was written against the browser's default styles, which Preflight resets.
+  These put back only what the screens relied on (found by diffing computed styles page by page), so adopting
+  Tailwind changes nothing visible. Remove a rule once no legacy screen needs it.
+*/
+@layer legacy {
+  a {
+    text-decoration: underline;
+  }
+  svg {
+    display: inline;
+    vertical-align: baseline;
+  }
+  small {
+    font-size: smaller;
+  }
+  option {
+    padding: 0 2px 1px;
+  }
+  :where(input[type='checkbox']) {
+    margin: 3px 3px 3px 4px;
+  }
+  :where(input[type='radio']) {
+    margin: 3px 3px 0 5px;
+  }
+  button,
+  input,
+  select,
+  textarea {
+    letter-spacing: normal;
+  }
+}
+
+/* The theme is the `data-theme` attribute (theme.ts, plus the inline script in index.html), not a class. */
+@custom-variant dark (&:is([data-theme='dark'] *));
+
+/*
+  The palette stays in styles.css (:root and :root[data-theme='dark']). These map those variables onto the shadcn
+  token names, so `bg-card`, `text-muted-foreground`, `border-border`, `ring-ring` ... follow the theme. `inline`
+  keeps the utilities pointing at the variable, which is what lets dark mode switch without extra classes.
+*/
+@theme inline {
+  --color-background: var(--bg);
+  --color-foreground: var(--fg);
+  --color-card: var(--panel);
+  --color-card-foreground: var(--fg);
+  --color-popover: var(--panel);
+  --color-popover-foreground: var(--fg);
+  --color-primary: var(--accent);
+  --color-primary-hover: var(--accent-hover);
+  --color-primary-foreground: var(--onaccent);
+  --color-secondary: var(--sunken);
+  --color-secondary-foreground: var(--fg);
+  --color-muted: var(--sunken);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--soft);
+  --color-accent-foreground: var(--fg);
+  --color-destructive: var(--bad);
+  --color-destructive-foreground: #ffffff;
+  --color-border: var(--line);
+  --color-input: var(--line);
+  --color-ring: var(--focus);
+
+  /* Beyond shadcn: chess results, the hero card and the platform colours. */
+  --color-fg-2: var(--fg2);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-draw: var(--draw);
+  --color-hero: var(--hero);
+  --color-hero-foreground: var(--hero-fg);
+  --color-hero-muted: var(--hero-muted);
+  --color-hero-line: var(--hero-line);
+  --color-plat-lichess: var(--plat-lichess);
+  --color-plat-other: var(--plat-other);
+
+  --font-sans: 'Onest Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Code', Menlo, monospace;
+
+  /* Current look: controls 10px, cards 16px (Tailwind's own 2xl). */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: var(--radius);
+  --radius-xl: 12px;
+
+  --shadow-card: var(--shadow);
+  --shadow-pop: var(--shadow-pop);
+}
+
+:root {
+  --radius: 10px;
+}

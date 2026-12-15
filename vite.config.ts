@@ -1,5 +1,7 @@
 import { defineConfig } from 'vitest/config';
+import path from 'node:path';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 // Cross-origin isolation enables SharedArrayBuffer, needed by the multi-thread Stockfish build.
@@ -12,6 +14,7 @@ const isolation = {
 export default defineConfig({
   plugins: [
     react(),
+    tailwindcss(),
     VitePWA({
       // The app asks before activating a new version (ui/PwaPrompt.tsx), so a reload never cuts a bulk review short.
       registerType: 'prompt',
@@ -56,6 +59,7 @@ export default defineConfig({
       },
     }),
   ],
+  resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
   server: { headers: isolation },
   preview: { headers: isolation },
   worker: { format: 'es' },

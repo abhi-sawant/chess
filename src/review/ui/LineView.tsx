@@ -23,7 +23,7 @@ export default function LineView({ moves, orientation, onPick, active, max = 40 
         <span key={i}>
           {moveLabel(m, i === 0) && <span className="muted lnum">{moveLabel(m, i === 0).trim()}</span>}
           <button
-            className={`lmv${active === i ? ' active' : ''}`}
+            className={`lmv${active === i ? 'active' : ''}`}
             onClick={() => onPick(i)}
             onMouseEnter={(e) => {
               const r = (e.currentTarget as HTMLElement).getBoundingClientRect();

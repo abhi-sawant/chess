@@ -32,6 +32,11 @@ export default defineConfig([
     },
   },
   {
+    // shadcn components export a component next to its variants (`buttonVariants`), which this rule flags.
+    files: ['src/components/ui/**/*.{ts,tsx}'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
+  {
     files: ['scripts/**', '*.config.{js,ts}'],
     languageOptions: { globals: globals.node },
   },

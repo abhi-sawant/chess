@@ -186,7 +186,7 @@ export default function Games() {
             aria-label="Search opponent or opening"
           />
           <select
-            className={`chip${tc !== 'all' ? ' on' : ''}`}
+            className={`chip${tc !== 'all' ? 'on' : ''}`}
             value={tc}
             onChange={(e) => {
               setTc(e.target.value as TimeClass | 'all');
@@ -201,7 +201,7 @@ export default function Games() {
             ))}
           </select>
           <select
-            className={`chip${result !== 'all' ? ' on' : ''}`}
+            className={`chip${result !== 'all' ? 'on' : ''}`}
             value={result}
             onChange={(e) => {
               setResult(e.target.value as typeof result);
@@ -215,7 +215,7 @@ export default function Games() {
             <option value="draw">Draws</option>
           </select>
           <select
-            className={`chip${platform !== 'all' ? ' on' : ''}`}
+            className={`chip${platform !== 'all' ? 'on' : ''}`}
             value={platform}
             onChange={(e) => {
               setPlatform(e.target.value as Platform | 'all');
@@ -273,7 +273,7 @@ export default function Games() {
                   const queued = !act && waiting.has(g.id);
                   const on = selected.has(g.id);
                   return (
-                    <tr key={g.id} className={`hover${on ? ' sel' : ''}`}>
+                    <tr key={g.id} className={`hover${on ? 'sel' : ''}`}>
                       <td className="selcol c-pick">
                         <input
                           type="checkbox"
@@ -296,7 +296,7 @@ export default function Games() {
                       <td className="left c-meta c-side">
                         {g.myColor ? (
                           <>
-                            <i className={`side${g.myColor === 'black' ? ' b' : ''}`} />
+                            <i className={`side${g.myColor === 'black' ? 'b' : ''}`} />
                             {g.myColor === 'white' ? 'White' : 'Black'}
                           </>
                         ) : (

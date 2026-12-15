@@ -140,7 +140,7 @@ export default function EnginePanel({
       {enabled && (
         <div className="alts">
           {lines.map(({ l, moves }) => (
-            <div key={l.multipv} className={`altrow${threat ? ' threat' : ''}`}>
+            <div key={l.multipv} className={`altrow${threat ? 'threat' : ''}`}>
               <span className={`evalchip ${(l.mate ?? l.cp ?? 0) >= 0 ? 'w' : 'b'}`}>{formatScore(l)}</span>
               <LineView
                 moves={moves}

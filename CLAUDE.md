@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A local-first chess stats app (React 19 + Vite 8 + TypeScript 7, path routing via `BrowserRouter`). Games, settings, engine
+A local-first chess stats app (React 19 + Vite 8 + TypeScript 7, Tailwind CSS v4 + shadcn/ui, path routing via `BrowserRouter`). Games, settings, engine
 reviews, annotations, Chess.com sync state and puzzle progress live in IndexedDB via Dexie. Game review runs Stockfish
 19 WASM in Web Workers in the browser. An **optional** account syncs data through a small PHP backend in `backend/`;
 the app must keep working fully offline and signed out, and analysis never moves to the server.
@@ -282,6 +282,19 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
   (`backend/database/migrate-X.Y.Z.sql`), then run Deploy by hand.
 - `backend-test.yml` (reusable, called by both): PHP 8.1 lint plus `tools/smoke-test.php` against MySQL 8.
 - New build inputs for the web app need adding to the `paths` lists in `deploy.yml`.
+
+**Styling: Tailwind v4 + shadcn/ui (migration in progress).** `src/index.css` is the entry stylesheet (imported by `main.tsx`).
+- Layer order is `theme, base, legacy, components, utilities`. The old `styles.css` is imported into the `legacy` layer:
+  above Tailwind's Preflight, below utilities, so a utility or a shadcn component always beats an old global rule
+  (`button`, `input`, ...). A small "Preflight compat" block in `index.css` restores browser defaults the old sheet relied
+  on; delete rules as the screens move over.
+- The palette stays as CSS variables in `styles.css` (`:root` / `:root[data-theme='dark']`). `index.css` maps them to the
+  shadcn token names with `@theme inline` (`bg-card`, `text-muted-foreground`, `border-border`, `ring-ring`, plus `ok`,
+  `warn`, `draw`, `hero`, `plat-*`). Dark mode is the `data-theme` attribute (`@custom-variant dark`), not a class.
+- New UI: Tailwind utilities and shadcn components from `src/components/ui/` (add with `npx shadcn@latest add <name>`;
+  `components.json` is set up, alias `@/` = `src/`). Use `cn()` from `@/lib/utils`. Use the Tailwind scale and the semantic
+  tokens, no arbitrary `text-[13px]` or hex colours. Don't add new global classes to `styles.css`. Prettier sorts classes
+  (`prettier-plugin-tailwindcss`). `src/components/ui/**` is exempt from the `only-export-components` lint rule.
 
 **Responsive layout: `src/styles.css`.** Test every page at 375x710 (phone), 768 (tablet) and 1280+ (desktop).
 - Breakpoints: 960 (sidebar becomes a drawer), 1180 (two-column grids stack; `.hide-md` columns hide), 760 (review and

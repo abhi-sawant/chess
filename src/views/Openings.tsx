@@ -96,7 +96,7 @@ export default function Openings() {
   const row = (name: string, o: Row, indent: boolean, toggle?: () => void) => (
     <tr
       key={`${indent ? 'v' : 'f'}:${name}`}
-      className={`clickrow${sel === name ? ' sel' : ''}`}
+      className={`clickrow${sel === name ? 'sel' : ''}`}
       onClick={() => setSel(name)}
     >
       <td className="c-main" style={{ paddingLeft: indent ? 48 : undefined }}>
@@ -129,7 +129,7 @@ export default function Openings() {
       <td className="hide-sm">
         <Wdl o={o} />
       </td>
-      <td className={`c-end${o.winPct < 45 ? ' bad' : ''}`}>{pct(o.winPct)}</td>
+      <td className={`c-end${o.winPct < 45 ? 'bad' : ''}`}>{pct(o.winPct)}</td>
     </tr>
   );
 
@@ -156,7 +156,7 @@ export default function Openings() {
           ))}
         </div>
         <select
-          className={`chip${f.timeClass ? ' on' : ''}`}
+          className={`chip${f.timeClass ? 'on' : ''}`}
           value={f.timeClass ?? ''}
           onChange={(e) => set('timeClass', e.target.value)}
           aria-label="Time control"
@@ -173,7 +173,7 @@ export default function Openings() {
         </span>
       </div>
 
-      <div className={`ov-r3${sel ? ' has-sel' : ''}`}>
+      <div className={`ov-r3${sel ? 'has-sel' : ''}`}>
         <section className="card flush">
           <div className="tw">
             <table className="cards">
@@ -277,7 +277,7 @@ export default function Openings() {
                     {selGames.slice(0, 50).map((g) => (
                       <tr key={g.id}>
                         <td className="c-main" style={{ overflowWrap: 'anywhere' }}>
-                          <i className={`side${g.myColor === 'black' ? ' b' : ''}`} />
+                          <i className={`side${g.myColor === 'black' ? 'b' : ''}`} />
                           {g.opponent}
                           <span className="muted" style={{ fontSize: 12 }}>
                             {' '}
