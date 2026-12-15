@@ -1,20 +1,23 @@
 import type { GameReview, MoveReview, Score } from './types';
 
 // Rough accuracy → playing-strength curve. Single games are noisy; the UI labels this an estimate.
+// Low end anchored on real data: in 746 rapid player-sides with Chess.com accuracies (414-1021 Elo, median ~630) the
+// median game scored ~71, so ~70 maps to ~650. Accuracy hardly separates players that close in rating (r = 0.11), and
+// there is no data above ~1000, so the part above 75 is an unvalidated extrapolation.
 const CURVE: [number, number][] = [
   [0, 100],
   [40, 250],
-  [50, 450],
-  [60, 750],
-  [70, 1100],
-  [75, 1300],
-  [80, 1550],
-  [85, 1800],
-  [90, 2100],
-  [93, 2350],
-  [95, 2550],
-  [97, 2750],
-  [99, 3000],
+  [50, 350],
+  [60, 500],
+  [70, 650],
+  [75, 800],
+  [80, 1000],
+  [85, 1300],
+  [90, 1700],
+  [93, 2000],
+  [95, 2250],
+  [97, 2600],
+  [99, 2950],
   [100, 3100],
 ];
 

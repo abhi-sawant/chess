@@ -4,7 +4,6 @@ import { analyzeGame, gameFens } from './analyzeGame';
 import { buildReview } from './buildReview';
 import { classify, type ClassifyInput } from './classify';
 import type { Analyser } from '../engine/uci';
-import type { PlyAnalysis } from './types';
 import { formatScore, winPct } from './winProbability';
 
 describe('winPct', () => {
@@ -64,8 +63,11 @@ describe('accuracy', () => {
     expect(moveAccuracy(30)).toBeLessThan(moveAccuracy(10));
   });
   it('perfect game scores ~100', () => {
-    const win = Array(21).fill(50);
-    expect(gameAccuracy(Array(10).fill(100), win, 0)).toBeCloseTo(100, 0);
+    expect(gameAccuracy(Array<number>(10).fill(100))).toBeCloseTo(100, 0);
+  });
+  it('is the plain mean of move accuracies, so one blunder does not dominate', () => {
+    expect(gameAccuracy([100, 100, 100, 0])).toBe(75);
+    expect(gameAccuracy([])).toBe(100);
   });
 });
 
@@ -128,7 +130,7 @@ describe('analyzeGame + buildReview', () => {
       fakeEngine(() => ({ cp: 0, best: 'e2e4' })),
       { depth: 8, multipv: 1 },
     );
-    const r = buildReview({ moves, opening: { eco: 'C20', name: 'x', family: 'x', plies: 2 } }, plies as PlyAnalysis[]);
+    const r = buildReview({ moves, opening: { eco: 'C20', name: 'x', family: 'x', plies: 2 } }, plies);
     expect(r.moves[0].cls).toBe('book');
     expect(r.moves[1].cls).toBe('book');
   });

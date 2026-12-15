@@ -120,11 +120,7 @@ export function buildReview(game: Pick<Game, 'moves' | 'opening'>, plies: PlyAna
     for (const m of mine) counts[m.cls]++;
     return {
       counts,
-      accuracy: gameAccuracy(
-        mine.map((m) => m.accuracy),
-        whiteWin,
-        color === 'w' ? 0 : 1,
-      ),
+      accuracy: gameAccuracy(mine.map((m) => m.accuracy)),
     };
   };
 

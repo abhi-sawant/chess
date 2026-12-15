@@ -61,11 +61,5 @@ export function phaseOf(ply: number, ph: Phases): Phase {
 export function phaseAccuracy(review: GameReview, ph: Phases, phase: Phase, color: 'w' | 'b'): number | null {
   const mine = review.moves.filter((m) => m.color === color && phaseOf(m.ply, ph) === phase);
   if (mine.length === 0) return null;
-  const from = mine[0].ply;
-  const to = mine[mine.length - 1].ply;
-  return gameAccuracy(
-    mine.map((m) => m.accuracy),
-    review.whiteWin.slice(from - 1, to + 1),
-    0,
-  );
+  return gameAccuracy(mine.map((m) => m.accuracy));
 }

@@ -124,7 +124,8 @@ game. It feeds the sidebar badge, the Dashboard card and `Games?review=todo`.
 1. `analyzeGame` runs an engine eval for each position (MultiPV, with PVs capped at `MAX_PV`).
 2. The result is stored as a `StoredReview` in `db.reviews`.
 3. `buildReview` derives the rest from it: per-move classification (`classify.ts`), accuracy (`accuracy.ts`, via
-   `winProbability.ts`), phases (`phases.ts`), estimated rating and ACPL (`rating.ts`), and explanations
+   `winProbability.ts`; the constants are calibrated against Chess.com's own game accuracies, not lichess's formula, see the
+   comment there before changing them), phases (`phases.ts`), estimated rating and ACPL (`rating.ts`), and explanations
    (`explain.ts`).
 
 Raw plies are cached and everything else is recomputed from them, so classification and accuracy changes need no
