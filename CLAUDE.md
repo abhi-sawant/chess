@@ -283,7 +283,7 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
 - `backend-test.yml` (reusable, called by both): PHP 8.1 lint plus `tools/smoke-test.php` against MySQL 8.
 - New build inputs for the web app need adding to the `paths` lists in `deploy.yml`.
 
-**Styling: Tailwind v4 + shadcn/ui.** What is left in the legacy `styles.css`: the app shell, filter chips, tables (incl. the phone card layout), KPI/hero tiles, and the board, review, puzzle and chart UI. Move a piece to utilities when you touch it, and delete its rules. `src/index.css` is the entry stylesheet (imported by `main.tsx`).
+**Styling: Tailwind v4 + shadcn/ui.** What is left in the legacy `styles.css`: tables (incl. the phone card layout), KPI/hero tiles, and the board, review, puzzle and chart UI. Move a piece to utilities when you touch it, and delete its rules. `src/index.css` is the entry stylesheet (imported by `main.tsx`).
 - Layer order is `theme, base, legacy, components, utilities`. The old `styles.css` is imported into the `legacy` layer:
   above Tailwind's Preflight, below utilities, so a utility or a shadcn component always beats an old global rule
   (`button`, `input`, ...). A small "Preflight compat" block in `index.css` restores browser defaults the old sheet relied

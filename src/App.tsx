@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import { Link, Route, Routes, useLocation } from 'react-router-dom';
 import Dashboard from './views/Dashboard';
 import Games from './views/Games';
 import Openings from './views/Openings';
@@ -22,6 +22,7 @@ import { useAccount } from './sync/account';
 import { useGamesCount, useOpeningCount, useReviewQueueCount } from './gamesQuery';
 import { setThemePref, useTheme } from './theme';
 import { Button } from '@/components/ui/button';
+import { Tile } from '@/components/ui/tile';
 import { cn } from '@/lib/utils';
 
 const TITLES: Record<string, string> = {
@@ -41,6 +42,15 @@ const TITLES: Record<string, string> = {
   '/puzzles/history': 'History',
 };
 
+const NAV =
+  'group flex w-full cursor-pointer items-center justify-start gap-3 rounded-xl border-0 bg-transparent px-2 py-1.5 text-left text-[length:inherit] leading-[inherit] font-medium text-fg-2 no-underline transition-colors hover:bg-muted data-[active=true]:bg-card data-[active=true]:font-semibold data-[active=true]:text-foreground data-[active=true]:shadow-[0_4px_14px_rgba(17,24,22,0.08)] dark:data-[active=true]:bg-muted dark:data-[active=true]:shadow-none';
+const NAV_TILE =
+  'size-8 rounded-[9px] group-data-[active=true]:bg-primary group-data-[active=true]:text-primary-foreground';
+const PRIVACY_LINK =
+  'flex h-8.5 items-center justify-center rounded-lg bg-card text-xs font-semibold text-primary no-underline';
+const CRUMB_NOW = 'font-medium text-foreground';
+const NAV_GROUP = 'px-2.5 pt-4 pb-1.5 text-xs font-semibold tracking-wider text-muted-foreground uppercase';
+
 function NavItem({
   to,
   icon,
@@ -56,14 +66,16 @@ function NavItem({
   extra?: React.ReactNode;
   active?: boolean;
 }) {
+  const { pathname } = useLocation();
+  const on = active ?? (end ? pathname === to : pathname === to || pathname.startsWith(`${to}/`));
   return (
-    <NavLink to={to} end={end} className={({ isActive }) => cn('nav', (active ?? isActive) && 'active')}>
-      <span className="tile">
+    <Link to={to} className={NAV} data-active={on} aria-current={on ? 'page' : undefined}>
+      <Tile className={NAV_TILE}>
         <Icon name={icon} />
-      </span>
+      </Tile>
       {label}
       {extra}
-    </NavLink>
+    </Link>
   );
 }
 
@@ -89,7 +101,15 @@ export default function App() {
         : loc.pathname.startsWith('/puzzles/p/')
           ? 'Puzzle'
           : ''));
-  const n = (v: number) => <span className="n">{v.toLocaleString()}</span>;
+  const n = (v: number) => (
+    <span className="ml-auto text-xs font-medium text-muted-foreground">{v.toLocaleString()}</span>
+  );
+  useEffect(() => {
+    if (!menu) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenu(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menu]);
   const known = inReview || title !== '';
 
   useEffect(() => {
@@ -101,11 +121,31 @@ export default function App() {
   }, [loc.pathname, loc.hash]);
 
   return (
-    <div className="shell">
-      {menu && <div className="scrim" onClick={() => setMenu(false)} />}
-      <aside className={cn('sidebar', menu && 'open')} aria-label="Main">
-        <Link to="/" className="brand">
-          <span className="logo" aria-hidden="true">
+    <div className="mx-auto grid max-w-420 grid-cols-[236px_minmax(0,1fr)] gap-6 pt-4 pr-7 pb-10 pl-4 max-[960px]:grid-cols-[minmax(0,1fr)] max-[960px]:gap-3.5 max-[960px]:px-3 max-[960px]:pt-2.5 max-[960px]:pb-8">
+      {menu && (
+        <div
+          className="fixed inset-0 z-40 hidden bg-black/35 max-[960px]:block"
+          aria-hidden="true"
+          onClick={() => setMenu(false)}
+        />
+      )}
+      <aside
+        id="sidebar"
+        className={cn(
+          'sticky top-4 flex h-[calc(100vh-32px)] min-h-130 flex-col gap-0.75 overflow-y-auto rounded-[20px] border border-border bg-card px-3 pt-4.5 pb-3 shadow-card',
+          'max-[960px]:fixed max-[960px]:top-[calc(10px+env(safe-area-inset-top))] max-[960px]:bottom-[calc(10px+env(safe-area-inset-bottom))] max-[960px]:left-[calc(10px+env(safe-area-inset-left))] max-[960px]:z-50 max-[960px]:h-auto max-[960px]:w-65 max-[960px]:shadow-pop max-[960px]:transition-transform max-[960px]:duration-200 max-[960px]:ease-[cubic-bezier(0.2,0.8,0.2,1)]',
+          menu ? 'max-[960px]:translate-x-0' : 'max-[960px]:-translate-x-[110%]',
+        )}
+        aria-label="Main"
+      >
+        <Link
+          to="/"
+          className="mb-2 flex items-center gap-2.5 border-b border-border px-1.5 pb-4 text-base font-bold tracking-[-0.01em] text-foreground no-underline"
+        >
+          <span
+            className="grid size-7.5 shrink-0 grid-cols-3 overflow-hidden rounded-lg [&>i]:bg-primary [&>i:nth-child(even)]:bg-accent"
+            aria-hidden="true"
+          >
             {Array.from({ length: 9 }, (_, i) => (
               <i key={i} />
             ))}
@@ -122,17 +162,21 @@ export default function App() {
             active={loc.pathname === '/games' && !loc.search.includes('review=todo')}
           />
           <NavItem to="/openings" icon="openings" label="Openings" extra={openingCount ? n(openingCount) : null} />
-          <NavLink
+          <NavItem
             to="/games?review=todo"
-            className={() => cn('nav', loc.pathname === '/games' && loc.search.includes('review=todo') && 'active')}
-          >
-            <span className="tile">
-              <Icon name="review" />
-            </span>
-            To review{queueCount > 0 && <span className="badge">{queueCount}</span>}
-          </NavLink>
+            icon="review"
+            label="To review"
+            active={loc.pathname === '/games' && loc.search.includes('review=todo')}
+            extra={
+              queueCount > 0 ? (
+                <span className="ml-auto rounded-full bg-destructive px-1.75 text-xs leading-4.5 font-bold text-white">
+                  {queueCount}
+                </span>
+              ) : null
+            }
+          />
         </nav>
-        <div className="navgrp">Train</div>
+        <div className={NAV_GROUP}>Train</div>
         <nav className="grid gap-0.75">
           <NavItem
             to="/puzzles"
@@ -142,82 +186,96 @@ export default function App() {
             extra={puzzleRating?.games ? n(Math.round(puzzleRating.rating)) : null}
           />
         </nav>
-        <div className="navgrp">Data</div>
+        <div className={NAV_GROUP}>Data</div>
         <nav className="grid gap-0.75">
           <NavItem to="/import" icon="import" label="Import" />
           <NavItem to="/settings" icon="settings" label="Settings" />
           {pwa.canInstall && (
-            <button className="nav" onClick={() => void promptInstall()}>
-              <span className="tile">
+            <button className={NAV} onClick={() => void promptInstall()}>
+              <Tile className={NAV_TILE}>
                 <Icon name="down" />
-              </span>
+              </Tile>
               Install app
             </button>
           )}
         </nav>
-        <div className="privacy">
-          <span className="t">
+        <div className="mt-auto rounded-2xl bg-hero p-3.5 text-hero-foreground">
+          <span className="grid size-7.5 place-items-center rounded-lg bg-hero-line">
             <Icon name="lock" />
           </span>
-          <b>Private by design</b>
+          <b className="mt-2.5 mb-0.5 block font-semibold">Private by design</b>
           {account ? (
             <>
-              <p>
+              <p className="mb-3 text-xs leading-normal text-hero-muted">
                 {gameCount !== undefined
                   ? `${gameCount.toLocaleString()} game${gameCount === 1 ? '' : 's'}`
                   : 'Your games'}{' '}
                 live in this browser and are backed up to your account.
               </p>
-              <Link to="/settings#account">Account and sync</Link>
+              <Link to="/settings#account" className={PRIVACY_LINK}>
+                Account and sync
+              </Link>
             </>
           ) : (
             <>
-              <p>
+              <p className="mb-3 text-xs leading-normal text-hero-muted">
                 {gameCount !== undefined
                   ? `${gameCount.toLocaleString()} game${gameCount === 1 ? '' : 's'}`
                   : 'Your games'}{' '}
                 live only in this browser. Keep a backup before clearing site data.
               </p>
-              <Link to="/settings#data">Back up games</Link>
+              <Link to="/settings#data" className={PRIVACY_LINK}>
+                Back up games
+              </Link>
             </>
           )}
         </div>
       </aside>
 
-      <div className="main">
-        <header className="topbar">
-          <button className="iconbtn menubtn" onClick={() => setMenu(true)} aria-label="Open menu">
+      <div className="flex min-w-0 flex-col gap-5">
+        <header className="flex min-h-12 items-center gap-2.5">
+          <Button
+            variant="outline"
+            size="icon"
+            className="hidden text-fg-2 max-[960px]:inline-flex"
+            onClick={() => setMenu(true)}
+            aria-label="Open menu"
+            aria-expanded={menu}
+            aria-controls="sidebar"
+          >
             <Icon name="menu" />
-          </button>
-          <div className="crumb">
+          </Button>
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground max-[960px]:hidden">
             {inReview ? (
               <>
                 <Link to="/games">Games</Link>
                 <Icon name="chevron" size="sm" />
-                <b>Review</b>
+                <b className={CRUMB_NOW}>Review</b>
               </>
             ) : inPuzzles && loc.pathname !== '/puzzles' ? (
               <>
                 <Link to="/puzzles">Puzzles</Link>
                 <Icon name="chevron" size="sm" />
-                <b>{title}</b>
+                <b className={CRUMB_NOW}>{title}</b>
               </>
             ) : (
-              <b>{known ? title : 'Not found'}</b>
+              <b className={CRUMB_NOW}>{known ? title : 'Not found'}</b>
             )}
           </div>
           <Search />
           <BulkReviewStatus />
           <SyncStatus />
-          <button
-            className="iconbtn"
+          <Button
+            variant="outline"
+            size="icon"
+            className="text-fg-2"
             onClick={() => setThemePref(theme === 'dark' ? 'light' : 'dark')}
             aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
             title="Toggle theme"
           >
             <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
-          </button>
-          <Button asChild className="hide-sm h-10 rounded-xl">
+          </Button>
+          <Button asChild className="h-10 rounded-xl max-[960px]:hidden!">
             <Link to="/import">
               <Icon name="import" />
               Import games

@@ -5,11 +5,12 @@ The visual system for Chess Stats. Mode: **Operate**. People use it to study the
 Approved reference mock: `.impeccable/mocks/v2/board.tpl.html` (light and dark builds sit next to it).
 
 ## Shell
-- **Floating sidebar** (`.sidebar`, 236 px): a sticky card with a gap around it. It holds the brand (3×3 checker `.logo`), the main nav (Overview, Games, Openings, To review), the **Data** group (Import, Settings), and a green **Private by design** card at the bottom that links to the backup section.
-  - Nav items have a 32 px icon `.tile`. The active item's tile fills with the accent colour. Counts go in `.n`. The unreviewed-loss count is a red `.badge`.
-  - At ≤960 px the sidebar becomes an off-canvas drawer. `.menubtn` opens it and `.scrim` closes it.
-- **Top bar** (`.topbar`): breadcrumb, global search (`Ctrl K`, matches opponents and openings), theme toggle, and the primary **Import games** button.
-- **Page head** (`.pagehead`): an h1 plus a muted `.sub` line, with `.actions` on the right.
+All of it is Tailwind utilities in `src/App.tsx` and `src/ui/Search.tsx`.
+- **Floating sidebar** (236 px): a sticky card with a gap around it. It holds the brand (3×3 checker logo), the main nav (Overview, Games, Openings, To review), the **Train** and **Data** groups, and a green **Private by design** card at the bottom that links to the backup section.
+  - Nav items have a `Tile`. The active item's tile fills with the accent colour. Counts are muted; the unreviewed-loss count is a red pill.
+  - At ≤960 px the sidebar becomes an off-canvas drawer: the menu button (`aria-expanded`) opens it, and the scrim, Escape or a route change closes it.
+- **Top bar**: breadcrumb, global search (`Ctrl K`, matches opponents and openings), theme toggle, and the primary **Import games** button.
+- **Page head**: `PageHeader`, an h1 plus a muted sub line, with actions on the right.
 
 ## Colour
 Tokens live in `src/styles.css`. Light values are on `:root` and dark values on `:root[data-theme='dark']`.
