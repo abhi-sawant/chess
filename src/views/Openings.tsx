@@ -240,7 +240,7 @@ export default function Openings() {
                 </div>
                 <div>
                   <small className="muted">W · D · L</small>
-                  <div style={{ fontWeight: 600, marginTop: 8 }}>
+                  <div style={{ fontWeight: 600, marginTop: 8, whiteSpace: 'nowrap' }}>
                     {selRow.wins} · {selRow.draws} · {selRow.losses}
                   </div>
                 </div>

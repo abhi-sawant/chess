@@ -1725,6 +1725,17 @@ a.ev:hover b {
   border-radius: 12px;
   padding: 12px 14px;
 }
+@media (max-width: 640px) {
+  .stat3 {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .stat3 > div {
+    flex: 1 1 auto;
+    padding: 12px 10px;
+  }
+}
 
 /* ---------- review ---------- */
 .line-moves {
@@ -1799,6 +1810,20 @@ a.ev:hover b {
 @container (max-width: 500px) {
   .controls .ctl-lbl {
     display: none;
+  }
+  /* one row, so the options menu stays anchored to the right edge of the board */
+  .controls {
+    flex-wrap: nowrap;
+  }
+  .boardcol .controls > * {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .boardcol .controls button,
+  .boardcol .boardopts summary {
+    min-width: 0;
+    padding: 0;
+    justify-content: center;
   }
   .controls {
     gap: 4px;

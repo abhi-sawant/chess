@@ -66,8 +66,11 @@ export default function EvalGraph({ whiteWin, moves, current, onSelect, phases }
         .attr('stroke', '#d49a2a')
         .attr('stroke-dasharray', '2 3')
         .attr('stroke-width', 1.5);
+      // near the right edge the label goes on the left of its line, so it is not cut off
+      const flip = x(p) + 64 > iw;
       g.append('text')
-        .attr('x', x(p) + 4)
+        .attr('x', x(p) + (flip ? -4 : 4))
+        .attr('text-anchor', flip ? 'end' : 'start')
         .attr('y', 12)
         .text(label)
         .style('fill', '#d49a2a')
