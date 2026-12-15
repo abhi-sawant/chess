@@ -7,6 +7,26 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
 
+## 2.0.0 — 2026-12-15
+
+A new look. Every screen has been rebuilt on a modern component system, so buttons, menus, dialogs and tables look
+and behave the same everywhere. Your data, reviews and settings are untouched.
+
+### Changed
+
+- New buttons, inputs, dropdowns, checkboxes, tabs, dialogs and pop-overs across the whole app, with the same light
+  and dark themes. Menus and dialogs trap focus, close with Escape and work better with a keyboard.
+- The Games list is a proper table with a new footer: how many games are shown or selected, **Rows per page**, "Page x
+  of y" and first / previous / next / last buttons. It still loads one page at a time, so large libraries stay fast.
+- Icons are redrawn in a single consistent style.
+- Overview, Openings, Review, Puzzles, Import, Settings and the sign-in and first-sync dialogs got a visual pass:
+  cleaner spacing, borders and cards. Phones and tablets keep their layouts.
+- The app loads a smaller, tidier stylesheet.
+
+### Backend
+
+No API changes in this release. Self-hosters only need to deploy the new web build.
+
 ## 1.2.0 — 2026-12-15
 
 You can now filter the Games list by site, and every game shows which site it came from. Accuracy scores are a little

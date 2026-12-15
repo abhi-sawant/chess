@@ -1,8 +1,7 @@
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { SelectItem } from '@/components/ui/select';
-import { SimpleSelect } from '@/components/ui/simple-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Chess } from 'chess.js';
 import { useEffect, useMemo, useState } from 'react';
 import { fetchTablebase, pieceCount, type TablebaseResult, type TbCategory } from '../explorer';
@@ -127,13 +126,18 @@ export default function EnginePanel({
             >
               Threat
             </Button>
-            <SimpleSelect value={String(multipv)} onValueChange={(v) => onMultipv(Number(v))} aria-label="Engine lines">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <SelectItem key={n} value={String(n)}>
-                  {n} line{n > 1 ? 's' : ''}
-                </SelectItem>
-              ))}
-            </SimpleSelect>
+            <Select value={String(multipv)} onValueChange={(v) => onMultipv(Number(v))}>
+              <SelectTrigger aria-label="Engine lines">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <SelectItem key={n} value={String(n)}>
+                    {n} line{n > 1 ? 's' : ''}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </span>
         )}
       </div>

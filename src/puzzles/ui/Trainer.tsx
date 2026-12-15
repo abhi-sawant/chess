@@ -1,6 +1,6 @@
 import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
 import { Chip } from '@/components/ui/chip';
-import { ChipSelect, ChipSelectItem } from '@/components/ui/chip-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tile } from '@/components/ui/tile';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -471,14 +471,19 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                     <b>Difficulty</b>
                     <small>Around {target}</small>
                   </div>
-                  <ChipSelect value={prefs.difficulty} onValueChange={(v) => setPrefs({ difficulty: v as Difficulty })}>
-                    {DIFFICULTIES.map((d) => (
-                      <ChipSelectItem key={d.k} value={d.k}>
-                        {d.label}
-                        {d.offset ? ` (${d.offset > 0 ? '+' : ''}${d.offset})` : ''}
-                      </ChipSelectItem>
-                    ))}
-                  </ChipSelect>
+                  <Select value={prefs.difficulty} onValueChange={(v) => setPrefs({ difficulty: v as Difficulty })}>
+                    <SelectTrigger aria-label="Difficulty">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {DIFFICULTIES.map((d) => (
+                        <SelectItem key={d.k} value={d.k}>
+                          {d.label}
+                          {d.offset ? ` (${d.offset > 0 ? '+' : ''}${d.offset})` : ''}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="setting">
                   <div>

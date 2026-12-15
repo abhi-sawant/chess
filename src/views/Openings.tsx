@@ -1,5 +1,5 @@
 import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
-import { ChipSelect, ChipSelectItem } from '@/components/ui/chip-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tile } from '@/components/ui/tile';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -174,19 +174,19 @@ export default function Openings() {
             </ButtonGroupItem>
           ))}
         </ButtonGroup>
-        <ChipSelect
-          on={!!f.timeClass}
-          value={f.timeClass ?? ''}
-          onValueChange={(v) => set('timeClass', v)}
-          aria-label="Time control"
-        >
-          <ChipSelectItem value="">All time controls</ChipSelectItem>
-          {classes.map((c) => (
-            <ChipSelectItem key={c} value={c}>
-              {c[0].toUpperCase() + c.slice(1)}
-            </ChipSelectItem>
-          ))}
-        </ChipSelect>
+        <Select value={f.timeClass ?? 'all'} onValueChange={(v) => set('timeClass', v === 'all' ? '' : v)}>
+          <SelectTrigger size="sm" aria-label="Time control">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All time controls</SelectItem>
+            {classes.map((c) => (
+              <SelectItem key={c} value={c}>
+                {c[0].toUpperCase() + c.slice(1)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <span className="ml-auto text-xs text-muted-foreground">
           {int(games.length)} games · {int(tree.length)} opening families
         </span>

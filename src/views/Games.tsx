@@ -1,5 +1,5 @@
 import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
-import { ChipSelect, ChipSelectItem } from '@/components/ui/chip-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -14,8 +14,7 @@ import { DataTable } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
 import { EmptyState, PageHeader } from '@/components/page-header';
 import Icon from '../ui/Icon';
-import Pagination from '../ui/Pagination';
-import { usePageSize } from '../ui/pageSize';
+import { PAGE_SIZES, usePageSize } from '../ui/pageSize';
 import { gamesColumns } from './gamesColumns';
 import { PLATFORM_LABEL, QUEUE_DAYS } from '../ui/reviewQueue';
 
@@ -175,7 +174,7 @@ export default function Games() {
         }
       >
         {count > 0 && (
-          <Button variant="outline" onClick={() => void reviewMatching()}>
+          <Button variant="outline" size="sm" onClick={() => void reviewMatching()}>
             <Icon name="cpu" />
             Review {count === library ? 'all' : 'these'} {count.toLocaleString()}
           </Button>
@@ -200,58 +199,66 @@ export default function Games() {
           <Input
             placeholder="Search opponent or opening"
             value={q}
-            className="h-8 w-65 rounded-full"
             onChange={(e) => {
               setQ(e.target.value);
               setPage(1);
             }}
             aria-label="Search opponent or opening"
           />
-          <ChipSelect
-            on={!!(tc !== 'all')}
+          <Select
             value={tc}
             onValueChange={(v) => {
               setTc(v as TimeClass | 'all');
               setPage(1);
             }}
-            aria-label="Time control"
           >
-            {CLASSES.map((c) => (
-              <ChipSelectItem key={c} value={c}>
-                {c === 'all' ? 'All time controls' : c[0].toUpperCase() + c.slice(1)}
-              </ChipSelectItem>
-            ))}
-          </ChipSelect>
-          <ChipSelect
-            on={!!(result !== 'all')}
+            <SelectTrigger aria-label="Time control">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {CLASSES.map((c) => (
+                <SelectItem key={c} value={c}>
+                  {c === 'all' ? 'All time controls' : c[0].toUpperCase() + c.slice(1)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select
             value={result}
             onValueChange={(v) => {
               setResult(v as typeof result);
               setPage(1);
             }}
-            aria-label="Result"
           >
-            <ChipSelectItem value="all">All results</ChipSelectItem>
-            <ChipSelectItem value="win">Wins</ChipSelectItem>
-            <ChipSelectItem value="loss">Losses</ChipSelectItem>
-            <ChipSelectItem value="draw">Draws</ChipSelectItem>
-          </ChipSelect>
-          <ChipSelect
-            on={!!(platform !== 'all')}
+            <SelectTrigger aria-label="Result">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All results</SelectItem>
+              <SelectItem value="win">Wins</SelectItem>
+              <SelectItem value="loss">Losses</SelectItem>
+              <SelectItem value="draw">Draws</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select
             value={platform}
             onValueChange={(v) => {
               setPlatform(v as Platform | 'all');
               setPage(1);
             }}
-            aria-label="Platform"
           >
-            <ChipSelectItem value="all">All platforms</ChipSelectItem>
-            {(Object.keys(PLATFORM_LABEL) as Platform[]).map((p) => (
-              <ChipSelectItem key={p} value={p}>
-                {PLATFORM_LABEL[p]}
-              </ChipSelectItem>
-            ))}
-          </ChipSelect>
+            <SelectTrigger aria-label="Platform">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All platforms</SelectItem>
+              {(Object.keys(PLATFORM_LABEL) as Platform[]).map((p) => (
+                <SelectItem key={p} value={p}>
+                  {PLATFORM_LABEL[p]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <span className="ml-auto text-xs text-muted-foreground">{count.toLocaleString()} games</span>
         </div>
       )}
@@ -268,17 +275,18 @@ export default function Games() {
             getRowId={(g) => g.id}
             rowSelection={rowSelection}
             onRowSelectionChange={onRowSelectionChange}
-          />
-        )}
-        {count > 0 && (
-          <Pagination
-            page={page}
-            pageSize={pageSize}
-            total={count}
-            onPage={setPage}
-            onPageSize={(n) => {
-              setPageSize(n);
-              setPage(1);
+            pagination={{
+              pageIndex: page - 1,
+              pageSize,
+              total: count,
+              pageSizes: PAGE_SIZES,
+              selectedCount: selCount,
+              onChange: (next) => {
+                if (next.pageSize !== pageSize) {
+                  setPageSize(next.pageSize);
+                  setPage(1);
+                } else setPage(next.pageIndex + 1);
+              },
             }}
           />
         )}

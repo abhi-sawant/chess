@@ -1,5 +1,5 @@
 import { Chip } from '@/components/ui/chip';
-import { ChipSelect, ChipSelectItem } from '@/components/ui/chip-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tile } from '@/components/ui/tile';
 import { Chess } from 'chess.js';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -39,7 +39,7 @@ const int = (n: number) => n.toLocaleString();
 const signed = (n: number) => (n > 0 ? `+${int(n)}` : n < 0 ? `−${int(-n)}` : '0');
 const pct = (n: number) => `${n.toFixed(1)}%`;
 const RANGES = [
-  ['', 'All time'],
+  ['all', 'All time'],
   ['30', 'Last 30 days'],
   ['90', 'Last 3 months'],
   ['365', 'Last 12 months'],
@@ -214,7 +214,7 @@ export default function Dashboard() {
   const nav = useNavigate();
   const usernames = useUsernames();
   const [f, setF] = useState<Filters>({});
-  const [range, setRange] = useState('');
+  const [range, setRange] = useState('all');
   const [ratingClass, setRatingClass] = useState<TimeClass | ''>('');
 
   const mine = useMemo(() => applyFilters(all ?? [], {}), [all]);
@@ -291,9 +291,9 @@ export default function Dashboard() {
   const set = (k: keyof Filters, v: string) => setF((p) => ({ ...p, [k]: v || undefined }));
   const pickRange = (v: string) => {
     setRange(v);
-    setF((p) => ({ ...p, from: v ? daysAgo(+v) : undefined, to: undefined }));
+    setF((p) => ({ ...p, from: v === 'all' ? undefined : daysAgo(+v), to: undefined }));
   };
-  const filtered = !!(f.platform || f.timeClass || f.color || range);
+  const filtered = !!(f.platform || f.timeClass || f.color || range !== 'all');
   const lossTime = games.filter((g) => g.myResult === 'loss' && g.termination === 'timeout').length;
   const sites = platforms.map((p) => PLATFORM_LABEL[p]).join(' and ');
 
@@ -319,38 +319,48 @@ export default function Dashboard() {
           </Chip>
         ))}
         {platforms.length > 1 && (
-          <ChipSelect
-            on={!!f.platform}
-            value={f.platform ?? ''}
-            onValueChange={(v) => set('platform', v)}
-            aria-label="Platform"
-          >
-            <ChipSelectItem value="">All sites</ChipSelectItem>
-            {platforms.map((p) => (
-              <ChipSelectItem key={p} value={p}>
-                {PLATFORM_LABEL[p]}
-              </ChipSelectItem>
-            ))}
-          </ChipSelect>
+          <Select value={f.platform ?? 'all'} onValueChange={(v) => set('platform', v === 'all' ? '' : v)}>
+            <SelectTrigger aria-label="Platform">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All sites</SelectItem>
+              {platforms.map((p) => (
+                <SelectItem key={p} value={p}>
+                  {PLATFORM_LABEL[p]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         )}
-        <ChipSelect on={!!f.color} value={f.color ?? ''} onValueChange={(v) => set('color', v)} aria-label="Colour">
-          <ChipSelectItem value="">Both colours</ChipSelectItem>
-          <ChipSelectItem value="white">As White</ChipSelectItem>
-          <ChipSelectItem value="black">As Black</ChipSelectItem>
-        </ChipSelect>
-        <ChipSelect on={!!range} value={range} onValueChange={pickRange} aria-label="Date range">
-          {RANGES.map(([v, l]) => (
-            <ChipSelectItem key={v} value={v}>
-              {l}
-            </ChipSelectItem>
-          ))}
-        </ChipSelect>
+        <Select value={f.color ?? 'all'} onValueChange={(v) => set('color', v === 'all' ? '' : v)}>
+          <SelectTrigger aria-label="Colour">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Both colours</SelectItem>
+            <SelectItem value="white">As White</SelectItem>
+            <SelectItem value="black">As Black</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={range} onValueChange={pickRange}>
+          <SelectTrigger aria-label="Date range">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {RANGES.map(([v, l]) => (
+              <SelectItem key={v} value={v}>
+                {l}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         {filtered && (
           <Button
             variant="link"
             onClick={() => {
               setF({});
-              setRange('');
+              setRange('all');
             }}
           >
             Reset
@@ -368,7 +378,7 @@ export default function Dashboard() {
                 variant="outline"
                 onClick={() => {
                   setF({});
-                  setRange('');
+                  setRange('all');
                 }}
               >
                 Reset filters

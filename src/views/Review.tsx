@@ -57,8 +57,7 @@ import { Card } from '@/components/ui/card';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import { Checkbox } from '@/components/ui/checkbox';
-import { SelectItem } from '@/components/ui/select';
-import { SimpleSelect } from '@/components/ui/simple-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 const KEY_MOMENTS = new Set<Cls>(['brilliant', 'great', 'miss', 'mistake', 'blunder']);
 const START_SET: Record<string, number> = { p: 8, n: 2, b: 2, r: 2, q: 1 };
@@ -805,13 +804,18 @@ export default function Review() {
                 </label>
                 <label>
                   Autoplay speed{' '}
-                  <SimpleSelect value={String(ui.autoplayMs)} onValueChange={(v) => setUi({ autoplayMs: Number(v) })}>
-                    {[500, 800, 1200, 2000, 3000].map((ms) => (
-                      <SelectItem key={ms} value={String(ms)}>
-                        {ms / 1000}s
-                      </SelectItem>
-                    ))}
-                  </SimpleSelect>
+                  <Select value={String(ui.autoplayMs)} onValueChange={(v) => setUi({ autoplayMs: Number(v) })}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {[500, 800, 1200, 2000, 3000].map((ms) => (
+                        <SelectItem key={ms} value={String(ms)}>
+                          {ms / 1000}s
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </label>
                 {Object.values(shapes).some((s) => s.length) && (
                   <Button variant="link" onClick={() => setShapes({})}>
@@ -907,18 +911,23 @@ export default function Review() {
                   <EnginePicker value={prefs.engine} onChange={setEngine} disabled={busy} />
                   <label className="flex flex-nowrap items-start gap-2.5">
                     Depth
-                    <SimpleSelect
+                    <Select
                       value={String(prefs.depth)}
                       disabled={busy}
                       onValueChange={(v) => updatePrefs({ ...prefs, depth: Number(v) })}
                     >
-                      {DEPTHS.map((d) => (
-                        <SelectItem key={d} value={String(d)}>
-                          {d}
-                          {d === 16 ? ' (balanced)' : d <= 12 ? ' (fast)' : d >= 20 ? ' (slow)' : ''}
-                        </SelectItem>
-                      ))}
-                    </SimpleSelect>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {DEPTHS.map((d) => (
+                          <SelectItem key={d} value={String(d)}>
+                            {d}
+                            {d === 16 ? ' (balanced)' : d <= 12 ? ' (fast)' : d >= 20 ? ' (slow)' : ''}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </label>
                   <div className="flex flex-wrap items-center gap-2.5">
                     <Button onClick={() => void start()} disabled={busy}>

@@ -21,8 +21,7 @@ import { Card } from '@/components/ui/card';
 import { PageHeader } from '@/components/page-header';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { SelectItem } from '@/components/ui/select';
-import { SimpleSelect } from '@/components/ui/simple-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 const PLATFORMS: Platform[] = ['chesscom', 'lichess', 'other'];
 
@@ -150,13 +149,18 @@ export default function Settings() {
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <SimpleSelect value={platform} onValueChange={(v) => setPlatform(v as Platform)}>
-            {PLATFORMS.map((p) => (
-              <SelectItem key={p} value={p}>
-                {PLATFORM_LABEL[p]}
-              </SelectItem>
-            ))}
-          </SimpleSelect>
+          <Select value={platform} onValueChange={(v) => setPlatform(v as Platform)}>
+            <SelectTrigger aria-label="Platform">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PLATFORMS.map((p) => (
+                <SelectItem key={p} value={p}>
+                  {PLATFORM_LABEL[p]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <Input
             placeholder="Username"
             value={name}
