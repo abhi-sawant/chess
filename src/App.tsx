@@ -55,7 +55,7 @@ function NavItem({
   active?: boolean;
 }) {
   return (
-    <NavLink to={to} end={end} className={({ isActive }) => `nav${(active ?? isActive) ? 'active' : ''}`}>
+    <NavLink to={to} end={end} className={({ isActive }) => `nav${(active ?? isActive) ? ' active' : ''}`}>
       <span className="tile">
         <Icon name={icon} />
       </span>
@@ -101,7 +101,7 @@ export default function App() {
   return (
     <div className="shell">
       {menu && <div className="scrim" onClick={() => setMenu(false)} />}
-      <aside className={`sidebar${menu ? 'open' : ''}`} aria-label="Main">
+      <aside className={`sidebar${menu ? ' open' : ''}`} aria-label="Main">
         <Link to="/" className="brand">
           <span className="logo" aria-hidden="true">
             {Array.from({ length: 9 }, (_, i) => (
@@ -122,7 +122,7 @@ export default function App() {
           <NavItem to="/openings" icon="openings" label="Openings" extra={openingCount ? n(openingCount) : null} />
           <NavLink
             to="/games?review=todo"
-            className={() => `nav${loc.pathname === '/games' && loc.search.includes('review=todo') ? 'active' : ''}`}
+            className={() => `nav${loc.pathname === '/games' && loc.search.includes('review=todo') ? ' active' : ''}`}
           >
             <span className="tile">
               <Icon name="review" />
