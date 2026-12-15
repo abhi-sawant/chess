@@ -173,7 +173,7 @@ export default function Games() {
           </div>
         ) : (
           <div className="tw">
-            <table>
+            <table className="cards pick">
               <thead>
                 <tr>
                   <th className="selcol">
@@ -189,7 +189,7 @@ export default function Games() {
                   <th className="left">Opening</th>
                   <th className="left">Side</th>
                   <th className="left">Result</th>
-                  <th className="left hide-sm">Type</th>
+                  <th className="left hide-sm hide-md">Type</th>
                   <th>Date</th>
                   <th />
                 </tr>
@@ -202,7 +202,7 @@ export default function Games() {
                   const on = selected.has(g.id);
                   return (
                     <tr key={g.id} className={`hover${on ? ' sel' : ''}`}>
-                      <td className="selcol">
+                      <td className="selcol c-pick">
                         <input
                           type="checkbox"
                           checked={on}
@@ -210,7 +210,7 @@ export default function Games() {
                           aria-label={`Select ${g.opponent ? `game vs ${g.opponent}` : `${g.white} vs ${g.black}`}`}
                         />
                       </td>
-                      <td className="left">
+                      <td className="left c-main">
                         <b style={{ fontWeight: 600 }}>{g.opponent ?? `${g.white} vs ${g.black}`}</b>
                         <div className="muted" style={{ fontSize: 12 }}>
                           {g.oppRating ?? ''}
@@ -218,10 +218,10 @@ export default function Games() {
                           {PLATFORM_LABEL[g.platform]}
                         </div>
                       </td>
-                      <td className="left" style={{ whiteSpace: 'normal', maxWidth: 320 }}>
+                      <td className="left c-meta" style={{ whiteSpace: 'normal', maxWidth: 320 }}>
                         {g.opening.name}
                       </td>
-                      <td className="left">
+                      <td className="left c-meta c-side">
                         {g.myColor ? (
                           <>
                             <i className={`side${g.myColor === 'black' ? ' b' : ''}`} />
@@ -231,24 +231,24 @@ export default function Games() {
                           '–'
                         )}
                       </td>
-                      <td className="left">
+                      <td className="left c-end">
                         {g.myResult ? (
                           <span className={`pill ${g.myResult}`}>{RESULT_LABEL[g.myResult]}</span>
                         ) : (
                           g.result
                         )}
                       </td>
-                      <td className="left hide-sm" style={{ textTransform: 'capitalize' }}>
+                      <td className="left hide-sm hide-md c-meta" style={{ textTransform: 'capitalize' }}>
                         {g.timeClass}
                       </td>
-                      <td>
+                      <td className="c-meta c-date">
                         {new Date(g.playedAt).toLocaleDateString(undefined, {
                           day: 'numeric',
                           month: 'short',
                           year: 'numeric',
                         })}
                       </td>
-                      <td>
+                      <td className="c-act">
                         <Link
                           to={`/game/${g.id}/review`}
                           className={done || act || queued ? 'btnlink' : 'btnlink primary'}

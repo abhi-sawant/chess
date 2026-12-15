@@ -460,7 +460,7 @@ export default function Dashboard() {
                 </Link>
               </div>
               <div className="tw">
-                <table>
+                <table className="cards">
                   <thead>
                     <tr>
                       <th>Opening</th>
@@ -474,14 +474,17 @@ export default function Dashboard() {
                       <tr
                         key={o.name}
                         className="clickrow"
-                        onClick={() => nav(`/openings?sel=${encodeURIComponent(o.name)}`)}
+                        onClick={() => void nav(`/openings?sel=${encodeURIComponent(o.name)}`)}
                       >
-                        <td>
+                        <td className="c-main">
                           <span className="eco">{o.eco || '—'}</span>
                           {o.name}
                         </td>
-                        <td>{int(o.games)}</td>
-                        <td>
+                        <td className="c-end">
+                          {int(o.games)}
+                          <span className="only-sm"> games</span>
+                        </td>
+                        <td className="c-full c-bar">
                           <div className="prog">
                             <span className="tr">
                               <i className={o.winPct < 45 ? 'low' : ''} style={{ width: `${o.winPct}%` }} />

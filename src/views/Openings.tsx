@@ -42,6 +42,10 @@ export default function Openings() {
   useEffect(() => {
     if (sel && tree.some((t) => t.name === sel)) setOpen(sel);
   }, [sel, tree]);
+  // On a single-column layout the detail card sits above the list, so bring it into view when one is picked.
+  useEffect(() => {
+    if (sel && window.matchMedia('(max-width: 1180px)').matches) window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [sel]);
 
   const selGames = useMemo(
     () =>
@@ -80,8 +84,12 @@ export default function Openings() {
   const set = (k: keyof Filters, v: string) => setF((p) => ({ ...p, [k]: v || undefined }));
 
   const row = (name: string, o: Row, indent: boolean, toggle?: () => void) => (
-    <tr key={name} className={`clickrow${sel === name ? ' sel' : ''}`} onClick={() => setSel(name)}>
-      <td style={{ paddingLeft: indent ? 48 : undefined }}>
+    <tr
+      key={`${indent ? 'v' : 'f'}:${name}`}
+      className={`clickrow${sel === name ? ' sel' : ''}`}
+      onClick={() => setSel(name)}
+    >
+      <td className="c-main" style={{ paddingLeft: indent ? 48 : undefined }}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
           {toggle ? (
             <button
@@ -104,11 +112,14 @@ export default function Openings() {
           </span>
         </span>
       </td>
-      <td>{int(o.games)}</td>
+      <td className="c-meta">
+        {int(o.games)}
+        <span className="only-sm"> games</span>
+      </td>
       <td className="hide-sm">
         <Wdl o={o} />
       </td>
-      <td className={o.winPct < 45 ? 'bad' : ''}>{pct(o.winPct)}</td>
+      <td className={`c-end${o.winPct < 45 ? ' bad' : ''}`}>{pct(o.winPct)}</td>
     </tr>
   );
 
@@ -152,10 +163,10 @@ export default function Openings() {
         </span>
       </div>
 
-      <div className="ov-r3">
+      <div className={`ov-r3${sel ? ' has-sel' : ''}`}>
         <section className="card flush">
           <div className="tw">
-            <table>
+            <table className="cards">
               <thead>
                 <tr>
                   <th>Opening</th>
@@ -179,7 +190,7 @@ export default function Openings() {
           </div>
         </section>
 
-        <section className="card" style={{ alignSelf: 'start', position: 'sticky', top: 16 }}>
+        <section className="card opening-detail">
           {!sel || !selRow ? (
             <div className="empty" style={{ padding: '40px 8px' }}>
               <span
@@ -205,6 +216,10 @@ export default function Openings() {
                   <span className="eco">{selRow.eco || '—'}</span>
                   <h2 style={{ display: 'inline' }}>{sel}</h2>
                 </div>
+                <button className="only-narrow" onClick={() => setParams({}, { replace: true })}>
+                  <Icon name="chevron" size="sm" className="rot-back" />
+                  All openings
+                </button>
               </div>
               {example && (
                 <p
@@ -234,7 +249,7 @@ export default function Openings() {
                 Newest first, up to 50 games.
               </p>
               <div className="tw" style={{ maxHeight: 420, overflowY: 'auto' }}>
-                <table>
+                <table className="cards">
                   <thead>
                     <tr>
                       <th>Opponent</th>
@@ -246,21 +261,21 @@ export default function Openings() {
                   <tbody>
                     {selGames.slice(0, 50).map((g) => (
                       <tr key={g.id}>
-                        <td style={{ whiteSpace: 'nowrap' }}>
+                        <td className="c-main" style={{ overflowWrap: 'anywhere' }}>
                           <i className={`side${g.myColor === 'black' ? ' b' : ''}`} />
                           {g.opponent}
                         </td>
-                        <td className="left">
+                        <td className="left c-end">
                           {g.myResult && <span className={`pill ${g.myResult}`}>{RESULT_LABEL[g.myResult]}</span>}
                         </td>
-                        <td>
+                        <td className="c-meta">
                           {new Date(g.playedAt).toLocaleDateString(undefined, {
                             day: 'numeric',
                             month: 'short',
                             year: 'numeric',
                           })}
                         </td>
-                        <td>
+                        <td className="c-act">
                           <Link to={`/game/${g.id}/review`} className="link">
                             Review
                           </Link>

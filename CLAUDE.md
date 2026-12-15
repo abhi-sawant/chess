@@ -233,6 +233,17 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
 - `backend-test.yml` (reusable, called by both): PHP 8.1 lint plus `tools/smoke-test.php` against MySQL 8.
 - New build inputs for the web app need adding to the `paths` lists in `deploy.yml`.
 
+**Responsive layout: `src/styles.css`.** Test every page at 375x710 (phone), 768 (tablet) and 1280+ (desktop).
+- Breakpoints: 960 (sidebar becomes a drawer), 1180 (two-column grids stack; `.hide-md` columns hide), 760 (review and
+  puzzle boards go single-column), 640 (phone). Between 761 and 1100 the review side column is only ~300px wide, so
+  the "narrow column" rules in the review section apply there as well as on phones.
+- Wide tables become cards on phones with `<table className="cards">`: the header hides and each row is a grid.
+  Place cells with `c-main` (title), `c-end` (top right), `c-meta` (muted line), `c-full`, `c-act` (full-width action),
+  `c-stat` (labelled number, with `trio`), `c-pick` (checkbox, with `pick`); `data-label` adds a label. Keep DOM order
+  equal to the desktop column order and move cells with CSS only. Tables that fit at 375px stay plain `.tw` tables.
+- Never add `container-type` to a wrapper that holds `position: fixed` UI (search results, modals, menus): it makes
+  the wrapper their containing block.
+
 **Shell: `src/App.tsx`.** Holds the sidebar nav (Overview, Games, Openings, To review; Train: Puzzles; Data: Import,
 Settings), the top bar (breadcrumb, `ui/Search.tsx` global search, bulk-review status, sync status, theme toggle) and
 all routes.

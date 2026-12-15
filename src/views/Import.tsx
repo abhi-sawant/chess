@@ -521,7 +521,7 @@ export default function ImportView() {
               </button>
               {showRows && (
                 <div className="tw" style={{ maxHeight: 320, overflow: 'auto' }}>
-                  <table>
+                  <table className="cards">
                     <thead>
                       <tr>
                         <th>Game</th>
@@ -532,9 +532,13 @@ export default function ImportView() {
                     <tbody>
                       {summary.rows.map((r, i) => (
                         <tr key={i}>
-                          <td>{r.label}</td>
-                          <td>{r.reason}</td>
-                          <td style={{ whiteSpace: 'normal' }}>{r.detail}</td>
+                          <td className="c-main c-full">{r.label}</td>
+                          <td className="c-meta" data-label="Reason">
+                            {r.reason}
+                          </td>
+                          <td className="c-meta" style={{ whiteSpace: 'normal' }}>
+                            {r.detail}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -560,7 +564,7 @@ export default function ImportView() {
             <h2>Recent imports</h2>
           </div>
           <div className="tw">
-            <table>
+            <table className="cards trio">
               <thead>
                 <tr>
                   <th>When</th>
@@ -574,12 +578,24 @@ export default function ImportView() {
               <tbody>
                 {history.map((h) => (
                   <tr key={h.id}>
-                    <td>{new Date(h.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</td>
-                    <td>{h.source}</td>
-                    <td>{h.kind}</td>
-                    <td>{h.added}</td>
-                    <td>{h.duplicates}</td>
-                    <td>{h.failed}</td>
+                    <td className="c-main">
+                      {new Date(h.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+                    </td>
+                    <td className="c-meta" data-label="Source">
+                      {h.source}
+                    </td>
+                    <td className="c-meta" data-label="Type">
+                      {h.kind}
+                    </td>
+                    <td className="c-stat" data-label="Added">
+                      {h.added}
+                    </td>
+                    <td className="c-stat" data-label="Dupes">
+                      {h.duplicates}
+                    </td>
+                    <td className="c-stat" data-label="Failed">
+                      {h.failed}
+                    </td>
                   </tr>
                 ))}
               </tbody>

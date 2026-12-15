@@ -1,4 +1,5 @@
-import { Link, NavLink } from 'react-router-dom';
+import { useEffect, useRef } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import Icon from '../../ui/Icon';
 
 export function NotInstalled() {
@@ -33,8 +34,17 @@ export function PuzzleNav() {
     ['/puzzles/dashboard', 'Dashboard'],
     ['/puzzles/history', 'History'],
   ];
+  const nav = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
+  // On a phone the strip scrolls sideways: bring the current page's chip into view.
+  useEffect(() => {
+    const box = nav.current;
+    const on = box?.querySelector<HTMLElement>('.chip.on');
+    if (box && on && box.scrollWidth > box.clientWidth)
+      box.scrollLeft = on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2;
+  }, [pathname]);
   return (
-    <nav className="chips pz-nav" aria-label="Puzzles">
+    <nav className="chips pz-nav" aria-label="Puzzles" ref={nav}>
       {links.map(([to, label]) => (
         <NavLink key={to} to={to} end className={({ isActive }) => `chip${isActive ? ' on' : ''}`}>
           {label}

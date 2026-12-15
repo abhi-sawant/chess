@@ -50,7 +50,7 @@ function ThemeTable({ title, rows, empty }: { title: string; rows: ThemeStat[]; 
         </p>
       ) : (
         <div className="tw">
-          <table>
+          <table className="cards trio">
             <thead>
               <tr>
                 <th className="left">Theme</th>
@@ -63,9 +63,11 @@ function ThemeTable({ title, rows, empty }: { title: string; rows: ThemeStat[]; 
             <tbody>
               {rows.map((r) => (
                 <tr key={r.theme}>
-                  <td className="left">{themeInfo(r.theme).name}</td>
-                  <td>{r.played}</td>
-                  <td>
+                  <td className="left c-main">{themeInfo(r.theme).name}</td>
+                  <td className="c-stat" data-label="Played">
+                    {r.played}
+                  </td>
+                  <td className="c-stat c-bar" data-label="Solved">
                     <span className="prog">
                       <span className="tr">
                         <i className={r.pct < 50 ? 'low' : ''} style={{ width: `${r.pct}%` }} />
@@ -73,10 +75,10 @@ function ThemeTable({ title, rows, empty }: { title: string; rows: ThemeStat[]; 
                       {r.pct}%
                     </span>
                   </td>
-                  <td>
+                  <td className="c-stat" data-label="Performance">
                     <b>{r.perf}</b>
                   </td>
-                  <td>
+                  <td className="c-end">
                     <Link to={`/puzzles/train/${r.theme}`}>Train</Link>
                   </td>
                 </tr>

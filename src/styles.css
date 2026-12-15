@@ -341,7 +341,7 @@ p {
   align-items: center;
   width: 320px;
 }
-.search .ico {
+.search > .ico {
   position: absolute;
   left: 12px;
   color: var(--muted);
@@ -460,6 +460,19 @@ p {
   .search kbd {
     display: none;
   }
+  .searchpop {
+    position: fixed;
+    top: calc(66px + env(safe-area-inset-top));
+    left: 12px;
+    right: 12px;
+    max-height: min(60dvh, 440px);
+  }
+  .searchpop a {
+    min-height: 44px;
+  }
+  .searchpop a > span:not(.eco) {
+    min-width: 0;
+  }
   .topbar .crumb {
     display: none;
   }
@@ -549,8 +562,14 @@ p {
 /* KPIs */
 .kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 20px;
+}
+/* four across only while the content column is wide enough (it is 304px narrower than the window beside the sidebar) */
+@media (max-width: 844px), (min-width: 961px) and (max-width: 1124px) {
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .kpi {
   display: flex;
@@ -790,6 +809,30 @@ select.chip.on {
   font-size: 13px;
 }
 
+a.chip {
+  text-decoration: none;
+}
+@media (max-width: 640px) {
+  .chip,
+  .chip select,
+  select.chip {
+    height: 38px;
+  }
+  .pz-nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin-inline: -12px;
+    padding-inline: 12px;
+    scrollbar-width: none;
+  }
+  .pz-nav::-webkit-scrollbar {
+    display: none;
+  }
+  .pz-nav .chip {
+    flex: none;
+  }
+}
+
 /* segmented control */
 .seg {
   display: inline-flex;
@@ -826,12 +869,14 @@ select.chip.on {
 }
 .tabs button {
   flex: 1;
+  min-width: 0;
   border: none;
   border-radius: 9px;
   background: none;
   color: var(--muted);
-  padding: 6px 12px;
+  padding: 6px 8px;
   font-weight: 500;
+  white-space: nowrap;
 }
 .tabs button:hover:not(:disabled) {
   background: none;
@@ -1189,6 +1234,157 @@ a.ev:hover b {
   color: var(--accent);
 }
 
+/* shown only where tables become cards */
+.only-sm {
+  display: none;
+}
+
+/* ---------- tables as cards on phones ----------
+   table.cards drops its header and turns each row into a small card. Cells are placed by class in a
+   grid; data-label cells get their label from the attribute. */
+@media (max-width: 640px) {
+  table.cards,
+  table.cards tbody {
+    display: block;
+  }
+  table.cards thead {
+    display: none;
+  }
+  table.cards tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    align-items: center;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  table.cards tbody tr:last-child {
+    border-bottom: 0;
+  }
+  table.cards td,
+  table.cards td:first-child,
+  table.cards td:last-child,
+  .card.flush table.cards td:first-child,
+  .card.flush table.cards td:last-child {
+    display: block;
+    border: 0;
+    padding: 0;
+    text-align: left;
+    white-space: normal;
+    min-width: 0;
+  }
+  table.cards td[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 12px;
+    margin-right: 6px;
+  }
+  table.cards .c-main {
+    grid-column: 1;
+    font-weight: 600;
+  }
+  table.cards .c-end {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    text-align: right;
+  }
+  table.cards .c-full {
+    grid-column: 1 / -1;
+  }
+  table.cards .c-meta {
+    grid-column: 1 / -1;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  table.cards .c-meta + .c-meta {
+    margin-top: -2px;
+  }
+  table.cards .c-act {
+    grid-column: 1 / -1;
+    margin-top: 6px;
+  }
+  table.cards .c-act .btnlink {
+    width: 100%;
+    justify-content: center;
+    height: 40px;
+  }
+  table.cards .c-pick {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: start;
+    padding-top: 1px;
+  }
+  table.cards.pick tr {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    column-gap: 12px;
+  }
+  table.cards.pick .c-main {
+    grid-column: 2;
+  }
+  table.cards.pick .c-end {
+    grid-column: 3;
+  }
+  table.cards.pick .c-meta {
+    grid-column: 2 / -1;
+  }
+  table.cards.pick .c-side {
+    grid-column: 2;
+  }
+  table.cards.pick .c-date {
+    grid-column: 3;
+    justify-self: end;
+  }
+  table.cards.trio tr {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  table.cards.trio .c-main {
+    grid-column: 1 / 3;
+  }
+  table.cards.trio .c-end {
+    grid-column: 3;
+  }
+  table.cards.trio .c-stat {
+    display: grid !important;
+    gap: 0;
+  }
+  table.cards.trio .c-stat::before {
+    margin: 0;
+  }
+  table.cards.trio .c-stat b {
+    font-weight: 600;
+  }
+  table.cards .c-act .link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+  }
+  table.cards .c-bar .prog {
+    justify-content: flex-start;
+  }
+  table.cards .c-bar .prog {
+    white-space: nowrap;
+  }
+  table.cards .c-bar .prog .tr {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+  .only-sm {
+    display: inline;
+  }
+  table.cards .c-pick input {
+    width: 22px;
+    height: 22px;
+  }
+  table.cards tr.sel {
+    background: var(--soft);
+  }
+  table.cards tr.sel td {
+    background: none;
+  }
+}
+
 /* ---------- charts ---------- */
 .chart {
   position: relative;
@@ -1375,10 +1571,54 @@ a.ev:hover b {
 .mini .pb {
   color: #1b1b1b;
 }
+.opening-detail {
+  align-self: start;
+  position: sticky;
+  top: 16px;
+}
+.opening-detail th,
+.opening-detail td {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.opening-detail th:first-child,
+.opening-detail td:first-child {
+  padding-left: 0;
+}
+.opening-detail th:last-child,
+.opening-detail td:last-child {
+  padding-right: 0;
+}
+.only-narrow {
+  display: none;
+}
+.ico.rot-back {
+  transform: rotate(180deg);
+}
 @media (max-width: 1180px) {
+  th,
+  td {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  .hide-md {
+    display: none !important;
+  }
   .ov-r1,
   .ov-r3 {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .opening-detail {
+    position: static;
+  }
+  .ov-r3.has-sel .opening-detail {
+    order: -1;
+  }
+  .ov-r3:not(.has-sel) .opening-detail {
+    display: none;
+  }
+  .only-narrow {
+    display: inline-flex;
   }
 }
 @media (max-width: 640px) {
@@ -1497,9 +1737,13 @@ a.ev:hover b {
   gap: 20px;
   align-items: start;
 }
-@media (max-width: 900px) {
+@media (max-width: 760px) {
   .review {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* while retrying a mistake the prompt sits right under the board, not below the graphs */
+  .review.retrying .boardgraphs {
+    display: none;
   }
 }
 .boardcol {
@@ -1518,7 +1762,7 @@ a.ev:hover b {
 }
 /* Desktop: the side column is as tall as the board column (size containment keeps its content from growing the row),
    and the move list takes whatever height is left, scrolling inside its card. */
-@media (min-width: 901px) {
+@media (min-width: 761px) {
   /* board column narrows on short screens so board, controls and graph fit in one viewport (~435px of header, player bars, controls and graph) */
   .review {
     align-items: stretch;
@@ -1530,6 +1774,7 @@ a.ev:hover b {
     contain: size;
     min-height: 560px;
     overflow-y: auto;
+    overflow-x: hidden;
     overscroll-behavior: contain;
   }
   .sidecol > * {
@@ -2075,6 +2320,166 @@ table.explorer td:last-child {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+/* settings rows stack their control under the text so labels keep their width */
+label.row {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+label.row input[type='checkbox'] {
+  margin: 2px 0 0;
+}
+@media (max-width: 640px) {
+  .setting {
+    flex-wrap: wrap;
+    gap: 10px 16px;
+  }
+  .setting > :first-child {
+    flex: 1 1 200px;
+    min-width: 0;
+  }
+  .setting > :not(:first-child) {
+    flex: none;
+  }
+  .setting button {
+    white-space: nowrap;
+  }
+}
+
+/* summary comparison table: used instead of the two player blocks in a narrow column */
+.sumcompare {
+  display: none;
+}
+.sumcompare .srow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px 96px;
+  align-items: center;
+  min-height: 34px;
+  font-size: 14px;
+  border-top: 1px solid var(--line);
+}
+.sumcompare .srow > :not(:first-child) {
+  justify-self: center;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.sumcompare .slbl {
+  color: var(--fg2);
+  font-size: 13px;
+}
+.sumcompare .shead {
+  border-top: 0;
+  min-height: 28px;
+}
+.sumcompare .shead .who {
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 13px;
+}
+.sumcompare .shead .who span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.sumcompare .shead .who .sq {
+  flex: none;
+}
+.sumcompare .sacc {
+  border-top: 0;
+  min-height: 52px;
+}
+.sumcompare .sacc b {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+.sumcompare .cname {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sumcompare .countbtn {
+  min-width: 44px;
+  min-height: 34px;
+  justify-content: center;
+}
+.sumcompare .ssep {
+  height: 10px;
+}
+
+/* review panels in a narrow column (phones, and tablets where the side column is ~300px): keep numbers whole instead of clipping them */
+@media (max-width: 640px), (min-width: 761px) and (max-width: 1100px) {
+  .mrow {
+    grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .mv {
+    white-space: nowrap;
+    overflow: hidden;
+    padding: 6px 6px;
+    gap: 5px;
+  }
+  .mrow .mtime {
+    display: none;
+  }
+  .sumplayers {
+    gap: 12px;
+  }
+  .sumplayers,
+  .sumcounts {
+    display: none;
+  }
+  .sumcompare {
+    display: block;
+  }
+  .sumphases {
+    grid-template-columns: repeat(3, auto);
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .sumphases > * {
+    white-space: nowrap;
+  }
+  .sumphases .lbl {
+    font-size: 10.5px;
+  }
+  .sumcounts {
+    column-gap: 14px;
+  }
+  .crow {
+    grid-template-columns: minmax(0, 1fr) 24px 24px;
+    font-size: 12.5px;
+  }
+  .crow .cname {
+    gap: 5px;
+  }
+  .mrow .msc {
+    display: none;
+  }
+}
+@media (min-width: 421px) and (max-width: 640px) {
+  .mrow .msc {
+    display: inline;
+  }
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  .sumplayers {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .sumplayer + .sumplayer {
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+  }
+  .sumcounts {
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

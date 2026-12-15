@@ -34,7 +34,7 @@ function phaseMark(acc: number | null) {
               : 'blunder';
   return (
     <span title={`${acc.toFixed(1)} accuracy`}>
-      <ClsDot cls={cls as Cls} /> {acc.toFixed(0)}
+      <ClsDot cls={cls} /> {acc.toFixed(0)}
     </span>
   );
 }
@@ -88,6 +88,96 @@ export default function SummaryPanel({ review, names, elos, phases, currentPly, 
         ))}
       </div>
 
+      {/* Narrow screens: one comparison table (label, white, black) instead of two repeated player blocks. */}
+      <div className="sumcompare" role="table" aria-label="Game summary comparison">
+        <div className="srow shead" role="row">
+          <span />
+          {sides.map(({ c }) => (
+            <span key={c} className="who" role="columnheader">
+              {swatch(c)}
+              <span> {names[c]}</span>
+            </span>
+          ))}
+        </div>
+        <div className="srow sacc" role="row">
+          <span className="slbl" role="rowheader">
+            Accuracy
+          </span>
+          {sides.map(({ c, s }) => (
+            <b key={c} role="cell">
+              {s.accuracy.toFixed(1)}
+            </b>
+          ))}
+        </div>
+        <div className="srow" role="row" title="Game rating is a rough estimate from this game's accuracy alone">
+          <span className="slbl" role="rowheader">
+            Estimated rating
+          </span>
+          {sides.map(({ c, rating }) => (
+            <span key={c} role="cell">
+              {rating}
+            </span>
+          ))}
+        </div>
+        {(elos.w || elos.b) && (
+          <div className="srow" role="row">
+            <span className="slbl" role="rowheader">
+              Rated
+            </span>
+            {sides.map(({ c }) => (
+              <span key={c} role="cell">
+                {elos[c] ?? '–'}
+              </span>
+            ))}
+          </div>
+        )}
+        <div className="srow" role="row" title="Average centipawn loss">
+          <span className="slbl" role="rowheader">
+            Avg. centipawn loss
+          </span>
+          {sides.map(({ c, acpl: loss }) => (
+            <span key={c} role="cell">
+              {loss}
+            </span>
+          ))}
+        </div>
+        {PHASES.map((p) => (
+          <div key={p.key} className="srow" role="row">
+            <span className="slbl" role="rowheader">
+              {p.label}
+            </span>
+            {sides.map(({ c }) => (
+              <span key={c} role="cell">
+                {phaseMark(phaseAccuracy(review, phases, p.key, c))}
+              </span>
+            ))}
+          </div>
+        ))}
+        {kinds.length > 0 && <div className="ssep" aria-hidden="true" />}
+        {kinds.map((k) => (
+          <div key={k} className="srow" role="row">
+            <span className="slbl cname" role="rowheader">
+              <ClsDot cls={k} /> {CLS_LABEL[k]}
+            </span>
+            {sides.map(({ c, s }) => (
+              <span key={c} role="cell">
+                {s.counts[k] > 0 ? (
+                  <button
+                    className="link countbtn"
+                    onClick={() => cycle(k, c)}
+                    title={`Jump to next ${CLS_LABEL[k].toLowerCase()} (${names[c]})`}
+                  >
+                    {s.counts[k]}
+                  </button>
+                ) : (
+                  <span className="muted">0</span>
+                )}
+              </span>
+            ))}
+          </div>
+        ))}
+      </div>
+
       {columns.length > 0 && (
         <div className="sumcounts">
           {columns.map((col, i) => (
@@ -108,7 +198,7 @@ export default function SummaryPanel({ review, names, elos, phases, currentPly, 
                         <button
                           className="link countbtn"
                           onClick={() => cycle(k, c)}
-                          title={`Jump to ${names[c]}'s next ${CLS_LABEL[k].toLowerCase()}`}
+                          title={`Jump to next ${CLS_LABEL[k].toLowerCase()} (${names[c]})`}
                         >
                           {s.counts[k]}
                         </button>

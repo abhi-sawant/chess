@@ -661,7 +661,7 @@ export default function Review() {
         </div>
       </div>
 
-      <div className="review">
+      <div className={`review${retry ? ' retrying' : ''}`}>
         <div className="boardcol">
           {playerBar(topColor)}
           <div className="boardwrap">
@@ -1010,7 +1010,11 @@ export default function Review() {
                 )}
                 <SummaryPanel
                   review={review}
-                  names={names}
+                  names={
+                    retryColor
+                      ? { w: retryColor === 'w' ? 'You' : 'Opponent', b: retryColor === 'b' ? 'You' : 'Opponent' }
+                      : names
+                  }
                   elos={{ w: game.whiteElo, b: game.blackElo }}
                   phases={phases}
                   currentPly={mainPly}
