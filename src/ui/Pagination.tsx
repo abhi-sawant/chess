@@ -1,6 +1,10 @@
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import Icon from './Icon';
 import { PAGE_SIZES } from './pageSize';
+
+const PG = 'h-8.5 min-w-8.5 px-3 text-sm font-medium max-sm:h-9.5 max-sm:min-w-9.5';
 
 /** Page numbers to show (1-based); `null` is an ellipsis. Always includes first, last and the current neighbours. */
 function pageItems(page: number, pages: number): Array<number | null> {
@@ -32,36 +36,45 @@ export default function Pagination({
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(total, page * pageSize);
   return (
-    <nav className="pager" aria-label="Pagination">
-      <div className="pager-main">
-        <div className="pager-pages">
-          <button className="pg" disabled={page <= 1} onClick={() => onPage(page - 1)}>
-            <Icon name="chevron" className="flip" />
+    <nav className="grid gap-2.5 border-t border-border p-3.5" aria-label="Pagination">
+      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
+        <div className="flex flex-wrap items-center gap-1.5 max-sm:gap-1">
+          <Button variant="outline" className={PG} disabled={page <= 1} onClick={() => onPage(page - 1)}>
+            <Icon name="chevron" className="-scale-x-100" />
             Back
-          </button>
+          </Button>
           {pageItems(page, pages).map((p, i) =>
             p === null ? (
-              <span key={`e${i}`} className="pg gap" aria-hidden="true">
+              <span
+                key={`e${i}`}
+                className="px-1.5 tracking-wide text-muted-foreground select-none max-sm:hidden"
+                aria-hidden="true"
+              >
                 …
               </span>
             ) : (
-              <button
+              <Button
                 key={p}
-                className={`pg num${p === page ? ' on' : ''}`}
+                variant={p === page ? 'default' : 'outline'}
+                className={cn(
+                  PG,
+                  'px-1.5',
+                  p === page ? 'border-foreground bg-foreground text-card hover:bg-foreground' : 'max-sm:hidden',
+                )}
                 aria-current={p === page ? 'page' : undefined}
                 aria-label={`Page ${p}`}
                 onClick={() => onPage(p)}
               >
                 {p}
-              </button>
+              </Button>
             ),
           )}
-          <button className="pg" disabled={page >= pages} onClick={() => onPage(page + 1)}>
+          <Button variant="outline" className={PG} disabled={page >= pages} onClick={() => onPage(page + 1)}>
             Next
             <Icon name="chevron" />
-          </button>
+          </Button>
         </div>
-        <label className="pager-size">
+        <label className="inline-flex items-center gap-2.5 text-sm text-fg-2">
           <span>Results per page</span>
           <NativeSelect
             className="h-8.5 font-medium"

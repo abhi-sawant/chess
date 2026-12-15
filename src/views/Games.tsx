@@ -1,3 +1,4 @@
+import { ChipSelect } from '@/components/ui/chip';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -187,7 +188,7 @@ export default function Games() {
         </ToggleGroup>
       </PageHeader>
       {rv !== 'todo' && (
-        <div className="chips">
+        <div className="flex flex-wrap items-center gap-2">
           <Input
             placeholder="Search opponent or opening"
             value={q}
@@ -198,8 +199,8 @@ export default function Games() {
             }}
             aria-label="Search opponent or opening"
           />
-          <select
-            className={`chip${tc !== 'all' ? ' on' : ''}`}
+          <ChipSelect
+            on={!!(tc !== 'all')}
             value={tc}
             onChange={(e) => {
               setTc(e.target.value as TimeClass | 'all');
@@ -212,9 +213,9 @@ export default function Games() {
                 {c === 'all' ? 'All time controls' : c[0].toUpperCase() + c.slice(1)}
               </option>
             ))}
-          </select>
-          <select
-            className={`chip${result !== 'all' ? ' on' : ''}`}
+          </ChipSelect>
+          <ChipSelect
+            on={!!(result !== 'all')}
             value={result}
             onChange={(e) => {
               setResult(e.target.value as typeof result);
@@ -226,9 +227,9 @@ export default function Games() {
             <option value="win">Wins</option>
             <option value="loss">Losses</option>
             <option value="draw">Draws</option>
-          </select>
-          <select
-            className={`chip${platform !== 'all' ? ' on' : ''}`}
+          </ChipSelect>
+          <ChipSelect
+            on={!!(platform !== 'all')}
             value={platform}
             onChange={(e) => {
               setPlatform(e.target.value as Platform | 'all');
@@ -242,8 +243,8 @@ export default function Games() {
                 {PLATFORM_LABEL[p]}
               </option>
             ))}
-          </select>
-          <span className="count">{count.toLocaleString()} games</span>
+          </ChipSelect>
+          <span className="ml-auto text-xs text-muted-foreground">{count.toLocaleString()} games</span>
         </div>
       )}
       <Card flush>

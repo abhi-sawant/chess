@@ -1,3 +1,4 @@
+import { Tile } from '@/components/ui/tile';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -215,9 +216,9 @@ export default function RunView({ kind }: { kind: RunKind }) {
       <div className="grid2">
         <Card>
           <div className="pz-head">
-            <span className="tile">
+            <Tile tone="soft">
               <Icon name={info.icon} />
-            </span>
+            </Tile>
             <div>
               <b className="text-lg">{info.title}</b>
               <small>Unrated · best {best}</small>
@@ -269,9 +270,9 @@ export default function RunView({ kind }: { kind: RunKind }) {
       <div className="grid2">
         <Card>
           <div className="pz-head">
-            <span className="tile">
+            <Tile tone="soft">
               <Icon name={info.icon} />
-            </span>
+            </Tile>
             <div>
               <b>{cfg.label}</b>
               <small>

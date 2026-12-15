@@ -1,3 +1,4 @@
+import { Tile } from '@/components/ui/tile';
 import { useEffect, useState } from 'react';
 import { useAccount } from '../sync/account';
 import type { SyncKind } from '../sync/api';
@@ -5,7 +6,6 @@ import { downloadChars, downloadFraction, formatDuration, formatSize, itemCount,
 import { showFirstSync, syncNow, useSyncStatus } from '../sync/scheduler';
 import Icon, { type IconName } from './Icon';
 import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 
 const KINDS: { kind: SyncKind; icon: IconName; one: string; many: string }[] = [
@@ -59,9 +59,9 @@ export default function FirstSyncDialog() {
     <Dialog open onOpenChange={(o) => !o && showFirstSync(false)}>
       <DialogContent showCloseButton={false} className="fsync gap-4.5 sm:max-w-120" aria-describedby="fsync-desc">
         <div className="fsync-head">
-          <span className={cn('tile', fs.finishedAt && 'done')}>
+          <Tile size="xl" tone={fs.finishedAt ? 'solid' : 'soft'}>
             <Icon name={fs.finishedAt ? 'check' : 'cloud'} />
-          </span>
+          </Tile>
           <div>
             <DialogTitle className="m-0 mb-1.5 text-base font-semibold tracking-tight">
               {fs.finishedAt ? 'Your data is on this browser' : 'Bringing your data to this browser'}

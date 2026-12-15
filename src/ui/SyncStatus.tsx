@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { Link } from 'react-router-dom';
 import { useAccount } from '../sync/account';
 import { downloadFraction } from '../sync/eta';
@@ -17,15 +18,20 @@ export default function SyncStatus() {
     const pct = Math.min(99, Math.round(downloadFraction(fs.usage, s.progress) * 100));
     const label = s.state === 'error' ? `Download stopped: ${s.error}` : `Downloading your data · ${pct}%`;
     return (
-      <button
-        className={cn('syncstat first', s.state)}
+      <Button
+        variant="outline"
+        className={cn(
+          'h-10 gap-1.5 rounded-xl px-3 font-semibold tabular-nums',
+          s.state === 'syncing' && 'text-primary',
+          s.state === 'error' && 'text-destructive',
+        )}
         onClick={() => showFirstSync(true)}
         title={label}
         aria-label={label}
       >
         <Icon name={s.state === 'error' ? 'cloudoff' : 'cloud'} />
         <span>{s.state === 'error' ? 'Stopped' : `${pct}%`}</span>
-      </button>
+      </Button>
     );
   }
   const title =
@@ -35,8 +41,15 @@ export default function SyncStatus() {
         ? `Sync failed: ${s.error}`
         : `Synced ${timeAgo(s.lastSyncedAt)} · ${account.email}`;
   return (
-    <Link to="/settings#account" className={cn('iconbtn syncstat', s.state)} title={title} aria-label={title}>
-      <Icon name={s.state === 'error' ? 'cloudoff' : 'cloud'} />
-    </Link>
+    <Button
+      asChild
+      variant="outline"
+      size="icon"
+      className={cn(s.state === 'syncing' && 'text-primary', s.state === 'error' && 'text-destructive')}
+    >
+      <Link to="/settings#account" title={title} aria-label={title}>
+        <Icon name={s.state === 'error' ? 'cloudoff' : 'cloud'} />
+      </Link>
+    </Button>
   );
 }

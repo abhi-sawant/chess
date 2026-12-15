@@ -1,3 +1,5 @@
+import { chipClass } from '@/components/ui/chip';
+import { Tile } from '@/components/ui/tile';
 import { useEffect, useRef } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -7,9 +9,9 @@ import Icon from '../../ui/Icon';
 export function NotInstalled() {
   return (
     <Card className="px-4 py-14 text-center">
-      <span className="tile mx-auto mb-2.5 size-11">
+      <Tile size="lg" className="mx-auto mb-2.5">
         <Icon name="database" />
-      </span>
+      </Tile>
       <h2 className="text-lg">Puzzle database not installed</h2>
       <p className="mx-auto max-w-130 text-sm text-muted-foreground">
         The puzzles come from the open lichess puzzle database (about 5.6 million puzzles). Build it once with{' '}
@@ -41,14 +43,18 @@ export function PuzzleNav() {
   // On a phone the strip scrolls sideways: bring the current page's chip into view.
   useEffect(() => {
     const box = nav.current;
-    const on = box?.querySelector<HTMLElement>('.chip.on');
+    const on = box?.querySelector<HTMLElement>('[aria-current="page"]');
     if (box && on && box.scrollWidth > box.clientWidth)
       box.scrollLeft = on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2;
   }, [pathname]);
   return (
-    <nav className="chips pz-nav" aria-label="Puzzles" ref={nav}>
+    <nav
+      className="-mt-1.5 flex flex-wrap items-center gap-2 max-sm:-mx-3 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-3 max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden"
+      aria-label="Puzzles"
+      ref={nav}
+    >
       {links.map(([to, label]) => (
-        <NavLink key={to} to={to} end className={({ isActive }) => `chip${isActive ? ' on' : ''}`}>
+        <NavLink key={to} to={to} end className={({ isActive }) => chipClass(isActive)}>
           {label}
         </NavLink>
       ))}

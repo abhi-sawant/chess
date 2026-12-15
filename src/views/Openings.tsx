@@ -1,3 +1,5 @@
+import { ChipSelect } from '@/components/ui/chip';
+import { Tile } from '@/components/ui/tile';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -116,8 +118,10 @@ export default function Openings() {
       <td className={cn('c-main', indent && 'pl-12')}>
         <span className="inline-flex items-center gap-1">
           {toggle ? (
-            <button
-              className="iconbtn size-6 rounded-sm border-0"
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="size-6 rounded-sm"
               aria-label={open === name ? 'Hide variations' : 'Show variations'}
               onClick={(e) => {
                 e.stopPropagation();
@@ -125,7 +129,7 @@ export default function Openings() {
               }}
             >
               <Icon name="chevron" size="sm" className={open === name ? 'rot' : undefined} />
-            </button>
+            </Button>
           ) : (
             !indent && <span className="w-6" />
           )}
@@ -152,7 +156,7 @@ export default function Openings() {
         title="Openings"
         sub="Named from the positions you reached, so transpositions land in the right place"
       />
-      <div className="chips">
+      <div className="flex flex-wrap items-center gap-2">
         <ToggleGroup
           type="single"
           value={f.color || 'both'}
@@ -172,8 +176,8 @@ export default function Openings() {
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-        <select
-          className={`chip${f.timeClass ? ' on' : ''}`}
+        <ChipSelect
+          on={!!f.timeClass}
           value={f.timeClass ?? ''}
           onChange={(e) => set('timeClass', e.target.value)}
           aria-label="Time control"
@@ -184,8 +188,8 @@ export default function Openings() {
               {c[0].toUpperCase() + c.slice(1)}
             </option>
           ))}
-        </select>
-        <span className="count">
+        </ChipSelect>
+        <span className="ml-auto text-xs text-muted-foreground">
           {int(games.length)} games · {int(tree.length)} opening families
         </span>
       </div>
@@ -227,9 +231,9 @@ export default function Openings() {
         <Card className="opening-detail">
           {!sel || !selRow ? (
             <div className="px-2 py-10 text-center">
-              <span className="tile mx-auto mb-3 size-11 rounded-xl bg-accent text-primary">
+              <Tile size="lg" tone="soft" className="mx-auto mb-3">
                 <Icon name="openings" />
-              </span>
+              </Tile>
               <h2 className="text-lg">Pick an opening</h2>
               <p className="text-sm text-muted-foreground">
                 See its moves, how you score with it and every game you played in it.

@@ -1,3 +1,4 @@
+import { Tile } from '@/components/ui/tile';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -399,9 +400,9 @@ export default function ImportView() {
             void readFiles(e.dataTransfer.files);
           }}
         >
-          <span className="tile">
+          <Tile size="lg" tone="soft" className="mx-auto mb-2.5">
             <Icon name="file" />
-          </span>
+          </Tile>
           <b className="mb-0.5 block text-foreground">Drop .pgn or .json files here</b>
           or{' '}
           <Button variant="link" onClick={() => fileRef.current?.click()}>

@@ -1,3 +1,5 @@
+import { Chip, ChipSelect } from '@/components/ui/chip';
+import { Tile } from '@/components/ui/tile';
 import { Chess } from 'chess.js';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'react';
@@ -6,7 +8,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { EmptyState, PageHeader } from '@/components/page-header';
-import { cn } from '@/lib/utils';
 import { useUsernames } from '../useGames';
 import type { GameFact } from '../db/gameFacts';
 import { useGameFacts } from '../db/useGameFacts';
@@ -303,22 +304,18 @@ export default function Dashboard() {
         }
       />
 
-      <div className="chips" role="group" aria-label="Filters">
-        <button className={cn('chip', !f.timeClass && 'on')} onClick={() => set('timeClass', '')}>
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filters">
+        <Chip on={!f.timeClass} onClick={() => set('timeClass', '')}>
           All time controls
-        </button>
+        </Chip>
         {allClasses.map((c) => (
-          <button
-            key={c}
-            className={cn('chip capitalize', f.timeClass === c && 'on')}
-            onClick={() => set('timeClass', c)}
-          >
+          <Chip key={c} on={f.timeClass === c} className="capitalize" onClick={() => set('timeClass', c)}>
             {c}
-          </button>
+          </Chip>
         ))}
         {platforms.length > 1 && (
-          <select
-            className={`chip${f.platform ? ' on' : ''}`}
+          <ChipSelect
+            on={!!f.platform}
             value={f.platform ?? ''}
             onChange={(e) => set('platform', e.target.value)}
             aria-label="Platform"
@@ -329,10 +326,10 @@ export default function Dashboard() {
                 {PLATFORM_LABEL[p]}
               </option>
             ))}
-          </select>
+          </ChipSelect>
         )}
-        <select
-          className={`chip${f.color ? ' on' : ''}`}
+        <ChipSelect
+          on={!!f.color}
           value={f.color ?? ''}
           onChange={(e) => set('color', e.target.value)}
           aria-label="Colour"
@@ -340,19 +337,14 @@ export default function Dashboard() {
           <option value="">Both colours</option>
           <option value="white">As White</option>
           <option value="black">As Black</option>
-        </select>
-        <select
-          className={`chip${range ? ' on' : ''}`}
-          value={range}
-          onChange={(e) => pickRange(e.target.value)}
-          aria-label="Date range"
-        >
+        </ChipSelect>
+        <ChipSelect on={!!range} value={range} onChange={(e) => pickRange(e.target.value)} aria-label="Date range">
           {RANGES.map(([v, l]) => (
             <option key={v} value={v}>
               {l}
             </option>
           ))}
-        </select>
+        </ChipSelect>
         {filtered && (
           <Button
             variant="link"
@@ -364,7 +356,7 @@ export default function Dashboard() {
             Reset
           </Button>
         )}
-        <span className="count">{games_(games.length)} in view</span>
+        <span className="ml-auto text-xs text-muted-foreground">{games_(games.length)} in view</span>
       </div>
 
       {games.length === 0 ? (
@@ -480,9 +472,9 @@ export default function Dashboard() {
 
           <div className="kpis">
             <Card className="kpi">
-              <span className="tile">
+              <Tile size="xl" tone="soft" className="max-sm:size-9.5">
                 <Icon name="bars" />
-              </span>
+              </Tile>
               <div>
                 <small>Games played</small>
                 <span className="v">{int(sum.games)}</span>
@@ -492,9 +484,9 @@ export default function Dashboard() {
               </div>
             </Card>
             <Card className="kpi">
-              <span className="tile">
+              <Tile size="xl" tone="soft" className="max-sm:size-9.5">
                 <Icon name="trophy" />
-              </span>
+              </Tile>
               <div>
                 <small>Win rate</small>
                 <span className="v">{pct(sum.winPct)}</span>
@@ -504,9 +496,9 @@ export default function Dashboard() {
               </div>
             </Card>
             <Card className="kpi">
-              <span className="tile">
+              <Tile size="xl" tone="soft" className="max-sm:size-9.5">
                 <Icon name="clock" />
-              </span>
+              </Tile>
               <div>
                 <small>Lost on time</small>
                 <span className="v">{sum.losses ? pct((lossTime / sum.losses) * 100) : '–'}</span>
@@ -514,9 +506,9 @@ export default function Dashboard() {
               </div>
             </Card>
             <Card className="kpi">
-              <span className="tile">
+              <Tile size="xl" tone="soft" className="max-sm:size-9.5">
                 <Icon name="target" />
-              </span>
+              </Tile>
               <div>
                 <small>Reviewed</small>
                 <span className="v">{int(games.filter((g) => g.reviewed).length)}</span>

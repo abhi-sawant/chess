@@ -1,3 +1,5 @@
+import { Chip } from '@/components/ui/chip';
+import { Tile } from '@/components/ui/tile';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -119,9 +121,9 @@ export default function PuzzleDashboard() {
       <PuzzleNav />
       <div className="kpis">
         <Card className="kpi">
-          <span className="tile">
+          <Tile size="xl" tone="soft" className="max-sm:size-9.5">
             <Icon name="trophy" />
-          </span>
+          </Tile>
           <div>
             <small>Puzzle rating</small>
             <div className="v">
@@ -135,9 +137,9 @@ export default function PuzzleDashboard() {
           </div>
         </Card>
         <Card className="kpi">
-          <span className="tile">
+          <Tile size="xl" tone="soft" className="max-sm:size-9.5">
             <Icon name="puzzle" />
-          </span>
+          </Tile>
           <div>
             <small>Puzzles played</small>
             <div className="v">{s.played.toLocaleString()}</div>
@@ -145,9 +147,9 @@ export default function PuzzleDashboard() {
           </div>
         </Card>
         <Card className="kpi">
-          <span className="tile">
+          <Tile size="xl" tone="soft" className="max-sm:size-9.5">
             <Icon name="target" />
-          </span>
+          </Tile>
           <div>
             <small>Solved cleanly</small>
             <div className="v">{s.pct}%</div>
@@ -155,9 +157,9 @@ export default function PuzzleDashboard() {
           </div>
         </Card>
         <Card className="kpi">
-          <span className="tile">
+          <Tile size="xl" tone="soft" className="max-sm:size-9.5">
             <Icon name="bars" />
-          </span>
+          </Tile>
           <div>
             <small>Performance</small>
             <div className="v">{s.played ? s.perf : '—'}</div>
@@ -220,13 +222,13 @@ export function PuzzleHistory() {
     <>
       <PageHeader title="Puzzle history" sub="Every puzzle you have played. Open one to try it again." />
       <PuzzleNav />
-      <div className="chips">
+      <div className="flex flex-wrap items-center gap-2">
         {(['all', 'solved', 'failed'] as const).map((f) => (
-          <button key={f} className={`chip${filter === f ? ' on' : ''}`} onClick={() => setFilter(f)}>
+          <Chip key={f} on={filter === f} onClick={() => setFilter(f)}>
             {f === 'all' ? 'All' : f === 'solved' ? 'Solved' : 'Failed'}
-          </button>
+          </Chip>
         ))}
-        <span className="count">{rows.length.toLocaleString()} puzzles</span>
+        <span className="ml-auto text-xs text-muted-foreground">{rows.length.toLocaleString()} puzzles</span>
       </div>
       {attempts && !rows.length && (
         <Card className="p-0 max-sm:p-0">

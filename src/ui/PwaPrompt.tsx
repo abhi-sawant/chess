@@ -35,9 +35,15 @@ export default function PwaPrompt() {
       <div className="pwabar" role="status">
         <Icon name="check" />
         <span>Ready to work offline.</span>
-        <button className="iconbtn" onClick={dismissOfflineReady} aria-label="Dismiss">
+        <Button
+          variant="outline"
+          size="icon"
+          className="rounded-full"
+          onClick={dismissOfflineReady}
+          aria-label="Dismiss"
+        >
           <Icon name="x" />
-        </button>
+        </Button>
       </div>
     );
   }

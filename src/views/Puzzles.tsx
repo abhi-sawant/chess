@@ -1,3 +1,4 @@
+import { Tile } from '@/components/ui/tile';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -27,9 +28,9 @@ function Head({ title, sub }: { title: string; sub?: React.ReactNode }) {
 function ModeCard({ to, icon, title, sub }: { to: string; icon: IconName; title: string; sub: string }) {
   return (
     <Link to={to} className="card pz-mode">
-      <span className="tile">
+      <Tile tone="soft" className="max-sm:size-8">
         <Icon name={icon} />
-      </span>
+      </Tile>
       <div>
         <b>{title}</b>
         <small>{sub}</small>

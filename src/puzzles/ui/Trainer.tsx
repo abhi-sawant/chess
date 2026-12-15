@@ -1,3 +1,5 @@
+import { Chip, ChipSelect } from '@/components/ui/chip';
+import { Tile } from '@/components/ui/tile';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -308,9 +310,9 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
           ) : finished ? (
             <>
               <div className="pz-head">
-                <span className="tile">
+                <Tile tone={clean ? 'ok' : 'soft'}>
                   <Icon name={clean ? 'check' : 'eye'} />
-                </span>
+                </Tile>
                 <div>
                   <b>{clean ? 'Success!' : 'Puzzle complete'}</b>
                   <small>
@@ -354,9 +356,9 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
           ) : st.status === 'wrong' ? (
             <>
               <div className="pz-head">
-                <span className="tile bad">
+                <Tile tone="danger">
                   <Icon name="x" />
-                </span>
+                </Tile>
                 <div>
                   <b>That's not the move</b>
                   <small>{done && mode === 'rated' ? 'Puzzle failed. ' : ''}Try something else.</small>
@@ -373,9 +375,9 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
           ) : (
             <>
               <div className="pz-head">
-                <span className="tile">
-                  <i className={`side${color === 'b' ? ' b' : ''}`} />
-                </span>
+                <Tile tone="soft">
+                  <i className={`side m-0 size-4${color === 'b' ? ' b' : ''}`} />
+                </Tile>
                 <div>
                   <b>{last === 'correct' ? 'Best move! Keep going…' : 'Your turn'}</b>
                   <small>Find the best move for {side}.</small>
@@ -455,8 +457,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                     <b>Difficulty</b>
                     <small>Around {target}</small>
                   </div>
-                  <select
-                    className="chip"
+                  <ChipSelect
                     value={prefs.difficulty}
                     onChange={(e) => setPrefs({ difficulty: e.target.value as Difficulty })}
                   >
@@ -466,7 +467,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                         {d.offset ? ` (${d.offset > 0 ? '+' : ''}${d.offset})` : ''}
                       </option>
                     ))}
-                  </select>
+                  </ChipSelect>
                 </div>
                 <div className="setting">
                   <div>
@@ -564,32 +565,38 @@ function PuzzleInfo({
         </div>
         {puzzle.source === 'lichess' && attempt?.id !== undefined && (
           <div className="flex flex-wrap items-center gap-1">
-            <button
-              className={`iconbtn${vote === 1 ? ' on' : ''}`}
+            <Button
+              variant="outline"
+              size="icon"
+              className={cn(vote === 1 && 'border-primary bg-accent text-primary')}
               onClick={() => onVote(1)}
               aria-label="Good puzzle"
               title="Good puzzle"
             >
               <Icon name="thumbup" />
-            </button>
-            <button
-              className={`iconbtn${vote === -1 ? ' on' : ''}`}
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              className={cn(vote === -1 && 'border-primary bg-accent text-primary')}
               onClick={() => onVote(-1)}
               aria-label="Bad puzzle"
               title="Bad puzzle"
             >
               <Icon name="thumbdown" />
-            </button>
+            </Button>
           </div>
         )}
       </CardHeader>
       {themes.length > 0 && (
-        <div className="chips mb-2.5">
+        <div className="mb-2.5 flex flex-wrap items-center gap-2">
           {themes.map((t) =>
             puzzle.source === 'lichess' ? (
-              <Link key={t} className="chip" to={`/puzzles/train/${t}`} title={themeInfo(t).desc}>
-                {themeInfo(t).name}
-              </Link>
+              <Chip key={t} asChild>
+                <Link to={`/puzzles/train/${t}`} title={themeInfo(t).desc}>
+                  {themeInfo(t).name}
+                </Link>
+              </Chip>
             ) : (
               <Badge key={t} variant="tag">
                 {themeInfo(t).name}

@@ -404,18 +404,6 @@ p {
   border-radius: 12px;
   color: var(--fg2);
 }
-/* an icon button that is a link looks like the real buttons */
-a.iconbtn {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  text-decoration: none;
-  transition:
-    border-color 0.15s,
-    background-color 0.15s;
-}
-a.iconbtn:hover {
-  background: var(--sunken);
-}
 
 @media (max-width: 960px) {
   .shell {
@@ -533,17 +521,6 @@ a.iconbtn:hover {
   display: flex;
   align-items: center;
   gap: 14px;
-}
-.kpi .tile {
-  width: 46px;
-  height: 46px;
-  border-radius: 13px;
-  background: var(--soft);
-  color: var(--accent);
-}
-.kpi .tile .ico {
-  width: 21px;
-  height: 21px;
 }
 .kpi small {
   color: var(--muted);
@@ -679,167 +656,6 @@ progress {
   height: 8px;
 }
 
-/* chips: filter pills */
-.chips {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 13px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  color: var(--fg2);
-  font-weight: 500;
-  font-size: 13px;
-}
-.chip:hover:not(:disabled) {
-  background: var(--sunken);
-}
-.chip.on,
-.chip.on:hover:not(:disabled) {
-  background: var(--fg);
-  color: var(--panel);
-  border-color: var(--fg);
-}
-.chip select,
-select.chip {
-  height: 32px;
-  border-radius: 999px;
-  padding: 0 30px 0 13px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--fg2);
-}
-select.chip.on {
-  background-color: var(--fg);
-  color: var(--panel);
-  border-color: var(--fg);
-}
-.chips .count {
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-a.chip {
-  text-decoration: none;
-}
-
-/* Pagination (ui/Pagination.tsx) */
-.pager {
-  padding: 14px;
-  border-top: 1px solid var(--line);
-  display: grid;
-  gap: 10px;
-}
-.pager-main {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 20px;
-  flex-wrap: wrap;
-}
-.pager-pages {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.pg {
-  min-width: 34px;
-  height: 34px;
-  padding: 0 12px;
-  gap: 6px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  color: var(--fg);
-  font-size: 13px;
-  font-weight: 500;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.pg.num {
-  padding: 0 6px;
-}
-.pg:hover:not(:disabled):not(.on) {
-  background: var(--sunken);
-}
-.pg:disabled {
-  color: var(--muted);
-  opacity: 0.55;
-  cursor: default;
-}
-.pg.on {
-  background: var(--fg);
-  border-color: var(--fg);
-  color: var(--panel);
-}
-.pg.gap {
-  color: var(--muted);
-  letter-spacing: 1px;
-  user-select: none;
-}
-.pg .ico.flip {
-  transform: scaleX(-1);
-}
-.pager-size {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--fg2);
-  font-size: 13px;
-}
-.pager-size select {
-  height: 34px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 500;
-}
-@media (max-width: 640px) {
-  .pg {
-    min-width: 38px;
-    height: 38px;
-  }
-  .pager-pages {
-    gap: 4px;
-  }
-  .pager-pages .pg.num:not(.on) {
-    display: none;
-  }
-  .pager-pages .pg.gap {
-    display: none;
-  }
-}
-@media (max-width: 640px) {
-  .chip,
-  .chip select,
-  select.chip {
-    height: 38px;
-  }
-  .pz-nav {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    margin-inline: -12px;
-    padding-inline: 12px;
-    scrollbar-width: none;
-  }
-  .pz-nav::-webkit-scrollbar {
-    display: none;
-  }
-  .pz-nav .chip {
-    flex: none;
-  }
-}
-
 /* segmented control */
 
 /* tabs (review sidebar, explorer) */
@@ -961,9 +777,6 @@ tr.sel td {
 .pwabar small {
   color: var(--muted);
   font-weight: 400;
-}
-.pwabar button {
-  border-radius: 999px;
 }
 @keyframes pwa-in {
   from {
@@ -1570,10 +1383,6 @@ a.ev:hover b {
   .kpi {
     gap: 10px;
   }
-  .kpi .tile {
-    width: 38px;
-    height: 38px;
-  }
 }
 
 /* import drop zone */
@@ -1587,14 +1396,6 @@ a.ev:hover b {
   transition:
     border-color 0.15s,
     background-color 0.15s;
-}
-.drop .tile {
-  margin: 0 auto 10px;
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background: var(--soft);
-  color: var(--accent);
 }
 .drop.over {
   border-color: var(--accent);
@@ -2437,9 +2238,6 @@ label.row input[type='checkbox'] {
 }
 
 /* ---------- puzzles ---------- */
-.pz-nav {
-  margin-top: -6px;
-}
 .pz-modes {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
@@ -2457,14 +2255,6 @@ label.row input[type='checkbox'] {
 .pz-mode:hover {
   border-color: var(--accent);
 }
-.pz-mode .tile,
-.pz-head .tile {
-  background: var(--soft);
-  color: var(--accent);
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-}
 .pz-mode b,
 .pz-head b {
   display: block;
@@ -2481,21 +2271,8 @@ label.row input[type='checkbox'] {
   align-items: center;
   gap: 12px;
 }
-.pz-head .tile .side {
-  margin: 0;
-  width: 16px;
-  height: 16px;
-}
-.pz-head .tile.bad {
-  background: color-mix(in srgb, var(--bad) 14%, transparent);
-  color: var(--bad);
-}
 .pz-status.ok {
   border-color: var(--ok);
-}
-.pz-status.ok .pz-head .tile {
-  background: color-mix(in srgb, var(--ok) 15%, transparent);
-  color: var(--ok);
 }
 .pz-status.fail {
   border-color: color-mix(in srgb, var(--bad) 60%, var(--line));
@@ -2512,7 +2289,6 @@ label.row input[type='checkbox'] {
 .pz-line .lmv.setup {
   color: var(--muted);
 }
-.iconbtn.on,
 button.on {
   background: var(--soft);
   color: var(--accent);
@@ -2684,10 +2460,6 @@ button.on {
     padding: 10px 12px;
     gap: 10px;
   }
-  .pz-mode .tile {
-    width: 32px;
-    height: 32px;
-  }
   .pz-mode small {
     display: none;
   }
@@ -2697,24 +2469,6 @@ button.on {
   .pz-clock {
     font-size: 26px;
   }
-}
-
-/* account sync indicator (topbar) */
-.syncstat.syncing {
-  color: var(--accent);
-}
-.syncstat.error {
-  color: var(--bad);
-}
-.syncstat.first {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 40px;
-  padding: 0 12px;
-  border-radius: 12px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
 
 /* first sync on a new browser (ui/FirstSyncDialog.tsx) */
@@ -2728,17 +2482,6 @@ button.on {
   display: flex;
   align-items: center;
   gap: 14px;
-}
-.fsync-head .tile {
-  width: 46px;
-  height: 46px;
-  border-radius: 13px;
-  background: var(--soft);
-  color: var(--accent);
-}
-.fsync-head .tile.done {
-  background: var(--accent);
-  color: var(--onaccent);
 }
 .fsync-head h2 {
   margin: 0;
