@@ -294,7 +294,12 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
 - New UI: Tailwind utilities and shadcn components from `src/components/ui/` (add with `npx shadcn@latest add <name>`;
   `components.json` is set up, alias `@/` = `src/`). Use `cn()` from `@/lib/utils`. Use the Tailwind scale and the semantic
   tokens, no arbitrary `text-[13px]` or hex colours. Don't add new global classes to `styles.css`. Prettier sorts classes
-  (`prettier-plugin-tailwindcss`). `src/components/ui/**` is exempt from the `only-export-components` lint rule.
+  (`prettier-plugin-tailwindcss`), but only under `src/components/**`: on the legacy views it trims the spaces inside
+  template-literal class names (`' active'` -> `'active'`). Use `cn()` for conditional classes in new code.
+  `src/components/ui/**` is exempt from the `only-export-components` lint rule.
+- Icons: `lucide-react`. `ui/Icon.tsx` maps the app's semantic icon names (`overview`, `chevron`, `cloud`, ... they are
+  data in the nav, puzzle modes and sync kinds) to Lucide glyphs; add a new name there. The `.ico` classes in
+  `styles.css` still size and stroke them until the call sites move to `size-*` utilities.
 
 **Responsive layout: `src/styles.css`.** Test every page at 375x710 (phone), 768 (tablet) and 1280+ (desktop).
 - Breakpoints: 960 (sidebar becomes a drawer), 1180 (two-column grids stack; `.hide-md` columns hide), 760 (review and
