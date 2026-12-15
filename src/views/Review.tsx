@@ -630,7 +630,7 @@ export default function Review() {
 
   return (
     <>
-      <div className="pagehead">
+      <div className="flex flex-wrap items-end gap-4">
         <div>
           <div className="gamehead">
             <h1 className="players">
@@ -642,13 +642,13 @@ export default function Review() {
               </Badge>
             )}
           </div>
-          <p className="sub">
+          <p className="mt-0.75 text-muted-foreground">
             <span className="eco">{game.opening.eco || '—'}</span>
             {game.opening.name} · {game.result} · {game.timeControl} · {PLATFORM_LABEL[game.platform]} ·{' '}
             {new Date(game.playedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}
           </p>
         </div>
-        <div className="actions">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           <Button variant="outline" onClick={() => setHelp(true)}>
             <Icon name="keyboard" />
             Shortcuts

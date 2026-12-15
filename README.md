@@ -263,7 +263,7 @@ in [CLAUDE.md](CLAUDE.md).
 
 ## What you are hosting
 
-- **The web app**: a static site (React, Vite, TypeScript). It works on any static host, with no server code.
+- **The web app**: a static site (React, Vite, TypeScript, Tailwind CSS and shadcn/ui). It works on any static host, with no server code.
 - **Puzzle shards** (optional): static gzip files built from the lichess puzzle database, served from the same site or
   another host. Without them, the puzzle pages show a "not installed" message and the rest of the app works.
 - **The sync backend** (optional): a small PHP 8.1+ and MySQL API in `backend/`, made for shared hosting (cPanel).

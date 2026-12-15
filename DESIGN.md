@@ -39,15 +39,22 @@ Tokens live in `src/styles.css`. Light values are on `:root` and dark values on 
   - Hero rating: 52 px.
 
 ## Components
-- **Cards:** `.card` has a 16 px radius, a soft shadow and a 1 px line border. `.card.flush` is for cards whose table runs edge to edge; give it a `.cardhead` (title, subtitle and an action link). Never nest one card inside another; use a `--soft` tinted block instead.
-- **Filters:** `.chips` are pill buttons and pill-shaped `select.chip`s. `.on` marks the active one. `.count` on the right says how many games are in view.
-- **Segmented control:** `.seg` with `button.on`. Use it for two to four mutually exclusive views.
+The UI is Tailwind CSS v4 with shadcn/ui components in `src/components/ui/`. Palette variables stay in `src/styles.css`
+and `src/index.css` maps them to shadcn token names (`bg-card`, `text-muted-foreground`, `border-border`, `text-ok`,
+`bg-hero`, ...). Use the Tailwind spacing and type scale and the semantic tokens; no hex colours or arbitrary sizes.
+Type sizes follow Tailwind (`text-xs` 12, `text-sm` 14, `text-base` 16, `text-lg` 18, ...): body and explanatory text
+is `text-sm`, short meta lines are `text-xs`. See CLAUDE.md "Styling" for the layer order and conventions.
+- **Cards:** `Card` has a 16 px radius, a soft shadow and a 1 px line border. `<Card flush>` is for cards whose table runs edge to edge; give it a `CardHeader` (title, subtitle and an action link). Never nest one card inside another; use a `bg-accent` tinted block instead. Page tops use `PageHeader`, empty states `EmptyState`.
+- **Filters:** `.chips` are pill buttons and pill-shaped `select.chip`s (still legacy CSS). `.on` marks the active one. `.count` on the right says how many games are in view.
+- **Segmented control:** `ToggleGroup` + `ToggleGroupItem`. Use it for two to four mutually exclusive views. `Tabs` for panel switching.
 - **Tables:**
+  - Plain `table` markup styled by `styles.css`; the phone card layout (`table.cards`, `c-*` cells) is a custom pattern.
   - Cells are numeric and right-aligned by default; use `.left` for text cells.
-  - Result is shown as `.pill.win/.loss/.draw` and side as a `.side` swatch.
+  - Result is shown as `Badge variant="win|loss|draw"` and side as a `.side` swatch.
   - Openings get an `.eco` badge. Win rate is shown as `.prog` or `.wdlbar`.
-- **Buttons:** `button.primary` / `.btnlink.primary` for the single main action, plain `button` for secondary actions, `button.danger` for destructive ones.
-- **Icons:** `src/ui/Icon.tsx`, line icons at stroke 1.75 in `currentColor`. Don't use emoji or Unicode glyphs for controls.
+- **Buttons:** `Button` (default variant) for the single main action, `variant="outline"` for secondary actions, `variant="danger"` for destructive ones, `variant="link"` for inline links; `asChild` around a `Link` for navigation buttons.
+- **Forms:** `Input`, `Textarea`, `NativeSelect`, `Checkbox`. Overlays: `Dialog`, `Popover`.
+- **Icons:** `lucide-react`, mapped by name in `src/ui/Icon.tsx`. Don't use emoji or Unicode glyphs for controls.
 - **KPI tiles:** `.kpi` is an icon tile, a label, a value and an `em` subline.
 
 ## Charts

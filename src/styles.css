@@ -395,9 +395,6 @@ p {
   font-size: 12px;
   white-space: nowrap;
 }
-.searchpop .empty {
-  padding: 14px;
-}
 .iconbtn {
   width: 40px;
   height: 40px;
@@ -418,24 +415,6 @@ a.iconbtn {
 }
 a.iconbtn:hover {
   background: var(--sunken);
-}
-
-.pagehead {
-  display: flex;
-  align-items: flex-end;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-.pagehead .sub {
-  color: var(--muted);
-  margin-top: 3px;
-}
-.pagehead .actions {
-  margin-left: auto;
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  align-items: center;
 }
 
 @media (max-width: 960px) {
@@ -510,31 +489,6 @@ a.iconbtn:hover {
   padding: 0;
   overflow: hidden;
 }
-.cardhead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-}
-.card.flush .cardhead {
-  padding: 16px 20px 0;
-}
-.cardhead h2 {
-  margin: 0;
-}
-.cardhead p {
-  color: var(--muted);
-  font-size: 13px;
-}
-.muted {
-  color: var(--muted);
-  font-size: 13px;
-}
-.lead {
-  color: var(--fg2);
-}
 .good {
   color: var(--ok);
 }
@@ -552,17 +506,6 @@ a.iconbtn:hover {
   grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
   gap: 20px;
 }
-.empty {
-  text-align: center;
-  padding: 56px 16px;
-}
-.empty h2 {
-  font-size: 18px;
-}
-.empty .row {
-  justify-content: center;
-  margin-top: 14px;
-}
 
 /* hero: the one filled green moment on a screen */
 .hero {
@@ -570,7 +513,6 @@ a.iconbtn:hover {
   color: var(--hero-fg);
   border: 0;
 }
-.hero .muted,
 .hero small {
   color: var(--hero-muted);
 }
@@ -688,23 +630,6 @@ button {
 button:hover:not(:disabled) {
   background: var(--sunken);
 }
-button.primary {
-  background: var(--accent);
-  color: var(--onaccent);
-  border-color: var(--accent);
-  font-weight: 600;
-}
-button.primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
-}
-button.danger {
-  color: var(--bad);
-}
-button.danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--bad) 10%, transparent);
-  border-color: color-mix(in srgb, var(--bad) 40%, var(--line));
-}
 button:disabled {
   opacity: 0.5;
   cursor: default;
@@ -736,28 +661,6 @@ label {
 .link:hover:not(:disabled) {
   background: none;
   text-decoration: underline;
-}
-.btnlink {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 36px;
-  padding: 0 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-ctl);
-  text-decoration: none;
-  color: var(--fg);
-  background: var(--panel);
-  font-weight: 500;
-}
-.btnlink:hover {
-  background: var(--sunken);
-}
-.btnlink.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--onaccent);
-  font-weight: 600;
 }
 kbd {
   font:
@@ -901,9 +804,6 @@ a.chip {
   font-size: 13px;
   font-weight: 500;
 }
-.pager-range {
-  font-size: 13px;
-}
 @media (max-width: 640px) {
   .pg {
     min-width: 38px;
@@ -941,68 +841,8 @@ a.chip {
 }
 
 /* segmented control */
-.seg {
-  display: inline-flex;
-  border: 1px solid var(--line);
-  border-radius: var(--r-ctl);
-  overflow: hidden;
-  background: var(--panel);
-}
-.seg button {
-  border: 0;
-  border-radius: 0;
-  border-right: 1px solid var(--line);
-  padding: 5px 12px;
-  font-size: 13px;
-  color: var(--fg2);
-  background: none;
-}
-.seg button:last-child {
-  border-right: 0;
-}
-.seg button.on {
-  background: var(--soft);
-  color: var(--accent);
-  font-weight: 600;
-}
 
 /* tabs (review sidebar, explorer) */
-.tabs {
-  display: flex;
-  gap: 2px;
-  padding: 4px;
-  background: var(--sunken);
-  border-radius: 12px;
-}
-.tabs button {
-  flex: 1;
-  min-width: 0;
-  border: none;
-  border-radius: 9px;
-  background: none;
-  color: var(--muted);
-  padding: 6px 8px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-.tabs button:hover:not(:disabled) {
-  background: none;
-  color: var(--fg);
-}
-.tabs button.on {
-  background: var(--panel);
-  color: var(--fg);
-  font-weight: 600;
-  box-shadow: 0 1px 3px rgba(17, 24, 22, 0.1);
-}
-.tabs.small {
-  padding: 3px;
-}
-.tabs.small button {
-  padding: 3px 9px;
-  font-size: 13px;
-  flex: none;
-}
 
 /* ---------- tables ---------- */
 table {
@@ -1092,9 +932,6 @@ tr.sel td {
   border: 1px solid var(--line);
   border-radius: 999px;
   box-shadow: var(--shadow-pop);
-}
-.bulkbar .primary {
-  border-radius: 999px;
 }
 .pwabar {
   position: fixed;
@@ -1192,35 +1029,6 @@ tr.sel td {
   font-size: 12px;
   margin-right: 10px;
   vertical-align: middle;
-}
-.tag {
-  font-size: 11.5px;
-  font-weight: 500;
-  padding: 1px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  color: var(--muted);
-  background: var(--panel);
-}
-.pill {
-  display: inline-flex;
-  align-items: center;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 2px 10px;
-  border-radius: 999px;
-}
-.pill.win {
-  background: color-mix(in srgb, var(--ok) 14%, transparent);
-  color: var(--ok);
-}
-.pill.loss {
-  background: color-mix(in srgb, var(--bad) 14%, transparent);
-  color: var(--bad);
-}
-.pill.draw {
-  background: var(--sunken);
-  color: var(--muted);
 }
 .side {
   display: inline-block;
@@ -1394,11 +1202,6 @@ a.ev:hover b {
   table.cards .c-act {
     grid-column: 1 / -1;
     margin-top: 6px;
-  }
-  table.cards .c-act .btnlink {
-    width: 100%;
-    justify-content: center;
-    height: 40px;
   }
   table.cards .c-pick {
     grid-column: 1;
@@ -1611,18 +1414,6 @@ a.ev:hover b {
 }
 .ratingcard .stats span {
   color: var(--hero-muted);
-}
-.ratingcard .seg {
-  background: transparent;
-  border-color: var(--hero-line);
-}
-.ratingcard .seg button {
-  color: var(--hero-muted);
-  border-color: var(--hero-line);
-}
-.ratingcard .seg button.on {
-  background: var(--hero-line);
-  color: var(--hero-fg);
 }
 .ratingcard .tc {
   display: flex;
@@ -2108,9 +1899,6 @@ a.ev:hover b {
   min-width: 15px;
   height: 15px;
   font-size: 9px;
-}
-.accrow {
-  gap: 12px;
 }
 .acc {
   flex: 1;
@@ -2692,10 +2480,6 @@ label.row input[type='checkbox'] {
   display: flex;
   align-items: center;
   gap: 12px;
-}
-.pz-head .pill {
-  margin-left: auto;
-  font-size: 14px;
 }
 .pz-head .tile .side {
   margin: 0;

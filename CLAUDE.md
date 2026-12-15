@@ -283,7 +283,7 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
 - `backend-test.yml` (reusable, called by both): PHP 8.1 lint plus `tools/smoke-test.php` against MySQL 8.
 - New build inputs for the web app need adding to the `paths` lists in `deploy.yml`.
 
-**Styling: Tailwind v4 + shadcn/ui (migration in progress).** `src/index.css` is the entry stylesheet (imported by `main.tsx`).
+**Styling: Tailwind v4 + shadcn/ui.** What is left in the legacy `styles.css`: the app shell, filter chips, tables (incl. the phone card layout), KPI/hero tiles, and the board, review, puzzle and chart UI. Move a piece to utilities when you touch it, and delete its rules. `src/index.css` is the entry stylesheet (imported by `main.tsx`).
 - Layer order is `theme, base, legacy, components, utilities`. The old `styles.css` is imported into the `legacy` layer:
   above Tailwind's Preflight, below utilities, so a utility or a shadcn component always beats an old global rule
   (`button`, `input`, ...). A small "Preflight compat" block in `index.css` restores browser defaults the old sheet relied
@@ -319,7 +319,7 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
   data in the nav, puzzle modes and sync kinds) to Lucide glyphs; add a new name there. The `.ico` classes in
   `styles.css` still size and stroke them until the call sites move to `size-*` utilities.
 
-**Responsive layout: `src/styles.css`.** Test every page at 375x710 (phone), 768 (tablet) and 1280+ (desktop).
+**Responsive layout: `src/styles.css` (legacy) and Tailwind.** Test every page at 375x710 (phone), 768 (tablet) and 1280+ (desktop).
 - Breakpoints: 960 (sidebar becomes a drawer), 1180 (two-column grids stack; `.hide-md` columns hide), 760 (review and
   puzzle boards go single-column), 640 (phone). Between 761 and 1100 the review side column is only ~300px wide, so
   the "narrow column" rules in the review section apply there as well as on phones.
