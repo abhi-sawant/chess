@@ -1,3 +1,4 @@
+import { Card } from '@/components/ui/card';
 import { phaseAccuracy, type Phase, type Phases } from '../phases';
 import { acpl, estimateRating } from '../rating';
 import { CLS_LABEL, CLS_ORDER, type Cls, type GameReview } from '../types';
@@ -19,7 +20,7 @@ const PHASES: { key: Phase; label: string }[] = [
 ];
 
 function phaseMark(acc: number | null) {
-  if (acc === null) return <span className="muted">–</span>;
+  if (acc === null) return <span className="text-xs text-muted-foreground">–</span>;
   const cls =
     acc >= 90
       ? 'great'
@@ -60,7 +61,7 @@ export default function SummaryPanel({ review, names, elos, phases, currentPly, 
   const columns = [kinds.slice(0, half), kinds.slice(half)].filter((col) => col.length);
 
   return (
-    <section className="card" aria-label="Game summary">
+    <Card role="region" aria-label="Game summary">
       <div className="sumplayers">
         {sides.map(({ c, s, rating, acpl: loss }) => (
           <div key={c} className="sumplayer">
@@ -170,7 +171,7 @@ export default function SummaryPanel({ review, names, elos, phases, currentPly, 
                     {s.counts[k]}
                   </button>
                 ) : (
-                  <span className="muted">0</span>
+                  <span className="text-xs text-muted-foreground">0</span>
                 )}
               </span>
             ))}
@@ -203,7 +204,7 @@ export default function SummaryPanel({ review, names, elos, phases, currentPly, 
                           {s.counts[k]}
                         </button>
                       ) : (
-                        <span className="muted">0</span>
+                        <span className="text-xs text-muted-foreground">0</span>
                       )}
                     </span>
                   ))}
@@ -213,6 +214,6 @@ export default function SummaryPanel({ review, names, elos, phases, currentPly, 
           ))}
         </div>
       )}
-    </section>
+    </Card>
   );
 }

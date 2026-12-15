@@ -1,25 +1,26 @@
 import { useEffect, useRef } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import Icon from '../../ui/Icon';
 
 export function NotInstalled() {
   return (
-    <section className="card empty">
-      <span className="tile" style={{ margin: '0 auto 10px', width: 44, height: 44 }}>
+    <Card className="px-4 py-14 text-center">
+      <span className="tile mx-auto mb-2.5 size-11">
         <Icon name="database" />
       </span>
-      <h2>Puzzle database not installed</h2>
-      <p className="muted" style={{ maxWidth: 520, margin: '0 auto' }}>
+      <h2 className="text-lg">Puzzle database not installed</h2>
+      <p className="mx-auto max-w-130 text-sm text-muted-foreground">
         The puzzles come from the open lichess puzzle database (about 5.6 million puzzles). Build it once with{' '}
         <code>npm run puzzles</code> and reload this page. Puzzles from your own reviewed games work without it.
       </p>
-      <div className="row">
+      <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2.5">
         <Button asChild variant="outline">
           <Link to="/puzzles/train/mine">Puzzles from my games</Link>
         </Button>
       </div>
-    </section>
+    </Card>
   );
 }
 

@@ -4,6 +4,7 @@ import { downloadFraction } from '../sync/eta';
 import { showFirstSync, useSyncStatus } from '../sync/scheduler';
 import { timeAgo } from './timeAgo';
 import Icon from './Icon';
+import { cn } from '@/lib/utils';
 
 /** Small topbar indicator, shown only when signed in to sync. Links to the account settings. */
 export default function SyncStatus() {
@@ -17,7 +18,7 @@ export default function SyncStatus() {
     const label = s.state === 'error' ? `Download stopped: ${s.error}` : `Downloading your data · ${pct}%`;
     return (
       <button
-        className={`syncstat first ${s.state}`}
+        className={cn('syncstat first', s.state)}
         onClick={() => showFirstSync(true)}
         title={label}
         aria-label={label}
@@ -34,7 +35,7 @@ export default function SyncStatus() {
         ? `Sync failed: ${s.error}`
         : `Synced ${timeAgo(s.lastSyncedAt)} · ${account.email}`;
   return (
-    <Link to="/settings#account" className={`iconbtn syncstat ${s.state}`} title={title} aria-label={title}>
+    <Link to="/settings#account" className={cn('iconbtn syncstat', s.state)} title={title} aria-label={title}>
       <Icon name={s.state === 'error' ? 'cloudoff' : 'cloud'} />
     </Link>
   );

@@ -76,7 +76,7 @@ export default function Pagination({
           </NativeSelect>
         </label>
       </div>
-      <div className="pager-range muted">
+      <div className="text-xs text-muted-foreground">
         {from.toLocaleString()}-{to.toLocaleString()} of {total.toLocaleString()}
       </div>
     </nav>

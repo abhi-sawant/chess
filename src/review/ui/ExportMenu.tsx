@@ -1,3 +1,4 @@
+import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useState } from 'react';
 
@@ -33,9 +34,9 @@ export default function ExportMenu({ fen, buildPgn, fileName, gameUrl }: Props) 
     flash('PGN downloaded');
   };
   return (
-    <section className="card">
+    <Card>
       <h2>Share &amp; export</h2>
-      <div className="row">
+      <div className="flex flex-wrap items-center gap-2.5">
         <Button variant="outline" onClick={() => void copy(fen, 'FEN')}>
           Copy FEN
         </Button>
@@ -59,11 +60,7 @@ export default function ExportMenu({ fen, buildPgn, fileName, gameUrl }: Props) 
         )}
       </div>
       <input className="fenbox" readOnly value={fen} onFocus={(e) => e.currentTarget.select()} aria-label="FEN" />
-      {msg && (
-        <p className="muted" style={{ marginTop: 6 }}>
-          {msg}
-        </p>
-      )}
-    </section>
+      {msg && <p className="mt-1.5 text-sm text-muted-foreground">{msg}</p>}
+    </Card>
   );
 }

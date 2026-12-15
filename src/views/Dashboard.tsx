@@ -3,6 +3,9 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { Card, CardHeader } from '@/components/ui/card';
+import { EmptyState, PageHeader } from '@/components/page-header';
+import { cn } from '@/lib/utils';
 import { useUsernames } from '../useGames';
 import type { GameFact } from '../db/gameFacts';
 import { useGameFacts } from '../db/useGameFacts';
@@ -102,7 +105,7 @@ function ContinueCard({ mine, queue }: { mine: GameFact[]; queue: GameFact[] }) 
       );
     const errs = ERR.filter((c) => sum.counts[c]);
     return (
-      <section className="card continue">
+      <Card className="continue">
         <MiniBoard
           fen={worst?.fenAfter ?? built.moves.at(-1)?.fenAfter ?? ''}
           flip={side === 'b'}
@@ -112,7 +115,7 @@ function ContinueCard({ mine, queue }: { mine: GameFact[]; queue: GameFact[] }) 
         />
         <div>
           <h3>Last review: vs {last.opponent}</h3>
-          <p className="muted">
+          <p className="text-xs text-muted-foreground">
             {last.opening.name} · you {last.myResult === 'win' ? 'won' : last.myResult === 'loss' ? 'lost' : 'drew'} as{' '}
             {last.myColor} · {PLATFORM_LABEL[last.platform]} · {shortDate(last.playedAt)}
           </p>
@@ -139,13 +142,13 @@ function ContinueCard({ mine, queue }: { mine: GameFact[]; queue: GameFact[] }) 
             </div>
           )}
           {worst && ERR.includes(worst.cls) && worst.bestSan && (
-            <p className="muted" style={{ marginBottom: 12 }}>
+            <p className="mb-3 text-sm text-muted-foreground">
               Move {Math.ceil(worst.ply / 2)}
               {worst.color === 'b' ? '…' : '.'} {worst.san} was the biggest {CLS_LABEL[worst.cls].toLowerCase()}. Best
               was {worst.bestSan}.
             </p>
           )}
-          <div className="row">
+          <div className="flex flex-wrap items-center gap-2.5">
             <Button asChild>
               <Link to={`/game/${last.id}/review`}>
                 <Icon name="retry" />
@@ -159,19 +162,19 @@ function ContinueCard({ mine, queue }: { mine: GameFact[]; queue: GameFact[] }) 
             )}
           </div>
         </div>
-      </section>
+      </Card>
     );
   }
   if (todo && todoFen) {
     return (
-      <section className="card continue">
+      <Card className="continue">
         <MiniBoard fen={todoFen.fen} flip={todo.myColor === 'black'} from={todoFen.from} to={todoFen.to} />
         <div>
           <h3>Review your latest loss</h3>
-          <p className="muted">
+          <p className="text-xs text-muted-foreground">
             vs {todo.opponent} · {todo.opening.name} · {PLATFORM_LABEL[todo.platform]} · {shortDate(todo.playedAt)}
           </p>
-          <p className="muted" style={{ margin: '12px 0' }}>
+          <p className="my-3 text-sm text-muted-foreground">
             Stockfish finds the moves that cost you the game. It runs on this device; nothing is uploaded.
           </p>
           <Button asChild>
@@ -181,13 +184,13 @@ function ContinueCard({ mine, queue }: { mine: GameFact[]; queue: GameFact[] }) 
             </Link>
           </Button>
         </div>
-      </section>
+      </Card>
     );
   }
   return (
-    <section className="card" style={{ display: 'grid', alignContent: 'center', gap: 8 }}>
+    <Card className="grid content-center gap-2">
       <h2>Nothing waiting for review</h2>
-      <p className="muted">
+      <p className="text-sm text-muted-foreground">
         No unreviewed losses in the last {QUEUE_DAYS} days. Open any game from Games to review it.
       </p>
       <div>
@@ -195,7 +198,7 @@ function ContinueCard({ mine, queue }: { mine: GameFact[]; queue: GameFact[] }) 
           <Link to="/games">Browse games</Link>
         </Button>
       </div>
-    </section>
+    </Card>
   );
 }
 
@@ -239,36 +242,40 @@ export default function Dashboard() {
     return m;
   }, [games]);
 
-  if (!all || !usernames) return <p className="muted">Loading…</p>;
+  if (!all || !usernames) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (all.length === 0) {
     return (
-      <section className="card empty">
-        <h2>Bring in your games</h2>
-        <p className="muted">
+      <Card flush>
+        <EmptyState
+          title="Bring in your games"
+          actions={
+            <Button asChild>
+              <Link to="/import">
+                <Icon name="import" />
+                Import games
+              </Link>
+            </Button>
+          }
+        >
           Paste or drop a PGN, a Chess.com month or a full Chess.com export. Everything stays in this browser.
-        </p>
-        <div className="row">
-          <Button asChild>
-            <Link to="/import">
-              <Icon name="import" />
-              Import games
-            </Link>
-          </Button>
-        </div>
-      </section>
+        </EmptyState>
+      </Card>
     );
   }
   if (mine.length === 0) {
     return (
-      <section className="card empty">
-        <h2>{int(all.length)} games imported, none matched to you yet</h2>
-        <p className="muted">Add your username for each site so the app knows which side you played.</p>
-        <div className="row">
-          <Button asChild>
-            <Link to="/settings">Add usernames</Link>
-          </Button>
-        </div>
-      </section>
+      <Card flush>
+        <EmptyState
+          title={`${int(all.length)} games imported, none matched to you yet`}
+          actions={
+            <Button asChild>
+              <Link to="/settings">Add usernames</Link>
+            </Button>
+          }
+        >
+          Add your username for each site so the app knows which side you played.
+        </EmptyState>
+      </Card>
     );
   }
 
@@ -285,26 +292,25 @@ export default function Dashboard() {
 
   return (
     <>
-      <div className="pagehead">
-        <div>
-          <h1>Overview</h1>
-          <p className="sub">
+      <PageHeader
+        title="Overview"
+        sub={
+          <>
             {games_(mine.length)} on {sites} · {shortDate(summary(mine).first!)} {summary(mine).first!.slice(0, 4)} to{' '}
             {shortDate(summary(mine).last!)} {summary(mine).last!.slice(0, 4)}
-          </p>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       <div className="chips" role="group" aria-label="Filters">
-        <button className={`chip${!f.timeClass ? ' on' : ''}`} onClick={() => set('timeClass', '')}>
+        <button className={cn('chip', !f.timeClass && 'on')} onClick={() => set('timeClass', '')}>
           All time controls
         </button>
         {allClasses.map((c) => (
           <button
             key={c}
-            className={`chip${f.timeClass === c ? ' on' : ''}`}
+            className={cn('chip capitalize', f.timeClass === c && 'on')}
             onClick={() => set('timeClass', c)}
-            style={{ textTransform: 'capitalize' }}
           >
             {c}
           </button>
@@ -361,27 +367,30 @@ export default function Dashboard() {
       </div>
 
       {games.length === 0 ? (
-        <section className="card empty">
-          <h2>No games match these filters</h2>
-          <p className="muted">Try a longer date range or another time control.</p>
-          <div className="row">
-            <Button
-              variant="outline"
-              onClick={() => {
-                setF({});
-                setRange('');
-              }}
-            >
-              Reset filters
-            </Button>
-          </div>
-        </section>
+        <Card flush>
+          <EmptyState
+            title="No games match these filters"
+            actions={
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setF({});
+                  setRange('');
+                }}
+              >
+                Reset filters
+              </Button>
+            }
+          >
+            Try a longer date range or another time control.
+          </EmptyState>
+        </Card>
       ) : (
         <>
           <div className="ov-r1">
-            <section className="card hero ratingcard" aria-label="Rating">
+            <Card role="region" aria-label="Rating" className="hero ratingcard">
               <div>
-                <small style={{ textTransform: 'capitalize' }}>{rc ?? 'Rating'} rating</small>
+                <small className="capitalize">{rc ?? 'Rating'} rating</small>
                 {multiSite ? (
                   <div className="sites">
                     {byPlatform.map((p) => (
@@ -429,16 +438,15 @@ export default function Dashboard() {
                   </>
                 )}
               </div>
-              <div style={{ minWidth: 0 }}>
+              <div className="min-w-0">
                 {classes.length > 1 && (
                   <div className="tc">
                     <div className="seg" role="group" aria-label="Rating time control">
                       {classes.map((c) => (
                         <button
                           key={c}
-                          className={c === rc ? 'on' : ''}
+                          className={cn('capitalize', c === rc && 'on')}
                           onClick={() => setRatingClass(c)}
-                          style={{ textTransform: 'capitalize' }}
                         >
                           {c}
                         </button>
@@ -449,65 +457,67 @@ export default function Dashboard() {
                 {plottable ? (
                   <RatingChart lines={lines} label={rc ?? ''} hero height={236} />
                 ) : (
-                  <p className="muted" style={{ paddingTop: 60, textAlign: 'center' }}>
+                  <p className="pt-15 text-center text-sm text-hero-muted">
                     Play more {rc} games to see a rating trend.
                   </p>
                 )}
               </div>
-            </section>
+            </Card>
             <ContinueCard mine={mine} queue={queue} />
           </div>
 
           <div className="kpis">
-            <section className="card kpi">
+            <Card className="kpi">
               <span className="tile">
                 <Icon name="bars" />
               </span>
               <div>
                 <small>Games played</small>
                 <span className="v">{int(sum.games)}</span>
-                <em className="muted">
+                <em className="text-xs text-muted-foreground">
                   {int(sum.wins)}W · {int(sum.draws)}D · {int(sum.losses)}L
                 </em>
               </div>
-            </section>
-            <section className="card kpi">
+            </Card>
+            <Card className="kpi">
               <span className="tile">
                 <Icon name="trophy" />
               </span>
               <div>
                 <small>Win rate</small>
                 <span className="v">{pct(sum.winPct)}</span>
-                <em className="muted">Score {pct(sum.games ? ((sum.wins + sum.draws / 2) / sum.games) * 100 : 0)}</em>
+                <em className="text-xs text-muted-foreground">
+                  Score {pct(sum.games ? ((sum.wins + sum.draws / 2) / sum.games) * 100 : 0)}
+                </em>
               </div>
-            </section>
-            <section className="card kpi">
+            </Card>
+            <Card className="kpi">
               <span className="tile">
                 <Icon name="clock" />
               </span>
               <div>
                 <small>Lost on time</small>
                 <span className="v">{sum.losses ? pct((lossTime / sum.losses) * 100) : '–'}</span>
-                <em className="muted">of losses</em>
+                <em className="text-xs text-muted-foreground">of losses</em>
               </div>
-            </section>
-            <section className="card kpi">
+            </Card>
+            <Card className="kpi">
               <span className="tile">
                 <Icon name="target" />
               </span>
               <div>
                 <small>Reviewed</small>
                 <span className="v">{int(games.filter((g) => g.reviewed).length)}</span>
-                <em className="muted">games</em>
+                <em className="text-xs text-muted-foreground">games</em>
               </div>
-            </section>
+            </Card>
           </div>
 
           <ChesscomRatings usernames={usernames} />
 
           <div className="ov-r3">
-            <section className="card flush">
-              <div className="cardhead">
+            <Card flush>
+              <CardHeader>
                 <div>
                   <h2>Openings</h2>
                   <p>Named from the positions reached</p>
@@ -515,7 +525,7 @@ export default function Dashboard() {
                 <Link to="/openings" className="link">
                   Open explorer
                 </Link>
-              </div>
+              </CardHeader>
               <div className="tw">
                 <table className="cards">
                   <thead>
@@ -555,9 +565,9 @@ export default function Dashboard() {
                   </tbody>
                 </table>
               </div>
-            </section>
-            <section className="card">
-              <div className="cardhead">
+            </Card>
+            <Card>
+              <CardHeader>
                 <div>
                   <h2>To review</h2>
                   <p>Losses from the last {QUEUE_DAYS} days</p>
@@ -567,9 +577,9 @@ export default function Dashboard() {
                     See all {queue.length}
                   </Link>
                 )}
-              </div>
+              </CardHeader>
               {queue.length === 0 ? (
-                <p className="muted">Every recent loss has been reviewed.</p>
+                <p className="text-sm text-muted-foreground">Every recent loss has been reviewed.</p>
               ) : (
                 <div className="timeline">
                   {queue.slice(0, 5).map((g) => (
@@ -588,26 +598,26 @@ export default function Dashboard() {
                   ))}
                 </div>
               )}
-            </section>
+            </Card>
           </div>
 
           <div className="grid2">
-            <section className="card">
-              <div className="cardhead">
+            <Card>
+              <CardHeader>
                 <div>
                   <h2>Win rate by colour and opponent</h2>
                   <p>Opponent rating compared with yours. The line marks 50%.</p>
                 </div>
-              </div>
+              </CardHeader>
               <SplitChart data={splits(games)} />
-            </section>
-            <section className="card flush">
-              <div className="cardhead">
+            </Card>
+            <Card flush>
+              <CardHeader>
                 <div>
                   <h2>How games end</h2>
                   <p>Decisive games only</p>
                 </div>
-              </div>
+              </CardHeader>
               <div className="tw">
                 <table>
                   <thead>
@@ -628,15 +638,15 @@ export default function Dashboard() {
                   </tbody>
                 </table>
               </div>
-            </section>
+            </Card>
           </div>
 
-          <section className="card">
-            <div className="cardhead">
+          <Card>
+            <CardHeader>
               <div>
                 <h2>Games per month</h2>
               </div>
-              <div className="key muted" style={{ margin: 0 }}>
+              <div className="key m-0 text-xs text-muted-foreground">
                 <span>
                   <i style={{ background: 'var(--ok)' }} />
                   Won
@@ -650,9 +660,9 @@ export default function Dashboard() {
                   Lost
                 </span>
               </div>
-            </div>
+            </CardHeader>
             <MonthChart data={monthly(games)} />
-          </section>
+          </Card>
         </>
       )}
     </>

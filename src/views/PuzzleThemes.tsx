@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Input } from '@/components/ui/input';
+import { Card, CardHeader } from '@/components/ui/card';
+import { PageHeader } from '@/components/page-header';
 import type { PuzzleMeta } from '../puzzles/codec';
 import { useAttempts } from '../puzzles/store';
 import { themeStats, type ThemeStat } from '../puzzles/stats';
@@ -45,7 +47,7 @@ function Tile({
       <span className="meta">
         {count !== undefined && <span>{count.toLocaleString()} puzzles</span>}
         {stat && (
-          <span className={stat.pct >= 60 ? 'good' : stat.pct < 40 ? 'bad' : ''}>
+          <span className={stat.pct >= 60 ? 'text-ok' : stat.pct < 40 ? 'text-destructive' : ''}>
             {stat.pct}% of {stat.played}
           </span>
         )}
@@ -63,17 +65,13 @@ export default function PuzzleThemes() {
 
   return (
     <>
-      <div className="pagehead">
-        <div>
-          <h1>Puzzle themes</h1>
-          <p className="sub">
-            Train one tactic, mate pattern or phase at a time. Your solve rate shows on themes you have played.
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        title="Puzzle themes"
+        sub="Train one tactic, mate pattern or phase at a time. Your solve rate shows on themes you have played."
+      />
       <PuzzleNav />
       {meta === null && <NotInstalled />}
-      <section className="card">
+      <Card>
         <h2>Recommended</h2>
         <div className="pz-themes">
           <Tile
@@ -90,11 +88,11 @@ export default function PuzzleThemes() {
           />
           <Tile to="/puzzles/openings" name="By opening" desc="Puzzles from the openings you play." />
         </div>
-      </section>
+      </Card>
       {meta &&
         counts &&
         groupsFor(meta.themes).map((g) => (
-          <section className="card" key={g.name}>
+          <Card key={g.name}>
             <h2>{g.name}</h2>
             <div className="pz-themes">
               {g.themes.map((t) => (
@@ -108,7 +106,7 @@ export default function PuzzleThemes() {
                 />
               ))}
             </div>
-          </section>
+          </Card>
         ))}
     </>
   );
@@ -129,34 +127,29 @@ export function PuzzleOpenings() {
   const shown = q ? list.filter((x) => openingName(x.k).toLowerCase().includes(q.toLowerCase())) : list;
   return (
     <>
-      <div className="pagehead">
-        <div>
-          <h1>Puzzles by opening</h1>
-          <p className="sub">Tactics that come out of a particular opening.</p>
-        </div>
-      </div>
+      <PageHeader title="Puzzles by opening" sub="Tactics that come out of a particular opening." />
       <PuzzleNav />
       {meta === null ? (
         <NotInstalled />
       ) : (
-        <section className="card">
-          <div className="cardhead">
+        <Card>
+          <CardHeader>
             <h2>{list.length} openings</h2>
             <Input
               type="search"
               placeholder="Filter openings"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              style={{ width: 240 }}
+              className="w-60"
               aria-label="Filter openings"
             />
-          </div>
+          </CardHeader>
           <div className="pz-themes">
             {shown.map((x) => (
               <Tile key={x.k} to={`/puzzles/train/opening:${x.k}`} name={openingName(x.k)} count={x.n} />
             ))}
           </div>
-        </section>
+        </Card>
       )}
     </>
   );

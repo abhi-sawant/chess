@@ -1,3 +1,4 @@
+import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -106,14 +107,14 @@ export default function EnginePanel({
   };
 
   return (
-    <section className="card">
-      <div className="row" style={{ justifyContent: 'space-between' }}>
+    <Card>
+      <div className="flex flex-wrap items-center gap-2.5 justify-between">
         <label className="row switch">
           <Checkbox checked={enabled} onCheckedChange={() => onToggle()} /> <strong>Stockfish</strong>
           {enabled && top && <span className="big evalnow">{formatScore(top)}</span>}
         </label>
         {enabled && (
-          <span className="row" style={{ gap: 6 }}>
+          <span className="flex flex-wrap items-center gap-1.5">
             <Button
               variant={threat ? 'default' : 'outline'}
               onClick={onThreat}
@@ -132,18 +133,20 @@ export default function EnginePanel({
         )}
       </div>
       {enabled && (
-        <p className="muted" style={{ margin: '4px 0' }}>
+        <p className="my-1 text-sm text-muted-foreground">
           {live.status === 'loading' && 'Starting engine…'}
-          {live.status === 'error' && <span className="bad">{live.error}</span>}
+          {live.status === 'error' && <span className="text-destructive">{live.error}</span>}
           {top &&
             `Depth ${top.depth}${top.seldepth ? `/${top.seldepth}` : ''}${top.nodes ? ` · ${fmtNodes(top.nodes)} nodes` : ''}${top.nps ? ` · ${fmtNodes(top.nps)}/s` : ''}`}
           {threat && (searchFen ? ' · showing opponent threat' : ' · no threat view while in check')}
         </p>
       )}
       {!enabled && (
-        <p className="muted">Live analysis of the position on the board, including your own variations. Press L.</p>
+        <p className="text-sm text-muted-foreground">
+          Live analysis of the position on the board, including your own variations. Press L.
+        </p>
       )}
-      {live.notice && enabled && <p className="muted">{live.notice}</p>}
+      {live.notice && enabled && <p className="text-sm text-muted-foreground">{live.notice}</p>}
       {enabled && (
         <div className="alts">
           {lines.map(({ l, moves }) => (
@@ -163,10 +166,10 @@ export default function EnginePanel({
       )}
 
       {tbEligible && (
-        <div style={{ marginTop: 10 }}>
+        <div className="mt-2.5">
           <h2>Endgame tablebase</h2>
           {!tablebase && (
-            <p className="muted">
+            <p className="text-sm text-muted-foreground">
               7 pieces or fewer: perfect play is known.{' '}
               <Button variant="link" onClick={onEnableTablebase}>
                 Look it up on lichess
@@ -174,16 +177,21 @@ export default function EnginePanel({
               (sends only this position).
             </p>
           )}
-          {tb?.error && <p className="bad">{tb.error}</p>}
-          {tablebase && tb && !tb.data && !tb.error && <p className="muted">Looking up…</p>}
+          {tb?.error && <p className="text-destructive">{tb.error}</p>}
+          {tablebase && tb && !tb.data && !tb.error && <p className="text-sm text-muted-foreground">Looking up…</p>}
           {tb?.data && (
             <>
               <p>
                 <strong>{TB_LABEL[tb.data.category]}</strong>
                 {tb.data.dtm != null && (
-                  <span className="muted"> · mate in {Math.ceil(Math.abs(tb.data.dtm) / 2)}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {' '}
+                    · mate in {Math.ceil(Math.abs(tb.data.dtm) / 2)}
+                  </span>
                 )}
-                {tb.data.dtz != null && <span className="muted"> · DTZ {Math.abs(tb.data.dtz)}</span>}
+                {tb.data.dtz != null && (
+                  <span className="text-xs text-muted-foreground"> · DTZ {Math.abs(tb.data.dtz)}</span>
+                )}
               </p>
               <div className="tbmoves">
                 {tb.data.moves.slice(0, 12).map((mv) => {
@@ -195,7 +203,7 @@ export default function EnginePanel({
                       onClick={() => playSan(mv.san)}
                     >
                       <strong>{mv.san}</strong>{' '}
-                      <span className="muted">
+                      <span className="text-xs text-muted-foreground">
                         {mv.checkmate ? 'Checkmate' : mv.stalemate ? 'Stalemate' : TB_LABEL[cat]}
                         {mv.dtm != null
                           ? ` · M${Math.ceil(Math.abs(mv.dtm) / 2)}`
@@ -211,6 +219,6 @@ export default function EnginePanel({
           )}
         </div>
       )}
-    </section>
+    </Card>
   );
 }

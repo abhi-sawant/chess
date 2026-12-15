@@ -6,8 +6,10 @@ import BulkReviewDialog from '../review/BulkReviewDialog';
 import { useBulkReview } from '../review/bulkReview';
 import { allGameIds, countGames, pageGames, useGamesCount, type GamesFilter } from '../gamesQuery';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { EmptyState, PageHeader } from '@/components/page-header';
 import Icon from '../ui/Icon';
 import Pagination from '../ui/Pagination';
 import { usePageSize } from '../ui/pageSize';
@@ -31,7 +33,7 @@ function Accuracy({ game }: { game: Game }) {
     async () => (await db.reviews.get(game.id))?.accuracy?.[game.myColor === 'black' ? 'black' : 'white'],
     [game.id, game.myColor],
   );
-  return acc === undefined || !game.myColor ? <>–</> : <b style={{ fontWeight: 600 }}>{acc.toFixed(1)}</b>;
+  return acc === undefined || !game.myColor ? <>–</> : <b className="font-semibold">{acc.toFixed(1)}</b>;
 }
 
 export default function Games() {
@@ -122,64 +124,66 @@ export default function Games() {
       return n;
     });
 
-  if (library === undefined || total === undefined || rows === undefined) return <p className="muted">Loading…</p>;
+  if (library === undefined || total === undefined || rows === undefined)
+    return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (library === 0) {
     return (
-      <section className="card empty">
-        <h2>No games yet</h2>
-        <p className="muted">Import games from Chess.com, Lichess or any PGN to browse and review them.</p>
-        <div className="row">
-          <Button asChild>
-            <Link to="/import">
-              <Icon name="import" />
-              Import games
-            </Link>
-          </Button>
-        </div>
-      </section>
+      <Card role="region" className="p-0 max-sm:p-0">
+        <EmptyState
+          title="No games yet"
+          className="max-sm:p-4"
+          actions={
+            <Button asChild>
+              <Link to="/import">
+                <Icon name="import" />
+                Import games
+              </Link>
+            </Button>
+          }
+        >
+          Import games from Chess.com, Lichess or any PGN to browse and review them.
+        </EmptyState>
+      </Card>
     );
   }
 
   return (
     <>
-      <div className="pagehead">
-        <div>
-          <h1>{rv === 'todo' ? 'To review' : 'Games'}</h1>
-          <p className="sub">
-            {rv === 'todo'
-              ? `Losses from the last ${QUEUE_DAYS} days that have no engine review yet`
-              : 'Every game in your library, newest first'}
-          </p>
+      <PageHeader
+        title={rv === 'todo' ? 'To review' : 'Games'}
+        sub={
+          rv === 'todo'
+            ? `Losses from the last ${QUEUE_DAYS} days that have no engine review yet`
+            : 'Every game in your library, newest first'
+        }
+      >
+        {count > 0 && (
+          <Button variant="outline" onClick={() => void reviewMatching()}>
+            <Icon name="cpu" />
+            Review {count === library ? 'all' : 'these'} {count.toLocaleString()}
+          </Button>
+        )}
+        <div className="seg" role="group" aria-label="Review status">
+          {(
+            [
+              ['all', 'All'],
+              ['todo', 'To review'],
+              ['reviewed', 'Reviewed'],
+              ['unreviewed', 'Not reviewed'],
+            ] as const
+          ).map(([k, l]) => (
+            <button key={k} className={rv === k ? 'on' : ''} onClick={() => setRv(k)}>
+              {l}
+            </button>
+          ))}
         </div>
-        <div className="actions">
-          {count > 0 && (
-            <Button variant="outline" onClick={() => void reviewMatching()}>
-              <Icon name="cpu" />
-              Review {count === library ? 'all' : 'these'} {count.toLocaleString()}
-            </Button>
-          )}
-          <div className="seg" role="group" aria-label="Review status">
-            {(
-              [
-                ['all', 'All'],
-                ['todo', 'To review'],
-                ['reviewed', 'Reviewed'],
-                ['unreviewed', 'Not reviewed'],
-              ] as const
-            ).map(([k, l]) => (
-              <button key={k} className={rv === k ? 'on' : ''} onClick={() => setRv(k)}>
-                {l}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
+      </PageHeader>
       {rv !== 'todo' && (
         <div className="chips">
           <Input
             placeholder="Search opponent or opening"
             value={q}
-            style={{ width: 260, height: 32, borderRadius: 999 }}
+            className="h-8 w-65 rounded-full"
             onChange={(e) => {
               setQ(e.target.value);
               setPage(1);
@@ -234,14 +238,11 @@ export default function Games() {
           <span className="count">{count.toLocaleString()} games</span>
         </div>
       )}
-      <section className="card flush">
+      <Card flush>
         {count === 0 ? (
-          <div className="empty">
-            <h2>{rv === 'todo' ? 'All caught up' : 'No games match'}</h2>
-            <p className="muted">
-              {rv === 'todo' ? 'Every recent loss has a review.' : 'Clear the search or pick another filter.'}
-            </p>
-          </div>
+          <EmptyState title={rv === 'todo' ? 'All caught up' : 'No games match'}>
+            {rv === 'todo' ? 'Every recent loss has a review.' : 'Clear the search or pick another filter.'}
+          </EmptyState>
         ) : (
           <div className="tw">
             <table className="cards pick">
@@ -282,16 +283,14 @@ export default function Games() {
                         />
                       </td>
                       <td className="left c-main">
-                        <b style={{ fontWeight: 600 }}>{g.opponent ?? `${g.white} vs ${g.black}`}</b>
-                        <div className="muted" style={{ fontSize: 12 }}>
+                        <b className="font-semibold">{g.opponent ?? `${g.white} vs ${g.black}`}</b>
+                        <div className="text-xs text-muted-foreground">
                           {g.oppRating ?? ''}
                           {g.oppRating ? ' · ' : ''}
                           {PLATFORM_LABEL[g.platform]}
                         </div>
                       </td>
-                      <td className="left c-meta" style={{ whiteSpace: 'normal', maxWidth: 320 }}>
-                        {g.opening.name}
-                      </td>
+                      <td className="left c-meta max-w-80 whitespace-normal">{g.opening.name}</td>
                       <td className="left c-meta c-side">
                         {g.myColor ? (
                           <>
@@ -312,9 +311,7 @@ export default function Games() {
                       <td className="c-meta" data-label="Accuracy">
                         {done ? <Accuracy game={g} /> : '–'}
                       </td>
-                      <td className="left hide-sm hide-md c-meta" style={{ textTransform: 'capitalize' }}>
-                        {g.timeClass}
-                      </td>
+                      <td className="left hide-sm hide-md c-meta capitalize">{g.timeClass}</td>
                       <td className="c-meta c-date">
                         {new Date(g.playedAt).toLocaleDateString(undefined, {
                           day: 'numeric',
@@ -358,7 +355,7 @@ export default function Games() {
             }}
           />
         )}
-      </section>
+      </Card>
       {selCount > 0 && (
         <div className="bulkbar" role="region" aria-label="Selected games">
           <b>{selCount.toLocaleString()} selected</b>

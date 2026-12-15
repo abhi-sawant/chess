@@ -70,7 +70,7 @@ export default function MoveList({
           setMenu({ id: n.id, x: e.clientX, y: e.clientY });
         }}
       >
-        {label && <span className="muted">{label}</span>}
+        {label && <span className="text-xs text-muted-foreground">{label}</span>}
         {main && m && (
           <span className="cls-dot sm" style={{ background: CLS_STYLE[m.cls].color }}>
             {CLS_STYLE[m.cls].glyph}
@@ -80,9 +80,9 @@ export default function MoveList({
           {n.san}
           {glyph ?? ''}
         </span>
-        {main && !compact && m && <span className="muted msc">{formatScore(m.scoreAfter)}</span>}
+        {main && !compact && m && <span className="text-muted-foreground msc">{formatScore(m.scoreAfter)}</span>}
         {main && !compact && clocks?.spent[n.ply - 1] !== undefined && (
-          <span className="muted mtime">{formatSpent(clocks.spent[n.ply - 1]!)}</span>
+          <span className="text-muted-foreground mtime">{formatSpent(clocks.spent[n.ply - 1]!)}</span>
         )}
       </button>
     );
@@ -125,8 +125,8 @@ export default function MoveList({
     if (!row) return;
     blocks.push(
       <div key={`r${row.no}-${blocks.length}`} className="mrow">
-        <span className="muted mnum">{row.no}.</span>
-        {row.w ?? <span className="muted mdots">…</span>}
+        <span className="text-xs text-muted-foreground mnum">{row.no}.</span>
+        {row.w ?? <span className="text-xs text-muted-foreground mdots">…</span>}
         {row.b ?? <span />}
       </div>,
     );

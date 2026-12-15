@@ -22,6 +22,7 @@ import { useAccount } from './sync/account';
 import { useGamesCount, useOpeningCount, useReviewQueueCount } from './gamesQuery';
 import { setThemePref, useTheme } from './theme';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 const TITLES: Record<string, string> = {
   '/': 'Overview',
@@ -56,7 +57,7 @@ function NavItem({
   active?: boolean;
 }) {
   return (
-    <NavLink to={to} end={end} className={({ isActive }) => `nav${(active ?? isActive) ? ' active' : ''}`}>
+    <NavLink to={to} end={end} className={({ isActive }) => cn('nav', (active ?? isActive) && 'active')}>
       <span className="tile">
         <Icon name={icon} />
       </span>
@@ -102,7 +103,7 @@ export default function App() {
   return (
     <div className="shell">
       {menu && <div className="scrim" onClick={() => setMenu(false)} />}
-      <aside className={`sidebar${menu ? ' open' : ''}`} aria-label="Main">
+      <aside className={cn('sidebar', menu && 'open')} aria-label="Main">
         <Link to="/" className="brand">
           <span className="logo" aria-hidden="true">
             {Array.from({ length: 9 }, (_, i) => (
@@ -111,7 +112,7 @@ export default function App() {
           </span>
           Chess Stats
         </Link>
-        <nav style={{ display: 'grid', gap: 3 }}>
+        <nav className="grid gap-0.75">
           <NavItem to="/" end icon="overview" label="Overview" />
           <NavItem
             to="/games"
@@ -123,7 +124,7 @@ export default function App() {
           <NavItem to="/openings" icon="openings" label="Openings" extra={openingCount ? n(openingCount) : null} />
           <NavLink
             to="/games?review=todo"
-            className={() => `nav${loc.pathname === '/games' && loc.search.includes('review=todo') ? ' active' : ''}`}
+            className={() => cn('nav', loc.pathname === '/games' && loc.search.includes('review=todo') && 'active')}
           >
             <span className="tile">
               <Icon name="review" />
@@ -132,7 +133,7 @@ export default function App() {
           </NavLink>
         </nav>
         <div className="navgrp">Train</div>
-        <nav style={{ display: 'grid', gap: 3 }}>
+        <nav className="grid gap-0.75">
           <NavItem
             to="/puzzles"
             icon="puzzle"
@@ -142,7 +143,7 @@ export default function App() {
           />
         </nav>
         <div className="navgrp">Data</div>
-        <nav style={{ display: 'grid', gap: 3 }}>
+        <nav className="grid gap-0.75">
           <NavItem to="/import" icon="import" label="Import" />
           <NavItem to="/settings" icon="settings" label="Settings" />
           {pwa.canInstall && (
@@ -216,7 +217,7 @@ export default function App() {
           >
             <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
           </button>
-          <Button asChild className="hide-sm" style={{ height: 40, borderRadius: 12 }}>
+          <Button asChild className="hide-sm h-10 rounded-xl">
             <Link to="/import">
               <Icon name="import" />
               Import games

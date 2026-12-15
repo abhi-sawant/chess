@@ -110,7 +110,11 @@ export default function Search() {
       <kbd>Ctrl K</kbd>
       {open && q.trim().length >= 2 && (
         <div className="searchpop" role="listbox">
-          {hits.length === 0 && <p className="muted empty">No opponent or opening matches “{q.trim()}”.</p>}
+          {hits.length === 0 && (
+            <p className="p-3.5 text-center text-sm text-muted-foreground">
+              No opponent or opening matches “{q.trim()}”.
+            </p>
+          )}
           {hits.map((h, i) => (
             <Link
               key={h.kind + h.label}

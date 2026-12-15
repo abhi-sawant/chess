@@ -1,3 +1,4 @@
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { useEffect, useState } from 'react';
 import { DEFAULT_ENGINE, ENGINES, unavailableReason, type EngineId } from '../engine/engines';
@@ -46,7 +47,7 @@ export default function EnginePicker({ value, onChange, disabled }: Props) {
   }
 
   return (
-    <div style={{ display: 'grid', gap: 6 }}>
+    <div className="grid gap-1.5">
       {(Object.keys(ENGINES) as EngineId[]).map((id) => {
         const e = ENGINES[id];
         const blocked = unavailableReason(id);
@@ -55,7 +56,7 @@ export default function EnginePicker({ value, onChange, disabled }: Props) {
         return (
           <label
             key={id}
-            style={{ display: 'flex', gap: 8, alignItems: 'flex-start', opacity: blocked ? 0.55 : 1 }}
+            className={cn('flex items-start gap-2', blocked && 'opacity-55')}
             title={blocked ?? undefined}
           >
             <input
@@ -64,18 +65,18 @@ export default function EnginePicker({ value, onChange, disabled }: Props) {
               checked={value === id}
               disabled={disabled || unusable}
               onChange={() => onChange(id)}
-              style={{ marginTop: 4 }}
+              className="mt-1"
             />
             <span>
               {e.label} <span className="tag">{e.sizeMB} MB</span>
               <br />
-              <span className="muted">{blocked ?? e.description}</span>
+              <span className="text-xs text-muted-foreground">{blocked ?? e.description}</span>
               {e.optIn && (
-                <span style={{ display: 'block', marginTop: 4 }}>
+                <span className="mt-1 block">
                   {progress ? (
                     <>
-                      <progress value={progress.loaded} max={progress.total} style={{ width: 200 }} />{' '}
-                      <span className="muted">
+                      <progress value={progress.loaded} max={progress.total} className="w-50" />{' '}
+                      <span className="text-xs text-muted-foreground">
                         {Math.round(progress.loaded / 1048576)} / {Math.round(progress.total / 1048576)} MB
                       </span>
                     </>
@@ -98,7 +99,7 @@ export default function EnginePicker({ value, onChange, disabled }: Props) {
           </label>
         );
       })}
-      {error && <p className="bad">{error}</p>}
+      {error && <p className="text-destructive">{error}</p>}
     </div>
   );
 }

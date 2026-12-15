@@ -5,6 +5,7 @@ import { deleteAccount, signIn, signOut, syncNow, useSyncStatus, wipeCloud } fro
 import Icon from './Icon';
 import { timeAgo } from './timeAgo';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 
 const KIND_LABEL: Record<string, [string, string]> = {
@@ -19,10 +20,10 @@ const KIND_LABEL: Record<string, [string, string]> = {
 export default function AccountCard() {
   const account = useAccount();
   return (
-    <section className="card" id="account">
+    <Card id="account">
       <h2>Account and sync</h2>
       {account ? <SignedIn email={account.email} token={account.token} /> : <SignIn />}
-    </section>
+    </Card>
   );
 }
 
@@ -62,18 +63,14 @@ function SignIn() {
 
   return (
     <>
-      <p className="muted" style={{ marginBottom: 10 }}>
+      <p className="mb-2.5 text-sm text-muted-foreground">
         Optional. The app works fully without an account. Sign in to back up your games, reviews, annotations, usernames
         and puzzle progress, and to sync them between browsers. Analysis still runs on your device.
       </p>
-      {status.notice && (
-        <p className="bad" style={{ marginBottom: 10 }}>
-          {status.notice}
-        </p>
-      )}
+      {status.notice && <p className="mb-2.5 text-destructive">{status.notice}</p>}
       {step === 'email' ? (
         <form
-          className="row"
+          className="flex flex-wrap items-center gap-2.5"
           onSubmit={(e) => {
             e.preventDefault();
             void send();
@@ -85,7 +82,7 @@ function SignIn() {
             placeholder="you@example.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            style={{ minWidth: 240 }}
+            className="min-w-60"
             aria-label="Email address"
             required
           />
@@ -95,11 +92,11 @@ function SignIn() {
         </form>
       ) : (
         <>
-          <p className="muted" style={{ marginBottom: 8 }}>
+          <p className="mb-2 text-sm text-muted-foreground">
             We sent a 6-digit code to <b>{email.trim()}</b>. It expires in 10 minutes.
           </p>
           <form
-            className="row"
+            className="flex flex-wrap items-center gap-2.5"
             onSubmit={(e) => {
               e.preventDefault();
               void verify();
@@ -112,7 +109,7 @@ function SignIn() {
               value={code}
               autoFocus
               onChange={(e) => setCode(e.target.value.replace(/[^\d]/g, '').slice(0, 6))}
-              style={{ width: 130, letterSpacing: 3 }}
+              className="w-32.5 tracking-[3px]"
               aria-label="Sign-in code"
             />
             <Button type="submit" disabled={busy || code.length !== 6}>
@@ -135,11 +132,7 @@ function SignIn() {
           </form>
         </>
       )}
-      {err && (
-        <p className="bad" style={{ marginTop: 8 }}>
-          {err}
-        </p>
-      )}
+      {err && <p className="mt-2 text-destructive">{err}</p>}
     </>
   );
 }
@@ -193,9 +186,9 @@ function SignedIn({ email, token }: { email: string; token: string }) {
       <div className="setting">
         <div>
           <b>{email}</b>
-          <small className={status.state === 'error' ? 'bad' : undefined}>{line}</small>
+          <small className={status.state === 'error' ? 'text-destructive' : undefined}>{line}</small>
         </div>
-        <div className="row">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Button onClick={() => void syncNow()} disabled={syncing}>
             <Icon name="cloud" />
             {syncing ? 'Syncing…' : 'Sync now'}
@@ -215,10 +208,10 @@ function SignedIn({ email, token }: { email: string; token: string }) {
           </small>
         </div>
       </div>
-      <p className="muted" style={{ margin: '4px 0 10px' }}>
+      <p className="mt-1 mb-2.5 text-sm text-muted-foreground">
         Changes sync automatically a few seconds after you make them. Signing out keeps everything in this browser.
       </p>
-      <div className="row">
+      <div className="flex flex-wrap items-center gap-2.5">
         <Button
           variant="danger"
           disabled={busy || syncing}
@@ -248,11 +241,7 @@ function SignedIn({ email, token }: { email: string; token: string }) {
           Delete account
         </Button>
       </div>
-      {err && (
-        <p className="bad" style={{ marginTop: 8 }}>
-          {err}
-        </p>
-      )}
+      {err && <p className="mt-2 text-destructive">{err}</p>}
     </>
   );
 }

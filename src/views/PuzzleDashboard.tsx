@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { Card, CardHeader } from '@/components/ui/card';
+import { EmptyState, PageHeader } from '@/components/page-header';
 import { RatingChart } from '../charts/Charts';
 import { provisional } from '../puzzles/glicko';
 import { useAttempts, usePuzzleProfile } from '../puzzles/store';
@@ -41,14 +43,12 @@ const sinceDays = (d: number) => (d ? new Date(Date.now() - d * 86_400_000).toIS
 
 function ThemeTable({ title, rows, empty }: { title: string; rows: ThemeStat[]; empty: string }) {
   return (
-    <section className="card flush">
-      <div className="cardhead">
+    <Card flush>
+      <CardHeader>
         <h2>{title}</h2>
-      </div>
+      </CardHeader>
       {!rows.length ? (
-        <p className="muted" style={{ padding: '0 20px 18px' }}>
-          {empty}
-        </p>
+        <p className="px-5 pb-4.5 text-sm text-muted-foreground">{empty}</p>
       ) : (
         <div className="tw">
           <table className="cards trio">
@@ -88,7 +88,7 @@ function ThemeTable({ title, rows, empty }: { title: string; rows: ThemeStat[]; 
           </table>
         </div>
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -105,24 +105,18 @@ export default function PuzzleDashboard() {
 
   return (
     <>
-      <div className="pagehead">
-        <div>
-          <h1>Puzzle dashboard</h1>
-          <p className="sub">How your tactics are going, and which themes to work on</p>
+      <PageHeader title="Puzzle dashboard" sub="How your tactics are going, and which themes to work on">
+        <div className="seg">
+          {PERIODS.map((p) => (
+            <button key={p.k} className={days === p.k ? 'on' : ''} onClick={() => setDays(p.k)}>
+              {p.label}
+            </button>
+          ))}
         </div>
-        <div className="actions">
-          <div className="seg">
-            {PERIODS.map((p) => (
-              <button key={p.k} className={days === p.k ? 'on' : ''} onClick={() => setDays(p.k)}>
-                {p.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
+      </PageHeader>
       <PuzzleNav />
       <div className="kpis">
-        <div className="card kpi">
+        <Card className="kpi">
           <span className="tile">
             <Icon name="trophy" />
           </span>
@@ -132,54 +126,56 @@ export default function PuzzleDashboard() {
               {profile ? Math.round(profile.rating) : '—'}
               {profile && provisional(profile) ? '?' : ''}
             </div>
-            <em className={s.change > 0 ? 'good' : s.change < 0 ? 'bad' : 'muted'}>
+            <em className={s.change > 0 ? 'text-ok' : s.change < 0 ? 'text-destructive' : 'text-muted-foreground'}>
               {s.change > 0 ? '+' : ''}
               {s.change} this period
             </em>
           </div>
-        </div>
-        <div className="card kpi">
+        </Card>
+        <Card className="kpi">
           <span className="tile">
             <Icon name="puzzle" />
           </span>
           <div>
             <small>Puzzles played</small>
             <div className="v">{s.played.toLocaleString()}</div>
-            <em className="muted">{s.solved.toLocaleString()} solved</em>
+            <em className="text-muted-foreground">{s.solved.toLocaleString()} solved</em>
           </div>
-        </div>
-        <div className="card kpi">
+        </Card>
+        <Card className="kpi">
           <span className="tile">
             <Icon name="target" />
           </span>
           <div>
             <small>Solved cleanly</small>
             <div className="v">{s.pct}%</div>
-            <em className="muted">no hints, first try</em>
+            <em className="text-muted-foreground">no hints, first try</em>
           </div>
-        </div>
-        <div className="card kpi">
+        </Card>
+        <Card className="kpi">
           <span className="tile">
             <Icon name="bars" />
           </span>
           <div>
             <small>Performance</small>
             <div className="v">{s.played ? s.perf : '—'}</div>
-            <em className="muted">rating of the puzzles you solve</em>
+            <em className="text-muted-foreground">rating of the puzzles you solve</em>
           </div>
-        </div>
+        </Card>
       </div>
-      <section className="card">
-        <div className="cardhead">
+      <Card>
+        <CardHeader>
           <h2>Puzzle rating</h2>
           <p>Last rated result of each day, all time</p>
-        </div>
+        </CardHeader>
         {series.length > 1 ? (
           <RatingChart data={series} label="Puzzle" height={220} />
         ) : (
-          <p className="muted">Solve rated puzzles on a few different days to see your rating over time.</p>
+          <p className="text-sm text-muted-foreground">
+            Solve rated puzzles on a few different days to see your rating over time.
+          </p>
         )}
-      </section>
+      </Card>
       <div className="grid2">
         <ThemeTable
           title="Improvement areas"
@@ -220,12 +216,7 @@ export function PuzzleHistory() {
   const rows = (attempts ?? []).filter((a) => filter === 'all' || (filter === 'solved') === (a.solved && !a.hinted));
   return (
     <>
-      <div className="pagehead">
-        <div>
-          <h1>Puzzle history</h1>
-          <p className="sub">Every puzzle you have played. Open one to try it again.</p>
-        </div>
-      </div>
+      <PageHeader title="Puzzle history" sub="Every puzzle you have played. Open one to try it again." />
       <PuzzleNav />
       <div className="chips">
         {(['all', 'solved', 'failed'] as const).map((f) => (
@@ -236,14 +227,17 @@ export function PuzzleHistory() {
         <span className="count">{rows.length.toLocaleString()} puzzles</span>
       </div>
       {attempts && !rows.length && (
-        <section className="card empty">
-          <h2>Nothing here yet</h2>
-          <div className="row">
-            <Button asChild>
-              <Link to="/puzzles">Solve a puzzle</Link>
-            </Button>
-          </div>
-        </section>
+        <Card className="p-0 max-sm:p-0">
+          <EmptyState
+            title="Nothing here yet"
+            className="max-sm:p-4"
+            actions={
+              <Button asChild>
+                <Link to="/puzzles">Solve a puzzle</Link>
+              </Button>
+            }
+          />
+        </Card>
       )}
       <div className="pz-history">
         {rows.slice(0, limit).map((a) => {
@@ -259,14 +253,14 @@ export function PuzzleHistory() {
                 from={a.firstMove.slice(0, 2)}
                 to={a.firstMove.slice(2, 4)}
               />
-              <div className="row" style={{ justifyContent: 'space-between' }}>
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <span className={`pill ${ok ? 'win' : 'loss'}`}>{ok ? 'Solved' : 'Failed'}</span>
-                <span className="muted">
+                <span className="text-xs text-muted-foreground">
                   {a.puzzleRating}
                   {delta !== undefined ? ` · ${delta >= 0 ? '+' : ''}${delta}` : ''}
                 </span>
               </div>
-              <small className="muted">
+              <small className="text-xs text-muted-foreground">
                 {MODE_LABEL[a.mode]} ·{' '}
                 {new Date(a.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
               </small>
@@ -275,7 +269,7 @@ export function PuzzleHistory() {
         })}
       </div>
       {rows.length > limit && (
-        <div className="row" style={{ justifyContent: 'center' }}>
+        <div className="flex flex-wrap items-center justify-center gap-2.5">
           <Button variant="outline" onClick={() => setLimit((l) => l + 60)}>
             Show more
           </Button>

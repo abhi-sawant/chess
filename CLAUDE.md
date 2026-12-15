@@ -303,6 +303,11 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
   `'indeterminate'`). Legacy rules that target a button by context (`.controls button`, `.pwabar button`, ...) lose to
   the Button utilities, so size those with classes on the Button instead. Left raw on purpose: buttons with legacy
   widget classes (`chip`, `seg`, `tabs`, `pg`, `nav`, `iconbtn`, `mv`), selects inside `.chip`, radios and file inputs.
+- Layout: `Card` (`flush` for edge-to-edge tables) + `CardHeader`, `PageHeader` and `EmptyState` (`components/page-header.tsx`)
+  replace the old `.card`, `.cardhead`, `.pagehead` and `.empty` classes. Muted text is `text-muted-foreground` with
+  `text-sm` for explanatory sentences and `text-xs` for short meta lines (the old 13px `.muted` is off the Tailwind
+  scale); flex rows are `flex flex-wrap items-center gap-2.5`. Legacy rules still win nothing over a utility, so when a
+  legacy class carries a size or gap the element needs (`.controls`, `.msc`, `.mtime`), don't add a competing utility.
 - Overlays: `Dialog` (the bulk-review and first-sync dialogs; Radix gives focus trap, Escape and outside click) and
   `Popover` (the top-bar bulk-review status). Content is portalled to `body`, so legacy selectors scoped to a parent
   (`.bulkstat .pop ...`) can't reach it: style it with classes on the content.

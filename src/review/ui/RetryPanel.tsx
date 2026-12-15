@@ -1,3 +1,4 @@
+import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import type { MoveReview } from '../types';
 import { ClsDot } from './MoveCard';
@@ -28,24 +29,24 @@ export default function RetryPanel({ state, names, onSolution, onAgain, onNext, 
   const solved = done.filter((r) => r === 'solved').length;
   if (!m) {
     return (
-      <section className="card retry">
+      <Card className="retry">
         <h2>Learn from your mistakes</h2>
-        <p className="muted">No inaccuracies, mistakes or blunders to retry. Well played!</p>
-        <div className="row" style={{ marginTop: 8 }}>
+        <p className="text-sm text-muted-foreground">No inaccuracies, mistakes or blunders to retry. Well played!</p>
+        <div className="flex flex-wrap items-center gap-2.5 mt-2">
           <Button variant="outline" onClick={onExit}>
             Close
           </Button>
         </div>
-      </section>
+      </Card>
     );
   }
   const side = m.color === 'w' ? 'White' : 'Black';
   const moveName = `${Math.ceil(m.ply / 2)}${m.color === 'w' ? '.' : '...'} ${m.san}`;
   return (
-    <section className="card retry">
-      <div className="row" style={{ justifyContent: 'space-between' }}>
-        <h2 style={{ margin: 0 }}>Learn from your mistakes</h2>
-        <span className="muted">
+    <Card className="retry">
+      <div className="flex flex-wrap items-center gap-2.5 justify-between">
+        <h2 className="m-0">Learn from your mistakes</h2>
+        <span className="text-xs text-muted-foreground">
           {state.idx + 1} / {state.list.length} · {solved} solved
         </span>
       </div>
@@ -58,7 +59,7 @@ export default function RetryPanel({ state, names, onSolution, onAgain, onNext, 
           />
         ))}
       </div>
-      <p className="move-explain" style={{ marginTop: 8 }}>
+      <p className="move-explain mt-2">
         {state.status === 'try' && (
           <>
             You played <ClsDot cls={m.cls} /> <strong>{moveName}</strong>. Find a better move for {side} (
@@ -71,12 +72,12 @@ export default function RetryPanel({ state, names, onSolution, onAgain, onNext, 
           </>
         )}
         {state.status === 'right' && (
-          <span className="good">
+          <span className="text-ok">
             ✓ <strong>{state.attempt?.san}</strong> — {state.feedback ?? 'Correct!'}
           </span>
         )}
         {state.status === 'wrong' && (
-          <span className="bad">
+          <span className="text-destructive">
             ✗ <strong>{state.attempt?.san}</strong> — {state.feedback ?? "That's not it."}
           </span>
         )}
@@ -86,7 +87,7 @@ export default function RetryPanel({ state, names, onSolution, onAgain, onNext, 
           </>
         )}
       </p>
-      <div className="row" style={{ marginTop: 10 }}>
+      <div className="flex flex-wrap items-center gap-2.5 mt-2.5">
         {state.status === 'wrong' && <Button onClick={onAgain}>Try again</Button>}
         {(state.status === 'try' || state.status === 'wrong') && (
           <Button variant="outline" onClick={onSolution}>
@@ -110,6 +111,6 @@ export default function RetryPanel({ state, names, onSolution, onAgain, onNext, 
           Exit
         </Button>
       </div>
-    </section>
+    </Card>
   );
 }

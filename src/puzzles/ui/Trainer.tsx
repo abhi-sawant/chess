@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { Card, CardHeader } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import { EmptyState } from '@/components/page-header';
+import { cn } from '@/lib/utils';
 import { loadPrefs } from '../../engine/prefs';
 import Board, { type BoardArrow } from '../../review/Board';
 import { useLiveEngine } from '../../review/useLiveEngine';
@@ -208,17 +211,19 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
   if (!isMine && meta === null && !fixed) return <NotInstalled />;
   if (isMine && mine && !mine.length) {
     return (
-      <section className="card empty">
-        <h2>No puzzles from your games yet</h2>
-        <p className="muted">
+      <Card className="p-0 max-sm:p-0">
+        <EmptyState
+          title="No puzzles from your games yet"
+          className="max-sm:p-4"
+          actions={
+            <Button asChild>
+              <Link to="/games">Go to games</Link>
+            </Button>
+          }
+        >
           Review some games first. Every mistake, miss and blunder you make becomes a puzzle here.
-        </p>
-        <div className="row">
-          <Button asChild>
-            <Link to="/games">Go to games</Link>
-          </Button>
-        </div>
-      </section>
+        </EmptyState>
+      </Card>
     );
   }
 
@@ -242,7 +247,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
           arrows={arrows}
         />
         {finished && line.length > 0 && (
-          <div className="row controls">
+          <div className="controls flex flex-wrap items-center">
             <Button
               className="px-2.5 @max-[500px]:px-0"
               variant="outline"
@@ -284,11 +289,11 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
       </div>
 
       <div className="sidecol">
-        <section
-          className={`card pz-status${finished ? (clean ? ' ok' : ' fail') : st?.status === 'wrong' ? ' fail' : ''}`}
-        >
+        <Card className={cn('pz-status', finished ? (clean ? 'ok' : 'fail') : st?.status === 'wrong' && 'fail')}>
           {!puzzle || !st ? (
-            <p className="muted">{error || (loading || !puzzle ? 'Finding a puzzle…' : 'Get ready…')}</p>
+            <p className="text-sm text-muted-foreground">
+              {error || (loading || !puzzle ? 'Finding a puzzle…' : 'Get ready…')}
+            </p>
           ) : finished ? (
             <>
               <div className="pz-head">
@@ -310,7 +315,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                   </span>
                 )}
               </div>
-              <div className="row" style={{ marginTop: 12 }}>
+              <div className="mt-3 flex flex-wrap items-center gap-2.5">
                 <Button onClick={() => void next()}>
                   {fixed ? 'More puzzles' : 'Next puzzle'}
                   <Icon name="next" />
@@ -321,7 +326,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                 </button>
               </div>
               {engineOn && (
-                <p className="muted" style={{ marginTop: 8 }}>
+                <p className="mt-2 text-sm text-muted-foreground">
                   {live.status === 'error' ? (
                     live.error
                   ) : top ? (
@@ -346,7 +351,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                   <small>{done && mode === 'rated' ? 'Puzzle failed. ' : ''}Try something else.</small>
                 </div>
               </div>
-              <div className="row" style={{ marginTop: 12 }}>
+              <div className="mt-3 flex flex-wrap items-center gap-2.5">
                 <Button onClick={solver.retry}>Try again</Button>
                 <Button variant="outline" onClick={doSolution}>
                   <Icon name="eye" />
@@ -365,7 +370,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                   <small>Find the best move for {side}.</small>
                 </div>
               </div>
-              <div className="row" style={{ marginTop: 12 }}>
+              <div className="mt-3 flex flex-wrap items-center gap-2.5">
                 <Button variant="outline" onClick={doHint} disabled={hint >= 2}>
                   <Icon name="bulb" />
                   {hint ? 'More help' : 'Hint'}
@@ -391,7 +396,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
               ))}
             </div>
           )}
-        </section>
+        </Card>
 
         {finished && puzzle && (
           <PuzzleInfo
@@ -406,8 +411,8 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
         )}
 
         {!fixed && (
-          <section className="card">
-            <div className="cardhead">
+          <Card>
+            <CardHeader>
               <div>
                 <h2>{angleLabel(angle)}</h2>
                 <p>
@@ -421,7 +426,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
               <Button asChild variant="outline">
                 <Link to="/puzzles/themes">Change</Link>
               </Button>
-            </div>
+            </CardHeader>
             {!isMine && (
               <>
                 <div className="setting">
@@ -429,7 +434,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                     <b>Your puzzle rating</b>
                     <small>{profile ? `${profile.games} rated puzzles` : ''}</small>
                   </div>
-                  <span className="big" style={{ fontSize: 22 }}>
+                  <span className="big text-xl leading-[1.1]">
                     {profile ? Math.round(profile.rating) : '—'}
                     {profile && provisional(profile) ? '?' : ''}
                   </span>
@@ -498,7 +503,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                 aria-label="Sounds"
               />
             </div>
-          </section>
+          </Card>
         )}
       </div>
     </div>
@@ -528,8 +533,8 @@ function PuzzleInfo({
 }) {
   const themes = puzzle.themes.filter((t) => t !== 'mine');
   return (
-    <section className="card">
-      <div className="cardhead">
+    <Card>
+      <CardHeader>
         <div>
           <h2>{puzzle.source === 'mine' ? 'From your game' : `Puzzle ${puzzle.id}`}</h2>
           <p>
@@ -543,7 +548,7 @@ function PuzzleInfo({
           </p>
         </div>
         {puzzle.source === 'lichess' && attempt?.id !== undefined && (
-          <div className="row" style={{ gap: 4 }}>
+          <div className="flex flex-wrap items-center gap-1">
             <button
               className={`iconbtn${vote === 1 ? ' on' : ''}`}
               onClick={() => onVote(1)}
@@ -562,9 +567,9 @@ function PuzzleInfo({
             </button>
           </div>
         )}
-      </div>
+      </CardHeader>
       {themes.length > 0 && (
-        <div className="chips" style={{ marginBottom: 10 }}>
+        <div className="chips mb-2.5">
           {themes.map((t) =>
             puzzle.source === 'lichess' ? (
               <Link key={t} className="chip" to={`/puzzles/train/${t}`} title={themeInfo(t).desc}>
@@ -579,14 +584,14 @@ function PuzzleInfo({
         </div>
       )}
       {puzzle.openings[0] && puzzle.source === 'lichess' && (
-        <p className="muted">
+        <p className="text-sm text-muted-foreground">
           Opening:{' '}
           <Link to={`/puzzles/train/opening:${puzzle.openings[0]}`}>
             {openingName(puzzle.openings[puzzle.openings.length - 1])}
           </Link>
         </p>
       )}
-      <div className="row" style={{ marginTop: 10 }}>
+      <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
         {puzzle.gameUrl && (
           <Button asChild variant="outline">
             <a href={puzzle.gameUrl} target="_blank" rel="noreferrer noopener">
@@ -604,6 +609,6 @@ function PuzzleInfo({
           </Button>
         )}
       </div>
-    </section>
+    </Card>
   );
 }

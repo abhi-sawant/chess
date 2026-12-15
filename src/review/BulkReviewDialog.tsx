@@ -1,3 +1,4 @@
+import { cn } from '@/lib/utils';
 import { useCallback, useEffect, useState } from 'react';
 import { db } from '../db/schema';
 import type { EngineId } from '../engine/engines';
@@ -120,7 +121,7 @@ export default function BulkReviewDialog({ ids, onClose, onQueued }: Props) {
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent showCloseButton={false} className="sm:max-w-120" aria-describedby="bulk-desc">
-        <div className="row" style={{ justifyContent: 'space-between' }}>
+        <div className="flex flex-wrap items-center gap-2.5 justify-between">
           <DialogTitle className="m-0 text-base font-semibold tracking-tight">
             Review {ids.length.toLocaleString()} game{ids.length === 1 ? '' : 's'}
           </DialogTitle>
@@ -134,7 +135,7 @@ export default function BulkReviewDialog({ ids, onClose, onQueued }: Props) {
         </DialogDescription>
 
         {joining ? (
-          <p className="muted" style={{ margin: 0 }}>
+          <p className="m-0 text-sm text-muted-foreground">
             A bulk review is already running. These games join it and use its settings (
             {engine === 'lite-mt' ? 'multi-thread Lite' : engine === 'full' ? 'Full NNUE' : 'Lite'}, depth {depth}).
           </p>
@@ -160,15 +161,16 @@ export default function BulkReviewDialog({ ids, onClose, onQueued }: Props) {
         )}
 
         {already > 0 && (
-          <label className="row" style={{ gap: 8 }}>
+          <label className="row gap-2">
             <Checkbox checked={rerun} onCheckedChange={(v) => setRerun(v === true)} disabled={busy} />
             <span>
-              Re-run the {already.toLocaleString()} already reviewed <span className="muted">(otherwise skipped)</span>
+              Re-run the {already.toLocaleString()} already reviewed{' '}
+              <span className="text-xs text-muted-foreground">(otherwise skipped)</span>
             </span>
           </label>
         )}
 
-        <p className="muted" style={{ margin: 0 }}>
+        <p className="m-0 text-sm text-muted-foreground">
           {!counts ? (
             'Counting…'
           ) : todoCount === 0 ? (
@@ -181,19 +183,15 @@ export default function BulkReviewDialog({ ids, onClose, onQueued }: Props) {
           )}
         </p>
         {counts && todoCount > 0 && counts.needBytes > 0.5 * GB && (
-          <p className={lowSpace ? 'bad' : 'muted'} style={{ margin: 0 }}>
+          <p className={cn('m-0 text-sm', lowSpace ? 'text-destructive' : 'text-muted-foreground')}>
             The reviews will take about {(counts.needBytes / GB).toFixed(1)} GB of browser storage
             {counts.freeBytes !== undefined ? ` (about ${(counts.freeBytes / GB).toFixed(1)} GB is free)` : ''}.
             {lowSpace ? ' That may not fit: review fewer games, or free up disk space.' : ''}
           </p>
         )}
-        {msg && (
-          <p className="bad" style={{ margin: 0 }}>
-            {msg}
-          </p>
-        )}
+        {msg && <p className="m-0 text-sm text-destructive">{msg}</p>}
 
-        <div className="row" style={{ justifyContent: 'flex-end' }}>
+        <div className="flex flex-wrap items-center gap-2.5 justify-end">
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>

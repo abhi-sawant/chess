@@ -21,7 +21,9 @@ export default function LineView({ moves, orientation, onPick, active, max = 40 
     <span className="line" onMouseLeave={() => setHover(null)}>
       {shown.map((m, i) => (
         <span key={i}>
-          {moveLabel(m, i === 0) && <span className="muted lnum">{moveLabel(m, i === 0).trim()}</span>}
+          {moveLabel(m, i === 0) && (
+            <span className="text-xs text-muted-foreground lnum">{moveLabel(m, i === 0).trim()}</span>
+          )}
           <button
             className={`lmv${active === i ? ' active' : ''}`}
             onClick={() => onPick(i)}
@@ -34,7 +36,7 @@ export default function LineView({ moves, orientation, onPick, active, max = 40 
           </button>{' '}
         </span>
       ))}
-      {moves.length > max && <span className="muted">…</span>}
+      {moves.length > max && <span className="text-xs text-muted-foreground">…</span>}
       {h && hover && (
         <span
           className="preview"

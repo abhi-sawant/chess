@@ -1,3 +1,4 @@
+import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Chess } from 'chess.js';
@@ -83,9 +84,9 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
 
   const data = res?.key === key ? res.data : undefined;
   return (
-    <section className="card">
-      <div className="row" style={{ justifyContent: 'space-between' }}>
-        <h2 style={{ margin: 0 }}>Opening explorer</h2>
+    <Card>
+      <div className="flex flex-wrap items-center gap-2.5 justify-between">
+        <h2 className="m-0">Opening explorer</h2>
         <div className="tabs small">
           {(['mine', 'masters', 'lichess'] as ExplorerSource[]).map((s) => (
             <button key={s} className={source === s ? 'on' : ''} onClick={() => setSource(s)}>
@@ -95,45 +96,39 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
         </div>
       </div>
       {data?.opening && (
-        <p className="muted">
+        <p className="text-sm text-muted-foreground">
           {data.opening.eco} {data.opening.name}
         </p>
       )}
       {source === 'mine' && myColor && (
-        <label className="row muted" style={{ marginTop: 4 }}>
+        <label className="row mt-1 text-xs text-muted-foreground">
           <Checkbox checked={mineOnly} onCheckedChange={(v) => setMineOnly(v === true)} /> Only games where I played{' '}
           {myColor}
         </label>
       )}
       {remote && !enabled && (
-        <div style={{ marginTop: 8 }}>
-          <p className="muted">
+        <div className="mt-2">
+          <p className="text-sm text-muted-foreground">
             The Masters and Lichess databases come from lichess.org. Turning this on sends only the board position (FEN)
             to explorer.lichess.ovh; your games and usernames stay here.
           </p>
-          <Button style={{ marginTop: 6 }} onClick={onEnable}>
+          <Button className="mt-1.5" onClick={onEnable}>
             Enable lichess explorer
           </Button>
         </div>
       )}
-      {res?.error && (
-        <p className="bad" style={{ marginTop: 6 }}>
-          {res.error}
-        </p>
-      )}
-      {res && !data && !res.error && <p className="muted">Loading…</p>}
+      {res?.error && <p className="mt-1.5 text-destructive">{res.error}</p>}
+      {res && !data && !res.error && <p className="text-sm text-muted-foreground">Loading…</p>}
       {data &&
         (data.moves.length === 0 ? (
-          <p className="muted" style={{ marginTop: 6 }}>
-            No games reached this position.
-          </p>
+          <p className="mt-1.5 text-sm text-muted-foreground">No games reached this position.</p>
         ) : (
           <table className="explorer">
             <thead>
               <tr>
                 <th>Move</th>
                 <th>Games</th>
-                <th style={{ width: '50%' }}>White / Draw / Black</th>
+                <th className="w-1/2">White / Draw / Black</th>
               </tr>
             </thead>
             <tbody>
@@ -146,7 +141,11 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
                     </td>
                     <td>
                       {n.toLocaleString()}
-                      {m.averageRating ? <span className="muted"> · {m.averageRating}</span> : ''}
+                      {m.averageRating ? (
+                        <span className="text-xs text-muted-foreground"> · {m.averageRating}</span>
+                      ) : (
+                        ''
+                      )}
                     </td>
                     <td>
                       <Bar w={m.white} d={m.draws} b={m.black} />
@@ -154,7 +153,7 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
                   </tr>
                 );
               })}
-              <tr className="muted">
+              <tr className="text-xs text-muted-foreground">
                 <td>Σ</td>
                 <td>{(data.white + data.draws + data.black).toLocaleString()}</td>
                 <td>
@@ -164,6 +163,6 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
             </tbody>
           </table>
         ))}
-    </section>
+    </Card>
   );
 }

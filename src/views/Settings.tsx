@@ -16,6 +16,8 @@ import InstallCard from '../ui/InstallCard';
 import { useAccount } from '../sync/account';
 import { PLATFORM_LABEL } from '../ui/reviewQueue';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { PageHeader } from '@/components/page-header';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -115,32 +117,30 @@ export default function Settings() {
 
   return (
     <>
-      <div className="pagehead">
-        <div>
-          <h1>Settings</h1>
-          <p className="sub">
-            {account ? 'Stored in this browser and synced to your account' : 'Stored in this browser only'}
-          </p>
-        </div>
-      </div>
-      <section className="card">
+      <PageHeader
+        title="Settings"
+        sub={account ? 'Stored in this browser and synced to your account' : 'Stored in this browser only'}
+      />
+      <Card>
         <h2>Your usernames</h2>
-        <p className="muted" style={{ marginBottom: 10 }}>
+        <p className="mb-2.5 text-sm text-muted-foreground">
           Games are matched to you by these names, which decides your colour and result. Add one per platform you play
           on. Changing the list updates every stored game.
         </p>
-        {usernames?.length === 0 && <p className="muted">None yet. Add your Chess.com or Lichess username below.</p>}
-        <div className="row" style={{ marginBottom: 10 }}>
+        {usernames?.length === 0 && (
+          <p className="text-sm text-muted-foreground">None yet. Add your Chess.com or Lichess username below.</p>
+        )}
+        <div className="mb-2.5 flex flex-wrap items-center gap-2.5">
           {usernames?.map((u) => (
             <span key={`${u.platform}:${u.name}`} className="userchip">
-              {u.name} <span className="muted">{PLATFORM_LABEL[u.platform]}</span>
+              {u.name} <span className="text-xs text-muted-foreground">{PLATFORM_LABEL[u.platform]}</span>
               <button aria-label={`Remove ${u.name}`} onClick={() => void save(usernames.filter((x) => x !== u))}>
                 <Icon name="x" size="sm" />
               </button>
             </span>
           ))}
         </div>
-        <div className="row">
+        <div className="flex flex-wrap items-center gap-2.5">
           <NativeSelect value={platform} onChange={(e) => setPlatform(e.target.value as Platform)}>
             {PLATFORMS.map((p) => (
               <NativeSelectOption key={p} value={p}>
@@ -158,13 +158,13 @@ export default function Settings() {
             Add
           </Button>
         </div>
-      </section>
+      </Card>
 
       <AccountCard />
 
       <InstallCard />
 
-      <section className="card">
+      <Card>
         <h2>Appearance</h2>
         <div className="setting">
           <div>
@@ -179,11 +179,11 @@ export default function Settings() {
             ))}
           </div>
         </div>
-      </section>
+      </Card>
 
-      <section className="card">
+      <Card>
         <h2>Game review</h2>
-        <div style={{ display: 'grid', gap: 8 }}>
+        <div className="grid gap-2">
           <label className="row">
             <Checkbox checked={ui.sounds} onCheckedChange={(v) => setUi({ sounds: v === true })} /> Move sounds
           </label>
@@ -195,7 +195,7 @@ export default function Settings() {
             <Checkbox checked={ui.badges} onCheckedChange={(v) => setUi({ badges: v === true })} /> Show move
             classification badges on the board
           </label>
-          <p className="muted" style={{ marginTop: 6 }}>
+          <p className="mt-1.5 text-sm text-muted-foreground">
             Optional online lookups. Both are off until you turn them on and send only the board position (FEN) to
             lichess.org, never your games or usernames. If the explorer asks for a Lichess API token, add it in the
             Lichess sync card on the Import page.
@@ -209,11 +209,11 @@ export default function Settings() {
             tablebase (7 pieces or fewer)
           </label>
         </div>
-      </section>
+      </Card>
 
-      <section className="card">
+      <Card>
         <h2>Engine and licenses</h2>
-        <p className="muted">
+        <p className="text-sm text-muted-foreground">
           Game review runs <strong>Stockfish 19</strong> on your device through WebAssembly; no game data leaves your
           browser. Stockfish is free software under the GNU General Public License v3. Source:{' '}
           <a href="https://github.com/official-stockfish/Stockfish/releases/tag/sf_19" target="_blank" rel="noreferrer">
@@ -233,11 +233,11 @@ export default function Settings() {
           </a>
           , released under CC0 (public domain).
         </p>
-      </section>
+      </Card>
 
-      <section className="card" id="data">
+      <Card id="data">
         <h2>Your data</h2>
-        <p className="muted" style={{ marginBottom: 10 }}>
+        <p className="mb-2.5 text-sm text-muted-foreground">
           {account ? (
             <>
               Everything is stored in this browser ({gameCount !== undefined ? gameCount.toLocaleString() : '…'} games)
@@ -250,7 +250,7 @@ export default function Settings() {
             </>
           )}
         </p>
-        <div className="row">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Button onClick={() => void exportAll()} disabled={gameCount === undefined}>
             <Icon name="database" />
             Export backup
@@ -275,12 +275,8 @@ export default function Settings() {
             Reset puzzle progress
           </Button>
         </div>
-        {msg && (
-          <p className="muted" style={{ marginTop: 8 }}>
-            {msg}
-          </p>
-        )}
-      </section>
+        {msg && <p className="mt-2 text-sm text-muted-foreground">{msg}</p>}
+      </Card>
     </>
   );
 }

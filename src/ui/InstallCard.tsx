@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { promptInstall, requestPersistentStorage, usePwa } from '../pwa/pwa';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 
 /** Settings card: install as an app, offline support and protection of local data from browser eviction. */
 export default function InstallCard() {
@@ -9,7 +10,7 @@ export default function InstallCard() {
   const online = typeof navigator === 'undefined' || navigator.onLine;
 
   return (
-    <section className="card" id="app">
+    <Card id="app">
       <h2>App</h2>
       <div className="setting">
         <div>
@@ -55,6 +56,6 @@ export default function InstallCard() {
           </Button>
         )}
       </div>
-    </section>
+    </Card>
   );
 }

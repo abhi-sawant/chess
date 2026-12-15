@@ -1,3 +1,4 @@
+import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useMemo, useState } from 'react';
 import { CLS_STYLE } from '../clsStyle';
@@ -66,7 +67,7 @@ export default function MoveCard({
   }, [m, openingName]);
 
   const nav = (
-    <div className="row" style={{ marginTop: 10 }}>
+    <div className="flex flex-wrap items-center gap-2.5 mt-2.5">
       <Button variant="outline" onClick={() => prevKey !== undefined && onGo(prevKey)} disabled={prevKey === undefined}>
         ◀ Key moment
       </Button>
@@ -78,29 +79,29 @@ export default function MoveCard({
 
   if (!node.game) {
     return (
-      <section className="card">
+      <Card>
         <p className="move-explain">
           <strong>Exploring a variation</strong>
         </p>
-        <p className="muted">
+        <p className="text-sm text-muted-foreground">
           Move pieces on the board to keep exploring. Turn on the engine (L) for live evaluation of this position.
         </p>
-        <div className="row" style={{ marginTop: 8 }}>
+        <div className="flex flex-wrap items-center gap-2.5 mt-2">
           <Button variant="outline" onClick={onMainline}>
             ↩ Back to game
           </Button>
         </div>
-      </section>
+      </Card>
     );
   }
   if (!m || !data) {
     return (
-      <section className="card">
-        <p className="muted">
+      <Card>
+        <p className="text-sm text-muted-foreground">
           Start position. Use ← → or the mouse wheel on the board to step through the game. Press ? for all shortcuts.
         </p>
         {nav}
-      </section>
+      </Card>
     );
   }
 
@@ -109,10 +110,10 @@ export default function MoveCard({
   const parentId = gameNodeId(m.ply - 1);
 
   return (
-    <section className="card movecard">
+    <Card className="movecard">
       <p className="move-explain">
         <ClsDot cls={m.cls} /> <strong>{moveName}</strong> is {article(CLS_LABEL[m.cls])} move
-        <span className="muted"> · {formatScore(m.scoreAfter)}</span>
+        <span className="text-xs text-muted-foreground"> · {formatScore(m.scoreAfter)}</span>
       </p>
       <ul className="coach">
         {data.explain.map((t, i) => (
@@ -120,22 +121,22 @@ export default function MoveCard({
         ))}
       </ul>
       {ERRORS.has(m.cls) && (
-        <p className="muted">
+        <p className="text-sm text-muted-foreground">
           Win chance {Math.round(m.winBefore)}% → {Math.round(m.winAfter)}% ({m.loss.toFixed(0)}% lost)
         </p>
       )}
 
       {notBest && (
         <div className="bestline">
-          <div className="row" style={{ justifyContent: 'space-between' }}>
+          <div className="flex flex-wrap items-center gap-2.5 justify-between">
             <span>
               <span className="cls-dot" style={{ background: CLS_STYLE.best.color }}>
                 ★
               </span>{' '}
               Best was <strong>{data.best[0].san}</strong>
-              {m.bestScore && <span className="muted"> · {formatScore(m.bestScore)}</span>}
+              {m.bestScore && <span className="text-xs text-muted-foreground"> · {formatScore(m.bestScore)}</span>}
             </span>
-            <span className="row" style={{ gap: 6 }}>
+            <span className="flex flex-wrap items-center gap-1.5">
               <Button
                 variant="outline"
                 onClick={() => onLine(parentId, m.bestPv.slice(0, 1))}
@@ -164,8 +165,10 @@ export default function MoveCard({
 
       {data.after.length > 0 && (
         <div className="bestline">
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <span className="muted">{notBest ? `After ${m.san}, the engine expects` : 'Engine continuation'}</span>
+          <div className="flex flex-wrap items-center gap-2.5 justify-between">
+            <span className="text-xs text-muted-foreground">
+              {notBest ? `After ${m.san}, the engine expects` : 'Engine continuation'}
+            </span>
             <Button variant="outline" onClick={() => onPlayThrough(gameNodeId(m.ply), m.playedPv.slice(1))}>
               ▶ Play line
             </Button>
@@ -181,7 +184,7 @@ export default function MoveCard({
       )}
 
       {data.alts.length > 1 && (
-        <div style={{ marginTop: 8 }}>
+        <div className="mt-2">
           <Button variant="link" onClick={() => setShowAlts((s) => !s)}>
             {showAlts ? 'Hide' : 'Show'} top engine lines ({data.alts.length})
           </Button>
@@ -206,7 +209,7 @@ export default function MoveCard({
         </div>
       )}
 
-      <div className="row" style={{ marginTop: 10 }}>
+      <div className="flex flex-wrap items-center gap-2.5 mt-2.5">
         {onRetry && canRetry(m.ply) && (
           <Button variant="outline" onClick={() => onRetry(m.ply)}>
             ↻ Retry this move
@@ -214,6 +217,6 @@ export default function MoveCard({
         )}
       </div>
       {nav}
-    </section>
+    </Card>
   );
 }

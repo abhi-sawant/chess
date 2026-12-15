@@ -1,3 +1,4 @@
+import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 const KEYS: [string, string][] = [
   ['← / →', 'Previous / next move'],
@@ -21,26 +22,26 @@ const KEYS: [string, string][] = [
 export default function ShortcutHelp({ onClose }: { onClose: () => void }) {
   return (
     <div className="modal" onClick={onClose}>
-      <div className="card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460, width: '100%' }}>
-        <div className="row" style={{ justifyContent: 'space-between' }}>
-          <h2 style={{ margin: 0 }}>Keyboard shortcuts</h2>
+      <Card className="w-full max-w-115" onClick={(e) => e.stopPropagation()}>
+        <div className="flex flex-wrap items-center gap-2.5 justify-between">
+          <h2 className="m-0">Keyboard shortcuts</h2>
           <Button variant="link" onClick={onClose} aria-label="Close">
             ✕
           </Button>
         </div>
-        <table style={{ marginTop: 8 }}>
+        <table className="mt-2">
           <tbody>
             {KEYS.map(([k, d]) => (
               <tr key={k}>
                 <td>
                   <kbd>{k}</kbd>
                 </td>
-                <td style={{ textAlign: 'left' }}>{d}</td>
+                <td className="text-left">{d}</td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
+      </Card>
     </div>
   );
 }

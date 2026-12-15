@@ -5,6 +5,7 @@ import { downloadChars, downloadFraction, formatDuration, formatSize, itemCount,
 import { showFirstSync, syncNow, useSyncStatus } from '../sync/scheduler';
 import Icon, { type IconName } from './Icon';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 
 const KINDS: { kind: SyncKind; icon: IconName; one: string; many: string }[] = [
@@ -58,7 +59,7 @@ export default function FirstSyncDialog() {
     <Dialog open onOpenChange={(o) => !o && showFirstSync(false)}>
       <DialogContent showCloseButton={false} className="fsync gap-4.5 sm:max-w-120" aria-describedby="fsync-desc">
         <div className="fsync-head">
-          <span className={`tile${fs.finishedAt ? ' done' : ''}`}>
+          <span className={cn('tile', fs.finishedAt && 'done')}>
             <Icon name={fs.finishedAt ? 'check' : 'cloud'} />
           </span>
           <div>
@@ -107,9 +108,9 @@ export default function FirstSyncDialog() {
             <i style={{ width: `${pct}%` }} />
           </div>
           <div className="fsync-line">
-            <span className={failed ? 'bad' : undefined}>{status}</span>
+            <span className={failed ? 'text-destructive' : undefined}>{status}</span>
             {running && !failed && !pushing && (
-              <span className="muted">
+              <span className="text-muted-foreground">
                 {pct}% · {left < 10 ? 'almost done' : `${formatDuration(left)} left`}
               </span>
             )}
@@ -117,13 +118,13 @@ export default function FirstSyncDialog() {
         </div>
 
         {!fs.finishedAt && (
-          <p className="muted fsync-note">
+          <p className="fsync-note text-muted-foreground">
             You can keep using the app while this runs. Games, stats and reviews fill in as they arrive. Keep this tab
             open until it finishes; if it closes, the download picks up where it stopped.
           </p>
         )}
 
-        <div className="row fsync-actions">
+        <div className="fsync-actions flex flex-wrap items-center gap-2.5">
           {failed && (
             <Button variant="outline" onClick={() => void syncNow()}>
               Try again

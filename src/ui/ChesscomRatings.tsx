@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link } from 'react-router-dom';
+import { Card as UiCard, CardHeader } from '@/components/ui/card';
 import { db, type ChesscomStatsRow, type UsernameEntry } from '../db/schema';
 import type { ChesscomStats, StatsMode } from '../import/chesscom';
 
@@ -25,8 +26,8 @@ function Card({ row }: { row: ChesscomStatsRow }) {
     d.fide && `FIDE ${int(d.fide)}`,
   ].filter(Boolean);
   return (
-    <section className="card flush">
-      <div className="cardhead">
+    <UiCard flush>
+      <CardHeader>
         <div>
           <h2>Chess.com ratings</h2>
           <p>
@@ -37,11 +38,9 @@ function Card({ row }: { row: ChesscomStatsRow }) {
         <Link to="/import" className="link">
           Sync again
         </Link>
-      </div>
+      </CardHeader>
       {modes.length === 0 ? (
-        <p className="muted" style={{ padding: '0 20px 16px' }}>
-          No rated games on Chess.com yet.
-        </p>
+        <p className="px-5 pb-4 text-sm text-muted-foreground">No rated games on Chess.com yet.</p>
       ) : (
         <div className="tw">
           <table>
@@ -63,7 +62,7 @@ function Card({ row }: { row: ChesscomStatsRow }) {
                   <td>
                     {m?.best ? (
                       <>
-                        {int(m.best.rating)} <span className="muted">{day(m.best.date)}</span>
+                        {int(m.best.rating)} <span className="text-xs text-muted-foreground">{day(m.best.date)}</span>
                       </>
                     ) : (
                       '–'
@@ -78,12 +77,8 @@ function Card({ row }: { row: ChesscomStatsRow }) {
           </table>
         </div>
       )}
-      {extras.length > 0 && (
-        <p className="muted" style={{ padding: '10px 20px 16px' }}>
-          {extras.join(' · ')}
-        </p>
-      )}
-    </section>
+      {extras.length > 0 && <p className="px-5 pt-2.5 pb-4 text-sm text-muted-foreground">{extras.join(' · ')}</p>}
+    </UiCard>
   );
 }
 

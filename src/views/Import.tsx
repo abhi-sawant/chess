@@ -6,10 +6,13 @@ import { rederiveAll, type ImportSummary } from '../import/importer';
 import type { WorkerIn, WorkerOut } from '../import/import.worker';
 import type { SyncProgress, SyncResult } from '../import/chesscomSync';
 import type { LichessProgress, LichessSyncResult } from '../import/lichessSync';
+import { cn } from '@/lib/utils';
 import { useUiPrefs } from '../review/uiPrefs';
 import { useUsernames } from '../useGames';
 import Icon from '../ui/Icon';
 import { Button } from '@/components/ui/button';
+import { Card, CardHeader } from '@/components/ui/card';
+import { PageHeader } from '@/components/page-header';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 
@@ -79,14 +82,14 @@ function ChesscomSync({ onSummary }: { onSummary: (s: ImportSummary | null) => v
 
   const busy = !!progress;
   return (
-    <section className="card">
+    <Card>
       <h2>Sync from Chess.com</h2>
-      <p className="muted" style={{ marginBottom: 12 }}>
+      <p className="mb-3 text-sm text-muted-foreground">
         Downloads all your public Chess.com games and your current ratings. This sends only your username to
         api.chess.com; the games are stored in this browser like any other import. Later syncs fetch only months that
         can have new games.
       </p>
-      <div className="row">
+      <div className="flex flex-wrap items-center gap-2.5">
         <Input
           placeholder="Chess.com username"
           value={name}
@@ -113,7 +116,7 @@ function ChesscomSync({ onSummary }: { onSummary: (s: ImportSummary | null) => v
           </Button>
         )}
         {!busy && lastSync && (
-          <span className="muted">
+          <span className="text-xs text-muted-foreground">
             Last synced {new Date(lastSync).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} ·{' '}
             {months!.length} months ·{' '}
             <Button variant="link" onClick={() => sync(true)} title="Download every month again, not only recent ones">
@@ -124,18 +127,16 @@ function ChesscomSync({ onSummary }: { onSummary: (s: ImportSummary | null) => v
       </div>
       {progress && (
         <>
-          <p className="muted" style={{ marginTop: 10 }}>
-            {syncLabel(progress)}
-          </p>
+          <p className="mt-2.5 text-sm text-muted-foreground">{syncLabel(progress)}</p>
           <progress
-            style={{ width: '100%', marginTop: 4 }}
+            className="mt-1 w-full"
             value={progress.phase === 'archives' || progress.phase === 'stats' ? undefined : progress.done}
             max={progress.total || 1}
           />
         </>
       )}
       {result && !result.error && (
-        <p className="good" style={{ marginTop: 10 }}>
+        <p className="mt-2.5 text-ok">
           {result.upToDate
             ? `Already up to date: ${result.archives} months checked, nothing new to download.`
             : `Downloaded ${result.fetched.length} month${result.fetched.length === 1 ? '' : 's'}, ${(result.summary?.added ?? 0).toLocaleString()} new games.`}
@@ -143,17 +144,13 @@ function ChesscomSync({ onSummary }: { onSummary: (s: ImportSummary | null) => v
         </p>
       )}
       {result?.error && (
-        <p className="bad" style={{ marginTop: 10 }}>
+        <p className="mt-2.5 text-destructive">
           {result.error}
           {result.summary ? ` ${result.summary.added.toLocaleString()} games from earlier months were imported.` : ''}
         </p>
       )}
-      {error && (
-        <p className="bad" style={{ marginTop: 10 }}>
-          {error}
-        </p>
-      )}
-    </section>
+      {error && <p className="mt-2.5 text-destructive">{error}</p>}
+    </Card>
   );
 }
 
@@ -212,15 +209,15 @@ function LichessSync({ onSummary }: { onSummary: (s: ImportSummary | null) => vo
 
   const busy = !!progress;
   return (
-    <section className="card">
+    <Card>
       <h2>Sync from Lichess</h2>
-      <p className="muted" style={{ marginBottom: 12 }}>
+      <p className="mb-3 text-sm text-muted-foreground">
         Downloads your public Lichess games. Lichess only allows this with a personal API token (no scopes needed), so
         this sends your username and token to lichess.org (the token is also what the opening explorer uses, if you turn
         that on in Settings); the games are stored in this browser like any other import. Later syncs fetch only newer
         games.
       </p>
-      <div className="row" style={{ marginBottom: 10 }}>
+      <div className="mb-2.5 flex flex-wrap items-center gap-2.5">
         <Input
           type="password"
           autoComplete="off"
@@ -230,16 +227,16 @@ function LichessSync({ onSummary }: { onSummary: (s: ImportSummary | null) => vo
           disabled={busy}
           onChange={(e) => setUi({ lichessToken: e.target.value.trim() })}
           aria-label="Lichess API token"
-          style={{ minWidth: 260 }}
+          className="min-w-65"
         />
-        <span className="muted">
+        <span className="text-xs text-muted-foreground">
           <a href="https://lichess.org/account/oauth/token/create" target="_blank" rel="noreferrer">
             Create a token
           </a>{' '}
           with no boxes ticked. Stored only in this browser.
         </span>
       </div>
-      <div className="row">
+      <div className="flex flex-wrap items-center gap-2.5">
         <Input
           placeholder="Lichess username"
           value={name}
@@ -266,7 +263,7 @@ function LichessSync({ onSummary }: { onSummary: (s: ImportSummary | null) => vo
           </Button>
         )}
         {!busy && last && (
-          <span className="muted">
+          <span className="text-xs text-muted-foreground">
             Last synced{' '}
             {new Date(last.fetchedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} ·{' '}
             {last.games.toLocaleString()} games ·{' '}
@@ -278,37 +275,33 @@ function LichessSync({ onSummary }: { onSummary: (s: ImportSummary | null) => vo
       </div>
       {progress && (
         <>
-          <p className="muted" style={{ marginTop: 10 }}>
+          <p className="mt-2.5 text-sm text-muted-foreground">
             {progress.phase === 'download'
               ? `Downloaded ${progress.done.toLocaleString()} games…`
               : `Importing ${progress.done.toLocaleString()} / ${(progress.total ?? 0).toLocaleString()} games`}
           </p>
           <progress
-            style={{ width: '100%', marginTop: 4 }}
+            className="mt-1 w-full"
             value={progress.phase === 'download' ? undefined : progress.done}
             max={progress.total || 1}
           />
         </>
       )}
       {result && !result.error && (
-        <p className="good" style={{ marginTop: 10 }}>
+        <p className="mt-2.5 text-ok">
           {result.upToDate
             ? 'Already up to date: no games newer than your last sync.'
             : `Downloaded ${result.downloaded.toLocaleString()} games, ${(result.summary?.added ?? 0).toLocaleString()} new.`}
         </p>
       )}
       {result?.error && (
-        <p className="bad" style={{ marginTop: 10 }}>
+        <p className="mt-2.5 text-destructive">
           {result.error}
           {result.summary ? ` ${result.summary.added.toLocaleString()} games were imported.` : ''}
         </p>
       )}
-      {error && (
-        <p className="bad" style={{ marginTop: 10 }}>
-          {error}
-        </p>
-      )}
-    </section>
+      {error && <p className="mt-2.5 text-destructive">{error}</p>}
+    </Card>
   );
 }
 
@@ -374,12 +367,7 @@ export default function ImportView() {
 
   return (
     <>
-      <div className="pagehead">
-        <div>
-          <h1>Import games</h1>
-          <p className="sub">Games are read and stored in this browser. Nothing is uploaded.</p>
-        </div>
-      </div>
+      <PageHeader title="Import games" sub="Games are read and stored in this browser. Nothing is uploaded." />
       <ChesscomSync
         onSummary={(s) => {
           setSummary(s);
@@ -392,8 +380,8 @@ export default function ImportView() {
           setShowRows(false);
         }}
       />
-      <section className="card">
-        <p className="muted" style={{ marginBottom: 14 }}>
+      <Card>
+        <p className="mb-3.5 text-sm text-muted-foreground">
           One box takes all three formats and works out which it is: a single game or several games as PGN (any site),
           one month from the Chess.com API (<code>{'{"games":[…]}'}</code>), or an object of months like your{' '}
           <code>games-data.json</code>. Games already in your library are skipped.
@@ -414,7 +402,7 @@ export default function ImportView() {
           <span className="tile">
             <Icon name="file" />
           </span>
-          <b style={{ color: 'var(--fg)', display: 'block', marginBottom: 2 }}>Drop .pgn or .json files here</b>
+          <b className="mb-0.5 block text-foreground">Drop .pgn or .json files here</b>
           or{' '}
           <Button variant="link" onClick={() => fileRef.current?.click()}>
             choose files
@@ -429,7 +417,7 @@ export default function ImportView() {
             onChange={(e) => e.target.files && void readFiles(e.target.files)}
           />
         </div>
-        <p className="muted" style={{ margin: '16px 0 6px' }}>
+        <p className="mt-4 mb-1.5 text-sm text-muted-foreground">
           Or paste text{text && ` (${(text.length / 1024).toFixed(0)} KB from ${source})`}
         </p>
         <Textarea
@@ -446,7 +434,7 @@ export default function ImportView() {
           }}
           placeholder="Paste a PGN, a Chess.com month JSON, or the full multi-month JSON"
         />
-        <div className="row" style={{ marginTop: 12 }}>
+        <div className="mt-3 flex flex-wrap items-center gap-2.5">
           <Button disabled={busy || !text.trim()} onClick={run}>
             <Icon name="import" />
             {busy ? 'Importing…' : 'Import games'}
@@ -463,52 +451,44 @@ export default function ImportView() {
             </Button>
           )}
           {busy && progress && (
-            <span className="muted">
+            <span className="text-xs text-muted-foreground">
               {progress[0].toLocaleString()} / {progress[1].toLocaleString()} games
             </span>
           )}
         </div>
-        {busy && (
-          <progress style={{ width: '100%', marginTop: 8 }} value={progress?.[0] ?? 0} max={progress?.[1] ?? 1} />
-        )}
-        {error && (
-          <p className="bad" style={{ marginTop: 10 }}>
-            {error}
-          </p>
-        )}
-      </section>
+        {busy && <progress className="mt-2 w-full" value={progress?.[0] ?? 0} max={progress?.[1] ?? 1} />}
+        {error && <p className="mt-2.5 text-destructive">{error}</p>}
+      </Card>
 
       {summary && (
-        <section className="card">
+        <Card>
           <h2>
             {summary.kind === 'chesscom-sync' || summary.kind === 'lichess-sync' ? 'Sync finished' : 'Import finished'}
           </h2>
           <div className="stat3">
             <div>
-              <div className="big good">{summary.added.toLocaleString()}</div>
-              <div className="muted">added</div>
+              <div className="big text-ok">{summary.added.toLocaleString()}</div>
+              <div className="text-xs text-muted-foreground">added</div>
             </div>
             <div>
               <div className="big">{summary.duplicates.toLocaleString()}</div>
-              <div className="muted">already in library</div>
+              <div className="text-xs text-muted-foreground">already in library</div>
             </div>
             <div>
-              <div className={`big${summary.failed ? ' bad' : ''}`}>{summary.failed.toLocaleString()}</div>
-              <div className="muted">could not be read</div>
+              <div className={cn('big', summary.failed && 'text-destructive')}>{summary.failed.toLocaleString()}</div>
+              <div className="text-xs text-muted-foreground">could not be read</div>
             </div>
           </div>
           {summary.added > 0 && summary.unmatched > 0 && (
-            <div style={{ background: 'var(--soft)', borderRadius: 12, padding: '12px 14px', marginBottom: 10 }}>
+            <div className="mb-2.5 rounded-xl bg-accent px-3.5 py-3">
               <p>
                 {summary.unmatched.toLocaleString()} added games don't match any of your usernames, so they're left out
                 of your stats.
               </p>
               {summary.suggestions.length > 0 && (
-                <p className="muted" style={{ margin: '4px 0' }}>
-                  Is one of these you?
-                </p>
+                <p className="my-1 text-sm text-muted-foreground">Is one of these you?</p>
               )}
-              <div className="row">
+              <div className="flex flex-wrap items-center gap-2.5">
                 {summary.suggestions.map((s) => (
                   <Button
                     variant="outline"
@@ -529,7 +509,7 @@ export default function ImportView() {
                 {summary.rows.length >= 2000 ? '+' : ''})
               </Button>
               {showRows && (
-                <div className="tw" style={{ maxHeight: 320, overflow: 'auto' }}>
+                <div className="tw max-h-80 overflow-auto">
                   <table className="cards">
                     <thead>
                       <tr>
@@ -545,9 +525,7 @@ export default function ImportView() {
                           <td className="c-meta" data-label="Reason">
                             {r.reason}
                           </td>
-                          <td className="c-meta" style={{ whiteSpace: 'normal' }}>
-                            {r.detail}
-                          </td>
+                          <td className="c-meta whitespace-normal">{r.detail}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -556,7 +534,7 @@ export default function ImportView() {
               )}
             </>
           )}
-          <div className="row" style={{ marginTop: 12 }}>
+          <div className="mt-3 flex flex-wrap items-center gap-2.5">
             <Button asChild>
               <Link to="/">Go to overview</Link>
             </Button>
@@ -564,14 +542,14 @@ export default function ImportView() {
               <Link to="/games">Browse games</Link>
             </Button>
           </div>
-        </section>
+        </Card>
       )}
 
       {history && history.length > 0 && (
-        <section className="card flush">
-          <div className="cardhead">
+        <Card flush>
+          <CardHeader>
             <h2>Recent imports</h2>
-          </div>
+          </CardHeader>
           <div className="tw">
             <table className="cards trio">
               <thead>
@@ -610,7 +588,7 @@ export default function ImportView() {
               </tbody>
             </table>
           </div>
-        </section>
+        </Card>
       )}
     </>
   );

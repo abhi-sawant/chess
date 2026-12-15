@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { EmptyState, PageHeader } from '@/components/page-header';
 import Icon, { type IconName } from '../ui/Icon';
 import { dailyPuzzle, todayKey } from '../puzzles/daily';
 import { provisional } from '../puzzles/glicko';
@@ -16,12 +18,7 @@ import Trainer from '../puzzles/ui/Trainer';
 function Head({ title, sub }: { title: string; sub?: React.ReactNode }) {
   return (
     <>
-      <div className="pagehead">
-        <div>
-          <h1>{title}</h1>
-          {sub && <p className="sub">{sub}</p>}
-        </div>
-      </div>
+      <PageHeader title={title} sub={sub} />
       <PuzzleNav />
     </>
   );
@@ -140,20 +137,23 @@ export function PuzzleSingle() {
       {meta === null && !id.startsWith('g-') ? (
         <NotInstalled />
       ) : puzzle === null ? (
-        <section className="card empty">
-          <h2>Puzzle not found</h2>
-          <div className="row">
-            <Button asChild variant="outline">
-              <Link to="/puzzles">All puzzles</Link>
-            </Button>
-          </div>
-        </section>
+        <Card className="p-0 max-sm:p-0">
+          <EmptyState
+            title="Puzzle not found"
+            className="max-sm:p-4"
+            actions={
+              <Button asChild variant="outline">
+                <Link to="/puzzles">All puzzles</Link>
+              </Button>
+            }
+          />
+        </Card>
       ) : puzzle ? (
         <Trainer key={puzzle.id} angle="mix" fixed={puzzle} fixedMode={puzzle.source === 'mine' ? 'mine' : 'casual'} />
       ) : (
-        <section className="card">
-          <p className="muted">Finding the puzzle…</p>
-        </section>
+        <Card>
+          <p className="text-sm text-muted-foreground">Finding the puzzle…</p>
+        </Card>
       )}
     </>
   );
@@ -176,9 +176,11 @@ export function PuzzleDaily() {
       ) : puzzle ? (
         <Trainer key={puzzle.id} angle="mix" fixed={puzzle} fixedMode="daily" />
       ) : (
-        <section className="card">
-          <p className="muted">{puzzle === null ? 'No daily puzzle available.' : 'Loading today’s puzzle…'}</p>
-        </section>
+        <Card>
+          <p className="text-sm text-muted-foreground">
+            {puzzle === null ? 'No daily puzzle available.' : 'Loading today’s puzzle…'}
+          </p>
+        </Card>
       )}
     </>
   );

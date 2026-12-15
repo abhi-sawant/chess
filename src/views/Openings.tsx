@@ -5,6 +5,9 @@ import { useGameFacts } from '../db/useGameFacts';
 import { applyFilters, openingTree, timeClassesByCount, type Filters } from '../stats';
 import { db } from '../db/schema';
 import { Button } from '@/components/ui/button';
+import { Card, CardHeader } from '@/components/ui/card';
+import { EmptyState, PageHeader } from '@/components/page-header';
+import { cn } from '@/lib/utils';
 import Icon from '../ui/Icon';
 import { PLATFORM_LABEL } from '../ui/reviewQueue';
 
@@ -73,24 +76,30 @@ export default function Openings() {
   // only this one game is loaded in full, for the opening's move list
   const example = useLiveQuery(async () => (exampleId ? await db.games.get(exampleId) : undefined), [exampleId]);
 
-  if (!all) return <p className="muted">Loading…</p>;
+  if (!all) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (!hasMine) {
     return (
-      <section className="card empty">
-        <h2>No openings to explore yet</h2>
-        <p className="muted">Import games and add your username in Settings so your side of each game is known.</p>
-        <div className="row">
-          <Button asChild>
-            <Link to="/import">
-              <Icon name="import" />
-              Import games
-            </Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link to="/settings">Settings</Link>
-          </Button>
-        </div>
-      </section>
+      <Card role="region" className="p-0 max-sm:p-0">
+        <EmptyState
+          title="No openings to explore yet"
+          className="max-sm:p-4"
+          actions={
+            <>
+              <Button asChild>
+                <Link to="/import">
+                  <Icon name="import" />
+                  Import games
+                </Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link to="/settings">Settings</Link>
+              </Button>
+            </>
+          }
+        >
+          Import games and add your username in Settings so your side of each game is known.
+        </EmptyState>
+      </Card>
     );
   }
   const shown = showAll ? tree : tree.filter((t, i) => i < FAMILY_LIMIT || t.name === open || t.name === sel);
@@ -102,12 +111,11 @@ export default function Openings() {
       className={`clickrow${sel === name ? ' sel' : ''}`}
       onClick={() => setSel(name)}
     >
-      <td className="c-main" style={{ paddingLeft: indent ? 48 : undefined }}>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+      <td className={cn('c-main', indent && 'pl-12')}>
+        <span className="inline-flex items-center gap-1">
           {toggle ? (
             <button
-              className="iconbtn"
-              style={{ width: 24, height: 24, border: 0, borderRadius: 6 }}
+              className="iconbtn size-6 rounded-sm border-0"
               aria-label={open === name ? 'Hide variations' : 'Show variations'}
               onClick={(e) => {
                 e.stopPropagation();
@@ -117,10 +125,10 @@ export default function Openings() {
               <Icon name="chevron" size="sm" className={open === name ? 'rot' : undefined} />
             </button>
           ) : (
-            !indent && <span style={{ width: 24 }} />
+            !indent && <span className="w-6" />
           )}
           {!indent && <span className="eco">{o.eco || '—'}</span>}
-          <span style={{ fontWeight: indent ? 400 : 500 }}>
+          <span className={indent ? 'font-normal' : 'font-medium'}>
             {indent ? name.split(':').slice(1).join(':').trim() || name : name}
           </span>
         </span>
@@ -132,18 +140,16 @@ export default function Openings() {
       <td className="hide-sm">
         <Wdl o={o} />
       </td>
-      <td className={`c-end${o.winPct < 45 ? ' bad' : ''}`}>{pct(o.winPct)}</td>
+      <td className={cn('c-end', o.winPct < 45 && 'text-destructive')}>{pct(o.winPct)}</td>
     </tr>
   );
 
   return (
     <>
-      <div className="pagehead">
-        <div>
-          <h1>Openings</h1>
-          <p className="sub">Named from the positions you reached, so transpositions land in the right place</p>
-        </div>
-      </div>
+      <PageHeader
+        title="Openings"
+        sub="Named from the positions you reached, so transpositions land in the right place"
+      />
       <div className="chips">
         <div className="seg" role="group" aria-label="Colour">
           {(
@@ -177,7 +183,7 @@ export default function Openings() {
       </div>
 
       <div className={`ov-r3${sel ? ' has-sel' : ''}`}>
-        <section className="card flush">
+        <Card flush>
           <div className="tw">
             <table className="cards">
               <thead>
@@ -202,73 +208,60 @@ export default function Openings() {
             </table>
           </div>
           {tree.length > shown.length && (
-            <div className="row" style={{ justifyContent: 'center', padding: 12 }}>
+            <div className="flex flex-wrap items-center justify-center gap-2.5 p-3">
               <Button variant="outline" onClick={() => setShowAll(true)}>
                 Show all {int(tree.length)} families
               </Button>
             </div>
           )}
-        </section>
+        </Card>
 
-        <section className="card opening-detail">
+        <Card className="opening-detail">
           {!sel || !selRow ? (
-            <div className="empty" style={{ padding: '40px 8px' }}>
-              <span
-                className="tile"
-                style={{
-                  margin: '0 auto 12px',
-                  width: 44,
-                  height: 44,
-                  borderRadius: 12,
-                  background: 'var(--soft)',
-                  color: 'var(--accent)',
-                }}
-              >
+            <div className="px-2 py-10 text-center">
+              <span className="tile mx-auto mb-3 size-11 rounded-xl bg-accent text-primary">
                 <Icon name="openings" />
               </span>
-              <h2>Pick an opening</h2>
-              <p className="muted">See its moves, how you score with it and every game you played in it.</p>
+              <h2 className="text-lg">Pick an opening</h2>
+              <p className="text-sm text-muted-foreground">
+                See its moves, how you score with it and every game you played in it.
+              </p>
             </div>
           ) : (
             <>
-              <div className="cardhead" style={{ alignItems: 'flex-start' }}>
+              <CardHeader className="items-start">
                 <div>
                   <span className="eco">{selRow.eco || '—'}</span>
-                  <h2 style={{ display: 'inline' }}>{sel}</h2>
+                  <h2 className="inline">{sel}</h2>
                 </div>
                 <button className="only-narrow" onClick={() => setParams({}, { replace: true })}>
                   <Icon name="chevron" size="sm" className="rot-back" />
                   All openings
                 </button>
-              </div>
+              </CardHeader>
               {example && (
-                <p
-                  className="line-moves"
-                  style={{ background: 'var(--sunken)', borderRadius: 10, padding: '10px 12px' }}
-                >
+                <p className="line-moves rounded-lg bg-muted px-3 py-2.5">
                   {lineText(example.moves.slice(0, example.opening.plies))}
                 </p>
               )}
               <div className="stat3">
                 <div>
-                  <small className="muted">Games</small>
+                  <small className="text-xs text-muted-foreground">Games</small>
                   <div className="big">{int(selRow.games)}</div>
                 </div>
                 <div>
-                  <small className="muted">Win rate</small>
+                  <small className="text-xs text-muted-foreground">Win rate</small>
                   <div className="big">{pct(selRow.winPct)}</div>
                 </div>
                 <div>
-                  <small className="muted">W · D · L</small>
-                  <div style={{ fontWeight: 600, marginTop: 8, whiteSpace: 'nowrap' }}>
+                  <small className="text-xs text-muted-foreground">W · D · L</small>
+                  <div className="mt-2 font-semibold whitespace-nowrap">
                     {selRow.wins} · {selRow.draws} · {selRow.losses}
                   </div>
                 </div>
               </div>
-              <p className="muted" style={{ marginBottom: 6 }}>
-                Newest first, up to 50 games.
-              </p>
-              <div className="tw" style={{ maxHeight: 420, overflowY: 'auto' }}>
+              <p className="mb-1.5 text-sm text-muted-foreground">Newest first, up to 50 games.</p>
+              <div className="tw max-h-105 overflow-y-auto">
                 <table className="cards">
                   <thead>
                     <tr>
@@ -281,13 +274,10 @@ export default function Openings() {
                   <tbody>
                     {selGames.slice(0, 50).map((g) => (
                       <tr key={g.id}>
-                        <td className="c-main" style={{ overflowWrap: 'anywhere' }}>
+                        <td className="c-main wrap-anywhere">
                           <i className={`side${g.myColor === 'black' ? ' b' : ''}`} />
                           {g.opponent}
-                          <span className="muted" style={{ fontSize: 12 }}>
-                            {' '}
-                            · {PLATFORM_LABEL[g.platform]}
-                          </span>
+                          <span className="text-xs text-muted-foreground"> · {PLATFORM_LABEL[g.platform]}</span>
                         </td>
                         <td className="left c-end">
                           {g.myResult && <span className={`pill ${g.myResult}`}>{RESULT_LABEL[g.myResult]}</span>}
@@ -311,7 +301,7 @@ export default function Openings() {
               </div>
             </>
           )}
-        </section>
+        </Card>
       </div>
     </>
   );

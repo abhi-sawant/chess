@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import Board from '../../review/Board';
 import Icon, { type IconName } from '../../ui/Icon';
 import { rng32 } from '../codec';
@@ -211,21 +212,19 @@ export default function RunView({ kind }: { kind: RunKind }) {
   if (phase === 'intro') {
     return (
       <div className="grid2">
-        <section className="card">
+        <Card>
           <div className="pz-head">
             <span className="tile">
               <Icon name={info.icon} />
             </span>
             <div>
-              <b style={{ fontSize: 18 }}>{info.title}</b>
+              <b className="text-lg">{info.title}</b>
               <small>Unrated · best {best}</small>
             </div>
           </div>
-          <p className="lead" style={{ margin: '14px 0' }}>
-            {info.blurb}
-          </p>
+          <p className="my-3.5 text-fg-2">{info.blurb}</p>
           {kind === 'rush' && (
-            <div className="seg" style={{ marginBottom: 14 }}>
+            <div className="seg mb-3.5">
               {(['rush3', 'rush5', 'survival'] as const).map((m) => (
                 <button key={m} className={prefs.rushMode === m ? 'on' : ''} onClick={() => setPrefs({ rushMode: m })}>
                   {m === 'rush3' ? '3 min' : m === 'rush5' ? '5 min' : 'Survival'}
@@ -233,13 +232,13 @@ export default function RunView({ kind }: { kind: RunKind }) {
               ))}
             </div>
           )}
-          <div className="row">
+          <div className="flex flex-wrap items-center gap-2.5">
             <Button onClick={() => void start()} disabled={!meta}>
               <Icon name="play" />
               Start {kind === 'rush' ? RUNS[mode].label.replace('Puzzle Rush · ', '') : ''}
             </Button>
           </div>
-        </section>
+        </Card>
         <RecentRuns runs={history} />
       </div>
     );
@@ -262,7 +261,7 @@ export default function RunView({ kind }: { kind: RunKind }) {
     const secs = ((run.endedAt ?? 0) - (run.startedAt ?? 0)) / 1000;
     return (
       <div className="grid2">
-        <section className="card">
+        <Card>
           <div className="pz-head">
             <span className="tile">
               <Icon name={info.icon} />
@@ -280,46 +279,36 @@ export default function RunView({ kind }: { kind: RunKind }) {
           </div>
           <div className="stat3">
             <div>
-              <small className="muted">Moves</small>
-              <b className="big" style={{ fontSize: 20, display: 'block' }}>
-                {run.moves}
-              </b>
+              <small className="text-xs text-muted-foreground">Moves</small>
+              <b className="big block text-xl leading-[1.1]">{run.moves}</b>
             </div>
             <div>
-              <small className="muted">Accuracy</small>
-              <b className="big" style={{ fontSize: 20, display: 'block' }}>
-                {acc}%
-              </b>
+              <small className="text-xs text-muted-foreground">Accuracy</small>
+              <b className="big block text-xl leading-[1.1]">{acc}%</b>
             </div>
             <div>
-              <small className="muted">Mistakes</small>
-              <b className="big" style={{ fontSize: 20, display: 'block' }}>
-                {run.errors}
-              </b>
+              <small className="text-xs text-muted-foreground">Mistakes</small>
+              <b className="big block text-xl leading-[1.1]">{run.errors}</b>
             </div>
             {cfg.combo && (
               <div>
-                <small className="muted">Best combo</small>
-                <b className="big" style={{ fontSize: 20, display: 'block' }}>
-                  {run.bestCombo}
-                </b>
+                <small className="text-xs text-muted-foreground">Best combo</small>
+                <b className="big block text-xl leading-[1.1]">{run.bestCombo}</b>
               </div>
             )}
             <div>
-              <small className="muted">Highest solved</small>
-              <b className="big" style={{ fontSize: 20, display: 'block' }}>
-                {run.highest || '—'}
-              </b>
+              <small className="text-xs text-muted-foreground">Highest solved</small>
+              <b className="big block text-xl leading-[1.1]">{run.highest || '—'}</b>
             </div>
             <div>
-              <small className="muted">Time per puzzle</small>
-              <b className="big" style={{ fontSize: 20, display: 'block' }}>
+              <small className="text-xs text-muted-foreground">Time per puzzle</small>
+              <b className="big block text-xl leading-[1.1]">
                 {run.puzzles.length ? `${(secs / run.puzzles.length).toFixed(1)}s` : '—'}
               </b>
             </div>
           </div>
-          {err && <p className="muted">{err}</p>}
-          <div className="row" style={{ marginTop: 12 }}>
+          {err && <p className="text-sm text-muted-foreground">{err}</p>}
+          <div className="mt-3 flex flex-wrap items-center gap-2.5">
             <Button onClick={() => void start()}>
               <Icon name="retry" />
               Play again
@@ -328,12 +317,10 @@ export default function RunView({ kind }: { kind: RunKind }) {
               Back
             </Button>
           </div>
-        </section>
-        <section className="card">
+        </Card>
+        <Card>
           <h2>Puzzles in this run</h2>
-          <p className="muted" style={{ marginBottom: 10 }}>
-            Open one to replay it at your own pace.
-          </p>
+          <p className="mb-2.5 text-sm text-muted-foreground">Open one to replay it at your own pace.</p>
           <div className="pz-runlist">
             {run.puzzles.map((p, i) => (
               <Link
@@ -347,7 +334,7 @@ export default function RunView({ kind }: { kind: RunKind }) {
               </Link>
             ))}
           </div>
-        </section>
+        </Card>
       </div>
     );
   }
@@ -376,7 +363,7 @@ export default function RunView({ kind }: { kind: RunKind }) {
         />
       </div>
       <div className="sidecol">
-        <section className="card">
+        <Card>
           <div className="pz-runhead">
             <div className="pz-score">
               {run.score}
@@ -390,9 +377,11 @@ export default function RunView({ kind }: { kind: RunKind }) {
             )}
           </div>
           {!run.startedAt && (
-            <p className="muted">{timed ? 'The clock starts with your first move.' : 'Take your time.'}</p>
+            <p className="text-sm text-muted-foreground">
+              {timed ? 'The clock starts with your first move.' : 'Take your time.'}
+            </p>
           )}
-          <p style={{ margin: '10px 0' }}>
+          <p className="my-2.5">
             <i className={`side${color === 'b' ? ' b' : ''}`} />
             {puzzle ? (
               <>
@@ -401,14 +390,14 @@ export default function RunView({ kind }: { kind: RunKind }) {
             ) : (
               'Loading…'
             )}
-            {puzzle && <span className="muted"> · rated {puzzle.rating}</span>}
+            {puzzle && <span className="text-xs text-muted-foreground"> · rated {puzzle.rating}</span>}
           </p>
           {cfg.combo && (
             <div className="pz-combo" aria-label={`Combo ${combo}`}>
               <div className="bar">
                 <i style={{ width: `${Math.min(100, (combo / nextAt) * 100)}%` }} />
               </div>
-              <span className="muted">
+              <span className="text-xs text-muted-foreground">
                 Combo <b>{combo}</b> · next bonus at {nextAt}
               </span>
             </div>
@@ -422,7 +411,7 @@ export default function RunView({ kind }: { kind: RunKind }) {
               ))}
             </div>
           )}
-          <div className="row" style={{ marginTop: 12 }}>
+          <div className="mt-3 flex flex-wrap items-center gap-2.5">
             {cfg.skips > 0 && (
               <Button
                 variant="outline"
@@ -441,8 +430,8 @@ export default function RunView({ kind }: { kind: RunKind }) {
               End run
             </Button>
           </div>
-        </section>
-        <section className="card">
+        </Card>
+        <Card>
           <h2>This run</h2>
           <div className="pz-runlist">
             {run.puzzles.length ? (
@@ -453,10 +442,10 @@ export default function RunView({ kind }: { kind: RunKind }) {
                 </span>
               ))
             ) : (
-              <span className="muted">Solved puzzles show up here.</span>
+              <span className="text-xs text-muted-foreground">Solved puzzles show up here.</span>
             )}
           </div>
-        </section>
+        </Card>
       </div>
     </div>
   );
@@ -467,13 +456,13 @@ function RecentRuns({
 }: {
   runs?: { id?: number; at: string; score: number; errors: number; highest: number }[];
 }) {
-  if (!runs) return <section className="card" />;
+  if (!runs) return <Card />;
   const recent = runs.slice(0, 8);
   return (
-    <section className="card">
+    <Card>
       <h2>Recent runs</h2>
       {!recent.length ? (
-        <p className="muted">No runs yet.</p>
+        <p className="text-sm text-muted-foreground">No runs yet.</p>
       ) : (
         <table>
           <thead>
@@ -503,6 +492,6 @@ function RecentRuns({
           </tbody>
         </table>
       )}
-    </section>
+    </Card>
   );
 }

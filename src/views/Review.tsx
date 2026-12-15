@@ -52,6 +52,8 @@ import { PLATFORM_LABEL } from '../ui/reviewQueue';
 import SummaryPanel from '../review/ui/SummaryPanel';
 import { soundForSan, useSounds } from '../review/ui/useSounds';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 import { Checkbox } from '@/components/ui/checkbox';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
@@ -484,14 +486,14 @@ export default function Review() {
     }
   }
 
-  if (game === undefined || (game && !t)) return <p className="muted">Loading…</p>;
+  if (game === undefined || (game && !t)) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (game === null || !t || !node) {
     return (
-      <div className="card empty">
-        <p className="muted">
+      <Card className="px-4 py-14 text-center">
+        <p className="text-sm text-muted-foreground">
           Game not found. <Link to="/games">Back to games</Link>
         </p>
-      </div>
+      </Card>
     );
   }
 
@@ -585,15 +587,15 @@ export default function Review() {
     const toMove = boardFen.split(' ')[1] === c;
     return (
       <div className="pbar">
-        <span className="row" style={{ gap: 8 }}>
+        <span className="flex flex-wrap items-center gap-2">
           <i className="sq" style={{ background: c === 'w' ? '#f4f4f4' : '#2b2b2b' }} />
           <strong>{names[c]}</strong>
-          <span className="muted">{(c === 'w' ? game.whiteElo : game.blackElo) ?? ''}</span>
+          <span className="text-xs text-muted-foreground">{(c === 'w' ? game.whiteElo : game.blackElo) ?? ''}</span>
           <span className="caps" title="Captured pieces">
             {caps.map((p, i) => (
               <span key={i}>{GLYPH[p]}</span>
             ))}
-            {adv > 0 && <span className="muted"> +{adv}</span>}
+            {adv > 0 && <span className="text-xs text-muted-foreground"> +{adv}</span>}
           </span>
         </span>
         {clk !== undefined && <span className={`clock${toMove ? ' on' : ''}`}>{formatClock(clk)}</span>}
@@ -663,7 +665,7 @@ export default function Review() {
           {playerBar(topColor)}
           <div className="boardwrap">
             {ui.evalBar && <EvalBar whiteWin={whiteWin} score={scoreNow} orientation={orientation} />}
-            <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="min-w-0 flex-1">
               <Board
                 fen={boardFen}
                 orientation={orientation}
@@ -689,7 +691,7 @@ export default function Review() {
             </div>
           </div>
           {playerBar(bottomColor)}
-          <div className="row controls">
+          <div className="controls flex flex-wrap items-center">
             <Button
               className="px-2.5 @max-[500px]:px-0"
               variant="outline"
@@ -852,29 +854,27 @@ export default function Review() {
 
         <div className="sidecol">
           {inBulk && (
-            <section className="card">
+            <Card>
               {bulkActive ? (
                 <>
-                  <p className="muted" style={{ margin: '0 0 6px' }}>
-                    Bulk review is analysing this game…
-                  </p>
-                  <progress value={bulkActive[0]} max={bulkActive[1]} style={{ width: '100%' }} />
-                  <p className="muted">
+                  <p className="m-0 mb-1.5 text-sm text-muted-foreground">Bulk review is analysing this game…</p>
+                  <progress value={bulkActive[0]} max={bulkActive[1]} className="w-full" />
+                  <p className="text-sm text-muted-foreground">
                     Position {bulkActive[0]} of {bulkActive[1]} · whole run {Math.round(bulkProgress(bulk) * 100)}%
                   </p>
                 </>
               ) : (
-                <p className="muted" style={{ margin: 0 }}>
+                <p className="m-0 text-sm text-muted-foreground">
                   Queued for bulk review (#{bulkPos + 1} of {bulk.queue.length}). The review appears here when it's
                   done.
                 </p>
               )}
-            </section>
+            </Card>
           )}
           {!inBulk && (askSetup || busy || outdated || notice || error) && (
-            <section className="card">
+            <Card>
               {review && stored && (
-                <p className="muted" style={{ margin: '0 0 6px' }}>
+                <p className="m-0 mb-1.5 text-sm text-muted-foreground">
                   Reviewed with {ENGINES[stored.engine as EngineId]?.label ?? stored.engine}, depth {stored.depth}
                   {' · '}
                   <Button variant="link" onClick={() => setShowSetup((s) => !s)} disabled={busy}>
@@ -883,7 +883,7 @@ export default function Review() {
                 </p>
               )}
               {outdated && !askSetup && (
-                <p className="muted">
+                <p className="text-sm text-muted-foreground">
                   This review was made by an older version and has short engine lines.{' '}
                   <Button variant="link" onClick={() => setShowSetup(true)}>
                     Re-run it
@@ -892,9 +892,9 @@ export default function Review() {
                 </p>
               )}
               {askSetup && (
-                <div style={{ display: 'grid', gap: 10, marginTop: review ? 8 : 0 }}>
+                <div className={cn('grid gap-2.5', review && 'mt-2')}>
                   {!review && (
-                    <p className="muted">
+                    <p className="text-sm text-muted-foreground">
                       Analyse this game with Stockfish 19, entirely on your device. Nothing is uploaded.
                     </p>
                   )}
@@ -914,7 +914,7 @@ export default function Review() {
                       ))}
                     </NativeSelect>
                   </label>
-                  <div className="row">
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <Button onClick={() => void start()} disabled={busy}>
                       {review ? 'Run review again' : 'Start review'}
                     </Button>
@@ -927,30 +927,22 @@ export default function Review() {
                 </div>
               )}
               {busy && (
-                <div style={{ marginTop: 8 }}>
+                <div className="mt-2">
                   <progress
                     value={status === 'loading' ? undefined : progress[0]}
                     max={progress[1]}
-                    style={{ width: '100%' }}
+                    className="w-full"
                   />
-                  <p className="muted">
+                  <p className="text-sm text-muted-foreground">
                     {status === 'loading'
                       ? 'Loading engine…'
                       : `Analysing position ${progress[0]} of ${progress[1]} (${pct}%)`}
                   </p>
                 </div>
               )}
-              {notice && (
-                <p className="muted" style={{ marginTop: 8 }}>
-                  {notice}
-                </p>
-              )}
-              {error && (
-                <p className="bad" style={{ marginTop: 8 }}>
-                  {error}
-                </p>
-              )}
-            </section>
+              {notice && <p className="mt-2 text-sm text-muted-foreground">{notice}</p>}
+              {error && <p className="mt-2 text-destructive">{error}</p>}
+            </Card>
           )}
 
           {retry && (
@@ -1017,12 +1009,12 @@ export default function Review() {
                 />
               </>
             ) : (
-              <section className="card">
-                <p className="muted">
+              <Card>
+                <p className="text-sm text-muted-foreground">
                   Run the review to see move classifications, best moves and lines. The engine and explorer tabs work
                   without it.
                 </p>
-              </section>
+              </Card>
             ))}
           {tab === 'analysis' && (
             <EnginePanel
@@ -1064,9 +1056,9 @@ export default function Review() {
             />
           )}
 
-          <section className="card movescard">
-            <div className="row" style={{ justifyContent: 'space-between' }}>
-              <h2 style={{ margin: 0 }}>Moves</h2>
+          <Card className="movescard">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <h2 className="m-0">Moves</h2>
               {!node.game && (
                 <Button variant="link" onClick={() => go(mainPly)}>
                   Back to game
@@ -1091,7 +1083,7 @@ export default function Review() {
                 if (text !== null) setTree(setComment(t, nid, text.trim()));
               }}
             />
-          </section>
+          </Card>
         </div>
       </div>
 

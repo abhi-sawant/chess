@@ -103,11 +103,11 @@ export default function BulkReviewStatus() {
           <b>
             {running ? `Bulk review · ${pct}%` : s.finished?.cancelled ? 'Bulk review stopped' : 'Bulk review finished'}
           </b>
-          <span className="muted">
+          <span className="text-muted-foreground">
             {s.done} of {s.total} done{s.queue.length ? ` · ${s.queue.length} waiting` : ''} · depth {s.depth}
             {eta && ` · ${eta} left`}
           </span>
-          {running && <progress value={pct} max={100} style={{ width: '100%' }} />}
+          {running && <progress value={pct} max={100} className="w-full" />}
           {activeIds.length > 0 && (
             <ul>
               {activeIds.map((id) => (
@@ -115,27 +115,25 @@ export default function BulkReviewStatus() {
                   <Link to={`/game/${id}/review`} onClick={() => setOpen(false)}>
                     {names[id] ?? 'Game'}
                   </Link>
-                  <span className="muted">{Math.round((s.active[id][0] / Math.max(1, s.active[id][1])) * 100)}%</span>
+                  <span className="text-muted-foreground">
+                    {Math.round((s.active[id][0] / Math.max(1, s.active[id][1])) * 100)}%
+                  </span>
                 </li>
               ))}
             </ul>
           )}
-          {s.notice && <span className="muted">{s.notice}</span>}
-          {s.error && <span className="bad">{s.error}</span>}
+          {s.notice && <span className="text-muted-foreground">{s.notice}</span>}
+          {s.error && <span className="text-destructive">{s.error}</span>}
           {s.failed.length > 0 && (
             <>
-              <span className="bad">{s.failed.length} failed</span>
+              <span className="text-destructive">{s.failed.length} failed</span>
               <ul>
                 {s.failed.map((f) => (
                   <li key={f.id}>
                     <Link to={`/game/${f.id}/review`} onClick={() => setOpen(false)}>
                       {names[f.id] ?? 'Game'}
                     </Link>
-                    <span
-                      className="muted"
-                      title={f.error}
-                      style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 160 }}
-                    >
+                    <span className="max-w-40 truncate text-muted-foreground" title={f.error}>
                       {f.error}
                     </span>
                   </li>
@@ -143,7 +141,7 @@ export default function BulkReviewStatus() {
               </ul>
             </>
           )}
-          <div className="row" style={{ justifyContent: 'flex-end' }}>
+          <div className="flex flex-wrap items-center justify-end gap-2.5">
             {running ? (
               <Button variant="outline" onClick={() => bulkReview().cancel()} disabled={s.status === 'cancelling'}>
                 Stop
