@@ -89,6 +89,8 @@ function material(fen: string) {
   return { captured, diff: sum(count.w) - sum(count.b) };
 }
 
+const CTL_BTN = 'h-9 min-w-10 px-2.5 @max-[500px]:min-w-0 @max-[500px]:flex-1 @max-[500px]:px-0';
+
 export default function Review() {
   const { id = '' } = useParams();
   const [search] = useSearchParams();
@@ -588,19 +590,28 @@ export default function Review() {
     const clk = clockAt(c);
     const toMove = boardFen.split(' ')[1] === c;
     return (
-      <div className="pbar">
+      <div className="flex items-center justify-between px-0.5 py-1.5">
         <span className="flex flex-wrap items-center gap-2">
           <i className="sq" style={{ background: c === 'w' ? '#f4f4f4' : '#2b2b2b' }} />
           <strong>{names[c]}</strong>
           <span className="text-xs text-muted-foreground">{(c === 'w' ? game.whiteElo : game.blackElo) ?? ''}</span>
-          <span className="caps" title="Captured pieces">
+          <span className="text-base tracking-[-2px] text-muted-foreground" title="Captured pieces">
             {caps.map((p, i) => (
               <span key={i}>{GLYPH[p]}</span>
             ))}
             {adv > 0 && <span className="text-xs text-muted-foreground"> +{adv}</span>}
           </span>
         </span>
-        {clk !== undefined && <span className={`clock${toMove ? ' on' : ''}`}>{formatClock(clk)}</span>}
+        {clk !== undefined && (
+          <span
+            className={cn(
+              'rounded-md border border-border bg-muted px-2.5 py-0.5 font-semibold tabular-nums',
+              toMove && 'border-foreground bg-foreground text-background',
+            )}
+          >
+            {formatClock(clk)}
+          </span>
+        )}
       </div>
     );
   };
@@ -632,8 +643,8 @@ export default function Review() {
     <>
       <div className="flex flex-wrap items-end gap-4">
         <div>
-          <div className="gamehead">
-            <h1 className="players">
+          <div className="flex flex-wrap items-center gap-3.5">
+            <h1 className="text-xl font-bold tracking-tight">
               {game.white} vs {game.black}
             </h1>
             {game.myResult && (
@@ -693,9 +704,9 @@ export default function Review() {
             </div>
           </div>
           {playerBar(bottomColor)}
-          <div className="controls flex flex-wrap items-center">
+          <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 @max-[500px]:flex-nowrap @max-[500px]:gap-1">
             <Button
-              className="px-2.5 @max-[500px]:px-0"
+              className={CTL_BTN}
               variant="outline"
               onClick={() => select(ROOT)}
               disabled={!!retry || node.id === ROOT}
@@ -705,7 +716,7 @@ export default function Review() {
               <Icon name="first" />
             </Button>
             <Button
-              className="px-2.5 @max-[500px]:px-0"
+              className={CTL_BTN}
               variant="outline"
               onClick={() => node.parent && select(node.parent)}
               disabled={!!retry || !node.parent}
@@ -715,7 +726,7 @@ export default function Review() {
               <Icon name="prev" />
             </Button>
             <Button
-              className="px-2.5 @max-[500px]:px-0"
+              className={CTL_BTN}
               variant={autoplay ? 'default' : 'outline'}
               onClick={() => setAutoplay((v) => !v)}
               disabled={!!retry}
@@ -725,7 +736,7 @@ export default function Review() {
               <Icon name={autoplay ? 'pause' : 'play'} />
             </Button>
             <Button
-              className="px-2.5 @max-[500px]:px-0"
+              className={CTL_BTN}
               variant="outline"
               onClick={() => node.children[0] && select(node.children[0])}
               disabled={!!retry || !node.children[0]}
@@ -735,7 +746,7 @@ export default function Review() {
               <Icon name="next" />
             </Button>
             <Button
-              className="px-2.5 @max-[500px]:px-0"
+              className={CTL_BTN}
               variant="outline"
               onClick={() => select(lineEnd(t, node.id))}
               disabled={!!retry || !node.children[0]}
@@ -745,7 +756,7 @@ export default function Review() {
               <Icon name="last" />
             </Button>
             <Button
-              className="px-2.5 @max-[500px]:px-0"
+              className={CTL_BTN}
               variant="outline"
               onClick={() => setFlipped((v) => !v)}
               aria-label="Flip board"
@@ -754,21 +765,25 @@ export default function Review() {
               <Icon name="flip" />
             </Button>
             <Button
-              className="px-2.5 @max-[500px]:px-0"
+              className={CTL_BTN}
               variant={liveOn ? 'default' : 'outline'}
               onClick={() => setLiveOn((v) => !v)}
               title="Live engine (L)"
               aria-label="Live engine"
             >
               <Icon name="cpu" />
-              <span className="ctl-lbl">Engine</span>
+              <span className="@max-[500px]:hidden">Engine</span>
             </Button>
-            <details className="boardopts">
-              <summary aria-label="Board options" title="Board options">
+            <details className="relative @max-[500px]:min-w-0 @max-[500px]:flex-1">
+              <summary
+                aria-label="Board options"
+                title="Board options"
+                className="flex h-9 cursor-pointer list-none items-center rounded-lg border border-border bg-card px-3 font-medium @max-[500px]:min-w-0 @max-[500px]:justify-center @max-[500px]:px-0 [&::-webkit-details-marker]:hidden"
+              >
                 <Icon name="sliders" />
-                <span className="ctl-lbl">&nbsp;Options</span>
+                <span className="@max-[500px]:hidden">&nbsp;Options</span>
               </summary>
-              <div className="opts">
+              <div className="absolute right-0 bottom-[115%] z-5 grid min-w-57.5 gap-2 rounded-xl border border-border bg-card p-3 text-xs shadow-pop">
                 <label>
                   <Checkbox checked={ui.arrows} onCheckedChange={(v) => setUi({ arrows: v === true })} /> Best-move
                   arrows
@@ -798,7 +813,7 @@ export default function Review() {
                   </NativeSelect>
                 </label>
                 {Object.values(shapes).some((s) => s.length) && (
-                  <Button className="px-2.5 @max-[500px]:px-0" variant="link" onClick={() => setShapes({})}>
+                  <Button variant="link" onClick={() => setShapes({})}>
                     Clear all drawings
                   </Button>
                 )}
@@ -806,8 +821,8 @@ export default function Review() {
             </details>
           </div>
           {(review || clocks) && (
-            <div className="boardgraphs">
-              <div className="head">
+            <div className={cn('mt-3.5 border-t border-border pt-3', retry && 'max-[760px]:hidden')}>
+              <div className="mb-2 flex items-center justify-between gap-2">
                 {review && clocks ? (
                   <Tabs value={graph} onValueChange={(v) => setGraph(v as typeof graph)} className="block gap-0">
                     <TabsList small aria-label="Game graph">
@@ -816,7 +831,7 @@ export default function Review() {
                     </TabsList>
                   </Tabs>
                 ) : (
-                  <h2>{review ? 'Evaluation' : 'Move times'}</h2>
+                  <h2 className="m-0 text-sm">{review ? 'Evaluation' : 'Move times'}</h2>
                 )}
               </div>
               {review && (graph === 'eval' || !clocks) ? (
@@ -889,7 +904,7 @@ export default function Review() {
                     </p>
                   )}
                   <EnginePicker value={prefs.engine} onChange={setEngine} disabled={busy} />
-                  <label className="row">
+                  <label className="flex flex-nowrap items-start gap-2.5">
                     Depth
                     <NativeSelect
                       value={prefs.depth}

@@ -21,7 +21,7 @@ const KEYS: [string, string][] = [
 
 export default function ShortcutHelp({ onClose }: { onClose: () => void }) {
   return (
-    <div className="modal" onClick={onClose}>
+    <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/45 p-4" onClick={onClose}>
       <Card className="w-full max-w-115" onClick={(e) => e.stopPropagation()}>
         <div className="flex flex-wrap items-center gap-2.5 justify-between">
           <h2 className="m-0">Keyboard shortcuts</h2>

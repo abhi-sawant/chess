@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { cn } from '@/lib/utils';
 import { MiniBoard } from '../Board';
 import { moveLabel, type LineMove } from '../lines';
 
@@ -18,14 +19,17 @@ export default function LineView({ moves, orientation, onPick, active, max = 40 
   const shown = moves.slice(0, max);
   const h = hover !== null ? shown[hover.i] : undefined;
   return (
-    <span className="line" onMouseLeave={() => setHover(null)}>
+    <span className="text-sm" onMouseLeave={() => setHover(null)}>
       {shown.map((m, i) => (
         <span key={i}>
           {moveLabel(m, i === 0) && (
-            <span className="text-xs text-muted-foreground lnum">{moveLabel(m, i === 0).trim()}</span>
+            <span className="mr-0.5 text-xs text-muted-foreground">{moveLabel(m, i === 0).trim()}</span>
           )}
           <button
-            className={`lmv${active === i ? ' active' : ''}`}
+            className={cn(
+              'inline cursor-pointer rounded-sm border border-transparent bg-transparent px-1 py-0 font-medium text-foreground hover:border-primary hover:bg-card',
+              active === i && 'border-primary bg-card',
+            )}
             onClick={() => onPick(i)}
             onMouseEnter={(e) => {
               const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -39,7 +43,7 @@ export default function LineView({ moves, orientation, onPick, active, max = 40 
       {moves.length > max && <span className="text-xs text-muted-foreground">…</span>}
       {h && hover && (
         <span
-          className="preview"
+          className="pointer-events-none fixed z-20 w-40 rounded-sm shadow-pop"
           style={{ left: Math.min(window.innerWidth - 170, Math.max(4, hover.x - 80)), top: hover.y + 6 }}
         >
           <MiniBoard

@@ -1,5 +1,6 @@
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { useState } from 'react';
 
 interface Props {
@@ -59,7 +60,13 @@ export default function ExportMenu({ fen, buildPgn, fileName, gameUrl }: Props) 
           </Button>
         )}
       </div>
-      <input className="fenbox" readOnly value={fen} onFocus={(e) => e.currentTarget.select()} aria-label="FEN" />
+      <Input
+        className="mt-2.5 w-full font-mono text-xs"
+        readOnly
+        value={fen}
+        onFocus={(e) => e.currentTarget.select()}
+        aria-label="FEN"
+      />
       {msg && <p className="mt-1.5 text-sm text-muted-foreground">{msg}</p>}
     </Card>
   );

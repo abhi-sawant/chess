@@ -25,18 +25,20 @@ interface Props {
 
 const LABEL: Record<ExplorerSource, string> = { mine: 'My games', masters: 'Masters', lichess: 'Lichess' };
 
+const SEG = 'flex items-center justify-center overflow-hidden';
+
 function Bar({ w, d, b }: { w: number; d: number; b: number }) {
   const t = Math.max(1, w + d + b);
   const pct = (x: number) => (x / t) * 100;
   return (
-    <span className="wdl">
-      <span style={{ width: `${pct(w)}%`, background: '#f4f4f4', color: '#333' }}>
+    <span className="flex h-4.5 overflow-hidden rounded-sm border border-border text-[10px] font-bold">
+      <span className={`${SEG} bg-neutral-100 text-neutral-700`} style={{ width: `${pct(w)}%` }}>
         {pct(w) >= 12 ? `${Math.round(pct(w))}%` : ''}
       </span>
-      <span style={{ width: `${pct(d)}%`, background: '#a8a69f', color: '#fff' }}>
+      <span className={`${SEG} bg-neutral-400 text-white`} style={{ width: `${pct(d)}%` }}>
         {pct(d) >= 12 ? `${Math.round(pct(d))}%` : ''}
       </span>
-      <span style={{ width: `${pct(b)}%`, background: '#2b2b2b', color: '#eee' }}>
+      <span className={`${SEG} bg-neutral-800 text-neutral-200`} style={{ width: `${pct(b)}%` }}>
         {pct(b) >= 12 ? `${Math.round(pct(b))}%` : ''}
       </span>
     </span>
@@ -104,7 +106,7 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
         </p>
       )}
       {source === 'mine' && myColor && (
-        <label className="row mt-1 text-xs text-muted-foreground">
+        <label className="mt-1 flex items-start gap-2.5 text-xs text-muted-foreground">
           <Checkbox checked={mineOnly} onCheckedChange={(v) => setMineOnly(v === true)} /> Only games where I played{' '}
           {myColor}
         </label>
@@ -126,7 +128,7 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
         (data.moves.length === 0 ? (
           <p className="mt-1.5 text-sm text-muted-foreground">No games reached this position.</p>
         ) : (
-          <table className="explorer">
+          <table>
             <thead>
               <tr>
                 <th>Move</th>
@@ -138,7 +140,7 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
               {data.moves.map((m) => {
                 const n = m.white + m.draws + m.black;
                 return (
-                  <tr key={m.san} onClick={() => play(m.san)} className="clickrow">
+                  <tr key={m.san} onClick={() => play(m.san)} className="cursor-pointer hover:*:bg-muted">
                     <td>
                       <strong>{m.san}</strong>
                     </td>
@@ -150,7 +152,7 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
                         ''
                       )}
                     </td>
-                    <td>
+                    <td className="w-1/2">
                       <Bar w={m.white} d={m.draws} b={m.black} />
                     </td>
                   </tr>
@@ -159,7 +161,7 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
               <tr className="text-xs text-muted-foreground">
                 <td>Σ</td>
                 <td>{(data.white + data.draws + data.black).toLocaleString()}</td>
-                <td>
+                <td className="w-1/2">
                   <Bar w={data.white} d={data.draws} b={data.black} />
                 </td>
               </tr>

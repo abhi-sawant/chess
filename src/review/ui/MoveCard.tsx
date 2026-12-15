@@ -1,6 +1,7 @@
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { useMemo, useState } from 'react';
 import { CLS_STYLE } from '../clsStyle';
 import { explainMove } from '../explain';
@@ -29,11 +30,32 @@ interface Props {
   onGo: (ply: number) => void;
 }
 
+const DOT =
+  'inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-0.75 align-middle text-xs font-extrabold text-white';
+
 export function ClsDot({ cls }: { cls: Cls }) {
   const s = CLS_STYLE[cls];
   return (
-    <span className="cls-dot" style={{ background: s.color }} title={CLS_LABEL[cls]}>
+    <span className={DOT} style={{ background: s.color }} title={CLS_LABEL[cls]}>
       {s.glyph}
+    </span>
+  );
+}
+
+/** The white-/black-advantage evaluation chip next to an engine line. */
+export function EvalChip({ score, className }: { score: { cp?: number; mate?: number }; className?: string }) {
+  const white = (score.mate ?? score.cp ?? 0) >= 0;
+  return (
+    <span
+      className={cn(
+        'min-w-13 shrink-0 rounded-sm border px-1.5 py-px text-center text-xs font-bold tabular-nums',
+        white
+          ? 'border-neutral-300 bg-neutral-100 text-neutral-900'
+          : 'border-neutral-900 bg-neutral-900 text-neutral-100',
+        className,
+      )}
+    >
+      {formatScore(score)}
     </span>
   );
 }
@@ -81,7 +103,7 @@ export default function MoveCard({
   if (!node.game) {
     return (
       <Card>
-        <p className="move-explain">
+        <p className="text-base">
           <strong>Exploring a variation</strong>
         </p>
         <p className="text-sm text-muted-foreground">
@@ -111,14 +133,16 @@ export default function MoveCard({
   const parentId = gameNodeId(m.ply - 1);
 
   return (
-    <Card className="movecard">
-      <p className="move-explain">
+    <Card>
+      <p className="text-base">
         <ClsDot cls={m.cls} /> <strong>{moveName}</strong> is {article(CLS_LABEL[m.cls])} move
         <span className="text-xs text-muted-foreground"> · {formatScore(m.scoreAfter)}</span>
       </p>
-      <ul className="coach">
+      <ul className="my-1.5 pl-4.5">
         {data.explain.map((t, i) => (
-          <li key={i}>{t}</li>
+          <li key={i} className="my-0.75">
+            {t}
+          </li>
         ))}
       </ul>
       {ERRORS.has(m.cls) && (
@@ -128,10 +152,10 @@ export default function MoveCard({
       )}
 
       {notBest && (
-        <div className="bestline">
+        <div className="mt-3 rounded-xl border border-border bg-muted px-3 py-2.5">
           <div className="flex flex-wrap items-center gap-2.5 justify-between">
             <span>
-              <span className="cls-dot" style={{ background: CLS_STYLE.best.color }}>
+              <span className={DOT} style={{ background: CLS_STYLE.best.color }}>
                 ★
               </span>{' '}
               Best was <strong>{data.best[0].san}</strong>
@@ -154,7 +178,7 @@ export default function MoveCard({
               </Button>
             </span>
           </div>
-          <div className="lineblock">
+          <div className="mt-1.5 leading-[1.9]">
             <LineView
               moves={data.best}
               orientation={orientation}
@@ -165,7 +189,7 @@ export default function MoveCard({
       )}
 
       {data.after.length > 0 && (
-        <div className="bestline">
+        <div className="mt-3 rounded-xl border border-border bg-muted px-3 py-2.5">
           <div className="flex flex-wrap items-center gap-2.5 justify-between">
             <span className="text-xs text-muted-foreground">
               {notBest ? `After ${m.san}, the engine expects` : 'Engine continuation'}
@@ -174,7 +198,7 @@ export default function MoveCard({
               ▶ Play line
             </Button>
           </div>
-          <div className="lineblock">
+          <div className="mt-1.5 leading-[1.9]">
             <LineView
               moves={data.after}
               orientation={orientation}
@@ -190,12 +214,10 @@ export default function MoveCard({
             {showAlts ? 'Hide' : 'Show'} top engine lines ({data.alts.length})
           </Button>
           {showAlts && (
-            <div className="alts">
+            <div className="mt-1.5 grid gap-1">
               {data.alts.map((a, k) => (
-                <div key={k} className="altrow">
-                  <span className={`evalchip ${(a.score.mate ?? a.score.cp ?? 0) >= 0 ? 'w' : 'b'}`}>
-                    {formatScore(a.score)}
-                  </span>
+                <div key={k} className="flex items-baseline gap-2 border-t border-border py-1.25">
+                  <EvalChip score={a.score} />
                   <LineView
                     moves={a.line}
                     max={14}

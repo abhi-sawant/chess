@@ -9,6 +9,8 @@ import { pvToSan } from '../lines';
 import type { LiveState } from '../useLiveEngine';
 import { formatScore } from '../winProbability';
 import LineView from './LineView';
+import { EvalChip } from './MoveCard';
+import { cn } from '@/lib/utils';
 
 interface Props {
   live: LiveState;
@@ -109,9 +111,11 @@ export default function EnginePanel({
   return (
     <Card>
       <div className="flex flex-wrap items-center gap-2.5 justify-between">
-        <label className="row switch">
+        <label className="flex items-start gap-1.5">
           <Checkbox checked={enabled} onCheckedChange={() => onToggle()} /> <strong>Stockfish</strong>
-          {enabled && top && <span className="big evalnow">{formatScore(top)}</span>}
+          {enabled && top && (
+            <span className="ml-2 text-xl leading-tight font-bold tracking-tight">{formatScore(top)}</span>
+          )}
         </label>
         {enabled && (
           <span className="flex flex-wrap items-center gap-1.5">
@@ -148,10 +152,10 @@ export default function EnginePanel({
       )}
       {live.notice && enabled && <p className="text-sm text-muted-foreground">{live.notice}</p>}
       {enabled && (
-        <div className="alts">
+        <div className="mt-1.5 grid gap-1">
           {lines.map(({ l, moves }) => (
-            <div key={l.multipv} className={`altrow${threat ? ' threat' : ''}`}>
-              <span className={`evalchip ${(l.mate ?? l.cp ?? 0) >= 0 ? 'w' : 'b'}`}>{formatScore(l)}</span>
+            <div key={l.multipv} className="flex items-baseline gap-2 border-t border-border py-1.25">
+              <EvalChip score={l} className={cn(threat && 'outline-2 outline-destructive')} />
               <LineView
                 moves={moves}
                 max={14}
@@ -193,13 +197,18 @@ export default function EnginePanel({
                   <span className="text-xs text-muted-foreground"> · DTZ {Math.abs(tb.data.dtz)}</span>
                 )}
               </p>
-              <div className="tbmoves">
+              <div className="mt-1.5 grid gap-1">
                 {tb.data.moves.slice(0, 12).map((mv) => {
                   const cat = FLIP[mv.category];
                   return (
-                    <button
+                    <Button
                       key={mv.uci}
-                      className={`tbmove ${cat.includes('win') ? 'good' : cat.includes('loss') ? 'bad' : ''}`}
+                      variant="outline"
+                      className={cn(
+                        'justify-between text-left',
+                        cat.includes('win') && 'shadow-[inset_3px_0_0_var(--ok)]',
+                        !cat.includes('win') && cat.includes('loss') && 'shadow-[inset_3px_0_0_var(--bad)]',
+                      )}
                       onClick={() => playSan(mv.san)}
                     >
                       <strong>{mv.san}</strong>{' '}
@@ -211,7 +220,7 @@ export default function EnginePanel({
                             ? ` · DTZ ${Math.abs(mv.dtz)}`
                             : ''}
                       </span>
-                    </button>
+                    </Button>
                   );
                 })}
               </div>

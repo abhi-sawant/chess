@@ -150,94 +150,6 @@ p {
 }
 
 /* ---------- shell ---------- */
-.shell {
-  display: grid;
-  grid-template-columns: 236px minmax(0, 1fr);
-  gap: 24px;
-  padding: 16px 28px 40px 16px;
-  max-width: 1680px;
-  margin: 0 auto;
-}
-.sidebar {
-  position: sticky;
-  top: 16px;
-  height: calc(100vh - 32px);
-  min-height: 520px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  box-shadow: var(--shadow);
-  padding: 18px 12px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  overflow-y: auto;
-}
-.sidebar .nav {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 6px 8px;
-  border-radius: 12px;
-  color: var(--fg2);
-  text-decoration: none;
-  font-weight: 500;
-  transition: background-color 0.15s;
-}
-.sidebar .nav:hover {
-  background: var(--sunken);
-}
-.sidebar button.nav {
-  width: 100%;
-  border: 0;
-  background: none;
-  justify-content: flex-start;
-  font-size: inherit;
-  line-height: inherit;
-}
-.tile {
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  display: grid;
-  place-items: center;
-  background: var(--sunken);
-  color: var(--muted);
-  flex: none;
-  transition:
-    background-color 0.15s,
-    color 0.15s;
-}
-.sidebar a.nav.active {
-  color: var(--fg);
-  font-weight: 600;
-  background: var(--panel);
-  box-shadow: 0 4px 14px rgba(17, 24, 22, 0.08);
-}
-:root[data-theme='dark'] .sidebar a.nav.active {
-  background: var(--sunken);
-  box-shadow: none;
-}
-.sidebar a.nav.active .tile {
-  background: var(--accent);
-  color: var(--onaccent);
-}
-.nav .n {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--muted);
-  font-weight: 500;
-}
-.nav .badge {
-  margin-left: auto;
-  font-size: 11px;
-  font-weight: 700;
-  background: var(--bad);
-  color: #fff;
-  border-radius: 999px;
-  padding: 0 7px;
-  line-height: 18px;
-}
 
 .main {
   min-width: 0;
@@ -245,65 +157,8 @@ p {
   flex-direction: column;
   gap: 20px;
 }
-.topbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 48px;
-}
-.search {
-  margin-left: auto;
-  position: relative;
-  display: flex;
-  align-items: center;
-  width: 320px;
-}
-.search > .ico {
-  position: absolute;
-  left: 12px;
-  color: var(--muted);
-  pointer-events: none;
-}
-.search input {
-  width: 100%;
-  height: 40px;
-  padding: 0 56px 0 36px;
-  border-radius: 12px;
-}
-.search kbd {
-  position: absolute;
-  right: 10px;
-}
 
 @media (max-width: 960px) {
-  .shell {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 10px 12px 32px;
-    gap: 14px;
-  }
-  .sidebar {
-    position: fixed;
-    z-index: 50;
-    top: calc(10px + env(safe-area-inset-top));
-    left: calc(10px + env(safe-area-inset-left));
-    bottom: calc(10px + env(safe-area-inset-bottom));
-    height: auto;
-    width: 260px;
-    transform: translateX(-110%);
-    transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
-    box-shadow: var(--shadow-pop);
-  }
-  .sidebar.open {
-    transform: none;
-  }
-  .search {
-    width: auto;
-    flex: 1;
-    min-width: 0;
-  }
-  .search kbd {
-    display: none;
-  }
   .hide-sm {
     display: none !important;
   }
@@ -1090,9 +945,6 @@ a.ev:hover b {
     grid-template-columns: minmax(0, 1fr);
   }
   /* while retrying a mistake the prompt sits right under the board, not below the graphs */
-  .review.retrying .boardgraphs {
-    display: none;
-  }
 }
 .boardcol {
   min-width: 0;
@@ -1145,9 +997,6 @@ a.ev:hover b {
   container-type: inline-size;
 }
 @container (max-width: 500px) {
-  .controls .ctl-lbl {
-    display: none;
-  }
   /* one row, so the options menu stays anchored to the right edge of the board */
   .controls {
     flex-wrap: nowrap;
@@ -1156,8 +1005,7 @@ a.ev:hover b {
     flex: 1 1 0;
     min-width: 0;
   }
-  .boardcol .controls button,
-  .boardcol .boardopts summary {
+  .boardcol .controls button {
     min-width: 0;
     padding: 0;
     justify-content: center;
@@ -1166,106 +1014,7 @@ a.ev:hover b {
     gap: 4px;
   }
 }
-.boardgraphs {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-}
-.boardgraphs .head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-.boardgraphs .head h2 {
-  margin: 0;
-  font-size: 14px;
-}
 /* compact game summary */
-.sumplayers {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-.sumplayer {
-  min-width: 0;
-}
-.sumplayer .who {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  min-width: 0;
-}
-.sumplayer .who span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sumplayer .accnum {
-  font-size: 30px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.1;
-  margin-top: 4px;
-  font-variant-numeric: tabular-nums;
-}
-.sumplayer .meta {
-  font-size: 12px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.sumplayer .meta b {
-  color: var(--fg);
-  font-weight: 600;
-}
-.sumphases {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
-  margin-top: 10px;
-  font-size: 12px;
-}
-.sumphases .lbl {
-  display: block;
-  color: var(--muted);
-  font-size: 11px;
-}
-.sumcounts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 20px;
-  margin-top: 14px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-}
-.crow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 30px 30px;
-  align-items: center;
-  min-height: 28px;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-.crow > :not(:first-child) {
-  justify-self: center;
-}
-.crow .cname {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-}
-.crow.chead {
-  min-height: 20px;
-}
-.crow .countbtn {
-  font-size: 14px;
-}
 .boardwrap {
   display: flex;
   gap: 8px;
@@ -1286,12 +1035,6 @@ a.ev:hover b {
   text-align: center;
   font-size: 10px;
   font-weight: 700;
-}
-.pbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 6px 2px;
 }
 .cls-dot {
   display: inline-flex;
@@ -1314,9 +1057,6 @@ a.ev:hover b {
 .acc {
   flex: 1;
   min-width: 120px;
-}
-.move-explain {
-  font-size: 16px;
 }
 .movelist {
   max-height: 440px;
@@ -1378,39 +1118,6 @@ a.ev:hover b {
   height: 36px;
   padding: 0 10px;
 }
-.boardopts {
-  position: relative;
-}
-.boardopts summary {
-  cursor: pointer;
-  list-style: none;
-  border: 1px solid var(--line);
-  border-radius: var(--r-ctl);
-  padding: 0 12px;
-  height: 36px;
-  display: flex;
-  align-items: center;
-  background: var(--panel);
-  font-weight: 500;
-}
-.boardopts summary::-webkit-details-marker {
-  display: none;
-}
-.boardopts .opts {
-  position: absolute;
-  right: 0;
-  bottom: 115%;
-  z-index: 5;
-  display: grid;
-  gap: 8px;
-  min-width: 230px;
-  padding: 12px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: var(--shadow-pop);
-  font-size: 13px;
-}
 .caps {
   font-size: 15px;
   letter-spacing: -2px;
@@ -1429,127 +1136,9 @@ a.ev:hover b {
   color: var(--bg);
   border-color: var(--fg);
 }
-.coach {
-  margin: 6px 0;
-  padding-left: 18px;
-}
-.coach li {
-  margin: 3px 0;
-}
-.bestline {
-  margin-top: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--sunken);
-}
-.lineblock {
-  margin-top: 6px;
-  line-height: 1.9;
-}
-.line {
-  font-size: 14px;
-}
-.lnum {
-  margin-right: 2px;
-  font-size: 12px;
-}
-.lmv {
-  background: none;
-  border: 1px solid transparent;
-  padding: 0 4px;
-  border-radius: 6px;
-  font-weight: 500;
-  display: inline;
-}
-.lmv:hover:not(:disabled),
-.lmv.active {
-  border-color: var(--accent);
-  background: var(--panel);
-}
-.preview {
-  position: fixed;
-  z-index: 20;
-  width: 160px;
-  pointer-events: none;
-  box-shadow: var(--shadow-pop);
-  border-radius: 6px;
-}
-.alts {
-  display: grid;
-  gap: 4px;
-  margin-top: 6px;
-}
-.altrow {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  padding: 5px 0;
-  border-top: 1px solid var(--line);
-}
-.altrow.threat .evalchip {
-  outline: 2px solid var(--bad);
-}
-.evalchip {
-  flex-shrink: 0;
-  min-width: 52px;
-  text-align: center;
-  font-size: 12px;
-  font-weight: 700;
-  padding: 1px 6px;
-  border-radius: 6px;
-  font-variant-numeric: tabular-nums;
-}
-.evalchip.w {
-  background: #f4f5f3;
-  color: #1b1f1d;
-  border: 1px solid #d5dad6;
-}
-.evalchip.b {
-  background: #1b1f1d;
-  color: #eef1ef;
-  border: 1px solid #1b1f1d;
-}
 .evalnow {
   font-size: 20px;
   margin: 0 0 0 8px;
-}
-.switch {
-  gap: 6px;
-}
-.tbmoves {
-  display: grid;
-  gap: 4px;
-  margin-top: 6px;
-}
-.tbmove {
-  display: flex;
-  justify-content: space-between;
-  text-align: left;
-}
-.tbmove.good {
-  box-shadow: inset 3px 0 0 var(--ok);
-}
-.tbmove.bad {
-  box-shadow: inset 3px 0 0 var(--bad);
-}
-.wdl {
-  display: flex;
-  height: 18px;
-  border-radius: 6px;
-  overflow: hidden;
-  font-size: 10px;
-  font-weight: 700;
-  border: 1px solid var(--line);
-}
-.wdl span {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-}
-table.explorer td:last-child {
-  width: 50%;
 }
 .summary td,
 .summary th {
@@ -1561,10 +1150,6 @@ table.explorer td:last-child {
 }
 .summary .big {
   font-size: 24px;
-}
-.countbtn {
-  font-weight: 700;
-  font-size: 15px;
 }
 .vblock {
   padding: 4px 8px 6px 36px;
@@ -1617,69 +1202,6 @@ table.explorer td:last-child {
   border: none;
   justify-content: flex-start;
 }
-.retry {
-  border-color: var(--accent);
-  box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent),
-    var(--shadow);
-}
-.retrydots {
-  display: flex;
-  gap: 5px;
-  flex-wrap: wrap;
-  margin-top: 8px;
-}
-.rdot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--line);
-}
-.rdot.solved {
-  background: var(--ok);
-}
-.rdot.failed {
-  background: var(--bad);
-}
-.rdot.skipped {
-  background: var(--draw);
-}
-.rdot.cur {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-.fenbox {
-  width: 100%;
-  margin-top: 10px;
-  font-family: ui-monospace, Menlo, monospace;
-  font-size: 12px;
-}
-.modal {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.45);
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-}
-.gamehead {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-.gamehead .players {
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-.gamehead .meta {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
 
 /* settings rows stack their control under the text so labels keep their width */
 label.row {
@@ -1707,70 +1229,6 @@ label.row input[type='checkbox'] {
 }
 
 /* summary comparison table: used instead of the two player blocks in a narrow column */
-.sumcompare {
-  display: none;
-}
-.sumcompare .srow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 96px 96px;
-  align-items: center;
-  min-height: 34px;
-  font-size: 14px;
-  border-top: 1px solid var(--line);
-}
-.sumcompare .srow > :not(:first-child) {
-  justify-self: center;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-.sumcompare .slbl {
-  color: var(--fg2);
-  font-size: 13px;
-}
-.sumcompare .shead {
-  border-top: 0;
-  min-height: 28px;
-}
-.sumcompare .shead .who {
-  justify-content: center;
-  flex-wrap: nowrap;
-  gap: 6px;
-  min-width: 0;
-  max-width: 100%;
-  font-size: 13px;
-}
-.sumcompare .shead .who span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-}
-.sumcompare .shead .who .sq {
-  flex: none;
-}
-.sumcompare .sacc {
-  border-top: 0;
-  min-height: 52px;
-}
-.sumcompare .sacc b {
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1;
-}
-.sumcompare .cname {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.sumcompare .countbtn {
-  min-width: 44px;
-  min-height: 34px;
-  justify-content: center;
-}
-.sumcompare .ssep {
-  height: 10px;
-}
 
 /* review panels in a narrow column (phones, and tablets where the side column is ~300px): keep numbers whole instead of clipping them */
 @media (max-width: 640px), (min-width: 761px) and (max-width: 1100px) {
@@ -1786,37 +1244,6 @@ label.row input[type='checkbox'] {
   .mrow .mtime {
     display: none;
   }
-  .sumplayers {
-    gap: 12px;
-  }
-  .sumplayers,
-  .sumcounts {
-    display: none;
-  }
-  .sumcompare {
-    display: block;
-  }
-  .sumphases {
-    grid-template-columns: repeat(3, auto);
-    justify-content: space-between;
-    gap: 6px;
-  }
-  .sumphases > * {
-    white-space: nowrap;
-  }
-  .sumphases .lbl {
-    font-size: 10.5px;
-  }
-  .sumcounts {
-    column-gap: 14px;
-  }
-  .crow {
-    grid-template-columns: minmax(0, 1fr) 24px 24px;
-    font-size: 12.5px;
-  }
-  .crow .cname {
-    gap: 5px;
-  }
   .mrow .msc {
     display: none;
   }
@@ -1824,20 +1251,6 @@ label.row input[type='checkbox'] {
 @media (min-width: 421px) and (max-width: 640px) {
   .mrow .msc {
     display: inline;
-  }
-}
-@media (min-width: 761px) and (max-width: 1100px) {
-  .sumplayers {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
-  }
-  .sumplayer + .sumplayer {
-    padding-top: 14px;
-    border-top: 1px solid var(--line);
-  }
-  .sumcounts {
-    grid-template-columns: minmax(0, 1fr);
-    column-gap: 0;
   }
 }
 

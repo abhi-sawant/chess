@@ -28,6 +28,7 @@ import { NotInstalled } from './common';
 
 const RED = '#c4493b';
 const GREEN = '#2f8f5b';
+const CTL_BTN = 'h-9 min-w-10 px-2.5 @max-[500px]:min-w-0 @max-[500px]:flex-1 @max-[500px]:px-0';
 
 interface Props {
   angle: Angle;
@@ -251,9 +252,9 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
           arrows={arrows}
         />
         {finished && line.length > 0 && (
-          <div className="controls flex flex-wrap items-center">
+          <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 @max-[500px]:flex-nowrap @max-[500px]:gap-1">
             <Button
-              className="px-2.5 @max-[500px]:px-0"
+              className={CTL_BTN}
               variant="outline"
               onClick={() => setViewIdx(0)}
               disabled={viewIdx <= 0}
@@ -262,7 +263,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
               <Icon name="first" />
             </Button>
             <Button
-              className="px-2.5 @max-[500px]:px-0"
+              className={CTL_BTN}
               variant="outline"
               onClick={() => setViewIdx((i) => Math.max(0, i - 1))}
               disabled={viewIdx <= 0}
@@ -271,7 +272,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
               <Icon name="prev" />
             </Button>
             <Button
-              className="px-2.5 @max-[500px]:px-0"
+              className={CTL_BTN}
               variant="outline"
               onClick={() => setViewIdx((i) => Math.min(line.length - 1, i + 1))}
               disabled={viewIdx >= line.length - 1}
@@ -280,7 +281,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
               <Icon name="next" />
             </Button>
             <Button
-              className="px-2.5 @max-[500px]:px-0"
+              className={CTL_BTN}
               variant="outline"
               onClick={() => setViewIdx(line.length - 1)}
               disabled={viewIdx >= line.length - 1}
@@ -332,10 +333,14 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                   {fixed ? 'More puzzles' : 'Next puzzle'}
                   <Icon name="next" />
                 </Button>
-                <button className={engineOn ? 'on' : ''} onClick={() => setEngineOn((v) => !v)}>
+                <Button
+                  variant="outline"
+                  className={engineOn ? 'border-primary bg-accent text-primary' : undefined}
+                  onClick={() => setEngineOn((v) => !v)}
+                >
                   <Icon name="cpu" />
                   {engineOn ? 'Hide engine' : 'Engine'}
-                </button>
+                </Button>
               </div>
               {engineOn && (
                 <p className="mt-2 text-sm text-muted-foreground">
@@ -375,7 +380,12 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
             <>
               <div className="flex items-center gap-3 [&_b]:block [&_b]:font-semibold [&_small]:block [&_small]:text-xs [&_small]:text-muted-foreground">
                 <Tile tone="soft">
-                  <i className={`side m-0 size-4${color === 'b' ? ' b' : ''}`} />
+                  <i
+                    className={cn(
+                      'inline-block size-4 rounded-[3px] border',
+                      color === 'b' ? 'border-[#56635c] bg-[#1b1f1d]' : 'border-[#a7b0ab] bg-[#fafafa]',
+                    )}
+                  />
                 </Tile>
                 <div>
                   <b>{last === 'correct' ? 'Best move! Keep going…' : 'Your turn'}</b>
@@ -399,7 +409,11 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
               {line.map((m, i) => (
                 <button
                   key={i}
-                  className={cn('lmv', i === viewIdx && 'active', i === 0 && 'text-muted-foreground')}
+                  className={cn(
+                    'inline cursor-pointer rounded-sm border border-transparent bg-transparent px-1 py-0 font-medium hover:border-primary hover:bg-card',
+                    i === viewIdx && 'border-primary bg-card',
+                    i === 0 && 'text-muted-foreground',
+                  )}
                   onClick={() => setViewIdx(i)}
                 >
                   {moveNumber(puzzle!.fen, i)}

@@ -1,5 +1,6 @@
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import type { MoveReview } from '../types';
 import { ClsDot } from './MoveCard';
 
@@ -29,7 +30,7 @@ export default function RetryPanel({ state, names, onSolution, onAgain, onNext, 
   const solved = done.filter((r) => r === 'solved').length;
   if (!m) {
     return (
-      <Card className="retry border-primary ring-[3px] ring-primary/15">
+      <Card className="border-primary ring-[3px] ring-primary/15">
         <h2>Learn from your mistakes</h2>
         <p className="text-sm text-muted-foreground">No inaccuracies, mistakes or blunders to retry. Well played!</p>
         <div className="flex flex-wrap items-center gap-2.5 mt-2">
@@ -43,23 +44,29 @@ export default function RetryPanel({ state, names, onSolution, onAgain, onNext, 
   const side = m.color === 'w' ? 'White' : 'Black';
   const moveName = `${Math.ceil(m.ply / 2)}${m.color === 'w' ? '.' : '...'} ${m.san}`;
   return (
-    <Card className="retry border-primary ring-[3px] ring-primary/15">
+    <Card className="border-primary ring-[3px] ring-primary/15">
       <div className="flex flex-wrap items-center gap-2.5 justify-between">
         <h2 className="m-0">Learn from your mistakes</h2>
         <span className="text-xs text-muted-foreground">
           {state.idx + 1} / {state.list.length} · {solved} solved
         </span>
       </div>
-      <div className="retrydots">
+      <div className="mt-2 flex flex-wrap gap-1.25">
         {state.list.map((x, i) => (
           <span
             key={x.ply}
-            className={`rdot ${state.results[x.ply] ?? ''}${i === state.idx ? ' cur' : ''}`}
+            className={cn(
+              'size-3 rounded-full bg-border',
+              state.results[x.ply] === 'solved' && 'bg-ok',
+              state.results[x.ply] === 'failed' && 'bg-destructive',
+              state.results[x.ply] === 'skipped' && 'bg-draw',
+              i === state.idx && 'outline-2 outline-offset-1 outline-primary',
+            )}
             title={`${Math.ceil(x.ply / 2)}. ${x.san}`}
           />
         ))}
       </div>
-      <p className="move-explain mt-2">
+      <p className="mt-2 text-base">
         {state.status === 'try' && (
           <>
             You played <ClsDot cls={m.cls} /> <strong>{moveName}</strong>. Find a better move for {side} (
