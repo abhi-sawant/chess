@@ -1,11 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { db } from '../db/schema';
 import type { EngineId } from '../engine/engines';
 import { bulkProgress, bulkReview, useBulkReview, useSavedBulkQueue } from '../review/bulkReview';
 import Icon from './Icon';
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
 function etaText(ms: number): string {
   const min = Math.round(ms / 60_000);
@@ -25,7 +26,6 @@ export default function BulkReviewStatus() {
     return () => clearInterval(t);
   }, []);
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
   const activeIds = Object.keys(s.active);
   const failedIds = s.failed.map((f) => f.id);
   const names =
@@ -35,22 +35,6 @@ export default function BulkReviewStatus() {
       const gs = await db.games.bulkGet(ids);
       return Object.fromEntries(gs.filter(Boolean).map((g) => [g!.id, g!.opponent ?? `${g!.white} vs ${g!.black}`]));
     }, [activeIds.join(), failedIds.join()]) ?? {};
-
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', away);
-    document.addEventListener('keydown', esc);
-    return () => {
-      document.removeEventListener('mousedown', away);
-      document.removeEventListener('keydown', esc);
-    };
-  }, [open]);
 
   if (s.status === 'idle' && !s.finished) {
     if (!saved) return null;
@@ -97,25 +81,25 @@ export default function BulkReviewStatus() {
         : `${s.done} reviewed${s.failed.length ? ` · ${s.failed.length} failed` : ''}`;
 
   return (
-    <div className="bulkstat" ref={ref}>
-      <Button
-        variant="outline"
-        className="h-10 rounded-xl"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        title="Bulk review progress"
-      >
-        <Icon name="cpu" />
-        <span>{label}</span>
-        {running && (
-          <span className="bar" aria-hidden="true">
-            <i style={{ width: `${pct}%` }} />
-          </span>
-        )}
-      </Button>
-      {open && (
-        <div className="pop" role="dialog" aria-label="Bulk review">
+    <Popover open={open} onOpenChange={setOpen}>
+      <div className="bulkstat">
+        <PopoverTrigger asChild>
+          <Button variant="outline" className="h-10 rounded-xl" title="Bulk review progress">
+            <Icon name="cpu" />
+            <span>{label}</span>
+            {running && (
+              <span className="bar" aria-hidden="true">
+                <i style={{ width: `${pct}%` }} />
+              </span>
+            )}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent
+          align="end"
+          sideOffset={6}
+          aria-label="Bulk review"
+          className="bulkpop grid w-80 max-w-[calc(100vw-24px)] gap-2 rounded-xl p-3.5 text-[13px] shadow-pop"
+        >
           <b>
             {running ? `Bulk review · ${pct}%` : s.finished?.cancelled ? 'Bulk review stopped' : 'Bulk review finished'}
           </b>
@@ -183,8 +167,8 @@ export default function BulkReviewStatus() {
               </>
             )}
           </div>
-        </div>
-      )}
-    </div>
+        </PopoverContent>
+      </div>
+    </Popover>
   );
 }

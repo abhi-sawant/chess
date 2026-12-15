@@ -303,6 +303,9 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
   `'indeterminate'`). Legacy rules that target a button by context (`.controls button`, `.pwabar button`, ...) lose to
   the Button utilities, so size those with classes on the Button instead. Left raw on purpose: buttons with legacy
   widget classes (`chip`, `seg`, `tabs`, `pg`, `nav`, `iconbtn`, `mv`), selects inside `.chip`, radios and file inputs.
+- Overlays: `Dialog` (the bulk-review and first-sync dialogs; Radix gives focus trap, Escape and outside click) and
+  `Popover` (the top-bar bulk-review status). Content is portalled to `body`, so legacy selectors scoped to a parent
+  (`.bulkstat .pop ...`) can't reach it: style it with classes on the content.
 - Icons: `lucide-react`. `ui/Icon.tsx` maps the app's semantic icon names (`overview`, `chevron`, `cloud`, ... they are
   data in the nav, puzzle modes and sync kinds) to Lucide glyphs; add a new name there. The `.ico` classes in
   `styles.css` still size and stroke them until the call sites move to `size-*` utilities.

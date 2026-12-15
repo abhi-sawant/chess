@@ -7,6 +7,7 @@ import EnginePicker from './EnginePicker';
 import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 
 /** very rough seconds per position at each depth (MultiPV 3, one single-thread engine) */
 const SEC_PER_POS: Record<number, number> = { 12: 0.15, 14: 0.3, 16: 0.6, 18: 1.2, 20: 2.5 };
@@ -117,27 +118,20 @@ export default function BulkReviewDialog({ ids, onClose, onQueued }: Props) {
   }
 
   return (
-    <div className="modal" onClick={onClose}>
-      <div
-        className="card"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="bulk-title"
-        onClick={(e) => e.stopPropagation()}
-        style={{ maxWidth: 480, width: '100%', display: 'grid', gap: 12 }}
-      >
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent showCloseButton={false} className="sm:max-w-120" aria-describedby="bulk-desc">
         <div className="row" style={{ justifyContent: 'space-between' }}>
-          <h2 id="bulk-title" style={{ margin: 0 }}>
+          <DialogTitle className="m-0 text-base font-semibold tracking-tight">
             Review {ids.length.toLocaleString()} game{ids.length === 1 ? '' : 's'}
-          </h2>
+          </DialogTitle>
           <Button variant="link" onClick={onClose} aria-label="Close">
             ✕
           </Button>
         </div>
-        <p className="muted" style={{ margin: 0 }}>
+        <DialogDescription id="bulk-desc" className="m-0 text-sm text-muted-foreground">
           Games are analysed one after another with Stockfish 19 on your device and saved as they finish. You can keep
           using the app while it runs; keep this tab open.
-        </p>
+        </DialogDescription>
 
         {joining ? (
           <p className="muted" style={{ margin: 0 }}>
@@ -207,7 +201,7 @@ export default function BulkReviewDialog({ ids, onClose, onQueued }: Props) {
             {joining ? 'Add to queue' : 'Start review'}
           </Button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

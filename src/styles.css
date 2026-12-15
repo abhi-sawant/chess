@@ -1165,23 +1165,7 @@ tr.sel td {
   background: var(--accent);
   transition: width 0.3s;
 }
-.bulkstat .pop {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 6px);
-  z-index: 40;
-  width: 320px;
-  max-width: calc(100vw - 24px);
-  display: grid;
-  gap: 8px;
-  padding: 14px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: var(--shadow-pop);
-  font-size: 13px;
-}
-.bulkstat .pop ul {
+.bulkpop ul {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1190,7 +1174,7 @@ tr.sel td {
   max-height: 180px;
   overflow: auto;
 }
-.bulkstat .pop li {
+.bulkpop li {
   display: flex;
   justify-content: space-between;
   gap: 8px;

@@ -5,6 +5,7 @@ import { downloadChars, downloadFraction, formatDuration, formatSize, itemCount,
 import { showFirstSync, syncNow, useSyncStatus } from '../sync/scheduler';
 import Icon, { type IconName } from './Icon';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 
 const KINDS: { kind: SyncKind; icon: IconName; one: string; many: string }[] = [
   { kind: 'game', icon: 'games', one: 'game', many: 'games' },
@@ -32,15 +33,6 @@ export default function FirstSyncDialog() {
     return () => clearInterval(t);
   }, [open, running]);
 
-  useEffect(() => {
-    if (!open) return;
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') showFirstSync(false);
-    };
-    document.addEventListener('keydown', esc);
-    return () => document.removeEventListener('keydown', esc);
-  }, [open]);
-
   if (!open || !fs) return null;
 
   const u = fs.usage;
@@ -63,23 +55,19 @@ export default function FirstSyncDialog() {
           : 'Connecting…';
 
   return (
-    <div className="modal" onClick={() => showFirstSync(false)}>
-      <div
-        className="card fsync"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="fsync-title"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <Dialog open onOpenChange={(o) => !o && showFirstSync(false)}>
+      <DialogContent showCloseButton={false} className="fsync gap-4.5 sm:max-w-120" aria-describedby="fsync-desc">
         <div className="fsync-head">
           <span className={`tile${fs.finishedAt ? ' done' : ''}`}>
             <Icon name={fs.finishedAt ? 'check' : 'cloud'} />
           </span>
           <div>
-            <h2 id="fsync-title">
+            <DialogTitle className="m-0 mb-1.5 text-base font-semibold tracking-tight">
               {fs.finishedAt ? 'Your data is on this browser' : 'Bringing your data to this browser'}
-            </h2>
-            <small>{account.email}</small>
+            </DialogTitle>
+            <DialogDescription id="fsync-desc" asChild>
+              <small>{account.email}</small>
+            </DialogDescription>
           </div>
         </div>
 
@@ -145,7 +133,7 @@ export default function FirstSyncDialog() {
             {fs.finishedAt ? 'Done' : 'Continue in background'}
           </Button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
