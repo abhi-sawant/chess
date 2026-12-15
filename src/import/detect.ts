@@ -1,6 +1,6 @@
 import type { ApiGame } from './normalizeGame';
 
-export type ImportKind = 'pgn' | 'chesscom-month' | 'chesscom-bulk' | 'chesscom-sync';
+export type ImportKind = 'pgn' | 'chesscom-month' | 'chesscom-bulk' | 'chesscom-sync' | 'lichess-sync';
 export interface ImportItem { label: string; pgn: string; api?: ApiGame }
 export interface Extracted { kind: ImportKind; items: ImportItem[]; errors: string[] }
 

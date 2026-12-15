@@ -135,15 +135,10 @@ export default function Settings() {
           <label className="row"><input type="checkbox" checked={ui.arrows} onChange={(e) => setUi({ arrows: e.target.checked })} /> Show best-move arrows on the board</label>
           <label className="row"><input type="checkbox" checked={ui.badges} onChange={(e) => setUi({ badges: e.target.checked })} /> Show move classification badges on the board</label>
           <p className="muted" style={{ marginTop: 6 }}>
-            Optional online lookups. Both are off until you turn them on and send only the board position (FEN) to lichess.org, never your games or usernames.
+            Optional online lookups. Both are off until you turn them on and send only the board position (FEN) to lichess.org, never your games or usernames. If the explorer asks for a Lichess API token, add it in the Lichess sync card on the Import page.
           </p>
           <label className="row"><input type="checkbox" checked={ui.explorer} onChange={(e) => setUi({ explorer: e.target.checked })} /> Opening explorer (Masters and Lichess databases)</label>
           <label className="row"><input type="checkbox" checked={ui.tablebase} onChange={(e) => setUi({ tablebase: e.target.checked })} /> Endgame tablebase (7 pieces or fewer)</label>
-          <label className="row">
-            Lichess API token <span className="muted">(only if the explorer asks for one)</span>
-            <input type="password" autoComplete="off" value={ui.lichessToken} onChange={(e) => setUi({ lichessToken: e.target.value.trim() })} placeholder="lip_…" style={{ minWidth: 220 }} />
-          </label>
-          <p className="muted">Create a token with no scopes at lichess.org/account/oauth/token. It is stored only in this browser.</p>
         </div>
       </section>
 

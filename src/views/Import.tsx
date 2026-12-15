@@ -5,6 +5,8 @@ import { db, getUsernames } from '../db/schema';
 import { rederiveAll, type ImportSummary } from '../import/importer';
 import type { WorkerIn, WorkerOut } from '../import/import.worker';
 import type { SyncProgress, SyncResult } from '../import/chesscomSync';
+import type { LichessProgress, LichessSyncResult } from '../import/lichessSync';
+import { useUiPrefs } from '../review/uiPrefs';
 import { useUsernames } from '../useGames';
 import Icon from '../ui/Icon';
 
@@ -95,6 +97,93 @@ function ChesscomSync({ onSummary }: { onSummary: (s: ImportSummary | null) => v
   );
 }
 
+/** Downloads a player's public games from lichess.org and imports them. Sends the username and the API token. */
+function LichessSync({ onSummary }: { onSummary: (s: ImportSummary | null) => void }) {
+  const usernames = useUsernames();
+  const [ui, setUi] = useUiPrefs();
+  const token = ui.lichessToken;
+  const saved = usernames?.filter((u) => u.platform === 'lichess').map((u) => u.name) ?? [];
+  const [typed, setTyped] = useState<string | null>(null);
+  const name = typed ?? saved[0] ?? '';
+  const key = name.trim().replace(/^@/, '').toLowerCase();
+  const [progress, setProgress] = useState<LichessProgress | null>(null);
+  const [result, setResult] = useState<LichessSyncResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const workerRef = useRef<Worker | null>(null);
+  const last = useLiveQuery(() => (key ? db.lichessSync.get(key) : undefined), [key]);
+
+  function sync(full = false) {
+    if (!name.trim() || !token) return;
+    setProgress({ phase: 'download', done: 0 }); setResult(null); setError(null); onSummary(null);
+    const worker = newWorker();
+    workerRef.current = worker;
+    const end = () => { setProgress(null); worker.terminate(); workerRef.current = null; };
+    worker.onmessage = (e: MessageEvent<WorkerOut>) => {
+      const m = e.data;
+      if (m.type === 'lichess-progress') setProgress(m.progress);
+      else if (m.type === 'lichess-done') { setResult(m.result); onSummary(m.result.summary ?? null); end(); }
+      else if (m.type === 'error') { setError(m.message); end(); }
+    };
+    worker.onerror = (e) => { setError(e.message || 'The sync crashed.'); end(); };
+    worker.postMessage({ lichess: name.trim(), token, full } satisfies WorkerIn);
+  }
+  function cancel() {
+    workerRef.current?.terminate(); workerRef.current = null;
+    setProgress(null); setError('Sync cancelled. Games already imported are kept; sync again to finish.');
+  }
+
+  const busy = !!progress;
+  return (
+    <section className="card">
+      <h2>Sync from Lichess</h2>
+      <p className="muted" style={{ marginBottom: 12 }}>
+        Downloads your public Lichess games. Lichess only allows this with a personal API token (no scopes needed), so this sends your
+        username and token to lichess.org (the token is also what the opening explorer uses, if you turn that on in Settings); the games are stored in this browser like any other import. Later syncs fetch only newer games.
+      </p>
+      <div className="row" style={{ marginBottom: 10 }}>
+        <input
+          type="password" autoComplete="off" spellCheck={false} placeholder="Lichess API token (lip_…)" value={token} disabled={busy}
+          onChange={(e) => setUi({ lichessToken: e.target.value.trim() })} aria-label="Lichess API token" style={{ minWidth: 260 }}
+        />
+        <span className="muted">
+          <a href="https://lichess.org/account/oauth/token/create" target="_blank" rel="noreferrer">Create a token</a> with no boxes ticked. Stored only in this browser.
+        </span>
+      </div>
+      <div className="row">
+        <input
+          placeholder="Lichess username" value={name} list="li-users" disabled={busy} autoComplete="off" spellCheck={false}
+          onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !busy && sync()}
+        />
+        <datalist id="li-users">{saved.map((n) => <option key={n} value={n} />)}</datalist>
+        {busy
+          ? <button onClick={cancel}>Cancel</button>
+          : <button className="primary" disabled={!name.trim() || !token} onClick={() => sync()}><Icon name="retry" />Sync games</button>}
+        {!busy && last && (
+          <span className="muted">
+            Last synced {new Date(last.fetchedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · {last.games.toLocaleString()} games ·{' '}
+            <button className="link" onClick={() => sync(true)} title="Download your whole history again">re-download all</button>
+          </span>
+        )}
+      </div>
+      {progress && (
+        <>
+          <p className="muted" style={{ marginTop: 10 }}>
+            {progress.phase === 'download' ? `Downloaded ${progress.done.toLocaleString()} games…` : `Importing ${progress.done.toLocaleString()} / ${(progress.total ?? 0).toLocaleString()} games`}
+          </p>
+          <progress style={{ width: '100%', marginTop: 4 }} value={progress.phase === 'download' ? undefined : progress.done} max={progress.total || 1} />
+        </>
+      )}
+      {result && !result.error && (
+        <p className="good" style={{ marginTop: 10 }}>
+          {result.upToDate ? 'Already up to date: no games newer than your last sync.' : `Downloaded ${result.downloaded.toLocaleString()} games, ${(result.summary?.added ?? 0).toLocaleString()} new.`}
+        </p>
+      )}
+      {result?.error && <p className="bad" style={{ marginTop: 10 }}>{result.error}{result.summary ? ` ${result.summary.added.toLocaleString()} games were imported.` : ''}</p>}
+      {error && <p className="bad" style={{ marginTop: 10 }}>{error}</p>}
+    </section>
+  );
+}
+
 export default function ImportView() {
   const [text, setText] = useState('');
   const [source, setSource] = useState('Pasted text');
@@ -142,6 +231,7 @@ export default function ImportView() {
         <div><h1>Import games</h1><p className="sub">Games are read and stored in this browser. Nothing is uploaded.</p></div>
       </div>
       <ChesscomSync onSummary={(s) => { setSummary(s); setShowRows(false); }} />
+      <LichessSync onSummary={(s) => { setSummary(s); setShowRows(false); }} />
       <section className="card">
         <p className="muted" style={{ marginBottom: 14 }}>
           One box takes all three formats and works out which it is: a single game or several games as PGN (any site),
@@ -177,7 +267,7 @@ export default function ImportView() {
 
       {summary && (
         <section className="card">
-          <h2>{summary.kind === 'chesscom-sync' ? 'Sync finished' : 'Import finished'}</h2>
+          <h2>{summary.kind === 'chesscom-sync' || summary.kind === 'lichess-sync' ? 'Sync finished' : 'Import finished'}</h2>
           <div className="stat3">
             <div><div className="big good">{summary.added.toLocaleString()}</div><div className="muted">added</div></div>
             <div><div className="big">{summary.duplicates.toLocaleString()}</div><div className="muted">already in library</div></div>

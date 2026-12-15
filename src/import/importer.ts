@@ -16,7 +16,7 @@ export interface ImportOptions {
 const CHUNK = 400;
 const MAX_ROWS = 2000;
 
-/** Imports raw text (format auto-detected) or items already extracted, e.g. by the Chess.com sync. */
+/** Imports raw text (format auto-detected) or items already extracted, e.g. by the Chess.com or Lichess sync. */
 export async function runImport(input: string | Extracted, opts: ImportOptions): Promise<ImportSummary> {
   const usernames = opts.usernames ?? (await getUsernames());
   const { kind, items, errors } = typeof input === 'string' ? extract(input) : input;

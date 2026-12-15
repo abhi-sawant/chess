@@ -55,17 +55,22 @@ developers who want to host their own copy.
 1. Open **[chess.slowatcoding.com](https://chess.slowatcoding.com)**. There is nothing to install and no sign-up.
 2. Open **Settings** and add your username(s) for each platform. Stats only count games where one of your usernames
    played.
-3. Open **Import**. Either sync your Chess.com account or paste/drop PGN or Chess.com JSON.
+3. Open **Import**. Sync your Chess.com or Lichess account, or paste/drop PGN or Chess.com JSON.
 4. Browse **Overview**, **Games** and **Openings**, and open any game's **Review**.
 5. Try **Puzzles**, or **To review** in the sidebar for your recent unreviewed losses.
 
 ## Importing games
 
-The Import page has two ways in.
+The Import page has three ways in.
 
 **Sync from Chess.com.** Enter a username. The app downloads every public game and your current ratings from the
 Chess.com Published-Data API. Only the username is sent. Later syncs fetch only the months that can have new games. A
 full resync is available too. Cancelling keeps the games already imported. Synced ratings appear on the Overview.
+
+**Sync from Lichess.** Enter a username. The app downloads your public games from the Lichess API. Lichess only allows
+the game export with a personal API token (no scopes needed; create one at lichess.org/account/oauth/token and paste it
+on the Import page), so the username and the token are sent to lichess.org. Later syncs fetch only games newer than the last
+one. A full resync and cancelling work as for Chess.com.
 
 **Paste or drop a file.** One box auto-detects:
 1. Single or multi-game **PGN** from any site (for Lichess, export your games as PGN).
@@ -203,7 +208,7 @@ Puzzles load in small batches as you play, and the ones you have fetched are cac
   - **Delete all games** and **Reset puzzle progress**.
 
 > Browser storage is lost if you clear site data or switch browsers, so keep a backup (or sign in to sync). Backup
-> files do **not** include engine reviews, your board annotations or the Chess.com sync state. Reviews can be
+> files do **not** include engine reviews, your board annotations or the Chess.com and Lichess sync state. Reviews can be
 > regenerated, and the next Chess.com sync re-fetches all months.
 
 ## Account and sync (optional)
@@ -242,6 +247,7 @@ Without an account, your games never leave the browser. The only network request
 | Request | When | What is sent |
 |---|---|---|
 | `api.chess.com` | You start a Chess.com sync | Your Chess.com username |
+| `lichess.org` | You start a Lichess sync | Your Lichess username and API token |
 | `explorer.lichess.ovh`, `tablebase.lichess.ovh` | Only if you turn on the explorer / tablebase in Settings | The board position (FEN), plus your Lichess token if you set one |
 | The app's own site | Loading the app, the engines (Full NNUE only when you choose it) and puzzles | Nothing |
 | `api.chess.slowatcoding.com` | Only if you sign in to an account | Your email to sign in; then your games, reviews, annotations, usernames and puzzle progress |

@@ -51,7 +51,7 @@ export interface ImportLog {
   id?: number;
   at: string;
   source: string; // file name or "Pasted PGN"
-  kind: 'pgn' | 'chesscom-month' | 'chesscom-bulk' | 'chesscom-sync';
+  kind: 'pgn' | 'chesscom-month' | 'chesscom-bulk' | 'chesscom-sync' | 'lichess-sync';
   added: number;
   duplicates: number;
   failed: number;
@@ -86,6 +86,14 @@ export interface ChesscomStatsRow {
   data: import('../import/chesscom').ChesscomStats;
 }
 
+/** Where the Lichess username sync resumes: games created at or after `since` (ms) are not yet stored. */
+export interface LichessSyncRow {
+  username: string; // lowercased
+  since: number;
+  fetchedAt: string; // ISO, when the last sync started
+  games: number; // games downloaded across all syncs
+}
+
 /** Where this browser is in the account sync (see sync/engine.ts). */
 export interface SyncState {
   userId: number;
@@ -114,6 +122,7 @@ export class ChessDB extends Dexie {
   puzzleRuns!: Table<PuzzleRun, number>;
   chesscomMonths!: Table<ChesscomMonth, string>;
   chesscomStats!: Table<ChesscomStatsRow, string>;
+  lichessSync!: Table<LichessSyncRow, string>;
   syncMeta!: Table<SyncMetaRow, string>;
   constructor(name = 'chess-stats') {
     super(name);
@@ -171,6 +180,20 @@ export class ChessDB extends Dexie {
       chesscomMonths: 'id, username',
       chesscomStats: 'username',
       syncMeta: 'id',
+    });
+    // additive: where the Lichess username sync resumes
+    this.version(7).stores({
+      games: 'id, playedAt, platform, timeClass, myColor, importId',
+      imports: '++id, at',
+      settings: 'key',
+      reviews: 'gameId, createdAt',
+      annotations: 'gameId, updatedAt',
+      puzzleAttempts: '++id, puzzleId, at, mode, *themes, runId',
+      puzzleRuns: '++id, mode, at',
+      chesscomMonths: 'id, username',
+      chesscomStats: 'username',
+      syncMeta: 'id',
+      lichessSync: 'username',
     });
   }
 }

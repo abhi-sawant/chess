@@ -127,7 +127,9 @@ export function normalizeGame(pgn: string, api?: ApiGame): Game {
   const timeClass: TimeClass =
     apiClass && ['bullet', 'blitz', 'rapid', 'daily'].includes(apiClass)
       ? (apiClass as TimeClass)
-      : timeClassFromControl(timeControl);
+      : timeControl === '-' && /correspondence/i.test(h.Event ?? '') // Lichess writes no TimeControl for these
+        ? 'daily'
+        : timeClassFromControl(timeControl);
 
   const elo = (v?: string) => (v && /^\d+$/.test(v) ? Number(v) : undefined);
   const sourceRaw = api?.eco ?? h.ECOUrl ?? h.Opening;

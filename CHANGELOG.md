@@ -7,6 +7,20 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
 
+## 0.2.0 — 2026-12-15
+
+### Added
+
+- Sync your games from Lichess by username on the Import page. It needs a Lichess API token, which you enter there. Later syncs only download games played since the last one.
+
+### Changed
+
+- The Lichess API token field moved from Settings to the Import page, next to Lichess sync. The explorer still uses it.
+
+### Fixed
+
+- Lichess correspondence games are now counted as daily games.
+
 ## 0.1.0 — 2026-12-14
 
 The first release of Chess Stats: a private home for all your chess games, running and storing everything in your

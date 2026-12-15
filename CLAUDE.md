@@ -13,6 +13,8 @@ Network calls the app makes:
 - **lichess opening explorer and tablebase**: opt-in in Settings. They send the position FEN only, plus the user's
   optional Lichess API token as a Bearer header when one is set.
 - **Chess.com sync**: started by the user. Sends the username only, to `api.chess.com`.
+- **Lichess sync**: started by the user. Sends the username and the user's Lichess API token (required: the game export
+  404s anonymously) to `lichess.org/api/games/user/...`.
 - **Same-origin static files**: the on-demand Full NNUE engine download, the puzzle shards, and the service worker's
   precache of the app shell and Lite engines.
 - **Account sync** (`VITE_API_BASE`, production `https://api.chess.slowatcoding.com`): only when signed in. Sends the
@@ -61,7 +63,7 @@ developed on Node 26).
 ## Architecture
 
 **Data layer: `src/db/schema.ts`.** A single Dexie DB `chess-stats` with tables `games`, `imports`, `settings`,
-`reviews`, `annotations`, `puzzleAttempts`, `puzzleRuns`, `chesscomMonths`, `chesscomStats` and `syncMeta`. To change the
+`reviews`, `annotations`, `puzzleAttempts`, `puzzleRuns`, `chesscomMonths`, `chesscomStats`, `lichessSync` and `syncMeta`. To change the
 schema, add a new `this.version(n)` block that restates all stores. Never edit older versions. `settings` rows are keyed:
 `usernames`, `puzzleRating` and `syncState`. `reviews.createdAt` and `annotations.updatedAt` are indexed because sync
 uses them as change stamps. Views read data reactively with `useLiveQuery` (see `src/useGames.ts`).
@@ -92,6 +94,11 @@ text (`runImport` in `importer.ts`) or `{ chesscom: username, full? }` (sync). T
   not yet fetched after they ended (`db.chesscomMonths`; `full` ignores that). It imports them via `runImport` as kind
   `chesscom-sync` and stores `/stats` in `db.chesscomStats`, which `ui/ChesscomRatings.tsx` shows on the Dashboard.
   It also adds the username to Settings.
+- Lichess sync. `lichess.ts` streams `GET /api/games/user/{name}` as NDJSON (`pgnInJson`, `sort=dateAsc`, token as
+  Bearer, so it is CORS-preflighted; a 429 waits a minute). `lichessSync.ts` `runLichessSync` resumes from
+  `db.lichessSync.since` (newest `createdAt` + 1, advanced only after the games are stored; oldest-first order keeps a
+  broken stream safe), imports as kind `lichess-sync` and adds the username to Settings. The token comes from
+  `review/uiPrefs.ts` in the Import page card and travels in the worker message, because workers can't read `localStorage`.
 - `deriveMine()` fills the `my*` fields (`myColor`, `myResult`, `myRating`, `opponent`, ...) from the usernames in
   Settings. `rederiveAll()` re-runs it over all games when usernames change. Games with no matching username have no
   `myResult` and are excluded by `stats/applyFilters` and most views.
