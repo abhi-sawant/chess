@@ -1,3 +1,4 @@
+import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { db, type Platform, type UsernameEntry } from '../db/schema';
@@ -20,8 +21,8 @@ import { Card } from '@/components/ui/card';
 import { PageHeader } from '@/components/page-header';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { SelectItem } from '@/components/ui/select';
+import { SimpleSelect } from '@/components/ui/simple-select';
 
 const PLATFORMS: Platform[] = ['chesscom', 'lichess', 'other'];
 
@@ -149,13 +150,13 @@ export default function Settings() {
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <NativeSelect value={platform} onChange={(e) => setPlatform(e.target.value as Platform)}>
+          <SimpleSelect value={platform} onValueChange={(v) => setPlatform(v as Platform)}>
             {PLATFORMS.map((p) => (
-              <NativeSelectOption key={p} value={p}>
+              <SelectItem key={p} value={p}>
                 {PLATFORM_LABEL[p]}
-              </NativeSelectOption>
+              </SelectItem>
             ))}
-          </NativeSelect>
+          </SimpleSelect>
           <Input
             placeholder="Username"
             value={name}
@@ -179,19 +180,13 @@ export default function Settings() {
             <b>Theme</b>
             <small>System follows your device's light or dark setting.</small>
           </div>
-          <ToggleGroup
-            type="single"
-            value={themePref}
-            onValueChange={(v) => v && setThemePref(v as ThemePref)}
-            role="group"
-            aria-label="Theme"
-          >
+          <ButtonGroup aria-label="Theme">
             {(['system', 'light', 'dark'] as ThemePref[]).map((t) => (
-              <ToggleGroupItem key={t} value={t}>
+              <ButtonGroupItem key={t} active={themePref === t} onClick={() => setThemePref(t)}>
                 {t[0].toUpperCase() + t.slice(1)}
-              </ToggleGroupItem>
+              </ButtonGroupItem>
             ))}
-          </ToggleGroup>
+          </ButtonGroup>
         </div>
       </Card>
 

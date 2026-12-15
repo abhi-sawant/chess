@@ -1,7 +1,8 @@
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { SelectItem } from '@/components/ui/select';
+import { SimpleSelect } from '@/components/ui/simple-select';
 import { Chess } from 'chess.js';
 import { useEffect, useMemo, useState } from 'react';
 import { fetchTablebase, pieceCount, type TablebaseResult, type TbCategory } from '../explorer';
@@ -126,13 +127,13 @@ export default function EnginePanel({
             >
               Threat
             </Button>
-            <NativeSelect value={multipv} onChange={(e) => onMultipv(Number(e.target.value))} aria-label="Engine lines">
+            <SimpleSelect value={String(multipv)} onValueChange={(v) => onMultipv(Number(v))} aria-label="Engine lines">
               {[1, 2, 3, 4, 5].map((n) => (
-                <NativeSelectOption key={n} value={n}>
+                <SelectItem key={n} value={String(n)}>
                   {n} line{n > 1 ? 's' : ''}
-                </NativeSelectOption>
+                </SelectItem>
               ))}
-            </NativeSelect>
+            </SimpleSelect>
           </span>
         )}
       </div>

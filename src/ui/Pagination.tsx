@@ -1,4 +1,5 @@
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { SelectItem } from '@/components/ui/select';
+import { SimpleSelect } from '@/components/ui/simple-select';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import Icon from './Icon';
@@ -76,17 +77,17 @@ export default function Pagination({
         </div>
         <label className="inline-flex items-center gap-2.5 text-sm text-fg-2">
           <span>Results per page</span>
-          <NativeSelect
+          <SimpleSelect
             className="h-8.5 font-medium"
-            value={pageSize}
-            onChange={(e) => onPageSize(Number(e.target.value))}
+            value={String(pageSize)}
+            onValueChange={(v) => onPageSize(Number(v))}
           >
             {PAGE_SIZES.map((n) => (
-              <NativeSelectOption key={n} value={n}>
+              <SelectItem key={n} value={String(n)}>
                 {n}
-              </NativeSelectOption>
+              </SelectItem>
             ))}
-          </NativeSelect>
+          </SimpleSelect>
         </label>
       </div>
       <div className="text-xs text-muted-foreground">

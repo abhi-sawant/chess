@@ -1,4 +1,5 @@
-import { Chip, ChipSelect } from '@/components/ui/chip';
+import { Chip } from '@/components/ui/chip';
+import { ChipSelect, ChipSelectItem } from '@/components/ui/chip-select';
 import { Tile } from '@/components/ui/tile';
 import { Chess } from 'chess.js';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -7,7 +8,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { Card, CardHeader } from '@/components/ui/card';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { ButtonGroup } from '@/components/ui/button-group';
 import { EmptyState, PageHeader } from '@/components/page-header';
 import { useUsernames } from '../useGames';
 import type { GameFact } from '../db/gameFacts';
@@ -321,32 +322,27 @@ export default function Dashboard() {
           <ChipSelect
             on={!!f.platform}
             value={f.platform ?? ''}
-            onChange={(e) => set('platform', e.target.value)}
+            onValueChange={(v) => set('platform', v)}
             aria-label="Platform"
           >
-            <option value="">All sites</option>
+            <ChipSelectItem value="">All sites</ChipSelectItem>
             {platforms.map((p) => (
-              <option key={p} value={p}>
+              <ChipSelectItem key={p} value={p}>
                 {PLATFORM_LABEL[p]}
-              </option>
+              </ChipSelectItem>
             ))}
           </ChipSelect>
         )}
-        <ChipSelect
-          on={!!f.color}
-          value={f.color ?? ''}
-          onChange={(e) => set('color', e.target.value)}
-          aria-label="Colour"
-        >
-          <option value="">Both colours</option>
-          <option value="white">As White</option>
-          <option value="black">As Black</option>
+        <ChipSelect on={!!f.color} value={f.color ?? ''} onValueChange={(v) => set('color', v)} aria-label="Colour">
+          <ChipSelectItem value="">Both colours</ChipSelectItem>
+          <ChipSelectItem value="white">As White</ChipSelectItem>
+          <ChipSelectItem value="black">As Black</ChipSelectItem>
         </ChipSelect>
-        <ChipSelect on={!!range} value={range} onChange={(e) => pickRange(e.target.value)} aria-label="Date range">
+        <ChipSelect on={!!range} value={range} onValueChange={pickRange} aria-label="Date range">
           {RANGES.map(([v, l]) => (
-            <option key={v} value={v}>
+            <ChipSelectItem key={v} value={v}>
               {l}
-            </option>
+            </ChipSelectItem>
           ))}
         </ChipSelect>
         {filtered && (
@@ -449,24 +445,23 @@ export default function Dashboard() {
               <div className="min-w-0">
                 {classes.length > 1 && (
                   <div className="mb-1 flex justify-end">
-                    <ToggleGroup
-                      type="single"
-                      value={rc ?? ''}
-                      onValueChange={(v) => v && setRatingClass(v as TimeClass)}
-                      role="group"
-                      aria-label="Rating time control"
-                      className="border-hero-line bg-transparent"
-                    >
+                    <ButtonGroup aria-label="Rating time control">
                       {classes.map((c) => (
-                        <ToggleGroupItem
+                        <Button
                           key={c}
-                          value={c}
-                          className="border-hero-line text-hero-muted capitalize hover:bg-hero-line/50 data-[state=on]:bg-hero-line data-[state=on]:text-hero-foreground"
+                          variant="outline"
+                          size="sm"
+                          aria-pressed={rc === c}
+                          className={cn(
+                            'border-hero-line bg-transparent font-normal text-hero-muted capitalize hover:bg-hero-line/50 hover:text-hero-foreground',
+                            rc === c && 'bg-hero-line font-semibold text-hero-foreground hover:bg-hero-line',
+                          )}
+                          onClick={() => setRatingClass(c)}
                         >
                           {c}
-                        </ToggleGroupItem>
+                        </Button>
                       ))}
-                    </ToggleGroup>
+                    </ButtonGroup>
                   </div>
                 )}
                 {plottable ? (

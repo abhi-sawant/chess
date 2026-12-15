@@ -1,26 +1,26 @@
-import { ChipSelect } from '@/components/ui/chip';
+import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
+import { ChipSelect, ChipSelectItem } from '@/components/ui/chip-select';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type Game, type Platform, type TimeClass } from '../db/schema';
+import type { RowSelectionState } from '@tanstack/react-table';
+import { db, type Platform, type TimeClass } from '../db/schema';
 import BulkReviewDialog from '../review/BulkReviewDialog';
 import { useBulkReview } from '../review/bulkReview';
 import { allGameIds, countGames, pageGames, useGamesCount, type GamesFilter } from '../gamesQuery';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
+import { DataTable } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { EmptyState, PageHeader } from '@/components/page-header';
 import Icon from '../ui/Icon';
 import Pagination from '../ui/Pagination';
 import { usePageSize } from '../ui/pageSize';
+import { gamesColumns } from './gamesColumns';
 import { PLATFORM_LABEL, QUEUE_DAYS } from '../ui/reviewQueue';
 
 const SEARCH_DELAY = 250;
 const CLASSES: Array<TimeClass | 'all'> = ['all', 'bullet', 'blitz', 'rapid', 'classical', 'daily'];
-const RESULT_LABEL = { win: 'Won', loss: 'Lost', draw: 'Drawn' } as const;
 type ReviewFilter = 'all' | 'reviewed' | 'unreviewed' | 'todo';
 
 /** Holds the last loaded value while a live query re-runs, so changing a filter doesn't blank the page. */
@@ -28,15 +28,6 @@ function useKept<T>(value: T | undefined): T | undefined {
   const [kept, setKept] = useState(value);
   if (value !== undefined && value !== kept) setKept(value);
   return value ?? kept;
-}
-
-/** The user's stored accuracy for a reviewed game. */
-function Accuracy({ game }: { game: Game }) {
-  const acc = useLiveQuery(
-    async () => (await db.reviews.get(game.id))?.accuracy?.[game.myColor === 'black' ? 'black' : 'white'],
-    [game.id, game.myColor],
-  );
-  return acc === undefined || !game.myColor ? <>–</> : <b className="font-semibold">{acc.toFixed(1)}</b>;
 }
 
 export default function Games() {
@@ -119,13 +110,36 @@ export default function Games() {
   const reviewSelected = async () => {
     setBulkFor([...selected]);
   };
-  const toggle = (id: string) =>
+  const pageRows = useMemo(() => rows ?? [], [rows]);
+  const rowSelection = useMemo(
+    () => Object.fromEntries(pageRows.filter((g) => selected.has(g.id)).map((g) => [g.id, true as const])),
+    [pageRows, selected],
+  );
+  // the table reports this page's selection; ids selected on other pages stay as they were
+  const onRowSelectionChange = (next: RowSelectionState) =>
     setSelected((s) => {
       const n = new Set(s);
-      if (n.has(id)) n.delete(id);
-      else n.add(id);
+      for (const g of pageRows) {
+        if (next[g.id]) n.add(g.id);
+        else n.delete(g.id);
+      }
       return n;
     });
+  const columns = useMemo(
+    () =>
+      gamesColumns({
+        count,
+        selCount,
+        selecting,
+        reviewed: pageReviewed,
+        waiting,
+        active: bulk.active,
+        selectAll: () => void selectAll(),
+      }),
+    // selectAll closes over the filter and selection size, which are already listed
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [count, selCount, selecting, pageReviewed, waiting, bulk.active, filter],
+  );
 
   if (library === undefined || total === undefined || rows === undefined)
     return <p className="text-sm text-muted-foreground">Loading…</p>;
@@ -166,13 +180,7 @@ export default function Games() {
             Review {count === library ? 'all' : 'these'} {count.toLocaleString()}
           </Button>
         )}
-        <ToggleGroup
-          type="single"
-          value={rv}
-          onValueChange={(v) => v && setRv(v as typeof rv)}
-          role="group"
-          aria-label="Review status"
-        >
+        <ButtonGroup aria-label="Review status">
           {(
             [
               ['all', 'All'],
@@ -181,11 +189,11 @@ export default function Games() {
               ['unreviewed', 'Not reviewed'],
             ] as const
           ).map(([k, l]) => (
-            <ToggleGroupItem key={k} value={k}>
+            <ButtonGroupItem key={k} active={rv === k} onClick={() => setRv(k)}>
               {l}
-            </ToggleGroupItem>
+            </ButtonGroupItem>
           ))}
-        </ToggleGroup>
+        </ButtonGroup>
       </PageHeader>
       {rv !== 'todo' && (
         <div className="flex flex-wrap items-center gap-2">
@@ -202,46 +210,46 @@ export default function Games() {
           <ChipSelect
             on={!!(tc !== 'all')}
             value={tc}
-            onChange={(e) => {
-              setTc(e.target.value as TimeClass | 'all');
+            onValueChange={(v) => {
+              setTc(v as TimeClass | 'all');
               setPage(1);
             }}
             aria-label="Time control"
           >
             {CLASSES.map((c) => (
-              <option key={c} value={c}>
+              <ChipSelectItem key={c} value={c}>
                 {c === 'all' ? 'All time controls' : c[0].toUpperCase() + c.slice(1)}
-              </option>
+              </ChipSelectItem>
             ))}
           </ChipSelect>
           <ChipSelect
             on={!!(result !== 'all')}
             value={result}
-            onChange={(e) => {
-              setResult(e.target.value as typeof result);
+            onValueChange={(v) => {
+              setResult(v as typeof result);
               setPage(1);
             }}
             aria-label="Result"
           >
-            <option value="all">All results</option>
-            <option value="win">Wins</option>
-            <option value="loss">Losses</option>
-            <option value="draw">Draws</option>
+            <ChipSelectItem value="all">All results</ChipSelectItem>
+            <ChipSelectItem value="win">Wins</ChipSelectItem>
+            <ChipSelectItem value="loss">Losses</ChipSelectItem>
+            <ChipSelectItem value="draw">Draws</ChipSelectItem>
           </ChipSelect>
           <ChipSelect
             on={!!(platform !== 'all')}
             value={platform}
-            onChange={(e) => {
-              setPlatform(e.target.value as Platform | 'all');
+            onValueChange={(v) => {
+              setPlatform(v as Platform | 'all');
               setPage(1);
             }}
             aria-label="Platform"
           >
-            <option value="all">All platforms</option>
+            <ChipSelectItem value="all">All platforms</ChipSelectItem>
             {(Object.keys(PLATFORM_LABEL) as Platform[]).map((p) => (
-              <option key={p} value={p}>
+              <ChipSelectItem key={p} value={p}>
                 {PLATFORM_LABEL[p]}
-              </option>
+              </ChipSelectItem>
             ))}
           </ChipSelect>
           <span className="ml-auto text-xs text-muted-foreground">{count.toLocaleString()} games</span>
@@ -253,100 +261,14 @@ export default function Games() {
             {rv === 'todo' ? 'Every recent loss has a review.' : 'Clear the search or pick another filter.'}
           </EmptyState>
         ) : (
-          <div className="tw">
-            <table className="cards pick">
-              <thead>
-                <tr>
-                  <th className="selcol">
-                    <Checkbox
-                      checked={allOn ? true : selCount > 0 ? 'indeterminate' : false}
-                      aria-label={`Select all ${count} games`}
-                      disabled={selecting}
-                      onCheckedChange={() => void selectAll()}
-                    />
-                  </th>
-                  <th className="left">Opponent</th>
-                  <th className="left">Opening</th>
-                  <th className="left">Side</th>
-                  <th className="left">Result</th>
-                  <th>Accuracy</th>
-                  <th className="left hide-sm hide-md">Type</th>
-                  <th>Date</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((g) => {
-                  const done = !!pageReviewed?.has(g.id);
-                  const act = bulk.active[g.id];
-                  const queued = !act && waiting.has(g.id);
-                  const on = selected.has(g.id);
-                  return (
-                    <tr key={g.id} className={`hover${on ? ' sel' : ''}`}>
-                      <td className="selcol c-pick">
-                        <Checkbox
-                          className="max-sm:size-5.5"
-                          checked={on}
-                          onCheckedChange={() => toggle(g.id)}
-                          aria-label={`Select ${g.opponent ? `game vs ${g.opponent}` : `${g.white} vs ${g.black}`}`}
-                        />
-                      </td>
-                      <td className="left c-main">
-                        <b className="font-semibold">{g.opponent ?? `${g.white} vs ${g.black}`}</b>
-                        <div className="text-xs text-muted-foreground">
-                          {g.oppRating ?? ''}
-                          {g.oppRating ? ' · ' : ''}
-                          {PLATFORM_LABEL[g.platform]}
-                        </div>
-                      </td>
-                      <td className="left c-meta max-w-80 whitespace-normal">{g.opening.name}</td>
-                      <td className="left c-meta c-side">
-                        {g.myColor ? (
-                          <>
-                            <i className={`side${g.myColor === 'black' ? ' b' : ''}`} />
-                            {g.myColor === 'white' ? 'White' : 'Black'}
-                          </>
-                        ) : (
-                          '–'
-                        )}
-                      </td>
-                      <td className="left c-end">
-                        {g.myResult ? <Badge variant={g.myResult}>{RESULT_LABEL[g.myResult]}</Badge> : g.result}
-                      </td>
-                      <td className="c-meta" data-label="Accuracy">
-                        {done ? <Accuracy game={g} /> : '–'}
-                      </td>
-                      <td className="left hide-sm hide-md c-meta capitalize">{g.timeClass}</td>
-                      <td className="c-meta c-date">
-                        {new Date(g.playedAt).toLocaleDateString(undefined, {
-                          day: 'numeric',
-                          month: 'short',
-                          year: 'numeric',
-                        })}
-                      </td>
-                      <td className="c-act">
-                        <Button
-                          asChild
-                          variant={done || act || queued ? 'outline' : 'default'}
-                          className="h-8 max-sm:w-full"
-                        >
-                          <Link to={`/game/${g.id}/review`}>
-                            {act
-                              ? `Reviewing ${Math.round((act[0] / Math.max(1, act[1])) * 100)}%`
-                              : queued
-                                ? 'Queued'
-                                : done
-                                  ? 'Open review'
-                                  : 'Review'}
-                          </Link>
-                        </Button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            className="cards pick"
+            columns={columns}
+            data={pageRows}
+            getRowId={(g) => g.id}
+            rowSelection={rowSelection}
+            onRowSelectionChange={onRowSelectionChange}
+          />
         )}
         {count > 0 && (
           <Pagination

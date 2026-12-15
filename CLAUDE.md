@@ -308,11 +308,11 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
   `text-sm` for explanatory sentences and `text-xs` for short meta lines (the old 13px `.muted` is off the Tailwind
   scale); flex rows are `flex flex-wrap items-center gap-2.5`. Legacy rules still win nothing over a utility, so when a
   legacy class carries a size or gap the element needs (`.controls`, `.msc`, `.mtime`), don't add a competing utility.
-- Also in use: `ToggleGroup` (segmented control; guard `onValueChange` with `v &&` so a click can't clear a single
-  choice), `Tabs` / `TabsList` / `TabsTrigger` (no `TabsContent`: the panel is rendered by the page) and `Badge` (variants
+- Also in use: `ButtonGroup` + `ButtonGroupItem` (a joined row of choices; `active` marks the current one, `aria-pressed`), `Tabs` / `TabsList` / `TabsTrigger` (no `TabsContent`: the panel is rendered by the page) and `Badge` (variants
   `win`, `loss`, `draw`, `tag`). A legacy class that sets a background, border, shadow or padding on a `Card` (`hero`,
   `retry`, `pz-status`) loses to the Card's own utilities, so restate those as utilities on the Card.
 - Also: `Chip` / `ChipSelect` / `chipClass` (filter pills; `on` fills the active one, `asChild` wraps a `Link`; a router `NavLink` uses `chipClass(isActive)`), `Tile` (icon square; sizes `md`/`lg`/`xl`, tones `muted`/`soft`/`solid`/`danger`/`ok`). The `.chips`, `.chip`, `.pg`, `.pager`, `.tile` (except the sidebar's), `.iconbtn` link and `.syncstat` rules are gone. Icon-only buttons are `Button size="icon"`.
+- `DataTable` (`components/ui/data-table.tsx`, shadcn `Table` + TanStack Table v9 through its `legacy` v8-style `useLegacyTable`) renders the Games list: the caller passes one already-fetched page and its columns (`views/gamesColumns.tsx`), pagination and filtering stay in `gamesQuery.ts` (`manual*`), and row selection is controlled by the caller. Column `meta: { className, label }` goes on both header and body cells; keep the legacy `cards pick` table class and `c-*` cell classes so the phone card layout still works.
 - Overlays: `Dialog` (the bulk-review and first-sync dialogs; Radix gives focus trap, Escape and outside click) and
   `Popover` (the top-bar bulk-review status). Content is portalled to `body`, so legacy selectors scoped to a parent
   (`.parent .popup ...`) can't reach it: style it with classes on the content.

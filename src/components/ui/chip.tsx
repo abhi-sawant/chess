@@ -27,20 +27,4 @@ function Chip({
   );
 }
 
-/** A native select that looks like a chip. Pass `<option>` children; `on` fills it when a filter is set. */
-function ChipSelect({ className, on: active = false, ...props }: React.ComponentProps<'select'> & { on?: boolean }) {
-  return (
-    <select
-      data-slot="chip-select"
-      data-on={active || undefined}
-      className={cn(
-        'h-8 min-w-0 shrink-0 cursor-pointer appearance-none rounded-full border border-border bg-card bg-none pr-7.5 pl-3.25 text-xs font-medium text-fg-2 outline-none hover:bg-muted focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/20 max-sm:h-9.5',
-        active && chipOn,
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
-export { Chip, ChipSelect, chipClass };
+export { Chip, chipClass };

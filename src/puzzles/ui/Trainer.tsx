@@ -1,4 +1,6 @@
-import { Chip, ChipSelect } from '@/components/ui/chip';
+import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
+import { Chip } from '@/components/ui/chip';
+import { ChipSelect, ChipSelectItem } from '@/components/ui/chip-select';
 import { Tile } from '@/components/ui/tile';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -6,7 +8,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { EmptyState } from '@/components/page-header';
 import { cn } from '@/lib/utils';
 import { loadPrefs } from '../../engine/prefs';
@@ -470,15 +471,12 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                     <b>Difficulty</b>
                     <small>Around {target}</small>
                   </div>
-                  <ChipSelect
-                    value={prefs.difficulty}
-                    onChange={(e) => setPrefs({ difficulty: e.target.value as Difficulty })}
-                  >
+                  <ChipSelect value={prefs.difficulty} onValueChange={(v) => setPrefs({ difficulty: v as Difficulty })}>
                     {DIFFICULTIES.map((d) => (
-                      <option key={d.k} value={d.k}>
+                      <ChipSelectItem key={d.k} value={d.k}>
                         {d.label}
                         {d.offset ? ` (${d.offset > 0 ? '+' : ''}${d.offset})` : ''}
-                      </option>
+                      </ChipSelectItem>
                     ))}
                   </ChipSelect>
                 </div>
@@ -486,17 +484,13 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                   <div>
                     <b>Play as</b>
                   </div>
-                  <ToggleGroup
-                    type="single"
-                    value={prefs.color}
-                    onValueChange={(v) => v && setPrefs({ color: v as 'any' | 'w' | 'b' })}
-                  >
+                  <ButtonGroup aria-label="Play as">
                     {(['any', 'w', 'b'] as const).map((c) => (
-                      <ToggleGroupItem key={c} value={c}>
+                      <ButtonGroupItem key={c} active={prefs.color === c} onClick={() => setPrefs({ color: c })}>
                         {c === 'any' ? 'Either' : c === 'w' ? 'White' : 'Black'}
-                      </ToggleGroupItem>
+                      </ButtonGroupItem>
                     ))}
-                  </ToggleGroup>
+                  </ButtonGroup>
                 </div>
                 <div className="setting">
                   <div>

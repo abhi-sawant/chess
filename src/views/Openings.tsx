@@ -1,4 +1,5 @@
-import { ChipSelect } from '@/components/ui/chip';
+import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
+import { ChipSelect, ChipSelectItem } from '@/components/ui/chip-select';
 import { Tile } from '@/components/ui/tile';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -9,7 +10,6 @@ import { db } from '../db/schema';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { EmptyState, PageHeader } from '@/components/page-header';
 import { cn } from '@/lib/utils';
 import Icon from '../ui/Icon';
@@ -157,13 +157,7 @@ export default function Openings() {
         sub="Named from the positions you reached, so transpositions land in the right place"
       />
       <div className="flex flex-wrap items-center gap-2">
-        <ToggleGroup
-          type="single"
-          value={f.color || 'both'}
-          onValueChange={(v) => v && set('color', v === 'both' ? '' : v)}
-          role="group"
-          aria-label="Colour"
-        >
+        <ButtonGroup aria-label="Colour">
           {(
             [
               ['both', 'Both colours'],
@@ -171,22 +165,26 @@ export default function Openings() {
               ['black', 'As Black'],
             ] as const
           ).map(([v, l]) => (
-            <ToggleGroupItem key={v} value={v}>
+            <ButtonGroupItem
+              key={v}
+              active={(f.color || 'both') === v}
+              onClick={() => set('color', v === 'both' ? '' : v)}
+            >
               {l}
-            </ToggleGroupItem>
+            </ButtonGroupItem>
           ))}
-        </ToggleGroup>
+        </ButtonGroup>
         <ChipSelect
           on={!!f.timeClass}
           value={f.timeClass ?? ''}
-          onChange={(e) => set('timeClass', e.target.value)}
+          onValueChange={(v) => set('timeClass', v)}
           aria-label="Time control"
         >
-          <option value="">All time controls</option>
+          <ChipSelectItem value="">All time controls</ChipSelectItem>
           {classes.map((c) => (
-            <option key={c} value={c}>
+            <ChipSelectItem key={c} value={c}>
               {c[0].toUpperCase() + c.slice(1)}
-            </option>
+            </ChipSelectItem>
           ))}
         </ChipSelect>
         <span className="ml-auto text-xs text-muted-foreground">

@@ -1,3 +1,4 @@
+import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
 import { cn } from '@/lib/utils';
 import { Chip } from '@/components/ui/chip';
 import { Tile } from '@/components/ui/tile';
@@ -7,7 +8,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
 import { EmptyState, PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { RatingChart } from '../charts/Charts';
 import { provisional } from '../puzzles/glicko';
 import { useAttempts, usePuzzleProfile } from '../puzzles/store';
@@ -111,13 +111,13 @@ export default function PuzzleDashboard() {
   return (
     <>
       <PageHeader title="Puzzle dashboard" sub="How your tactics are going, and which themes to work on">
-        <ToggleGroup type="single" value={String(days)} onValueChange={(v) => v && setDays(Number(v))}>
+        <ButtonGroup aria-label="Period">
           {PERIODS.map((p) => (
-            <ToggleGroupItem key={p.k} value={String(p.k)}>
+            <ButtonGroupItem key={p.k} active={days === p.k} onClick={() => setDays(p.k)}>
               {p.label}
-            </ToggleGroupItem>
+            </ButtonGroupItem>
           ))}
-        </ToggleGroup>
+        </ButtonGroup>
       </PageHeader>
       <PuzzleNav />
       <div className="grid grid-cols-4 gap-5 max-[844px]:grid-cols-2 min-[961px]:max-[1124px]:grid-cols-2 max-sm:gap-3">

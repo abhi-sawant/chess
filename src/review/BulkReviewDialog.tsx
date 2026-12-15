@@ -6,7 +6,8 @@ import { DEPTHS, loadPrefs, savePrefs, type ReviewPrefs } from '../engine/prefs'
 import { bulkReview, defaultPoolSize, useBulkReview } from './bulkReview';
 import EnginePicker from './EnginePicker';
 import { Button } from '@/components/ui/button';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { SelectItem } from '@/components/ui/select';
+import { SimpleSelect } from '@/components/ui/simple-select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 
@@ -144,18 +145,18 @@ export default function BulkReviewDialog({ ids, onClose, onQueued }: Props) {
             <EnginePicker value={prefs.engine} onChange={setEngine} disabled={busy} />
             <label className="row">
               Depth
-              <NativeSelect
-                value={prefs.depth}
+              <SimpleSelect
+                value={String(prefs.depth)}
                 disabled={busy}
-                onChange={(e) => updatePrefs({ ...prefs, depth: Number(e.target.value) })}
+                onValueChange={(v) => updatePrefs({ ...prefs, depth: Number(v) })}
               >
                 {DEPTHS.map((d) => (
-                  <NativeSelectOption key={d} value={d}>
+                  <SelectItem key={d} value={String(d)}>
                     {d}
                     {d === 16 ? ' (balanced)' : d <= 12 ? ' (fast)' : d >= 20 ? ' (slow)' : ''}
-                  </NativeSelectOption>
+                  </SelectItem>
                 ))}
-              </NativeSelect>
+              </SimpleSelect>
             </label>
           </>
         )}

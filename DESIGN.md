@@ -47,7 +47,7 @@ Type sizes follow Tailwind (`text-xs` 12, `text-sm` 14, `text-base` 16, `text-lg
 is `text-sm`, short meta lines are `text-xs`. See CLAUDE.md "Styling" for the layer order and conventions.
 - **Cards:** `Card` has a 16 px radius, a soft shadow and a 1 px line border. `<Card flush>` is for cards whose table runs edge to edge; give it a `CardHeader` (title, subtitle and an action link). Never nest one card inside another; use a `bg-accent` tinted block instead. Page tops use `PageHeader`, empty states `EmptyState`.
 - **Filters:** `.chips` are pill buttons and pill-shaped `select.chip`s (still legacy CSS). `.on` marks the active one. `.count` on the right says how many games are in view.
-- **Segmented control:** `ToggleGroup` + `ToggleGroupItem`. Use it for two to four mutually exclusive views. `Tabs` for panel switching.
+- **Segmented control:** `ButtonGroup` + `ButtonGroupItem`. Use it for two to four mutually exclusive choices. `Tabs` for panel switching.
 - **Tables:**
   - Plain `table` markup styled by `styles.css`; the phone card layout (`table.cards`, `c-*` cells) is a custom pattern.
   - Cells are numeric and right-aligned by default; use `.left` for text cells.

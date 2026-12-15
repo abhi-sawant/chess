@@ -1,10 +1,10 @@
+import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
 import { Tile } from '@/components/ui/tile';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import Board from '../../review/Board';
 import Icon, { type IconName } from '../../ui/Icon';
 import { rng32 } from '../codec';
@@ -227,18 +227,13 @@ export default function RunView({ kind }: { kind: RunKind }) {
           </div>
           <p className="my-3.5 text-fg-2">{info.blurb}</p>
           {kind === 'rush' && (
-            <ToggleGroup
-              type="single"
-              value={prefs.rushMode}
-              onValueChange={(v) => v && setPrefs({ rushMode: v as 'rush3' | 'rush5' | 'survival' })}
-              className="mb-3.5"
-            >
+            <ButtonGroup className="mb-3.5" aria-label="Rush mode">
               {(['rush3', 'rush5', 'survival'] as const).map((m) => (
-                <ToggleGroupItem key={m} value={m}>
+                <ButtonGroupItem key={m} active={prefs.rushMode === m} onClick={() => setPrefs({ rushMode: m })}>
                   {m === 'rush3' ? '3 min' : m === 'rush5' ? '5 min' : 'Survival'}
-                </ToggleGroupItem>
+                </ButtonGroupItem>
               ))}
-            </ToggleGroup>
+            </ButtonGroup>
           )}
           <div className="flex flex-wrap items-center gap-2.5">
             <Button onClick={() => void start()} disabled={!meta}>
