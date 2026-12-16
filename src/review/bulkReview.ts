@@ -2,10 +2,11 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useSyncExternalStore } from 'react';
 import { putReviews } from '../db/gameFacts';
 import { db, type Game, type SavedBulkQueue } from '../db/schema';
-import { createEngine } from '../engine/createEngine';
 import type { EngineId } from '../engine/engines';
+import { createReviewEngine, defaultPoolSize, reviewLimits } from '../engine/reviewEngine';
+import { knownSpeed, recordSpeed } from '../engine/speed';
 import type { Analyser } from '../engine/uci';
-import { AbortError, analyzeGame } from './analyzeGame';
+import { chunkSize, GameWork } from './analyzeGame';
 import { makeStoredReview } from './buildReview';
 import { REVIEW_MULTIPV, REVIEW_VERSION, type StoredReview } from './types';
 
@@ -18,8 +19,13 @@ export interface BulkState {
   /** game ids being analysed now -> [positions done, positions total] */
   active: Record<string, [number, number]>;
   done: number;
-  /** when the run started (ms), for the time-left estimate */
-  startedAt?: number;
+  /** positions analysed in this run, and still to do (waiting games counted by their move count) */
+  posDone: number;
+  posLeft: number;
+  /** time spent analysing so far; a sleeping computer doesn't count */
+  busyMs: number;
+  /** wall time per position expected from earlier runs, until this run has its own */
+  expectedMs?: number;
   failed: { id: string; error: string }[];
   /** games in the current (or last) run */
   total: number;
@@ -48,6 +54,12 @@ export interface BulkDeps {
   getGame(id: string): Promise<Pick<Game, 'id' | 'moves' | 'opening'> | undefined>;
   /** which of these ids already have an up-to-date review (asked in one go, never one game at a time) */
   upToDate(ids: string[]): Promise<Set<string>>;
+  /** positions per game, for progress and time left; games missing here count as a typical one */
+  sizes?(ids: string[]): Promise<Map<string, number>>;
+  /** earlier speed (ms per position) for these settings */
+  expectedMs?(engine: EngineId, depth: number): number | undefined;
+  /** a stretch of this run, to learn the device's speed from */
+  recordSpeed?(engine: EngineId, depth: number, positions: number, busyMs: number): void;
   putReview(r: StoredReview): Promise<unknown>;
   makeEngine(id: EngineId): Promise<CreatedEngine>;
   /** how many engines to run side by side for this build */
@@ -58,23 +70,34 @@ export interface BulkDeps {
 
 const SAVE_EVERY_MS = 15_000;
 
-/** Engines run side by side: single-thread builds one per spare core (max 4; 2 for the 94 MB build), multi-thread alone. */
-export function defaultPoolSize(id: EngineId): number {
-  if (id === 'lite-mt') return 1;
-  const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2;
-  return Math.max(1, Math.min(id === 'full' ? 2 : 4, cores - 1));
-}
+const TYPICAL_POSITIONS = 70;
+/** longer gaps between two finished positions mean the computer slept, not that the engine was slow */
+const MAX_GAP_MS = 30_000;
 
 const IDLE: BulkState = {
   status: 'idle',
   queue: [],
   active: {},
   done: 0,
+  posDone: 0,
+  posLeft: 0,
+  busyMs: 0,
   failed: [],
   total: 0,
   engine: 'lite',
   depth: 16,
 };
+
+interface OpenGame {
+  id: string;
+  game: Pick<Game, 'id' | 'moves' | 'opening'>;
+  work: GameWork;
+}
+
+interface Claim {
+  g: OpenGame;
+  part: [number, number];
+}
 
 export function createBulkRunner(deps: BulkDeps) {
   let state: BulkState = IDLE;
@@ -97,6 +120,7 @@ export function createBulkRunner(deps: BulkDeps) {
     if (!deps.saveQueue) return;
     const write = () => {
       saveTimer = null;
+      learn();
       const ids = [...Object.keys(state.active), ...state.queue];
       void deps
         .saveQueue?.(
@@ -117,53 +141,144 @@ export function createBulkRunner(deps: BulkDeps) {
     else if (!emitTimer) emitTimer = setTimeout(emit, 200);
   };
 
-  async function slot(signal: AbortSignal, shared: { engines: number; created: number }) {
+  // the current run
+  /** positions of each waiting game */
+  const sizes = new Map<string, number>();
+  const sizeOf = (id: string) => sizes.get(id) ?? TYPICAL_POSITIONS;
+  /** games being analysed, oldest first */
+  let open: OpenGame[] = [];
+  /** engine slots still taking work */
+  let live = 0;
+  const slots = new Set<Promise<void>>();
+  let claims: Promise<unknown> = Promise.resolve();
+  let lastAt = 0;
+  let recorded = { positions: 0, busyMs: 0 };
+
+  /** hand the speed of this run so far to the estimates; small leftovers wait for the next call */
+  const learn = () => {
+    const positions = state.posDone - recorded.positions;
+    if (positions < 100) return;
+    deps.recordSpeed?.(state.engine, state.depth, positions, state.busyMs - recorded.busyMs);
+    recorded = { positions: state.posDone, busyMs: state.busyMs };
+  };
+
+  const close = (g: OpenGame, patch: Partial<BulkState>) => {
+    open = open.filter((o) => o !== g);
+    const { [g.id]: _gone, ...rest } = state.active;
+    set({ active: rest, ...patch });
+  };
+
+  const fail = (g: OpenGame, e: unknown) => {
+    if (g.work.failed) return;
+    const left = g.work.total - g.work.done;
+    g.work.failed = true;
+    close(g, {
+      posLeft: state.posLeft - left,
+      failed: [...state.failed, { id: g.id, error: (e as Error).message || 'Review failed' }],
+    });
+  };
+
+  /** Next run of positions: from a game already started if it has any left, else from the next waiting game. */
+  async function claimNow(signal: AbortSignal): Promise<Claim | undefined> {
+    while (!signal.aborted) {
+      const g = open.find((o) => o.work.unclaimed > 0);
+      if (g) {
+        const unclaimed = open.reduce((a, o) => a + o.work.unclaimed, 0);
+        return { g, part: g.work.claim(chunkSize(unclaimed, live, state.queue.length > 0)) };
+      }
+      // taken in place: copying a 50k-id queue for every game would be quadratic
+      const id = state.queue.shift();
+      if (!id) return undefined;
+      const size = sizeOf(id);
+      sizes.delete(id);
+      set({ queue: state.queue, active: { ...state.active, [id]: [0, 1] } });
+      try {
+        const game = await deps.getGame(id);
+        if (!game) throw new Error('Game not found');
+        const next: OpenGame = { id, game, work: new GameWork(game.moves) };
+        open.push(next);
+        set({ posLeft: state.posLeft + next.work.total - size });
+      } catch (e) {
+        const { [id]: _gone, ...rest } = state.active;
+        set({
+          active: rest,
+          posLeft: state.posLeft - size,
+          failed: [...state.failed, { id, error: (e as Error).message || 'Review failed' }],
+        });
+      }
+    }
+    return undefined;
+  }
+
+  /** One engine at a time, so two idle engines don't open two games when one has enough for both. */
+  function claim(signal: AbortSignal): Promise<Claim | undefined> {
+    const p = claims.then(async () => {
+      const c = await claimNow(signal);
+      if (!c) live--; // counted out in the same step, so games added right after this start a new engine
+      return c;
+    });
+    claims = p.catch(() => undefined);
+    return p;
+  }
+
+  const onPosition = (g: OpenGame) => {
+    const now = Date.now();
+    const busyMs = state.busyMs + Math.min(MAX_GAP_MS, Math.max(0, now - lastAt));
+    lastAt = now;
+    set(
+      {
+        busyMs,
+        posDone: state.posDone + 1,
+        posLeft: state.posLeft - 1,
+        active: { ...state.active, [g.id]: [g.work.done, g.work.total] },
+      },
+      true,
+    );
+  };
+
+  async function slot(signal: AbortSignal) {
     let created: CreatedEngine | undefined;
     try {
-      while (state.queue.length && !signal.aborted) {
+      for (;;) {
         if (!created) {
           try {
             created = await deps.makeEngine(state.engine);
-            shared.created++;
+            lastAt ||= Date.now();
             if (created.notice && !state.notice) set({ notice: created.notice });
           } catch (e) {
-            shared.engines--;
-            // the last slot that could not start an engine gives up on the whole run
-            if (shared.engines === 0 && shared.created === 0) {
+            live--;
+            // the last engine is gone with work left: give up on the whole run
+            if (live === 0 && !signal.aborted && (state.queue.length || open.length)) {
               set({ error: (e as Error).message || 'The engine could not start.', queue: [] });
             }
             return;
           }
-          if (signal.aborted) break;
         }
-        const id = state.queue[0];
-        if (!id) break;
-        // taken in place: copying a 50k-id queue for every game would be quadratic
-        state.queue.shift();
-        set({ queue: state.queue, active: { ...state.active, [id]: [0, 1] } });
+        const c = await claim(signal);
+        if (!c) return;
+        const { g, part } = c;
         try {
-          const game = await deps.getGame(id);
-          if (!game) throw new Error('Game not found');
-          const plies = await analyzeGame(game, created.engine, {
-            depth: state.depth,
-            multipv: REVIEW_MULTIPV,
-            signal,
-            onProgress: (d, tot) => {
-              if (state.active[id]) set({ active: { ...state.active, [id]: [d, tot] } }, true);
-            },
-          });
-          await deps.putReview(makeStoredReview(game, plies, created.used, state.depth));
-          set({ done: state.done + 1 });
-          persist();
+          const limits = reviewLimits(created.used as EngineId, state.depth);
+          const opts = { depth: state.depth, multipv: REVIEW_MULTIPV, ...limits };
+          await g.work.run(part, created.engine, opts, signal, () => onPosition(g));
         } catch (e) {
-          if (e instanceof AbortError || signal.aborted) break;
-          set({ failed: [...state.failed, { id, error: (e as Error).message || 'Review failed' }] });
-          // the worker may be unusable after an error: start a fresh one for the next game
+          if (signal.aborted) {
+            live--;
+            return;
+          }
+          fail(g, e);
+          // the worker may be unusable after an error: start a fresh one for the next run of positions
           created.engine.terminate();
           created = undefined;
-        } finally {
-          const { [id]: _gone, ...rest } = state.active;
-          set({ active: rest });
+          continue;
+        }
+        if (!g.work.complete) continue;
+        try {
+          await deps.putReview(makeStoredReview(g.game, g.work.result(), created.used, state.depth));
+          close(g, { done: state.done + 1 });
+          persist();
+        } catch (e) {
+          fail(g, e);
         }
       }
     } finally {
@@ -171,18 +286,35 @@ export function createBulkRunner(deps: BulkDeps) {
     }
   }
 
+  /** Start engines until the pool is full, or there is one for every few positions left. */
+  function fillPool(signal: AbortSignal) {
+    const n = Math.max(1, Math.min(deps.poolSize(state.engine), Math.ceil(state.posLeft / 4)));
+    while (live < n) {
+      live++;
+      const p = slot(signal).finally(() => slots.delete(p));
+      slots.add(p);
+    }
+  }
+
   async function run() {
     ctrl = new AbortController();
     const signal = ctrl.signal;
-    const n = Math.max(1, Math.min(deps.poolSize(state.engine), state.queue.length));
-    const shared = { engines: n, created: 0 };
-    await Promise.all(Array.from({ length: n }, () => slot(signal, shared)));
+    open = [];
+    live = 0;
+    lastAt = 0;
+    recorded = { positions: 0, busyMs: 0 };
+    fillPool(signal);
+    while (slots.size) await Promise.all(slots);
+    learn();
     ctrl = null;
     running = null;
+    open = [];
+    sizes.clear();
     set({
       status: 'idle',
       queue: [],
       active: {},
+      posLeft: 0,
       finished: { at: new Date().toISOString(), cancelled: signal.aborted },
     });
     persist(true);
@@ -202,18 +334,26 @@ export function createBulkRunner(deps: BulkDeps) {
      * Resolves with how many were queued and how many were skipped as already reviewed.
      */
     async enqueue(ids: string[], opts: EnqueueOptions): Promise<{ queued: number; skipped: number }> {
-      const busy = state.status !== 'idle';
       const taken = new Set([...state.queue, ...Object.keys(state.active)]);
       const fresh = [...new Set(ids)].filter((id) => !taken.has(id));
       const done = opts.rerun ? new Set<string>() : await deps.upToDate(fresh);
       const todo = fresh.filter((id) => !done.has(id));
       const skipped = ids.length - todo.length;
       if (!todo.length) return { queued: 0, skipped };
-      if (busy && state.status === 'running') {
+      const found = await deps.sizes?.(todo);
+      const positions = todo.reduce((a, id) => a + (found?.get(id) ?? TYPICAL_POSITIONS), 0);
+      const addSizes = () => {
+        for (const id of todo) sizes.set(id, found?.get(id) ?? TYPICAL_POSITIONS);
+      };
+      // checked only now: the run may have ended while the lookups above were going on
+      if (state.status === 'running' && ctrl) {
+        addSizes();
         for (const id of todo) state.queue.push(id);
-        set({ queue: state.queue, total: state.total + todo.length });
+        set({ queue: state.queue, total: state.total + todo.length, posLeft: state.posLeft + positions });
         persist(true);
-      } else if (!busy) {
+        fillPool(ctrl.signal); // engines that had already run out of work
+      } else if (state.status === 'idle') {
+        addSizes();
         set({
           status: 'running',
           queue: todo,
@@ -223,7 +363,10 @@ export function createBulkRunner(deps: BulkDeps) {
           total: todo.length,
           engine: opts.engine,
           depth: opts.depth,
-          startedAt: Date.now(),
+          posDone: 0,
+          posLeft: positions,
+          busyMs: 0,
+          expectedMs: deps.expectedMs?.(opts.engine, opts.depth),
           notice: undefined,
           error: undefined,
           finished: undefined,
@@ -247,7 +390,12 @@ export function createBulkRunner(deps: BulkDeps) {
     /** Take one waiting game out of the queue. */
     remove(id: string) {
       if (!state.queue.includes(id)) return;
-      set({ queue: state.queue.filter((q) => q !== id), total: state.total - 1 });
+      set({
+        queue: state.queue.filter((q) => q !== id),
+        total: state.total - 1,
+        posLeft: state.posLeft - sizeOf(id),
+      });
+      sizes.delete(id);
       persist();
     },
 
@@ -277,6 +425,17 @@ async function upToDateIds(ids: string[]): Promise<Set<string>> {
   return out;
 }
 
+/** Positions per game (start position included), from the facts' move count. */
+async function positionsOf(ids: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  for (let i = 0; i < ids.length; i += 1000) {
+    for (const f of await db.gameFacts.bulkGet(ids.slice(i, i + 1000))) {
+      if (f?.plies !== undefined) out.set(f.id, f.plies + 1);
+    }
+  }
+  return out;
+}
+
 /** What is left of a bulk review that was interrupted (tab closed, reload). undefined while loading. */
 export function useSavedBulkQueue(): SavedBulkQueue | null | undefined {
   return useLiveQuery(async () => {
@@ -295,7 +454,10 @@ export function bulkReview(): BulkRunner {
     upToDate: upToDateIds,
     putReview: (r) => putReviews(db, [r]),
     saveQueue: (q) => (q ? db.settings.put({ key: 'bulkQueue', value: q }) : db.settings.delete('bulkQueue')),
-    makeEngine: (id) => createEngine(id),
+    sizes: positionsOf,
+    expectedMs: (engine, depth) => knownSpeed(engine, depth)?.ms,
+    recordSpeed,
+    makeEngine: createReviewEngine,
     poolSize: defaultPoolSize,
   });
   if (typeof window !== 'undefined') {
@@ -311,9 +473,19 @@ export function useBulkReview(): BulkState {
   return useSyncExternalStore(r.subscribe, r.getState);
 }
 
-/** Overall progress 0..1, counting partly analysed games. */
+/** Overall progress 0..1, by positions: games differ a lot in length. */
 export function bulkProgress(s: BulkState): number {
   if (!s.total) return 0;
-  const partial = Object.values(s.active).reduce((a, [d, t]) => a + d / Math.max(1, t), 0);
-  return Math.min(1, (s.done + s.failed.length + partial) / s.total);
+  const all = s.posDone + s.posLeft;
+  return all ? Math.min(1, s.posDone / all) : 1;
+}
+
+/** the earlier speed counts as much as this many positions of the current run */
+const PRIOR_POSITIONS = 50;
+
+/** Time left (ms) from this run's speed, leaning on earlier runs at the start. Undefined until there is enough data. */
+export function bulkTimeLeft(s: Pick<BulkState, 'posDone' | 'posLeft' | 'busyMs' | 'expectedMs'>): number | undefined {
+  const prior = s.expectedMs === undefined ? 0 : PRIOR_POSITIONS;
+  if (s.posLeft <= 0 || s.posDone + prior < 30) return undefined;
+  return ((s.busyMs + prior * (s.expectedMs ?? 0)) / (s.posDone + prior)) * s.posLeft;
 }

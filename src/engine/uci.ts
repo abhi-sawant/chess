@@ -5,6 +5,8 @@ import { parseBestmove, parseInfo, sideToMove, type AnalysisResult, type PvLine 
 export interface AnalyseOptions {
   depth?: number;
   movetimeMs?: number;
+  /** stop after this many nodes even if `depth` is not reached: a few positions would otherwise take most of the time */
+  nodes?: number;
   /** safety cap per position when searching by depth */
   maxMs?: number;
   multipv?: number;
@@ -23,6 +25,8 @@ export interface StreamHandle {
 
 export interface Analyser {
   analyse(fen: string, opts: AnalyseOptions): Promise<AnalysisResult>;
+  /** forget everything learned so far (hash table, move statistics) before an unrelated position */
+  newGame?(): Promise<void>;
   stop(): void;
   terminate(): void;
 }
@@ -121,6 +125,16 @@ export class UciEngine implements Analyser {
     return p;
   }
 
+  newGame(): Promise<void> {
+    const run = async () => {
+      this.send('ucinewgame');
+      await this.ready();
+    };
+    const p = this.chain.then(run, run);
+    this.chain = p.catch(() => undefined);
+    return p;
+  }
+
   private async run(fen: string, opts: AnalyseOptions): Promise<AnalysisResult> {
     const mpv = Math.max(1, opts.multipv ?? 1);
     if (mpv !== this.multipv) {
@@ -155,9 +169,25 @@ export class UciEngine implements Analyser {
       this.send(
         opts.movetimeMs
           ? `go movetime ${opts.movetimeMs}`
-          : `go depth ${opts.depth ?? 16} movetime ${opts.maxMs ?? 10_000}`,
+          : `go depth ${opts.depth ?? 16}${opts.nodes ? ` nodes ${opts.nodes}` : ''} movetime ${opts.maxMs ?? 10_000}`,
       );
     });
+  }
+
+  /** Search one position for `ms` and report how many nodes that took (speed test). */
+  async countNodes(fen: string, ms: number): Promise<number> {
+    let nodes = 0;
+    const fn = (line: string) => {
+      const m = /^info .*\bnodes (\d+)/.exec(line);
+      if (m) nodes = Math.max(nodes, Number(m[1]));
+    };
+    this.listeners.add(fn);
+    try {
+      await this.analyse(fen, { movetimeMs: ms, multipv: 3 });
+    } finally {
+      this.listeners.delete(fn);
+    }
+    return nodes;
   }
 
   /** Open-ended search (`go infinite`) for live analysis. Queued behind any running search. */

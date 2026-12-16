@@ -7,6 +7,27 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
 
+## 2.1.0 — 2026-12-16
+
+Game reviews are much faster, and the app now tells you realistically how long a bulk review will take.
+
+### Changed
+
+- Game reviews are much faster on computers with several cores: on a 6-core laptop, 30 games took 8 minutes instead of
+  20. Reviews use more of your processor (up to 8 engines), share long games between engines and no longer spend up to
+  10 seconds on a single hard position. Reviewing one game uses all the engines too. Saved reviews stay valid.
+- The estimated time for a bulk review is measured on your device instead of guessed, and gets better after each run.
+  The time left counts positions, so it is steady from the start.
+
+### Fixed
+
+- The Accuracy column in the Games list no longer flickers while a bulk review runs.
+- Double-clicking or dragging on the board no longer selects text or opens the selection menu in Edge.
+
+### Backend
+
+No API changes in this release. Self-hosters only need to deploy the new web build.
+
 ## 2.0.0 — 2026-12-15
 
 A new look. Every screen has been rebuilt on a modern component system, so buttons, menus, dialogs and tables look

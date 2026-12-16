@@ -1,7 +1,8 @@
 import type { Game } from '../db/schema';
 import { describe, expect, it } from 'vitest';
 import type { Analyser } from '../engine/uci';
-import { bulkProgress, createBulkRunner, type BulkDeps } from './bulkReview';
+import { gameFens } from './analyzeGame';
+import { bulkProgress, bulkTimeLeft, createBulkRunner, type BulkDeps } from './bulkReview';
 import { REVIEW_VERSION, type StoredReview } from './types';
 
 const GAMES: Record<string, string[]> = {
@@ -9,6 +10,8 @@ const GAMES: Record<string, string[]> = {
   b: ['d4', 'd5'],
   c: ['c4'],
   bad: ['h4'],
+  // 121 positions: knights going out and back
+  long: Array.from({ length: 30 }, () => ['Nf3', 'Nf6', 'Ng1', 'Ng8']).flat(),
 };
 
 function fakeEngine(failOn?: string, delayMs = 1): Analyser {
@@ -37,6 +40,7 @@ function setup(
     stored.set(id, { gameId: id, version, engine: 'lite', depth: 12, multipv: 3, createdAt: '', plies: [] });
   }
   let engines = 0;
+  const recorded: number[] = [];
   // only the "bad" game (1.h4) reaches a position with this pawn structure
   const failFen = opts.failGame ? 'PPPPPPP1' : undefined;
   const deps: BulkDeps = {
@@ -51,8 +55,10 @@ function setup(
       return { engine: fakeEngine(failFen, opts.delayMs), used: 'lite' };
     },
     poolSize: () => opts.pool ?? 2,
+    sizes: async (ids) => new Map(ids.filter((id) => GAMES[id]).map((id) => [id, GAMES[id].length + 1])),
+    recordSpeed: (_e, _d, positions) => recorded.push(positions),
   };
-  return { runner: createBulkRunner(deps), stored, engines: () => engines };
+  return { runner: createBulkRunner(deps), stored, recorded, engines: () => engines };
 }
 
 describe('bulk review runner', () => {
@@ -130,5 +136,43 @@ describe('bulk review runner', () => {
     expect(s.error).toBe('no engine');
     expect(s.done).toBe(0);
     expect(s.queue).toEqual([]);
+  });
+
+  it('shares one long game between all engines and keeps the positions in order', async () => {
+    const { runner, stored, engines, recorded } = setup({ pool: 4 });
+    await runner.enqueue(['long'], { engine: 'lite', depth: 12 });
+    await runner.whenIdle();
+    expect(engines()).toBe(4);
+    const plies = stored.get('long')!.plies;
+    expect(plies).toHaveLength(121);
+    expect(plies.map((p) => p.fen)).toEqual(gameFens(GAMES.long));
+    expect(runner.getState()).toMatchObject({ done: 1, posDone: 121, posLeft: 0 });
+    expect(recorded).toEqual([121]);
+  });
+
+  it('counts progress by positions and drops those of failed games', async () => {
+    const { runner } = setup({ failGame: 'bad', pool: 2 });
+    await runner.enqueue(['bad', 'missing', 'a'], { engine: 'lite', depth: 12 });
+    await runner.whenIdle();
+    expect(runner.getState()).toMatchObject({ done: 1, posLeft: 0 });
+    expect(bulkProgress(runner.getState())).toBe(1);
+  });
+
+  it('starts idle engines again for games that join near the end of a run', async () => {
+    const { runner, stored, engines } = setup({ pool: 3, delayMs: 5 });
+    await runner.enqueue(['c'], { engine: 'lite', depth: 12 });
+    expect(await runner.enqueue(['long'], { engine: 'lite', depth: 12 })).toEqual({ queued: 1, skipped: 0 });
+    await runner.whenIdle();
+    expect(stored.size).toBe(2);
+    expect(engines()).toBe(3);
+  });
+});
+
+describe('bulkTimeLeft', () => {
+  it('uses this run once it has data, and earlier runs before that', () => {
+    expect(bulkTimeLeft({ posDone: 10, posLeft: 100, busyMs: 5000 })).toBeUndefined();
+    expect(bulkTimeLeft({ posDone: 0, posLeft: 100, busyMs: 0, expectedMs: 300 })).toBe(30_000);
+    expect(bulkTimeLeft({ posDone: 100, posLeft: 100, busyMs: 50_000 })).toBe(50_000);
+    expect(bulkTimeLeft({ posDone: 10, posLeft: 0, busyMs: 1, expectedMs: 300 })).toBeUndefined();
   });
 });

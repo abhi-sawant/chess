@@ -3,24 +3,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { db } from '../db/schema';
 import type { EngineId } from '../engine/engines';
 import { DEPTHS, loadPrefs, savePrefs, type ReviewPrefs } from '../engine/prefs';
-import { bulkReview, defaultPoolSize, useBulkReview } from './bulkReview';
+import { knownSpeed, reviewDuration, testSpeed } from '../engine/speed';
+import { bulkReview, bulkTimeLeft, useBulkReview } from './bulkReview';
 import EnginePicker from './EnginePicker';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-
-/** very rough seconds per position at each depth (MultiPV 3, one single-thread engine) */
-const SEC_PER_POS: Record<number, number> = { 12: 0.15, 14: 0.3, 16: 0.6, 18: 1.2, 20: 2.5 };
-
-function duration(sec: number): string {
-  if (sec < 60) return 'under a minute';
-  if (sec < 90) return 'about a minute';
-  const min = Math.round(sec / 60);
-  if (min < 90) return `about ${min} minutes`;
-  const h = sec / 3600;
-  return `about ${h < 10 ? h.toFixed(1) : Math.round(h)} hours`;
-}
 
 const GB = 1024 ** 3;
 /** stored bytes per position when there is no review yet to measure (3 candidate lines of up to 20 moves) */
@@ -97,7 +86,22 @@ export default function BulkReviewDialog({ ids, onClose, onQueued }: Props) {
   const lowSpace = !!counts && counts.freeBytes !== undefined && counts.needBytes > counts.freeBytes * 0.8;
   const engine = joining ? bulk.engine : prefs.engine;
   const depth = joining ? bulk.depth : prefs.depth;
-  const est = (positions * (SEC_PER_POS[depth] ?? 0.6)) / defaultPoolSize(engine);
+  const [tested, setTested] = useState<EngineId[]>([]);
+  const speed = knownSpeed(engine, depth);
+  // a device that never reviewed anything with this engine is measured once; a running review would spoil it
+  const needsTest = !speed && bulk.status === 'idle' && !tested.includes(engine);
+  useEffect(() => {
+    if (!needsTest) return;
+    let live = true;
+    void testSpeed(engine, depth)
+      .catch(() => undefined)
+      .then(() => live && setTested((t) => [...t, engine]));
+    return () => {
+      live = false;
+    };
+  }, [needsTest, engine, depth]);
+  // games joining a run go at its speed, after what it still has to do
+  const ahead = joining ? (bulkTimeLeft(bulk) ?? 0) / 1000 : 0;
 
   async function go() {
     setBusy(true);
@@ -130,8 +134,8 @@ export default function BulkReviewDialog({ ids, onClose, onQueued }: Props) {
           </Button>
         </div>
         <DialogDescription id="bulk-desc" className="m-0 text-sm text-muted-foreground">
-          Games are analysed one after another with Stockfish 19 on your device and saved as they finish. You can keep
-          using the app while it runs; keep this tab open.
+          Games are analysed with Stockfish 19 on your device and saved as they finish. You can keep using the app while
+          it runs; keep this tab open.
         </DialogDescription>
 
         {joining ? (
@@ -183,7 +187,12 @@ export default function BulkReviewDialog({ ids, onClose, onQueued }: Props) {
           ) : (
             <>
               {todoCount.toLocaleString()} game{todoCount === 1 ? '' : 's'}, {positions.toLocaleString()} positions ·{' '}
-              {duration(est)} (rough estimate)
+              {speed
+                ? reviewDuration((positions * speed.ms) / 1000, speed.source)
+                : needsTest
+                  ? 'checking the speed of this device…'
+                  : 'time left shows once it runs'}
+              {ahead > 60 && ` after the current run`}
             </>
           )}
         </p>

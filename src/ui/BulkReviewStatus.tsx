@@ -1,9 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { db } from '../db/schema';
 import type { EngineId } from '../engine/engines';
-import { bulkProgress, bulkReview, useBulkReview, useSavedBulkQueue } from '../review/bulkReview';
+import { bulkProgress, bulkReview, bulkTimeLeft, useBulkReview, useSavedBulkQueue } from '../review/bulkReview';
 import Icon from './Icon';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -20,11 +20,6 @@ function etaText(ms: number): string {
 export default function BulkReviewStatus() {
   const s = useBulkReview();
   const saved = useSavedBulkQueue();
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 10_000);
-    return () => clearInterval(t);
-  }, []);
   const [open, setOpen] = useState(false);
   const activeIds = Object.keys(s.active);
   const failedIds = s.failed.map((f) => f.id);
@@ -68,8 +63,8 @@ export default function BulkReviewStatus() {
   const finished = s.done + s.failed.length;
   const pct = Math.round(bulkProgress(s) * 100);
   const running = s.status !== 'idle';
-  const left = s.total - finished;
-  const eta = running && s.startedAt && s.done >= 3 && left > 0 ? etaText(((now - s.startedAt) / s.done) * left) : '';
+  const leftMs = running ? bulkTimeLeft(s) : undefined;
+  const eta = leftMs === undefined ? '' : etaText(leftMs);
   const label = running
     ? s.status === 'cancelling'
       ? 'Stopping…'

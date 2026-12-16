@@ -6,7 +6,7 @@ import EvalGraph from '../charts/EvalGraph';
 import MoveTimeChart from '../charts/MoveTimeChart';
 import { putReviews } from '../db/gameFacts';
 import { db, type Shape } from '../db/schema';
-import { createEngine } from '../engine/createEngine';
+import { createReviewEngine, defaultPoolSize, reviewLimits } from '../engine/reviewEngine';
 import { ENGINES, type EngineId } from '../engine/engines';
 import { DEPTHS, loadPrefs, savePrefs, type ReviewPrefs } from '../engine/prefs';
 import type { UciEngine } from '../engine/uci';
@@ -465,26 +465,34 @@ export default function Review() {
     setStatus('loading');
     const ctrl = new AbortController();
     abortRef.current = ctrl;
-    let engine: UciEngine | undefined;
+    let engines: UciEngine[] = [];
     try {
-      const created = await createEngine(prefs.engine);
-      engine = created.engine;
-      if (created.notice) setNotice(created.notice);
+      // one engine per few positions at most: a very short game doesn't need the whole pool
+      const size = Math.min(defaultPoolSize(prefs.engine), Math.ceil((game.moves.length + 1) / 4));
+      const started = await Promise.allSettled(Array.from({ length: size }, () => createReviewEngine(prefs.engine)));
+      const created = started.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+      engines = created.map((c) => c.engine);
+      if (!created.length) {
+        throw started[0].status === 'rejected' ? started[0].reason : new Error('The engine could not start.');
+      }
+      const { notice, used } = created[0];
+      if (notice) setNotice(notice);
       if (ctrl.signal.aborted) throw new AbortError();
       setStatus('running');
       setProgress([0, game.moves.length + 1]);
-      const plies = await analyzeGame(game, engine, {
+      const plies = await analyzeGame(game, engines, {
         depth: prefs.depth,
         multipv: REVIEW_MULTIPV,
+        ...reviewLimits(used, prefs.depth),
         signal: ctrl.signal,
         onProgress: (d, tot) => setProgress([d, tot]),
       });
-      await putReviews(db, [makeStoredReview(game, plies, created.used, prefs.depth)]);
+      await putReviews(db, [makeStoredReview(game, plies, used, prefs.depth)]);
       setShowSetup(false);
     } catch (e) {
       if (!(e instanceof AbortError)) setError((e as Error).message || 'Review failed');
     } finally {
-      engine?.terminate();
+      for (const e of engines) e.terminate();
       abortRef.current = null;
       setStatus('idle');
     }

@@ -93,6 +93,7 @@ uses them as change stamps. Views read data reactively with `useLiveQuery` (see 
 Small UI preferences are in `localStorage`, not Dexie. Each module owns its key, all prefixed `chess-stats:`:
 - `theme` in `theme.ts`. The inline script in `index.html` reads this key before first paint, so the two must stay in sync.
 - `review-prefs` (engine, depth) in `engine/prefs.ts`.
+- `review-speed` (measured review speed per engine and depth) in `engine/speed.ts`.
 - `review-ui` (sounds, arrows, badges, explorer, tablebase, Lichess token) in `review/uiPrefs.ts`.
 - `puzzles` in `puzzles/prefs.ts`.
 - `page-size` (rows per page) in `ui/pageSize.ts`.
@@ -155,6 +156,12 @@ facts. The Openings list shows the top 60 families until "Show all".
 - `uci.ts` `UciEngine` is a promise wrapper over the Stockfish worker speaking UCI. Commands are serialized through an
   internal chain. `parse.ts` parses UCI output.
 - `createEngine.ts` falls back from `lite-mt` to `lite` if threads can't start.
+- `reviewEngine.ts` holds how reviews run engines: `defaultPoolSize` (logical cores minus 2, up to 8; phones 4, Full 2,
+  `lite-mt` 1), `reviewLimits` (node limit per depth plus a time safety net) and `createReviewEngine` (16 MB hash for
+  Lite). Measured: many single-thread engines beat one multi-thread engine by a wide margin, which is slower than one
+  thread at the same depth. The limits were checked against a much deeper search; re-check accuracy before lowering them.
+- `speed.ts` learns the wall time per position from bulk runs (browsers don't expose the CPU model). An unknown device
+  gets a two-second test of the whole pool, shown as a range. Never go back to hardcoded seconds per position.
 - `fetchEngine.ts` downloads and caches the full wasm in Cache Storage.
 - Multi-thread requires COOP/COEP headers. `vite.config.ts` sets them for dev and preview. Any production host must
   send them too.
@@ -162,7 +169,9 @@ facts. The Openings list shows the top 60 families until "Show all".
   `SOURCE.txt`.
 
 **Review: `src/review/`.** The flow lives in `views/Review.tsx`:
-1. `analyzeGame` runs an engine eval for each position (MultiPV, with PVs capped at `MAX_PV`).
+1. `analyzeGame` runs an engine eval for each position (MultiPV, with PVs capped at `MAX_PV`), split between a pool of
+   engines. `GameWork` hands out runs of neighbouring positions (`chunkSize`: 10, smaller near the end), and each run
+   starts with `ucinewgame`. Bulk review uses the same pieces.
 2. The result is stored as a `StoredReview` in `db.reviews`.
 3. `buildReview` derives the rest from it: per-move classification (`classify.ts`), accuracy (`accuracy.ts`, via
    `winProbability.ts`; the constants are calibrated against Chess.com's own game accuracies, not lichess's formula, see the
@@ -181,7 +190,8 @@ Other review modules:
   get generated ids, and `children[0]` is the main line. User trees, comments and drawn shapes persist in
   `db.annotations`.
 - `bulkReview.ts` is a singleton runner outside React, so a run survives in-app navigation. It analyses a queue of
-  games with a pool of engines (`defaultPoolSize`). It is started from `BulkReviewDialog.tsx` (Games page selection;
+  games with a pool of engines. An idle engine takes positions from a game already started before opening the next one,
+  so no long game runs alone at the end. Progress and time left (`bulkTimeLeft`) count positions, not games. It is started from `BulkReviewDialog.tsx` (Games page selection;
   it takes ids and counts from the facts, never full games, and warns when the reviews may not fit in browser
   storage), and its progress, time left and a "Resume review" chip show in `ui/BulkReviewStatus.tsx` in the top bar.
   `enqueue` asks `deps.upToDate(ids)` (facts' `reviewed` flag minus the `version` index) once instead of reading each
@@ -313,7 +323,7 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
   `retry`, `pz-status`) loses to the Card's own utilities, so restate those as utilities on the Card.
 - Dropdowns: use shadcn `Select` / `SelectTrigger` / `SelectValue` / `SelectContent` / `SelectItem` directly at the call site. Don't add wrapper components around it (no `ChipSelect`, `SimpleSelect`). Radix rejects `''` as an item value, so use a sentinel such as `'all'` for "no filter" and map it in `onValueChange`.
 - Also: `Chip` / `chipClass` (filter pills; `on` fills the active one, `asChild` wraps a `Link`; a router `NavLink` uses `chipClass(isActive)`), `Tile` (icon square; sizes `md`/`lg`/`xl`, tones `muted`/`soft`/`solid`/`danger`/`ok`). The `.chips`, `.chip`, `.pg`, `.pager`, `.tile` (except the sidebar's), `.iconbtn` link and `.syncstat` rules are gone. Icon-only buttons are `Button size="icon"`.
-- `DataTable` (`components/ui/data-table.tsx`, shadcn `Table` + TanStack Table v9 through its `legacy` v8-style `useLegacyTable`) renders the Games list: the caller passes one already-fetched page and its columns (`views/gamesColumns.tsx`), pagination and filtering stay in `gamesQuery.ts` (`manual*`), and row selection is controlled by the caller. Column `meta: { className, label }` goes on both header and body cells; keep the legacy `cards pick` table class and `c-*` cell classes so the phone card layout still works.
+- `DataTable` (`components/ui/data-table.tsx`, shadcn `Table` + TanStack Table v9 through its `legacy` v8-style `useLegacyTable`) renders the Games list: the caller passes one already-fetched page and its columns (`views/gamesColumns.tsx`), pagination and filtering stay in `gamesQuery.ts` (`manual*`), and row selection is controlled by the caller. Column `meta: { className, label }` goes on both header and body cells; cell functions are called, not mounted (`renderCell`), so they must not use hooks; keep the legacy `cards pick` table class and `c-*` cell classes so the phone card layout still works.
 - Overlays: `Dialog` (the bulk-review and first-sync dialogs; Radix gives focus trap, Escape and outside click) and
   `Popover` (the top-bar bulk-review status). Content is portalled to `body`, so legacy selectors scoped to a parent
   (`.parent .popup ...`) can't reach it: style it with classes on the content.

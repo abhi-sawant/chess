@@ -511,7 +511,13 @@ export default function Board({
         display: 'block',
         borderRadius: 4,
         touchAction: 'none',
+        userSelect: 'none',
+        WebkitUserSelect: 'none',
         cursor: onMove ? 'pointer' : undefined,
+      }}
+      onMouseDown={(e) => {
+        // Stops a drag from starting a text selection (and Edge's selection mini menu).
+        if (e.detail > 1) e.preventDefault();
       }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

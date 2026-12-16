@@ -25,7 +25,7 @@ export const ENGINES: Record<EngineId, EngineInfo> = {
   'lite-mt': {
     id: 'lite-mt',
     label: 'Stockfish 19 Lite (multi-thread)',
-    description: 'Faster on multi-core CPUs. Needs a cross-origin isolated page.',
+    description: 'For the live engine panel. Slower than Lite for reviews, which already use several cores.',
     sizeMB: 1.6,
     file: 'stockfish-19-lite.js',
     needsIsolation: true,

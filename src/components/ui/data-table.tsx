@@ -1,4 +1,4 @@
-import { flexRender, type RowData, type RowSelectionState } from '@tanstack/react-table';
+import { type RowData, type RowSelectionState } from '@tanstack/react-table';
 import { getCoreRowModel, useLegacyTable, type LegacyColumnDef } from '@tanstack/react-table/legacy';
 import { cn } from '@/lib/utils';
 import { DataTablePagination } from '@/components/ui/data-table-pagination';
@@ -29,6 +29,15 @@ type DataTableProps<TData extends RowData> = {
   /** Extra classes on the `<table>`; the phone card layout comes from `cards` + `c-*` cell classes. */
   className?: string;
 };
+
+/**
+ * Like TanStack's flexRender, but calls the cell function instead of mounting it as a component. Columns are rebuilt
+ * whenever their data changes (several times a second during a bulk review), and a new function would be a new
+ * component type: every cell would remount and lose its state. So cell functions must not use hooks themselves.
+ */
+function renderCell<P>(def: unknown, ctx: P): React.ReactNode {
+  return typeof def === 'function' ? (def as (c: P) => React.ReactNode)(ctx) : (def as React.ReactNode);
+}
 
 /** shadcn data table over TanStack Table. The rows are already one page, sorted and filtered by the caller. */
 export function DataTable<TData extends RowData>({
@@ -72,7 +81,7 @@ export function DataTable<TData extends RowData>({
             <TableRow key={group.id} className="hover:bg-transparent">
               {group.headers.map((header) => (
                 <TableHead key={header.id} className={meta(header.column).className}>
-                  {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
+                  {header.isPlaceholder ? null : renderCell(header.column.columnDef.header, header.getContext())}
                 </TableHead>
               ))}
             </TableRow>
@@ -87,7 +96,7 @@ export function DataTable<TData extends RowData>({
             >
               {row.getVisibleCells().map((cell) => (
                 <TableCell key={cell.id} className={meta(cell.column).className} data-label={meta(cell.column).label}>
-                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  {renderCell(cell.column.columnDef.cell, cell.getContext())}
                 </TableCell>
               ))}
             </TableRow>

@@ -118,7 +118,7 @@ Open **Games → Review** on any game. Stockfish 19 analyses every position on y
 | Engine | Size | Notes |
 |---|---|---|
 | Stockfish 19 Lite | 1.7 MB | Default. Single thread, loads instantly. |
-| Stockfish 19 Lite (multi-thread) | 1.6 MB | Faster on multi-core CPUs. Falls back to Lite if your browser can't run threads. |
+| Stockfish 19 Lite (multi-thread) | 1.6 MB | For the live engine panel; slower than Lite for reviews. Falls back to Lite if your browser can't run threads. |
 | Stockfish 19 Full NNUE | ~94 MB | Strongest. Downloaded only when you choose it, then cached in the browser. |
 
 **The review shows:**
@@ -168,7 +168,7 @@ outdated rather than deleted.
 Select games on the Games page and choose **Review selected**. You can pick the engine and depth. The dialog estimates
 how long the run will take.
 
-Games are analysed in the background with a pool of engines (up to 4, depending on your CPU). The run keeps going while
+Games are analysed in the background with a pool of engines (up to 8, depending on your CPU; up to 4 on phones). The run keeps going while
 you move around the app, and its progress shows in the top bar. Games that already have an up-to-date review are
 skipped unless you ask to re-run them. The browser warns you before you close the tab mid-run.
 
