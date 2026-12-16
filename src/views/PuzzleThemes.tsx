@@ -8,7 +8,9 @@ import { useAttempts } from '../puzzles/store';
 import { themeStats, type ThemeStat } from '../puzzles/stats';
 import { groupsFor, openingName } from '../puzzles/themes';
 import { NotInstalled, PuzzleNav } from '../puzzles/ui/common';
-import { useMyPuzzles, usePuzzleMeta } from '../puzzles/ui/hooks';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useMyPuzzles } from '../puzzles/myPuzzles';
+import { usePuzzleMeta } from '../puzzles/ui/hooks';
 
 /** Counts per theme and per opening family, from the shard counts in meta.json. */
 function totals(meta: PuzzleMeta) {
@@ -32,12 +34,15 @@ function Tile({
   name,
   desc,
   count,
+  counting,
   stat,
 }: {
   to: string;
   name: string;
   desc?: string;
   count?: number;
+  /** the count is still being worked out */
+  counting?: boolean;
   stat?: ThemeStat;
 }) {
   return (
@@ -48,6 +53,7 @@ function Tile({
       <b className="font-semibold">{name}</b>
       {desc && <small className="text-xs leading-snug text-muted-foreground">{desc}</small>}
       <span className="mt-auto flex justify-between gap-2 pt-1.5 text-xs text-muted-foreground">
+        {counting && <Skeleton className="my-0.5 h-3 w-20" />}
         {count !== undefined && <span>{count.toLocaleString()} puzzles</span>}
         {stat && (
           <span className={stat.pct >= 60 ? 'text-ok' : stat.pct < 40 ? 'text-destructive' : ''}>
@@ -62,7 +68,7 @@ function Tile({
 export default function PuzzleThemes() {
   const meta = usePuzzleMeta();
   const attempts = useAttempts();
-  const mine = useMyPuzzles();
+  const { puzzles: mine, failed: mineFailed } = useMyPuzzles();
   const counts = useMemo(() => (meta ? totals(meta) : undefined), [meta]);
   const stats = useMemo(() => new Map((attempts ? themeStats(attempts) : []).map((s) => [s.theme, s])), [attempts]);
 
@@ -88,6 +94,7 @@ export default function PuzzleThemes() {
             name="From my games"
             desc="Your own reviewed mistakes, as puzzles."
             count={mine?.length}
+            counting={!mine && !mineFailed}
           />
           <Tile to="/puzzles/openings" name="By opening" desc="Puzzles from the openings you play." />
         </div>

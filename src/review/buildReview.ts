@@ -56,6 +56,25 @@ function isSacrifice(fenBefore: string, uci: string, mover: 'w' | 'b', afterPv: 
   }
 }
 
+/**
+ * The mover's win chances around one move: with the engine's best move, and after the move played. Plain arithmetic
+ * on the stored evals (no board), so callers can skip the uninteresting moves cheaply.
+ */
+export function moveWins(before: PlyAnalysis, after: PlyAnalysis, uci: string, color: 'w' | 'b') {
+  const best = before.lines[0];
+  // same-depth eval of the played move if it appeared among MultiPV lines, else the next position's eval
+  const matched = before.lines.find((l) => l.pv[0] === uci);
+  return {
+    best,
+    bestUci: best?.pv[0],
+    winBest: moverPct(best ? winPct(best) : whiteWinOfPly(before), color),
+    winAfter:
+      matched && after.terminalWhiteWin === undefined
+        ? moverPct(winPct(matched), color)
+        : moverPct(whiteWinOfPly(after), color),
+  };
+}
+
 const emptyCounts = () => Object.fromEntries([...CLS_ORDER, 'forced'].map((k) => [k, 0])) as Record<Cls, number>;
 
 /** Turn raw engine output into move classifications, accuracy and summaries. Pure and cheap: safe to re-run. */
@@ -72,17 +91,8 @@ export function buildReview(game: Pick<Game, 'moves' | 'opening'>, plies: PlyAna
     const m: Move = chess.move(game.moves[i - 1]);
     const uci = m.from + m.to + (m.promotion ?? '');
 
-    const best = before.lines[0];
     const second = before.lines[1];
-    const bestUci = best?.pv[0];
-    const winBest = moverPct(best ? winPct(best) : whiteWinOfPly(before), color);
-
-    // same-depth eval of the played move if it appeared among MultiPV lines, else the next position's eval
-    const matched = before.lines.find((l) => l.pv[0] === uci);
-    const winAfter =
-      matched && after.terminalWhiteWin === undefined
-        ? moverPct(winPct(matched), color)
-        : moverPct(whiteWinOfPly(after), color);
+    const { best, bestUci, winBest, winAfter } = moveWins(before, after, uci, color);
 
     const { cls, loss } = classify({
       playedUci: uci,

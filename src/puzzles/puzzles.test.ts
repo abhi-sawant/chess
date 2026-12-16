@@ -2,11 +2,14 @@ import 'fake-indexeddb/auto';
 import { Chess } from 'chess.js';
 import Dexie from 'dexie';
 import { describe, expect, it } from 'vitest';
-import { ChessDB } from '../db/schema';
+import { putGames, putReviews } from '../db/gameFacts';
+import { ChessDB, type Game } from '../db/schema';
 import type { Analyser } from '../engine/uci';
 import { analyzeGame, gameFens } from '../review/analyzeGame';
+import type { PlyAnalysis } from '../review/types';
 import { decodeRow, decodeShard, encodeRow, parseCsvLine, rng32, type PuzzleMeta, type ShardInfo } from './codec';
-import { puzzlesFromGame } from './fromGames';
+import { buildReview } from '../review/buildReview';
+import { buildMyPuzzles, puzzlesFromGame, type MineCache } from './fromGames';
 import { glickoUpdate, ratePuzzle, DEFAULT_GLICKO } from './glicko';
 import { chooseFrom, pickPuzzle, shardOrder, solverColor } from './picker';
 import { comboBonus, newRun, remainingMs, runReducer, type RunEvent, type RunState } from './run';
@@ -30,6 +33,25 @@ const puzzle = (over: Partial<Puzzle>): Puzzle => ({
   source: 'lichess',
   ...over,
 });
+
+/** A random game with three random engine lines per position. */
+function randomReviewed(rand: () => number, length: number): { moves: string[]; plies: PlyAnalysis[] } {
+  const chess = new Chess();
+  const moves: string[] = [];
+  const plies: PlyAnalysis[] = [];
+  for (let i = 0; i <= length; i++) {
+    const legal = chess.moves({ verbose: true });
+    const lines = [0, 1, 2].flatMap((k) => {
+      const m = legal[Math.floor(rand() * legal.length)];
+      const cp = Math.round(rand() * 500 - 250);
+      return m ? [{ multipv: k + 1, depth: 8, cp, pv: [m.from + m.to + (m.promotion ?? '')] }] : [];
+    });
+    plies.push(lines.length ? { fen: chess.fen(), lines } : { fen: chess.fen(), lines, terminalWhiteWin: 50 });
+    if (!legal.length || i === length) break;
+    moves.push(chess.move(legal[Math.floor(rand() * legal.length)].san).san);
+  }
+  return { moves, plies };
+}
 
 describe('codec', () => {
   it('parses a lichess CSV row and round-trips through the shard format', () => {
@@ -314,6 +336,51 @@ describe('puzzles from my games', () => {
     expect(p.source).toBe('mine');
     expect(p.themes).toContain('mine');
     expect(puzzlesFromGame({ ...game, myColor: undefined }, { plies })).toEqual([]);
+  });
+
+  // puzzlesFromGame rules most moves out without a full review, so it must still find exactly the review's mistakes
+  it('finds the same mistakes as the full review', () => {
+    const rand = rng32(7);
+    let total = 0;
+    for (let g = 0; g < 12; g++) {
+      const { moves, plies } = randomReviewed(rand, 60);
+      const opening = { eco: 'A00', name: '', family: '', plies: g };
+      for (const myColor of ['white', 'black'] as const) {
+        const mine = puzzlesFromGame({ id: 'g', moves, opening, myColor, playedAt: '' }, { plies });
+        const want = buildReview({ moves, opening }, plies).moves.filter(
+          (m) => m.color === myColor[0] && m.ply >= 2 && m.bestUci && ['mistake', 'miss', 'blunder'].includes(m.cls),
+        );
+        expect(mine.map((p) => [p.ply, p.themes[1], p.moves[1]])).toEqual(want.map((m) => [m.ply, m.cls, m.bestUci]));
+        total += mine.length;
+      }
+    }
+    expect(total).toBeGreaterThan(20);
+  });
+
+  it('rebuilds only re-reviewed games', async () => {
+    const db = new ChessDB('mine-test');
+    const { moves, plies } = randomReviewed(rng32(3), 40);
+    const game = {
+      id: 'g1',
+      moves,
+      opening: { eco: 'A00', name: '', family: '', plies: 0 },
+      myColor: 'white',
+      playedAt: '2026-01-01',
+      white: { name: 'a' },
+      black: { name: 'b' },
+    } as unknown as Game;
+    const review = { gameId: 'g1', engine: 'lite', depth: 8, multipv: 3, version: 2, createdAt: '1', plies };
+    await putGames(db, [game]);
+    await putReviews(db, [review]);
+    const cache: MineCache = new Map();
+    expect((await buildMyPuzzles(db, cache)).length).toBeGreaterThan(0);
+    const built = cache.get('g1')!;
+    await buildMyPuzzles(db, cache);
+    expect(cache.get('g1')).toBe(built);
+    await putReviews(db, [{ ...review, createdAt: '2' }]);
+    await buildMyPuzzles(db, cache);
+    expect(cache.get('g1')).not.toBe(built);
+    db.close();
   });
 });
 

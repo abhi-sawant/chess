@@ -222,13 +222,23 @@ Other review modules:
 - `solve.ts` is the solve state machine. `moves[0]` is the opponent's setup move, and any checkmate is accepted.
 - `glicko.ts` is Glicko-2 for the user's puzzle rating. `run.ts` is the Storm/Streak/Rush reducer (Rush has 3 min,
   5 min and Survival). `daily.ts` holds the daily puzzle. `stats.ts` covers performance, theme strengths and
-  weaknesses, and the rating series. `themes.ts` holds the theme groups and labels. `fromGames.ts` turns reviewed
-  mistakes into puzzles (`mine`; `useMyPuzzles` reads only the newest 300 reviewed games).
+  weaknesses, and the rating series. `themes.ts` holds the theme groups and labels.
+- `puzzle.worker.ts` does all the heavy work, called through `client.ts` (`requestPuzzle`, `requestDaily`,
+  `requestById`, `requestMine`). Only chosen puzzles are posted back, never a shard (20k puzzles). Don't call
+  `loadShard`, `pickPuzzle` or `puzzlesFromGame` from the page. `client.ts` runs two instances, so building `mine`
+  never delays finding a puzzle.
+- `fromGames.ts` turns reviewed mistakes into puzzles (`mine`, newest 300 reviewed games). It rules moves out from the
+  stored evals (`moveWins`) before touching chess.js; never call `buildReview` per game here (it froze the page for 15 s).
+  A test keeps it equal to `buildReview`'s mistakes. The worker caches per game, so one new review costs one game.
+  `myPuzzles.ts` `useMyPuzzles(on)` is the shared store (reloads coalesced to 3 s); pass `false` where they aren't shown.
+- `Trainer` fetches the next puzzle while the current one is solved, and again if the rating moves over 100 from it.
 - `store.ts` `PuzzleStore` is the persistence seam the puzzle UI uses (Dexie now; meant to be swapped for an API
   backend later). Rating lives in `settings` under `puzzleRating`. `backup.ts` currently reads and writes
   the puzzle tables directly.
 - Views: `views/Puzzles.tsx` (hub, train, single, daily, runs), `PuzzleThemes.tsx` (themes, openings) and
-  `PuzzleDashboard.tsx` (+ history). Shared UI is in `puzzles/ui/` (`Trainer`, `RunView`, hooks).
+  `PuzzleDashboard.tsx` (+ history). Shared UI is in `puzzles/ui/` (`Trainer`, `RunView`, hooks). Every puzzle
+  load shows `Loading.tsx`: `LoadingBoard` (an empty pulsing board with a label, after 200 ms if a puzzle is already up;
+  a "still downloading" label after 5 s), `SolveSkeleton`, and a **Try again** action on failure.
 
 **Account sync: `src/sync/`.** Optional backup/sync of games, reviews, annotations, usernames and puzzle progress.
 - `api.ts` is the HTTP client (`API_BASE` from `VITE_API_BASE`; `.env.development` points at `http://localhost:8080`,
@@ -326,6 +336,7 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
 - Dropdowns: use shadcn `Select` / `SelectTrigger` / `SelectValue` / `SelectContent` / `SelectItem` directly at the call site. Don't add wrapper components around it (no `ChipSelect`, `SimpleSelect`). Radix rejects `''` as an item value, so use a sentinel such as `'all'` for "no filter" and map it in `onValueChange`.
 - Also: `Chip` / `chipClass` (filter pills; `on` fills the active one, `asChild` wraps a `Link`; a router `NavLink` uses `chipClass(isActive)`), `Tile` (icon square; sizes `md`/`lg`/`xl`, tones `muted`/`soft`/`solid`/`danger`/`ok`). The `.chips`, `.chip`, `.pg`, `.pager`, `.tile` (except the sidebar's), `.iconbtn` link and `.syncstat` rules are gone. Icon-only buttons are `Button size="icon"`.
 - `DataTable` (`components/ui/data-table.tsx`, shadcn `Table` + TanStack Table v9 through its `legacy` v8-style `useLegacyTable`) renders the Games list: the caller passes one already-fetched page and its columns (`views/gamesColumns.tsx`), pagination and filtering stay in `gamesQuery.ts` (`manual*`), and row selection is controlled by the caller. Column `meta: { className, label }` goes on both header and body cells; cell functions are called, not mounted (`renderCell`), so they must not use hooks; keep the legacy `cards pick` table class and `c-*` cell classes so the phone card layout still works.
+- Loading: `Skeleton` (placeholder in the shape of the content) and `Spinner` (inside a busy, disabled button). Use `motion-safe:` on any looping animation.
 - Overlays: `Dialog` (the bulk-review and first-sync dialogs; Radix gives focus trap, Escape and outside click) and
   `Popover` (the top-bar bulk-review status). Content is portalled to `body`, so legacy selectors scoped to a parent
   (`.parent .popup ...`) can't reach it: style it with classes on the content.

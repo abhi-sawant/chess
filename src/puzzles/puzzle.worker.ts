@@ -1,0 +1,51 @@
+// Everything heavy about puzzles: unpacking and searching shards (20k puzzles each) and building puzzles from the
+// user's reviewed games. Only the chosen puzzles go back to the page, never a whole shard.
+import { db } from '../db/schema';
+import { rng32, type PuzzleMeta } from './codec';
+import { dailyPuzzle } from './daily';
+import { buildMyPuzzles, type MineCache } from './fromGames';
+import { pickPuzzle, type ChooseOpts } from './picker';
+import { findPuzzle, loadMeta, loadShard } from './source';
+import type { Puzzle } from './types';
+
+export type PickRequest = Omit<ChooseOpts, 'rand'>;
+export type PuzzleCall =
+  | { op: 'pick'; opts: PickRequest }
+  | { op: 'daily'; day: string }
+  | { op: 'find'; id: string; ratingHint?: number }
+  | { op: 'mine' };
+export type PuzzleRequest = PuzzleCall & { n: number };
+export type PuzzleReply = { n: number; result?: Puzzle | Puzzle[]; error?: string };
+
+const rand = rng32(Date.now() & 0x7fffffff);
+const mineCache: MineCache = new Map();
+
+async function meta(): Promise<PuzzleMeta> {
+  const m = await loadMeta();
+  if (!m) throw new Error('The puzzle database could not be loaded.');
+  return m;
+}
+
+async function run(r: PuzzleCall): Promise<Puzzle | Puzzle[] | undefined> {
+  switch (r.op) {
+    case 'pick':
+      return pickPuzzle(await meta(), loadShard, { ...r.opts, rand });
+    case 'daily':
+      return dailyPuzzle(await meta(), loadShard, r.day);
+    case 'find':
+      return findPuzzle(r.id, await meta(), r.ratingHint);
+    case 'mine':
+      return buildMyPuzzles(db, mineCache);
+  }
+}
+
+const post = (m: PuzzleReply) => (self as unknown as Worker).postMessage(m);
+
+self.onmessage = async (e: MessageEvent<PuzzleRequest>) => {
+  const { n } = e.data;
+  try {
+    post({ n, result: await run(e.data) });
+  } catch (err) {
+    post({ n, error: (err as Error).message });
+  }
+};

@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Spinner } from '@/components/ui/spinner';
 import { EmptyState } from '@/components/page-header';
 import { cn } from '@/lib/utils';
 import { loadPrefs } from '../../engine/prefs';
@@ -15,20 +16,24 @@ import Board, { type BoardArrow } from '../../review/Board';
 import { useLiveEngine } from '../../review/useLiveEngine';
 import { formatScore } from '../../review/winProbability';
 import Icon from '../../ui/Icon';
-import { rng32 } from '../codec';
+import { requestPuzzle } from '../client';
 import { provisional } from '../glicko';
-import { pickPuzzle } from '../picker';
+import { retryMyPuzzles, useMyPuzzles } from '../myPuzzles';
 import { DIFFICULTIES, difficultyOffset, usePuzzlePrefs, type Difficulty } from '../prefs';
 import { expectedMove, solutionFens, type MoveResult, type SolveState } from '../solve';
-import { loadShard } from '../source';
 import { puzzleStore, recordSolve, usePuzzleProfile } from '../store';
 import { angleLabel, openingName, themeInfo } from '../themes';
 import type { Angle, Puzzle, PuzzleAttempt, PuzzleMode } from '../types';
-import { useFlash, useMyPuzzles, usePuzzleMeta, useSolver } from './hooks';
+import { useFlash, usePuzzleMeta, useSolver } from './hooks';
 import { NotInstalled } from './common';
+import { LoadingBoard, SolveSkeleton } from './Loading';
 
 const RED = '#c4493b';
 const GREEN = '#2f8f5b';
+const EMPTY_FEN = '8/8/8/8/8/8/8/8 w - - 0 1';
+/** A puzzle fetched ahead is still used if the target rating moved less than this since. */
+const AHEAD_TOLERANCE = 100;
+const MINE_FAILED = { text: "Couldn't read the puzzles from your games.", retry: true };
 const CTL_BTN = 'h-9 min-w-10 px-2.5 @max-[500px]:min-w-0 @max-[500px]:flex-1 @max-[500px]:px-0';
 
 interface Props {
@@ -39,15 +44,16 @@ interface Props {
 }
 
 export default function Trainer({ angle, fixed, fixedMode }: Props) {
+  const isMine = angle === 'mine';
   const meta = usePuzzleMeta();
-  const mine = useMyPuzzles();
+  const { puzzles: mine, failed: mineFailed } = useMyPuzzles(isMine && !fixed);
   const profile = usePuzzleProfile();
   const [prefs, setPrefs] = usePuzzlePrefs();
   const navigate = useNavigate();
 
   const [puzzle, setPuzzle] = useState<Puzzle | undefined>(fixed);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{ text: string; retry: boolean }>();
   const [done, setDone] = useState<PuzzleAttempt>();
   const [last, setLast] = useState<MoveResult>();
   const [hint, setHint] = useState(0);
@@ -61,40 +67,63 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
   const seen = useRef<Set<string> | null>(null);
   const recorded = useRef<string | null>(null);
   const started = useRef(0);
-  const [rand] = useState(() => rng32(Date.now() & 0x7fffffff));
+  /** numbers the requests for a puzzle, so only the latest one is shown */
+  const request = useRef(0);
+  /** the next puzzle, fetched while this one is being solved */
+  const ahead = useRef<{ key: string; target: number; puzzle: Promise<Puzzle | undefined> } | null>(null);
 
-  const isMine = angle === 'mine';
   const mode: PuzzleMode = fixedMode ?? (isMine ? 'mine' : prefs.rated ? 'rated' : 'casual');
   const target = Math.round((profile?.rating ?? 1500) + difficultyOffset(prefs.difficulty));
 
   // ---- choosing the next puzzle
+  const color = prefs.color === 'any' ? undefined : prefs.color;
+  const pickKey = `${angle}|${prefs.difficulty}|${prefs.color}`;
+  const fits = useCallback(
+    (a: { key: string; target: number }) => a.key === pickKey && Math.abs(a.target - target) <= AHEAD_TOLERANCE,
+    [pickKey, target],
+  );
   const next = useCallback(async () => {
     if (fixed) {
       void navigate('/puzzles');
       return;
     }
-    setError('');
-    seen.current ??= await puzzleStore.seenIds();
-    const exclude = seen.current;
-    const color = prefs.color === 'any' ? undefined : prefs.color;
-    if (isMine) {
-      if (!mine) return;
-      const fresh = mine.filter((p) => !exclude.has(p.id));
-      setPuzzle(fresh[0] ?? mine[Math.floor(rand() * mine.length)]);
-      return;
-    }
-    if (!meta) return;
+    if (isMine ? !mine : !meta) return;
+    const n = ++request.current;
+    setError(undefined);
     setLoading(true);
     try {
-      const p = await pickPuzzle(meta, loadShard, { angle, target, exclude, rand, color });
+      const exclude = (seen.current ??= await puzzleStore.seenIds());
+      let p: Puzzle | undefined;
+      if (mine) {
+        p = mine.find((x) => !exclude.has(x.id)) ?? mine[Math.floor(Math.random() * mine.length)];
+      } else {
+        const a = ahead.current;
+        ahead.current = null;
+        if (a && fits(a)) p = await a.puzzle.catch(() => undefined);
+        if (!p || exclude.has(p.id)) p = await requestPuzzle({ angle, target, exclude, color });
+      }
+      if (n !== request.current) return;
       if (p) setPuzzle(p);
-      else setError('No puzzles left for this selection.');
-    } catch (e) {
-      setError((e as Error).message);
+      else setError({ text: 'No puzzles left for this selection.', retry: false });
+    } catch {
+      if (n === request.current)
+        setError({ text: "Couldn't load a puzzle. Check your connection, then try again.", retry: true });
     } finally {
-      setLoading(false);
+      if (n === request.current) setLoading(false);
     }
-  }, [fixed, navigate, prefs.color, isMine, mine, meta, angle, target, rand]);
+  }, [fixed, navigate, isMine, mine, meta, fits, angle, target, color]);
+
+  // Fetch the next puzzle while this one is solved, and again if the result moves the rating far from it.
+  // Failures are ignored: `next` then asks again.
+  const fetchAhead = useEffectEvent(() => {
+    if (!puzzle || !seen.current || (ahead.current && fits(ahead.current))) return;
+    const p = requestPuzzle({ angle, target, exclude: new Set(seen.current).add(puzzle.id), color });
+    p.catch(() => undefined);
+    ahead.current = { key: pickKey, target, puzzle: p };
+  });
+  useEffect(() => {
+    if (!fixed && !isMine) fetchAhead();
+  }, [puzzle, pickKey, target, fixed, isMine]);
 
   // first puzzle once the inputs are ready; a new one when the angle changes
   const readyKey = fixed
@@ -233,8 +262,10 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
     );
   }
 
-  const color = st?.color ?? (puzzle ? (puzzle.fen.split(' ')[1] === 'w' ? 'b' : 'w') : 'w');
-  const side = color === 'w' ? 'White' : 'Black';
+  const solverSide = st?.color ?? (puzzle ? (puzzle.fen.split(' ')[1] === 'w' ? 'b' : 'w') : 'w');
+  const side = solverSide === 'w' ? 'White' : 'Black';
+  const failed = isMine && mineFailed && !mine ? MINE_FAILED : error;
+  const tryAgain = () => (isMine && !mine ? retryMyPuzzles() : void next());
   const delta =
     done?.ratingAfter !== undefined && done.ratingBefore !== undefined
       ? done.ratingAfter - done.ratingBefore
@@ -243,15 +274,28 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
   return (
     <div className="review puzzle">
       <div className="boardcol">
-        <Board
-          fen={boardFen}
-          orientation={color === 'w' ? 'white' : 'black'}
-          lastMove={lastUci ? { from: lastUci.slice(0, 2), to: lastUci.slice(2, 4) } : undefined}
-          onMove={st?.status === 'play' && !st.pending ? doPlay : undefined}
-          movable={color}
-          marks={marks}
-          arrows={arrows}
-        />
+        <LoadingBoard
+          busy={loading || (!puzzle && !failed)}
+          hasPuzzle={Boolean(puzzle)}
+          label={
+            isMine
+              ? 'Collecting puzzles from your games…'
+              : profile
+                ? `Finding a puzzle near ${target}…`
+                : 'Finding a puzzle…'
+          }
+          slowLabel={isMine ? 'Still going through your games…' : undefined}
+        >
+          <Board
+            fen={puzzle ? boardFen : EMPTY_FEN}
+            orientation={solverSide === 'w' ? 'white' : 'black'}
+            lastMove={lastUci ? { from: lastUci.slice(0, 2), to: lastUci.slice(2, 4) } : undefined}
+            onMove={st?.status === 'play' && !st.pending ? doPlay : undefined}
+            movable={solverSide}
+            marks={marks}
+            arrows={arrows}
+          />
+        </LoadingBoard>
         {finished && line.length > 0 && (
           <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 @max-[500px]:flex-nowrap @max-[500px]:gap-1">
             <Button
@@ -304,10 +348,20 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
               : st?.status === 'wrong' && 'border-destructive/60',
           )}
         >
-          {!puzzle || !st ? (
-            <p className="text-sm text-muted-foreground">
-              {error || (loading || !puzzle ? 'Finding a puzzle…' : 'Get ready…')}
-            </p>
+          {!puzzle ? (
+            failed ? (
+              <div role="alert">
+                <p className="text-sm text-muted-foreground">{failed.text}</p>
+                {failed.retry && (
+                  <Button className="mt-3" onClick={tryAgain}>
+                    <Icon name="retry" />
+                    Try again
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <SolveSkeleton />
+            )
           ) : finished ? (
             <>
               <div className="flex items-center gap-3 [&_b]:block [&_b]:font-semibold [&_small]:block [&_small]:text-xs [&_small]:text-muted-foreground">
@@ -330,9 +384,9 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                 )}
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2.5">
-                <Button onClick={() => void next()}>
-                  {fixed ? 'More puzzles' : 'Next puzzle'}
-                  <Icon name="next" />
+                <Button onClick={() => void next()} disabled={loading}>
+                  {fixed ? 'More puzzles' : error?.retry ? 'Try again' : 'Next puzzle'}
+                  {loading ? <Spinner /> : <Icon name="next" />}
                 </Button>
                 <Button
                   variant="outline"
@@ -343,6 +397,11 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                   {engineOn ? 'Hide engine' : 'Engine'}
                 </Button>
               </div>
+              {error && (
+                <p className="mt-2 text-sm text-muted-foreground" role="alert">
+                  {error.text}
+                </p>
+              )}
               {engineOn && (
                 <p className="mt-2 text-sm text-muted-foreground">
                   {live.status === 'error' ? (
@@ -358,7 +417,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                 </p>
               )}
             </>
-          ) : st.status === 'wrong' ? (
+          ) : st?.status === 'wrong' ? (
             <>
               <div className="flex items-center gap-3 [&_b]:block [&_b]:font-semibold [&_small]:block [&_small]:text-xs [&_small]:text-muted-foreground">
                 <Tile tone="danger">
@@ -384,21 +443,21 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                   <i
                     className={cn(
                       'inline-block size-4 rounded-[3px] border',
-                      color === 'b' ? 'border-[#56635c] bg-[#1b1f1d]' : 'border-[#a7b0ab] bg-[#fafafa]',
+                      solverSide === 'b' ? 'border-[#56635c] bg-[#1b1f1d]' : 'border-[#a7b0ab] bg-[#fafafa]',
                     )}
                   />
                 </Tile>
                 <div>
-                  <b>{last === 'correct' ? 'Best move! Keep going…' : 'Your turn'}</b>
+                  <b>{!st ? 'Get ready…' : last === 'correct' ? 'Best move! Keep going…' : 'Your turn'}</b>
                   <small>Find the best move for {side}.</small>
                 </div>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2.5">
-                <Button variant="outline" onClick={doHint} disabled={hint >= 2}>
+                <Button variant="outline" onClick={doHint} disabled={!st || hint >= 2}>
                   <Icon name="bulb" />
                   {hint ? 'More help' : 'Hint'}
                 </Button>
-                <Button variant="outline" onClick={doSolution}>
+                <Button variant="outline" onClick={doSolution} disabled={!st}>
                   <Icon name="eye" />
                   View solution
                 </Button>

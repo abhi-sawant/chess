@@ -4,19 +4,21 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import Board from '../../review/Board';
 import Icon, { type IconName } from '../../ui/Icon';
-import { rng32 } from '../codec';
-import { pickPuzzle } from '../picker';
+import { requestPuzzle } from '../client';
 import { usePuzzlePrefs } from '../prefs';
 import { RUNS, fmtClock, newRun, nextComboAt, remainingMs, runReducer, type RunEvent, type RunState } from '../run';
 import type { MoveResult, SolveState } from '../solve';
-import { loadShard } from '../source';
 import { puzzleStore, useRuns } from '../store';
 import type { Puzzle, PuzzleAttempt, PuzzleMode, RunMode } from '../types';
 import { NotInstalled } from './common';
 import { useFlash, usePuzzleMeta, useSolver } from './hooks';
+import { LoadingBoard } from './Loading';
+
+const EMPTY_FEN = '8/8/8/8/8/8/8/8 w - - 0 1';
 
 export type RunKind = 'storm' | 'streak' | 'rush';
 
@@ -59,13 +61,15 @@ export default function RunView({ kind }: { kind: RunKind }) {
   const [prevBest, setPrevBest] = useState(0);
   const [flash, showFlash] = useFlash(500);
   const [err, setErr] = useState('');
+  /** the next puzzle is on its way */
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const idx = useRef(0);
   const used = useRef(new Set<string>());
   const prefetch = useRef(new Map<number, Promise<Puzzle | undefined>>());
   const attempts = useRef<PuzzleAttempt[]>([]);
   const shownAt = useRef(0);
-  const [rand] = useState(() => rng32(Date.now() & 0x7fffffff));
   const seen = useRef<Set<string>>(new Set());
 
   const dispatch = useCallback((e: RunEvent) => {
@@ -78,26 +82,41 @@ export default function RunView({ kind }: { kind: RunKind }) {
       let p = prefetch.current.get(i);
       if (!p && meta) {
         const exclude = new Set([...seen.current, ...used.current]);
-        p = pickPuzzle(meta, loadShard, {
+        const requests = prefetch.current;
+        p = requestPuzzle({
           angle: 'mix',
           target: cfg.target(i),
           exclude,
-          rand,
           maxMoves: cfg.maxMoves,
         }).then((x) => {
           if (x) used.current.add(x.id);
           return x;
         });
-        prefetch.current.set(i, p);
+        requests.set(i, p);
+        p.catch(() => requests.delete(i)); // so it can be asked for again
       }
       return p ?? Promise.resolve(undefined);
     },
-    [meta, cfg, rand],
+    [meta, cfg],
   );
 
   const show = useCallback(
     async (i: number) => {
-      const p = await fetchAt(i);
+      const requests = prefetch.current; // a new run starts a new map
+      setFailed(false);
+      setLoading(true);
+      let p: Puzzle | undefined;
+      try {
+        p = await fetchAt(i);
+      } catch {
+        if (requests === prefetch.current) {
+          setFailed(true);
+          setLoading(false);
+        }
+        return;
+      }
+      if (requests !== prefetch.current) return;
+      setLoading(false);
       if (runRef.current.over) return;
       if (!p) {
         setErr('Ran out of puzzles.');
@@ -106,8 +125,9 @@ export default function RunView({ kind }: { kind: RunKind }) {
       }
       setPuzzle(p);
       shownAt.current = performance.now();
-      void fetchAt(i + 1);
-      void fetchAt(i + 2);
+      // a failure shows when that puzzle is needed
+      fetchAt(i + 1).catch(() => undefined);
+      fetchAt(i + 2).catch(() => undefined);
     },
     [fetchAt, dispatch],
   );
@@ -353,20 +373,26 @@ export default function RunView({ kind }: { kind: RunKind }) {
   return (
     <div className="review puzzle">
       <div className="boardcol">
-        <Board
-          fen={solver.fen}
-          orientation={color === 'w' ? 'white' : 'black'}
-          lastMove={lastUci ? { from: lastUci.slice(0, 2), to: lastUci.slice(2, 4) } : undefined}
-          onMove={
-            st?.status === 'play' && !st.pending
-              ? (u) => {
-                  if (solver.play(u) === 'wrong') showFlash(u);
-                }
-              : undefined
-          }
-          movable={color}
-          marks={marks}
-        />
+        <LoadingBoard
+          busy={loading || (!puzzle && !failed)}
+          hasPuzzle={Boolean(puzzle)}
+          label={run.puzzles.length ? 'Loading the next puzzle…' : 'Loading the first puzzle…'}
+        >
+          <Board
+            fen={puzzle ? solver.fen : EMPTY_FEN}
+            orientation={color === 'w' ? 'white' : 'black'}
+            lastMove={lastUci ? { from: lastUci.slice(0, 2), to: lastUci.slice(2, 4) } : undefined}
+            onMove={
+              st?.status === 'play' && !st.pending
+                ? (u) => {
+                    if (solver.play(u) === 'wrong') showFlash(u);
+                  }
+                : undefined
+            }
+            movable={color}
+            marks={marks}
+          />
+        </LoadingBoard>
       </div>
       <div className="sidecol">
         <Card>
@@ -394,17 +420,23 @@ export default function RunView({ kind }: { kind: RunKind }) {
               {timed ? 'The clock starts with your first move.' : 'Take your time.'}
             </p>
           )}
-          <p className="my-2.5">
-            <i className={`side${color === 'b' ? ' b' : ''}`} />
-            {puzzle ? (
-              <>
-                Your turn: <b>{color === 'w' ? 'White' : 'Black'}</b> to move
-              </>
-            ) : (
-              'Loading…'
-            )}
-            {puzzle && <span className="text-xs text-muted-foreground"> · rated {puzzle.rating}</span>}
-          </p>
+          {failed ? (
+            <div className="my-2.5 flex flex-wrap items-center gap-2.5" role="alert">
+              <span className="text-sm text-muted-foreground">Couldn't load the next puzzle.</span>
+              <Button size="sm" onClick={() => void show(idx.current)}>
+                <Icon name="retry" />
+                Try again
+              </Button>
+            </div>
+          ) : puzzle ? (
+            <p className="my-2.5">
+              <i className={`side${color === 'b' ? ' b' : ''}`} />
+              Your turn: <b>{color === 'w' ? 'White' : 'Black'}</b> to move
+              <span className="text-xs text-muted-foreground"> · rated {puzzle.rating}</span>
+            </p>
+          ) : (
+            <Skeleton className="my-3.5 h-4 w-40" />
+          )}
           {cfg.combo && (
             <div className="grid gap-1" aria-label={`Combo ${combo}`}>
               <div className="h-2 overflow-hidden rounded-full bg-muted">

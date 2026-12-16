@@ -1,18 +1,21 @@
 import { Tile } from '@/components/ui/tile';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState, PageHeader } from '@/components/page-header';
 import Icon, { type IconName } from '../ui/Icon';
-import { dailyPuzzle, todayKey } from '../puzzles/daily';
+import { requestById, requestDaily } from '../puzzles/client';
+import { todayKey } from '../puzzles/daily';
 import { provisional } from '../puzzles/glicko';
-import { findPuzzle, loadShard } from '../puzzles/source';
+import { retryMyPuzzles, useMyPuzzles } from '../puzzles/myPuzzles';
 import { useAttempts, usePuzzleProfile, useRuns } from '../puzzles/store';
 import { angleLabel, themeInfo } from '../puzzles/themes';
 import type { Puzzle } from '../puzzles/types';
 import { NotInstalled, PuzzleNav } from '../puzzles/ui/common';
-import { useMyPuzzles, usePuzzleMeta } from '../puzzles/ui/hooks';
+import { usePuzzleMeta } from '../puzzles/ui/hooks';
+import { LoadFailed, PuzzleLoading } from '../puzzles/ui/Loading';
 import RunView, { type RunKind } from '../puzzles/ui/RunView';
 import Trainer from '../puzzles/ui/Trainer';
 
@@ -25,7 +28,7 @@ function Head({ title, sub }: { title: string; sub?: React.ReactNode }) {
   );
 }
 
-function ModeCard({ to, icon, title, sub }: { to: string; icon: IconName; title: string; sub: string }) {
+function ModeCard({ to, icon, title, sub }: { to: string; icon: IconName; title: string; sub: React.ReactNode }) {
   return (
     <Link
       to={to}
@@ -48,7 +51,7 @@ const bestOf = (rs?: { score: number }[]) => rs?.reduce((b, r) => Math.max(b, r.
 export default function Puzzles() {
   const meta = usePuzzleMeta();
   const profile = usePuzzleProfile();
-  const mine = useMyPuzzles();
+  const { puzzles: mine, failed: mineFailed } = useMyPuzzles();
   const storm = useRuns('storm');
   const streak = useRuns('streak');
   const rush = useRuns('rush3');
@@ -84,7 +87,15 @@ export default function Puzzles() {
           to="/puzzles/train/mine"
           icon="review"
           title="From my games"
-          sub={mine ? `${mine.length} of your mistakes` : 'Your reviewed mistakes'}
+          sub={
+            mine ? (
+              `${mine.length} of your mistakes`
+            ) : mineFailed ? (
+              'Your reviewed mistakes'
+            ) : (
+              <Skeleton className="mt-1 h-3 w-28" />
+            )
+          }
         />
       </div>
       <Trainer angle="mix" />
@@ -109,37 +120,46 @@ export function PuzzleTrain() {
   );
 }
 
+/** Loads one puzzle: undefined while loading, null when there is none. `load` must be stable (useCallback). */
+function useOnePuzzle(load: (() => Promise<Puzzle | undefined>) | undefined) {
+  const [puzzle, setPuzzle] = useState<Puzzle | null>();
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    setPuzzle(undefined);
+    setFailed(false);
+    if (!load) return;
+    let live = true;
+    load().then(
+      (p) => live && setPuzzle(p ?? null),
+      () => live && setFailed(true),
+    );
+    return () => {
+      live = false;
+    };
+  }, [load, tries]);
+  return { puzzle, failed, retry: () => setTries((n) => n + 1) };
+}
+
 /** /puzzles/p/:id (replay or deep link). `?r=` is the puzzle rating, which narrows the search. */
 export function PuzzleSingle() {
   const { id = '' } = useParams();
   const [search] = useSearchParams();
   const meta = usePuzzleMeta();
-  const mine = useMyPuzzles();
-  const [puzzle, setPuzzle] = useState<Puzzle | null>();
-  useEffect(() => {
-    setPuzzle(undefined);
-    if (id.startsWith('g-')) {
-      if (mine) setPuzzle(mine.find((p) => p.id === id) ?? null);
-      return;
-    }
-    if (!meta) return;
-    let live = true;
-    const r = Number(search.get('r'));
-    void findPuzzle(id, meta, r || undefined).then((p) => {
-      if (live) setPuzzle(p ?? null);
-    });
-    return () => {
-      live = false;
-    };
-  }, [id, meta, mine, search]);
+  const own = id.startsWith('g-');
+  const mine = useMyPuzzles(own);
+  const rating = Number(search.get('r')) || undefined;
+  const load = useCallback(() => requestById(id, rating), [id, rating]);
+  const found = useOnePuzzle(!own && meta ? load : undefined);
+  const puzzle = own ? mine.puzzles && (mine.puzzles.find((p) => p.id === id) ?? null) : found.puzzle;
+  const failed = own ? mine.failed && !mine.puzzles : found.failed;
   return (
     <>
-      <Head
-        title={id.startsWith('g-') ? 'Puzzle from your game' : `Puzzle ${id}`}
-        sub="Replay: does not change your rating"
-      />
-      {meta === null && !id.startsWith('g-') ? (
+      <Head title={own ? 'Puzzle from your game' : `Puzzle ${id}`} sub="Replay: does not change your rating" />
+      {meta === null && !own ? (
         <NotInstalled />
+      ) : failed ? (
+        <LoadFailed onRetry={own ? retryMyPuzzles : found.retry} />
       ) : puzzle === null ? (
         <Card className="p-0 max-sm:p-0">
           <EmptyState
@@ -155,9 +175,7 @@ export function PuzzleSingle() {
       ) : puzzle ? (
         <Trainer key={puzzle.id} angle="mix" fixed={puzzle} fixedMode={puzzle.source === 'mine' ? 'mine' : 'casual'} />
       ) : (
-        <Card>
-          <p className="text-sm text-muted-foreground">Finding the puzzle…</p>
-        </Card>
+        <PuzzleLoading label="Finding the puzzle…" />
       )}
     </>
   );
@@ -166,11 +184,7 @@ export function PuzzleSingle() {
 /** /puzzles/daily */
 export function PuzzleDaily() {
   const meta = usePuzzleMeta();
-  const [puzzle, setPuzzle] = useState<Puzzle | null>();
-  useEffect(() => {
-    if (!meta) return;
-    void dailyPuzzle(meta, loadShard).then((p) => setPuzzle(p ?? null));
-  }, [meta]);
+  const { puzzle, failed, retry } = useOnePuzzle(meta ? requestDaily : undefined);
   const date = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   return (
     <>
@@ -179,12 +193,14 @@ export function PuzzleDaily() {
         <NotInstalled />
       ) : puzzle ? (
         <Trainer key={puzzle.id} angle="mix" fixed={puzzle} fixedMode="daily" />
-      ) : (
+      ) : failed ? (
+        <LoadFailed onRetry={retry} />
+      ) : puzzle === null ? (
         <Card>
-          <p className="text-sm text-muted-foreground">
-            {puzzle === null ? 'No daily puzzle available.' : 'Loading today’s puzzle…'}
-          </p>
+          <p className="text-sm text-muted-foreground">No daily puzzle available.</p>
         </Card>
+      ) : (
+        <PuzzleLoading label="Loading today’s puzzle…" />
       )}
     </>
   );

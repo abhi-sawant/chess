@@ -64,6 +64,7 @@ is `text-sm`, short meta lines are `text-xs`. See CLAUDE.md "Styling" for the la
 - `RatingChart` has a `hero` variant that draws in white on the green hero card. It uses a gradient area and a marked last point. With ratings from several sites it takes `lines` (one per site: Chess.com white, Lichess `--plat-lichess` amber, PGN `--plat-other` sky) and drops the area fill; the rating card then lists a block per site, which doubles as the legend.
 
 ## Motion
-- Hover and press transitions only, 120–180 ms.
+- Hover and press transitions, 120–180 ms.
+- Loading is the only looping motion: `Skeleton` pulse, `Spinner` in a busy button, and the puzzle board's 3×3 diagonal wave (`board-wave`). A loading board has no pieces and is dimmed, so it never looks playable.
 - The drawer slides in.
-- `prefers-reduced-motion` turns all of this off.
+- `prefers-reduced-motion` turns all of this off (looping animations use `motion-safe:`).

@@ -7,6 +7,20 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
 
+### Added
+
+- A clear loading state for puzzles: an empty, pulsing board that says what it is doing, placeholders for the side
+  card, and a spinner on **Next puzzle**. If a puzzle can't be loaded, a **Try again** button appears.
+
+### Changed
+
+- The next puzzle is fetched while you solve the current one, so it usually appears straight away.
+
+### Fixed
+
+- The Puzzles page no longer freezes when you have many reviewed games. With 300 reviewed games the first puzzle took
+  over 30 seconds on a test machine; it now takes about a second.
+
 ## 2.2.0 — 2026-12-16
 
 Reviews can now use almost all of your processor, and the screen stays on while they run.
