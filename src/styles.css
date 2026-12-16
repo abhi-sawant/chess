@@ -604,32 +604,6 @@ a.ev:hover b {
     grid-column: 1 / -1;
     margin-top: 6px;
   }
-  table.cards .c-pick {
-    grid-column: 1;
-    grid-row: 1;
-    align-self: start;
-    padding-top: 1px;
-  }
-  table.cards.pick tr {
-    grid-template-columns: 22px minmax(0, 1fr) auto;
-    column-gap: 12px;
-  }
-  table.cards.pick .c-main {
-    grid-column: 2;
-  }
-  table.cards.pick .c-end {
-    grid-column: 3;
-  }
-  table.cards.pick .c-meta {
-    grid-column: 2 / -1;
-  }
-  table.cards.pick .c-side {
-    grid-column: 2;
-  }
-  table.cards.pick .c-date {
-    grid-column: 3;
-    justify-self: end;
-  }
   table.cards.trio tr {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -667,10 +641,6 @@ a.ev:hover b {
   }
   .only-sm {
     display: inline;
-  }
-  table.cards .c-pick input {
-    width: 22px;
-    height: 22px;
   }
   table.cards tr.sel {
     background: var(--soft);

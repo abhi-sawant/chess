@@ -44,22 +44,28 @@ export default function BulkReviewStatus() {
       if (r.queued === 0) await db.settings.delete('bulkQueue');
     };
     return (
-      <div className="relative">
+      <div className="relative flex items-center">
         <Button
           variant="outline"
-          className="h-10 rounded-xl text-sm whitespace-nowrap"
+          className="h-10 rounded-xl text-sm whitespace-nowrap max-sm:px-3"
           onClick={() => void resume()}
           title="Continue the bulk review that was interrupted"
+          aria-label={`Resume review, ${saved.ids.length.toLocaleString()} left`}
         >
           <Icon name="cpu" />
-          <span>Resume review · {saved.ids.length.toLocaleString()} left</span>
+          {/* phones get the short form: the top bar also has to fit the search box */}
+          <span className="max-sm:hidden">Resume review · {saved.ids.length.toLocaleString()} left</span>
+          <span className="sm:hidden">Resume</span>
         </Button>
         <Button
-          variant="link"
+          variant="ghost"
+          size="icon"
+          className="size-8 text-muted-foreground"
           aria-label="Discard the unfinished review"
+          title="Discard the unfinished review"
           onClick={() => void db.settings.delete('bulkQueue')}
         >
-          ✕
+          <Icon name="x" />
         </Button>
       </div>
     );
@@ -79,16 +85,32 @@ export default function BulkReviewStatus() {
       : s.finished?.cancelled
         ? `Stopped · ${s.done} reviewed`
         : `${s.done} reviewed${s.failed.length ? ` · ${s.failed.length} failed` : ''}`;
+  // phones: just the number that changes, so the search box keeps its room in the top bar
+  const short = running
+    ? s.status === 'cancelling'
+      ? 'Stopping'
+      : `${pct}%`
+    : s.error
+      ? 'Failed'
+      : s.finished?.cancelled
+        ? 'Stopped'
+        : 'Done';
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <div className="relative">
         <PopoverTrigger asChild>
-          <Button variant="outline" className="h-10 rounded-xl text-sm whitespace-nowrap" title="Bulk review progress">
+          <Button
+            variant="outline"
+            className="h-10 rounded-xl text-sm whitespace-nowrap tabular-nums max-sm:px-3"
+            title="Bulk review progress"
+            aria-label={`Bulk review: ${label}${running ? `, ${pct}%` : ''}`}
+          >
             <Icon name="cpu" />
-            <span>{label}</span>
+            <span className="max-sm:hidden">{label}</span>
+            <span className="sm:hidden">{short}</span>
             {running && (
-              <span className="h-1.5 w-18 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+              <span className="h-1.5 w-18 overflow-hidden rounded-full bg-muted max-sm:hidden" aria-hidden="true">
                 <i className="block h-full bg-primary transition-[width] duration-300" style={{ width: `${pct}%` }} />
               </span>
             )}

@@ -11,36 +11,33 @@ import { PLATFORM_LABEL } from '../ui/reviewQueue';
 const RESULT_LABEL = { win: 'Won', loss: 'Lost', draw: 'Drawn' } as const;
 
 export type GamesColumnsContext = {
-  count: number;
-  selCount: number;
-  selecting: boolean;
   reviewed: Set<string> | undefined;
   waiting: Set<string>;
   active: Record<string, [number, number] | undefined>;
-  selectAll: () => void;
 };
 
 const col = (meta: DataTableMeta) => meta;
 
 export function gamesColumns(ctx: GamesColumnsContext): LegacyColumnDef<Game, never>[] {
-  const { count, selCount, selecting, reviewed, waiting, active, selectAll } = ctx;
-  const allOn = count > 0 && selCount === count;
+  const { reviewed, waiting, active } = ctx;
   const name = (g: Game) => (g.opponent ? `game vs ${g.opponent}` : `${g.white} vs ${g.black}`);
   return [
     {
       id: 'select',
-      meta: col({ className: 'c-pick w-px' }),
-      header: () => (
+      meta: col({
+        className:
+          'w-px max-sm:col-start-1 max-sm:w-auto max-sm:row-start-1 max-sm:relative max-sm:z-10 max-sm:mr-3 max-sm:self-start max-sm:pt-0.5',
+      }),
+      // the table's rows are the visible page, so this selects that page only
+      header: ({ table }) => (
         <Checkbox
-          checked={allOn ? true : selCount > 0 ? 'indeterminate' : false}
-          aria-label={`Select all ${count} games`}
-          disabled={selecting}
-          onCheckedChange={selectAll}
+          checked={table.getIsAllRowsSelected() ? true : table.getIsSomeRowsSelected() ? 'indeterminate' : false}
+          aria-label="Select all games on this page"
+          onCheckedChange={(v) => table.toggleAllRowsSelected(v === true)}
         />
       ),
       cell: ({ row }) => (
         <Checkbox
-          className="max-sm:size-5.5"
           checked={row.getIsSelected()}
           onCheckedChange={() => row.toggleSelected()}
           aria-label={`Select ${name(row.original)}`}
@@ -50,13 +47,13 @@ export function gamesColumns(ctx: GamesColumnsContext): LegacyColumnDef<Game, ne
     {
       id: 'opponent',
       header: 'Opponent',
-      meta: col({ className: 'c-main text-left' }),
+      meta: col({ className: 'text-left max-sm:col-span-4 max-sm:col-start-2 max-sm:row-start-1' }),
       cell: ({ row }) => {
         const g = row.original;
         return (
           <>
             <b className="font-semibold">{g.opponent ?? `${g.white} vs ${g.black}`}</b>
-            <div className="text-xs text-muted-foreground">
+            <div className="text-xs text-muted-foreground max-sm:ml-1.5 max-sm:inline max-sm:whitespace-nowrap">
               {g.oppRating ?? ''}
               {g.oppRating ? ' · ' : ''}
               {PLATFORM_LABEL[g.platform]}
@@ -68,13 +65,19 @@ export function gamesColumns(ctx: GamesColumnsContext): LegacyColumnDef<Game, ne
     {
       id: 'opening',
       header: 'Opening',
-      meta: col({ className: 'c-meta max-w-80 text-left whitespace-normal text-muted-foreground' }),
+      meta: col({
+        className:
+          'max-w-80 text-left whitespace-normal text-muted-foreground max-sm:col-span-4 max-sm:col-start-2 max-sm:row-start-2 max-sm:line-clamp-2 max-sm:max-w-none max-sm:text-[13px] max-sm:leading-5',
+      }),
       cell: ({ row }) => row.original.opening.name,
     },
     {
       id: 'side',
       header: 'Side',
-      meta: col({ className: 'c-meta c-side text-left text-muted-foreground' }),
+      meta: col({
+        className:
+          'text-left text-muted-foreground max-sm:col-start-2 max-sm:row-start-3 max-sm:text-xs max-sm:whitespace-nowrap',
+      }),
       cell: ({ row }) => {
         const c = row.original.myColor;
         return c ? (
@@ -90,28 +93,49 @@ export function gamesColumns(ctx: GamesColumnsContext): LegacyColumnDef<Game, ne
     {
       id: 'result',
       header: 'Result',
-      meta: col({ className: 'c-end text-left max-sm:text-right' }),
+      meta: col({ className: 'text-left max-sm:col-start-6 max-sm:row-start-1 max-sm:ml-3 max-sm:justify-self-end' }),
       cell: ({ row }) => {
         const g = row.original;
-        return g.myResult ? <Badge variant={g.myResult}>{RESULT_LABEL[g.myResult]}</Badge> : g.result;
+        return g.myResult ? (
+          <Badge variant={g.myResult} className="max-sm:bg-transparent max-sm:p-0 max-sm:text-sm">
+            {RESULT_LABEL[g.myResult]}
+          </Badge>
+        ) : (
+          g.result
+        );
       },
     },
     {
       id: 'accuracy',
       header: 'Accuracy',
-      meta: col({ className: 'c-meta text-right text-muted-foreground max-sm:text-left', label: 'Accuracy' }),
-      cell: ({ row }) => (reviewed?.has(row.original.id) ? <GameAccuracy game={row.original} /> : '–'),
+      meta: col({
+        className:
+          'text-right text-muted-foreground max-sm:col-start-6 max-sm:row-start-2 max-sm:ml-3 max-sm:justify-self-end max-sm:text-sm max-sm:whitespace-nowrap max-sm:text-foreground',
+      }),
+      cell: ({ row }) =>
+        reviewed?.has(row.original.id) ? (
+          <GameAccuracy game={row.original} />
+        ) : (
+          // phones: an unreviewed game says so with its Review button instead
+          <span className="max-sm:hidden">–</span>
+        ),
     },
     {
       id: 'type',
       header: 'Type',
-      meta: col({ className: 'hide-sm hide-md c-meta text-left text-muted-foreground capitalize' }),
+      meta: col({
+        className:
+          "text-left text-muted-foreground capitalize max-[1180px]:hidden max-sm:col-start-3 max-sm:row-start-3 max-sm:block max-sm:text-xs max-sm:before:mx-1.5 max-sm:before:content-['·']",
+      }),
       cell: ({ row }) => row.original.timeClass,
     },
     {
       id: 'date',
       header: 'Date',
-      meta: col({ className: 'c-meta c-date text-right text-muted-foreground max-sm:text-left' }),
+      meta: col({
+        className:
+          "text-right text-muted-foreground max-sm:col-start-4 max-sm:row-start-3 max-sm:text-xs max-sm:whitespace-nowrap max-sm:before:mx-1.5 max-sm:before:content-['·']",
+      }),
       cell: ({ row }) =>
         new Date(row.original.playedAt).toLocaleDateString(undefined, {
           day: 'numeric',
@@ -121,25 +145,30 @@ export function gamesColumns(ctx: GamesColumnsContext): LegacyColumnDef<Game, ne
     },
     {
       id: 'review',
-      meta: col({ className: 'c-act text-right' }),
+      meta: col({
+        className: 'text-right max-sm:col-start-6 max-sm:row-start-3 max-sm:ml-3 max-sm:justify-self-end',
+      }),
       header: () => <span className="sr-only">Review</span>,
       cell: ({ row }) => {
         const id = row.original.id;
         const done = !!reviewed?.has(id);
         const act = active[id];
         const queued = !act && waiting.has(id);
+        const to = `/game/${id}/review`;
+        const status = act ? `Reviewing ${Math.round((act[0] / Math.max(1, act[1])) * 100)}%` : queued ? 'Queued' : '';
         return (
-          <Button asChild variant={done || act || queued ? 'outline' : 'default'} className="h-8 max-sm:w-full">
-            <Link to={`/game/${id}/review`}>
-              {act
-                ? `Reviewing ${Math.round((act[0] / Math.max(1, act[1])) * 100)}%`
-                : queued
-                  ? 'Queued'
-                  : done
-                    ? 'Open review'
-                    : 'Review'}
-            </Link>
-          </Button>
+          <>
+            <Button asChild variant={done || act || queued ? 'outline' : 'default'} className="h-8 max-sm:hidden">
+              <Link to={to}>{status || (done ? 'Open review' : 'Review')}</Link>
+            </Button>
+            {/* phones: the whole card opens the game; only a running or queued review keeps a status line */}
+            <Link
+              to={to}
+              aria-label={`${done ? 'Open review of' : 'Review'} ${name(row.original)}`}
+              className="absolute inset-0 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset active:bg-foreground/5 sm:hidden"
+            />
+            {status && <span className="text-xs text-muted-foreground tabular-nums sm:hidden">{status}</span>}
+          </>
         );
       },
     },

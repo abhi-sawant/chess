@@ -121,7 +121,7 @@ export default function App() {
   }, [loc.pathname, loc.hash]);
 
   return (
-    <div className="mx-auto grid max-w-420 grid-cols-[236px_minmax(0,1fr)] gap-6 pt-4 pr-7 pb-10 pl-4 max-[960px]:grid-cols-[minmax(0,1fr)] max-[960px]:gap-3.5 max-[960px]:px-3 max-[960px]:pt-2.5 max-[960px]:pb-8">
+    <div className="mx-auto grid max-w-420 grid-cols-[236px_minmax(0,1fr)] gap-6 pt-4 pr-7 pb-4 pl-4 max-[960px]:grid-cols-[minmax(0,1fr)] max-[960px]:gap-3.5 max-[960px]:px-3 max-[960px]:pt-2.5 max-[960px]:pb-8">
       {menu && (
         <div
           className="fixed inset-0 z-40 hidden bg-black/35 max-[960px]:block"
@@ -200,9 +200,12 @@ export default function App() {
           )}
         </nav>
         <div className="mt-auto rounded-2xl bg-hero p-3.5 text-hero-foreground">
-          <span className="grid size-7.5 place-items-center rounded-lg bg-hero-line">
-            <Icon name="lock" />
-          </span>
+          <div className="flex items-center justify-between">
+            <span className="grid size-7.5 place-items-center rounded-lg bg-hero-line">
+              <Icon name="lock" />
+            </span>
+            <span className="text-xs text-hero-muted tabular-nums">v{__APP_VERSION__}</span>
+          </div>
           <b className="mt-2.5 mb-0.5 block font-semibold">Private by design</b>
           {account ? (
             <>

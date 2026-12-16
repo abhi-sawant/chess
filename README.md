@@ -165,8 +165,9 @@ outdated rather than deleted.
 
 ## Bulk review
 
-Select games on the Games page and choose **Review selected**. You can pick the engine, the depth and the speed. The
-dialog estimates how long the run will take.
+Select games on the Games page and choose **Review selected**. The header checkbox selects the games on the current
+page; **Review all** takes every game the filters match. You can pick the engine, the depth and the speed. The
+dialog estimates how long the run will take. On a phone, tap a game's card to open it.
 
 - **Maximum** (the default) uses all processor cores but one, on phones too. Other apps may feel slower meanwhile.
 - **Balanced** takes longer but leaves room for other apps: up to 8 engines, up to 4 on phones.

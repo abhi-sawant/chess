@@ -293,7 +293,7 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
 - Icons are generated from `public/favicon.svg` (the 3x3 checker logo) and committed.
 
 **Releases and deployment: `.github/workflows/` + `.claude/skills/release/`.**
-- Version: `"version"` in `package.json` (and `package-lock.json`), one version for app and API. Tags are `vX.Y.Z`.
+- Version: `"version"` in `package.json` (and `package-lock.json`), one version for app and API. Tags are `vX.Y.Z`. `vite.config.ts` inlines it as `__APP_VERSION__` (declared in `src/env.d.ts`), shown in the sidebar privacy card.
   `CHANGELOG.md` has a `## X.Y.Z — YYYY-MM-DD` section per release; keep that heading shape, the workflow parses it.
 - `/release X.Y.Z` (the skill) bumps with `npm version --no-git-tag-version`, writes the CHANGELOG section, runs
   tests, PHP lint and (if the local API is up) the smoke test, and builds a gitignored `releases/vX.Y.Z/` dry run. It
@@ -340,7 +340,7 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
   `retry`, `pz-status`) loses to the Card's own utilities, so restate those as utilities on the Card.
 - Dropdowns: use shadcn `Select` / `SelectTrigger` / `SelectValue` / `SelectContent` / `SelectItem` directly at the call site. Don't add wrapper components around it (no `ChipSelect`, `SimpleSelect`). Radix rejects `''` as an item value, so use a sentinel such as `'all'` for "no filter" and map it in `onValueChange`.
 - Also: `Chip` / `chipClass` (filter pills; `on` fills the active one, `asChild` wraps a `Link`; a router `NavLink` uses `chipClass(isActive)`), `Tile` (icon square; sizes `md`/`lg`/`xl`, tones `muted`/`soft`/`solid`/`danger`/`ok`). The `.chips`, `.chip`, `.pg`, `.pager`, `.tile` (except the sidebar's), `.iconbtn` link and `.syncstat` rules are gone. Icon-only buttons are `Button size="icon"`.
-- `DataTable` (`components/ui/data-table.tsx`, shadcn `Table` + TanStack Table v9 through its `legacy` v8-style `useLegacyTable`) renders the Games list: the caller passes one already-fetched page and its columns (`views/gamesColumns.tsx`), pagination and filtering stay in `gamesQuery.ts` (`manual*`), and row selection is controlled by the caller. Column `meta: { className, label }` goes on both header and body cells; cell functions are called, not mounted (`renderCell`), so they must not use hooks; keep the legacy `cards pick` table class and `c-*` cell classes so the phone card layout still works.
+- `DataTable` (`components/ui/data-table.tsx`, shadcn `Table` + TanStack Table v9 through its `legacy` v8-style `useLegacyTable`) renders the Games list: the caller passes one already-fetched page and its columns (`views/gamesColumns.tsx`), pagination and filtering stay in `gamesQuery.ts` (`manual*`), and row selection is controlled by the caller. Column `meta: { className, label }` goes on both header and body cells; cell functions are called, not mounted (`renderCell`), so they must not use hooks. The Games phone card is utilities only: the table keeps the legacy `cards` class (hides the header, turns rows into blocks), `rowClassName` sets the row's `max-sm:` grid, and each column's `meta.className` places its cell with `max-sm:col-start-*` / `row-start-*` (no `c-*` classes). On phones the review button is hidden and a link stretched over the row (`absolute inset-0`) opens the game; the checkbox cell sits above it (`z-10`). The `.pick` rules are gone.
 - Loading: `Skeleton` (placeholder in the shape of the content) and `Spinner` (inside a busy, disabled button). Use `motion-safe:` on any looping animation.
 - Overlays: `Dialog` (the bulk-review and first-sync dialogs; Radix gives focus trap, Escape and outside click) and
   `Popover` (the top-bar bulk-review status). Content is portalled to `body`, so legacy selectors scoped to a parent
@@ -355,7 +355,7 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
   the "narrow column" rules in the review section apply there as well as on phones.
 - Wide tables become cards on phones with `<table className="cards">`: the header hides and each row is a grid.
   Place cells with `c-main` (title), `c-end` (top right), `c-meta` (muted line), `c-full`, `c-act` (full-width action),
-  `c-stat` (labelled number, with `trio`), `c-pick` (checkbox, with `pick`); `data-label` adds a label. Keep DOM order
+  `c-stat` (labelled number, with `trio`); `data-label` adds a label. The Games table places its cells with utilities instead. Keep DOM order
   equal to the desktop column order and move cells with CSS only. Tables that fit at 375px stay plain `.tw` tables.
 - Never add `container-type` to a wrapper that holds `position: fixed` UI (search results, modals, menus): it makes
   the wrapper their containing block.

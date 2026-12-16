@@ -28,6 +28,8 @@ type DataTableProps<TData extends RowData> = {
   };
   /** Extra classes on the `<table>`; the phone card layout comes from `cards` + `c-*` cell classes. */
   className?: string;
+  /** From tablet up, the table fills the height its parent gives it: the body scrolls and the header and footer stay. */
+  scrollBody?: boolean;
 };
 
 /**
@@ -49,6 +51,7 @@ export function DataTable<TData extends RowData>({
   rowClassName,
   pagination,
   className,
+  scrollBody,
 }: DataTableProps<TData>) {
   const table = useLegacyTable<TData>({
     data,
@@ -74,8 +77,14 @@ export function DataTable<TData extends RowData>({
   const meta = (c: { columnDef: { meta?: unknown } }) => (c.columnDef.meta ?? {}) as DataTableMeta;
 
   return (
-    <>
-      <Table className={className}>
+    <div className={cn(scrollBody && 'flex min-h-0 flex-1 flex-col')}>
+      <Table
+        className={className}
+        containerClassName={cn(
+          scrollBody &&
+            'min-h-0 flex-1 overflow-y-auto max-sm:overflow-y-visible [&_th]:sm:sticky [&_th]:sm:top-0 [&_th]:sm:z-10 [&_th]:sm:bg-card [&_th]:sm:shadow-[inset_0_-1px_0_var(--border)]',
+        )}
+      >
         <TableHeader>
           {table.getHeaderGroups().map((group) => (
             <TableRow key={group.id} className="hover:bg-transparent">
@@ -115,6 +124,6 @@ export function DataTable<TData extends RowData>({
           onPageSize={(n) => table.setPageSize(n)}
         />
       )}
-    </>
+    </div>
   );
 }
