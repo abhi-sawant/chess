@@ -9,6 +9,8 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ### Added
 
+- Board pieces are now the Fresca set (by sadsnake1, CC BY-NC-SA 4.0), shipped unmodified in `public/pieces/fresca/` and
+  credited in Settings. The board uses chess.com's default green colours.
 - A clear loading state for puzzles: an empty, pulsing board that says what it is doing, placeholders for the side
   card, and a spinner on **Next puzzle**. If a puzzle can't be loaded, a **Try again** button appears.
 

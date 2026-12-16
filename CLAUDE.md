@@ -169,6 +169,11 @@ facts. The Openings list shows the top 60 families until "Show all".
 - `public/engines/` is generated and gitignored (GPLv3 Stockfish). `copy-engines.mjs` writes the license and
   `SOURCE.txt`.
 
+**Board: `src/review/Board.tsx`.** An SVG board (800x800 viewBox). Pieces are the Fresca set by sadsnake1 (CC BY-NC-SA 4.0),
+unmodified SVGs in `public/pieces/fresca/` with a `LICENSE.txt`, drawn as `<image>` and precached by the service worker
+(`svg` is in `globPatterns`). The app must stay non-commercial while it ships them, and Settings credits the author. Square
+colours are chess.com's green (`SQ` in `Board.tsx`, mirrored in `index.css` `--color-board-*` and `styles.css` `.mini`).
+
 **Review: `src/review/`.** The flow lives in `views/Review.tsx`:
 1. `analyzeGame` runs an engine eval for each position (MultiPV, with PVs capped at `MAX_PV`), split between a pool of
    engines. `GameWork` hands out runs of neighbouring positions (`chunkSize`: 10, smaller near the end), and each run

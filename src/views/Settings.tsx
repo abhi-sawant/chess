@@ -240,7 +240,19 @@ export default function Settings() {
           <a href={`${import.meta.env.BASE_URL}engines/LICENSE-GPL-3.0.txt`} target="_blank" rel="noreferrer">
             GPL-3.0
           </a>
-          . Board pieces use standard Unicode chess symbols. Puzzles come from the{' '}
+          . Board pieces are the Fresca set by sadsnake1, from{' '}
+          <a
+            href="https://github.com/lichess-org/lila/tree/master/public/piece/fresca"
+            target="_blank"
+            rel="noreferrer"
+          >
+            lichess
+          </a>
+          , used under{' '}
+          <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noreferrer">
+            CC BY-NC-SA 4.0
+          </a>{' '}
+          (unmodified, non-commercial). Puzzles come from the{' '}
           <a href="https://database.lichess.org/#puzzles" target="_blank" rel="noreferrer">
             lichess.org open puzzle database
           </a>

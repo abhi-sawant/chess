@@ -1,0 +1,9 @@
+Fresca chess piece set
+Author: sadsnake1
+Source: https://github.com/lichess-org/lila/tree/master/public/piece/fresca
+License: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
+         https://creativecommons.org/licenses/by-nc-sa/4.0/
+Changes: none. The SVG files are unmodified copies.
+
+These files are separate from the application code and keep their own license.
+Non-commercial use only. Any modified copy must be shared under the same license.

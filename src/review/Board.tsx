@@ -1,12 +1,17 @@
 import { Chess, type Square } from 'chess.js';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import type { Shape } from '../db/schema';
+import { cn } from '@/lib/utils';
 import { CLS_STYLE } from './clsStyle';
 import type { Cls } from './types';
 
-// Solid glyphs for both colours; fill/stroke decide which side a piece belongs to.
-const GLYPH: Record<string, string> = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟︎' };
-const PIECE_FONT = '"Segoe UI Symbol","Noto Sans Symbols 2","Apple Symbols",serif';
+// Fresca piece set by sadsnake1 (CC BY-NC-SA 4.0), unmodified copies in public/pieces/fresca/.
+const PIECE_BASE = `${import.meta.env.BASE_URL}pieces/fresca/`;
+const pieceUrl = (fenChar: string) =>
+  `${PIECE_BASE}${fenChar === fenChar.toUpperCase() ? 'w' : 'b'}${fenChar.toUpperCase()}.svg`;
+
+// chess.com's default green board.
+const SQ = { light: '#EEEED2', dark: '#769656', hlLight: '#F6F669', hlDark: '#BACA2B' };
 
 const BRUSH: Record<Shape['brush'], string> = {
   green: '#15781b',
@@ -55,6 +60,41 @@ function parseFen(fen: string): (string | null)[][] {
       }
       return out;
     });
+}
+
+interface Tracked {
+  ids: Map<string, { id: number; p: string }>;
+  next: number;
+}
+
+/** Gives every piece an id that survives moves: a piece keeps its id on the same square, else it takes one from a
+ *  vanished piece of the same kind (nearest first), else it is new (promotion). */
+function trackPieces(grid: (string | null)[][], prev: Tracked | null): Tracked {
+  const ids = new Map<string, { id: number; p: string }>();
+  let next = prev?.next ?? 0;
+  const fresh: { sq: string; p: string }[] = [];
+  for (let r = 0; r < 8; r++) {
+    for (let f = 0; f < 8; f++) {
+      const p = grid[r][f];
+      if (!p) continue;
+      const sq = FILES[f] + (8 - r);
+      const old = prev?.ids.get(sq);
+      if (old && old.p === p) ids.set(sq, old);
+      else fresh.push({ sq, p });
+    }
+  }
+  const free = prev ? [...prev.ids].filter(([sq, v]) => !ids.has(sq) || ids.get(sq)!.id !== v.id) : [];
+  const dist = (a: string, b: string) =>
+    Math.hypot(FILES.indexOf(a[0]) - FILES.indexOf(b[0]), Number(a[1]) - Number(b[1]));
+  for (const n of fresh) {
+    let best = -1;
+    for (let i = 0; i < free.length; i++) {
+      if (free[i][1].p === n.p && (best < 0 || dist(free[i][0], n.sq) < dist(free[best][0], n.sq))) best = i;
+    }
+    if (best >= 0) ids.set(n.sq, free.splice(best, 1)[0][1]);
+    else ids.set(n.sq, { id: next++, p: n.p });
+  }
+  return { ids, next };
 }
 
 function brushFor(e: { shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean }): Shape['brush'] {
@@ -126,6 +166,15 @@ export default function Board({
     }
   }, [fen]);
   const flip = orientation === 'black';
+  // Piece identities, so a piece that moves keeps its element and slides to the new square.
+  const [track, setTrack] = useState(() => trackPieces(grid, null));
+  const [trackFen, setTrackFen] = useState(fen);
+  if (fen !== trackFen) {
+    setTrackFen(fen);
+    setTrack(trackPieces(grid, track));
+  }
+  // A piece dropped by the user is already where it was released: don't glide it again.
+  const [skipAnim, setSkipAnim] = useState(false);
   const svgRef = useRef<SVGSVGElement>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [drag, setDrag] = useState<{ from: string; x: number; y: number; moved: boolean } | null>(null);
@@ -136,6 +185,8 @@ export default function Board({
     setSelected(null);
     setDrag(null);
     setPromo(null);
+    const t = requestAnimationFrame(() => setSkipAnim(false));
+    return () => cancelAnimationFrame(t);
   }, [fen]);
 
   // native listener so the page doesn't scroll while stepping through moves
@@ -260,7 +311,11 @@ export default function Board({
     const p = toBoard(e.clientX, e.clientY);
     const sq = squareAt(p.x, p.y);
     if (drag.moved && sq && sq !== drag.from) {
-      if (!tryMove(drag.from, sq)) setSelected(null);
+      setSkipAnim(true);
+      if (!tryMove(drag.from, sq)) {
+        setSelected(null);
+        setSkipAnim(false);
+      }
     }
     setDrag(null);
   };
@@ -287,7 +342,7 @@ export default function Board({
           y={dy * 100}
           width={100}
           height={100}
-          fill={sel ? '#14551e88' : hl ? (dark ? '#B4C25A' : '#E9E79A') : dark ? '#7C9F8A' : '#EBEFE7'}
+          fill={sel ? '#14551e88' : hl ? (dark ? SQ.hlDark : SQ.hlLight) : dark ? SQ.dark : SQ.light}
         />,
       );
       if (sel) cells.push(<rect key={`${sq}s`} x={dx * 100} y={dy * 100} width={100} height={100} fill="#14551e55" />);
@@ -323,31 +378,29 @@ export default function Board({
       const p = grid[r][f];
       if (!p) continue;
       const sq = FILES[f] + (8 - r);
-      const dragging = drag?.moved && drag.from === sq;
-      const { x, y } = dragging ? { x: drag.x, y: drag.y } : centre(sq);
-      const white = p === p.toUpperCase();
-      pieces.push(
-        <text
-          key={sq}
-          x={x}
-          y={y + 4}
-          textAnchor="middle"
-          dominantBaseline="central"
-          fontSize={dragging ? 96 : 84}
-          fill={white ? '#fff' : '#111'}
-          stroke={white ? '#111' : '#fff'}
-          strokeWidth={white ? 2.5 : 1.2}
-          paintOrder="stroke"
-          style={{ fontFamily: PIECE_FONT, pointerEvents: 'none', userSelect: 'none' }}
-          opacity={dragging ? 0.9 : 1}
-        >
-          {GLYPH[p.toLowerCase()]}
-        </text>,
-      );
+      const dragging = Boolean(drag?.moved && drag.from === sq);
+      const { x, y } = dragging ? { x: drag!.x, y: drag!.y } : centre(sq);
+      const size = dragging ? 115 : 100;
+      pieces.push({
+        dragging,
+        el: (
+          <g
+            key={track.ids.get(sq)?.id ?? sq}
+            className={cn(
+              'transition-transform duration-150 ease-out motion-reduce:transition-none',
+              (dragging || drag || skipAnim) && 'transition-none',
+            )}
+            style={{ transform: `translate(${x}px, ${y}px)`, pointerEvents: 'none' }}
+            opacity={dragging ? 0.9 : 1}
+          >
+            <image href={pieceUrl(p)} x={-size / 2} y={-size / 2} width={size} height={size} />
+          </g>
+        ),
+      });
     }
   }
   // dragged piece on top
-  pieces.sort((a, b) => (drag?.moved && a.key === drag.from ? 1 : drag?.moved && b.key === drag.from ? -1 : 0));
+  pieces.sort((a, b) => Number(a.dragging) - Number(b.dragging));
 
   const dots = [...targets].map(([sq, capture]) => {
     const c = centre(sq);
@@ -381,7 +434,7 @@ export default function Board({
           fontSize={20}
           textAnchor="end"
           fontWeight={600}
-          fill={dark ? '#EBEFE7' : '#5E806C'}
+          fill={dark ? SQ.light : SQ.dark}
           pointerEvents="none"
         >
           {file}
@@ -392,7 +445,7 @@ export default function Board({
           y={i * 100 + 24}
           fontSize={20}
           fontWeight={600}
-          fill={(i + 1) % 2 === 1 ? '#5E806C' : '#EBEFE7'}
+          fill={(i + 1) % 2 === 1 ? SQ.dark : SQ.light}
           pointerEvents="none"
         >
           {rank}
@@ -479,20 +532,14 @@ export default function Board({
               }}
             >
               <circle cx={c.x} cy={y} r={48} fill="#f4f4f4" stroke="#888" />
-              <text
-                x={c.x}
-                y={y + 4}
-                textAnchor="middle"
-                dominantBaseline="central"
-                fontSize={78}
-                fill={turn === 'w' ? '#fff' : '#111'}
-                stroke={turn === 'w' ? '#111' : '#fff'}
-                strokeWidth={turn === 'w' ? 2.5 : 1.2}
-                paintOrder="stroke"
-                style={{ fontFamily: PIECE_FONT }}
-              >
-                {GLYPH[p]}
-              </text>
+              <image
+                href={pieceUrl(turn === 'w' ? p.toUpperCase() : p)}
+                x={c.x - 45}
+                y={y - 45}
+                width={90}
+                height={90}
+                pointerEvents="none"
+              />
             </g>
           );
         })}
@@ -529,7 +576,7 @@ export default function Board({
       {checkEl}
       {labels}
       {dots}
-      {pieces}
+      <g key={orientation}>{pieces.map((p) => p.el)}</g>
       {arrowEls}
       {shapeEls}
       {badgeEl}
