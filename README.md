@@ -165,12 +165,17 @@ outdated rather than deleted.
 
 ## Bulk review
 
-Select games on the Games page and choose **Review selected**. You can pick the engine and depth. The dialog estimates
-how long the run will take.
+Select games on the Games page and choose **Review selected**. You can pick the engine, the depth and the speed. The
+dialog estimates how long the run will take.
 
-Games are analysed in the background with a pool of engines (up to 8, depending on your CPU; up to 4 on phones). The run keeps going while
-you move around the app, and its progress shows in the top bar. Games that already have an up-to-date review are
-skipped unless you ask to re-run them. The browser warns you before you close the tab mid-run.
+- **Maximum** (the default) uses all processor cores but one, on phones too. Other apps may feel slower meanwhile.
+- **Balanced** takes longer but leaves room for other apps: up to 8 engines, up to 4 on phones.
+
+Games are analysed in the background with a pool of engines. The run keeps going while you move around the app, and
+its progress shows in the top bar. Games that already have an up-to-date review are skipped unless you ask to re-run
+them. The browser warns you before you close the tab mid-run, and an interrupted run can be resumed. The screen stays
+on during a bulk review while the tab is showing. On a phone, switching to another app can pause the run until you
+come back.
 
 ## Puzzles
 

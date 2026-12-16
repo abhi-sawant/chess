@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defaultPoolSize, reviewLimits } from './reviewEngine';
+import { hasPoolModes, reviewLimits, reviewPoolSize } from './reviewEngine';
 import { knownSpeed, recordSpeed, reviewDuration } from './speed';
 
 beforeEach(() => {
@@ -13,21 +13,39 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('review speed', () => {
   it('learns from runs and ignores very short ones', () => {
-    expect(knownSpeed('lite', 16)).toBeUndefined();
-    recordSpeed('lite', 16, 50, 50_000);
-    expect(knownSpeed('lite', 16)).toBeUndefined();
-    recordSpeed('lite', 16, 200, 60_000);
-    expect(knownSpeed('lite', 16)).toEqual({ ms: 300, source: 'measured' });
-    recordSpeed('lite', 16, 200, 100_000);
-    expect(knownSpeed('lite', 16)?.ms).toBe(400);
+    expect(knownSpeed('lite', 16, 'balanced')).toBeUndefined();
+    recordSpeed('lite', 16, 'balanced', 50, 50_000);
+    expect(knownSpeed('lite', 16, 'balanced')).toBeUndefined();
+    recordSpeed('lite', 16, 'balanced', 200, 60_000);
+    expect(knownSpeed('lite', 16, 'balanced')).toEqual({ ms: 300, source: 'measured' });
+    recordSpeed('lite', 16, 'balanced', 200, 100_000);
+    expect(knownSpeed('lite', 16, 'balanced')?.ms).toBe(400);
   });
 
   it('carries a speed over to another depth of the same engine only', () => {
-    recordSpeed('lite', 16, 200, 60_000);
-    const deeper = knownSpeed('lite', 18);
+    recordSpeed('lite', 16, 'balanced', 200, 60_000);
+    const deeper = knownSpeed('lite', 18, 'balanced');
     expect(deeper?.source).toBe('rough');
     expect(deeper!.ms).toBeGreaterThan(300);
-    expect(knownSpeed('full', 16)).toBeUndefined();
+    expect(knownSpeed('full', 16, 'balanced')).toBeUndefined();
+  });
+
+  it('keeps the two pool modes apart and carries a speed over between them', () => {
+    vi.stubGlobal('navigator', { hardwareConcurrency: 12, userAgent: 'Windows', maxTouchPoints: 0 });
+    recordSpeed('lite', 16, 'balanced', 200, 60_000);
+    const guess = knownSpeed('lite', 16, 'maximum');
+    expect(guess?.source).toBe('rough');
+    expect(guess!.ms).toBeGreaterThan(240);
+    expect(guess!.ms).toBeLessThan(300);
+    recordSpeed('lite', 16, 'maximum', 200, 50_000);
+    expect(knownSpeed('lite', 16, 'maximum')).toEqual({ ms: 250, source: 'measured' });
+    expect(knownSpeed('lite', 16, 'balanced')).toEqual({ ms: 300, source: 'measured' });
+  });
+
+  it('shares one speed when both modes run the same engines', () => {
+    vi.stubGlobal('navigator', { hardwareConcurrency: 4, userAgent: 'Windows', maxTouchPoints: 0 });
+    recordSpeed('lite', 16, 'balanced', 200, 60_000);
+    expect(knownSpeed('lite', 16, 'maximum')).toEqual({ ms: 300, source: 'measured' });
   });
 
   it('words durations, as a range when only roughly known', () => {
@@ -44,15 +62,35 @@ describe('review engine settings', () => {
 
   it('sizes the pool to the device', () => {
     device(12);
-    expect([defaultPoolSize('lite'), defaultPoolSize('full'), defaultPoolSize('lite-mt')]).toEqual([8, 2, 1]);
+    expect([
+      reviewPoolSize('lite', 'balanced'),
+      reviewPoolSize('full', 'balanced'),
+      reviewPoolSize('lite-mt', 'balanced'),
+    ]).toEqual([8, 2, 1]);
     device(8);
-    expect(defaultPoolSize('lite')).toBe(6);
+    expect(reviewPoolSize('lite', 'balanced')).toBe(6);
     device(4);
-    expect(defaultPoolSize('lite')).toBe(3);
+    expect(reviewPoolSize('lite', 'balanced')).toBe(3);
     device(1);
-    expect(defaultPoolSize('lite')).toBe(1);
+    expect(reviewPoolSize('lite', 'balanced')).toBe(1);
     device(8, 'Linux; Android 16');
-    expect(defaultPoolSize('lite')).toBe(4);
+    expect(reviewPoolSize('lite', 'balanced')).toBe(4);
+  });
+
+  it('uses all cores but one in maximum mode, on phones too', () => {
+    const max = () => reviewPoolSize('lite', 'maximum');
+    device(12);
+    expect([max(), reviewPoolSize('full', 'maximum'), reviewPoolSize('lite-mt', 'maximum')]).toEqual([11, 2, 1]);
+    expect([hasPoolModes('lite'), hasPoolModes('full'), hasPoolModes('lite-mt')]).toEqual([true, false, false]);
+    device(8, 'Linux; Android 16');
+    expect(max()).toBe(7);
+    device(64);
+    expect(max()).toBe(16);
+    device(4);
+    expect(max()).toBe(3);
+    expect(hasPoolModes('lite')).toBe(false);
+    device(1);
+    expect(max()).toBe(1);
   });
 
   it('limits nodes except for the multi-thread build', () => {

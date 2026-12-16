@@ -1,8 +1,10 @@
 import { DEFAULT_ENGINE, ENGINES, type EngineId } from './engines';
+import { DEFAULT_POOL_MODE, type PoolMode } from './reviewEngine';
 
 export interface ReviewPrefs {
   engine: EngineId;
   depth: number;
+  mode: PoolMode;
 }
 
 const KEY = 'chess-stats:review-prefs';
@@ -14,9 +16,10 @@ export function loadPrefs(): ReviewPrefs {
     return {
       engine: p.engine && p.engine in ENGINES ? p.engine : DEFAULT_ENGINE,
       depth: p.depth && p.depth >= 8 && p.depth <= 30 ? p.depth : 16,
+      mode: p.mode === 'balanced' || p.mode === 'maximum' ? p.mode : DEFAULT_POOL_MODE,
     };
   } catch {
-    return { engine: DEFAULT_ENGINE, depth: 16 };
+    return { engine: DEFAULT_ENGINE, depth: 16, mode: DEFAULT_POOL_MODE };
   }
 }
 

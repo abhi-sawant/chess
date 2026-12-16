@@ -1,5 +1,5 @@
 import type { EngineId } from './engines';
-import { createReviewEngine, defaultPoolSize } from './reviewEngine';
+import { createReviewEngine, hasPoolModes, reviewPoolSize, type PoolMode } from './reviewEngine';
 import { UciEngine } from './uci';
 
 /**
@@ -23,7 +23,7 @@ type Speeds = Partial<Record<string, Speed>>;
 
 export interface SpeedEstimate {
   ms: number;
-  /** measured: from real runs with these settings. rough: from a speed test or another depth. */
+  /** measured: from real runs with these settings. rough: from a speed test, another depth or pool mode. */
   source: 'measured' | 'rough';
 }
 
@@ -47,29 +47,48 @@ function save(s: Speeds) {
   }
 }
 
+/** `balanced` has no suffix: speeds saved before there was a choice were measured with that pool. */
+const keyOf = (engine: EngineId, depth: number, mode: PoolMode) =>
+  `${engine}:${depth}${mode === 'maximum' && hasPoolModes(engine) ? ':maximum' : ''}`;
+
+/**
+ * More engines help less and less, as they share cores and the power limit. Measured on a 6-core laptop: 6 to 8 and
+ * 8 to 11 engines each gave about 12%.
+ */
+const poolGain = (engine: EngineId, from: PoolMode, to: PoolMode) =>
+  (reviewPoolSize(engine, to) / reviewPoolSize(engine, from)) ** 0.4;
+
 /** Add a stretch of a real run. */
-export function recordSpeed(engine: EngineId, depth: number, positions: number, busyMs: number) {
+export function recordSpeed(engine: EngineId, depth: number, mode: PoolMode, positions: number, busyMs: number) {
   if (positions < MIN_POSITIONS || busyMs <= 0) return;
   const all = load();
-  const key = `${engine}:${depth}`;
+  const key = keyOf(engine, depth, mode);
   const old = all[key];
   const n = Math.min(old?.n ?? 0, MEMORY);
   all[key] = { ms: ((old?.ms ?? 0) * n + busyMs) / (n + positions), n: n + positions };
   save(all);
 }
 
-export function knownSpeed(engine: EngineId, depth: number): SpeedEstimate | undefined {
+export function knownSpeed(engine: EngineId, depth: number, mode: PoolMode): SpeedEstimate | undefined {
   const all = load();
-  const exact = all[`${engine}:${depth}`];
+  const exact = all[keyOf(engine, depth, mode)];
   if (exact) return { ms: exact.ms, source: exact.n > 0 ? 'measured' : 'rough' };
-  // the same engine at the nearest other depth, real runs before speed tests
+  // the same engine at the nearest depth or in the other mode, real runs before speed tests
   const others = Object.entries(all).flatMap(([k, v]) => {
-    const [e, d] = k.split(':');
-    return e === engine && v ? [{ depth: Number(d), ...v }] : [];
+    const [e, d, m] = k.split(':');
+    const from: PoolMode = m ? 'maximum' : 'balanced';
+    return e === engine && v ? [{ depth: Number(d), mode: from, ...v }] : [];
   });
-  others.sort((a, b) => Number(b.n > 0) - Number(a.n > 0) || Math.abs(a.depth - depth) - Math.abs(b.depth - depth));
+  others.sort(
+    (a, b) =>
+      Number(b.n > 0) - Number(a.n > 0) ||
+      Math.abs(a.depth - depth) - Math.abs(b.depth - depth) ||
+      Number(b.mode === mode) - Number(a.mode === mode),
+  );
   const o = others[0];
-  return o && { ms: (o.ms * nodesFor(depth)) / nodesFor(o.depth), source: 'rough' };
+  return (
+    o && { ms: (o.ms * nodesFor(depth)) / nodesFor(o.depth) / poolGain(engine, o.mode, mode), source: 'rough' as const }
+  );
 }
 
 /** Typical middlegame, where engines are slowest. */
@@ -82,20 +101,21 @@ let running: { engine: EngineId; result: Promise<SpeedEstimate | undefined> } | 
 
 /**
  * Run the whole pool for two seconds and remember the result. Undefined when the engine can't start.
- * Callers asking during a test share it: two at once would each measure half the speed.
+ * Callers asking during a test share it, whatever the mode: two at once would each measure half the speed, and the
+ * result carries over to the other mode.
  */
-export function testSpeed(engine: EngineId, depth: number): Promise<SpeedEstimate | undefined> {
+export function testSpeed(engine: EngineId, depth: number, mode: PoolMode): Promise<SpeedEstimate | undefined> {
   if (running?.engine === engine) return running.result;
-  const result = runTest(engine, depth).finally(() => {
+  const result = runTest(engine, depth, mode).finally(() => {
     if (running?.result === result) running = null;
   });
   running = { engine, result };
   return result;
 }
 
-async function runTest(engine: EngineId, depth: number): Promise<SpeedEstimate | undefined> {
+async function runTest(engine: EngineId, depth: number, mode: PoolMode): Promise<SpeedEstimate | undefined> {
   const started = await Promise.allSettled(
-    Array.from({ length: defaultPoolSize(engine) }, () => createReviewEngine(engine)),
+    Array.from({ length: reviewPoolSize(engine, mode) }, () => createReviewEngine(engine)),
   );
   const engines = started.flatMap((r) => (r.status === 'fulfilled' ? [r.value.engine] : []));
   try {
@@ -106,7 +126,8 @@ async function runTest(engine: EngineId, depth: number): Promise<SpeedEstimate |
     const ms = nodesFor(depth) / perMs;
     const all = load();
     // a real run may have finished meanwhile: never replace it with a test
-    if (!all[`${engine}:${depth}`]) save({ ...all, [`${engine}:${depth}`]: { ms, n: 0 } });
+    const key = keyOf(engine, depth, mode);
+    if (!all[key]) save({ ...all, [key]: { ms, n: 0 } });
     return { ms, source: 'rough' };
   } finally {
     for (const e of engines) e.terminate();

@@ -54,9 +54,9 @@ function setup(
       engines++;
       return { engine: fakeEngine(failFen, opts.delayMs), used: 'lite' };
     },
-    poolSize: () => opts.pool ?? 2,
+    poolSize: (_id, mode) => (mode === 'balanced' ? 1 : (opts.pool ?? 2)),
     sizes: async (ids) => new Map(ids.filter((id) => GAMES[id]).map((id) => [id, GAMES[id].length + 1])),
-    recordSpeed: (_e, _d, positions) => recorded.push(positions),
+    recordSpeed: (_e, _d, _m, positions) => recorded.push(positions),
   };
   return { runner: createBulkRunner(deps), stored, recorded, engines: () => engines };
 }
@@ -76,6 +76,19 @@ describe('bulk review runner', () => {
     expect(engines()).toBe(2);
     expect(stored.get('a')?.plies).toHaveLength(4);
     expect(stored.get('b')).toMatchObject({ depth: 12, multipv: 3, version: REVIEW_VERSION, engine: 'lite' });
+  });
+
+  it('sizes the pool by the mode, maximum unless told otherwise', async () => {
+    const one = setup({ pool: 2 });
+    await one.runner.enqueue(['a', 'b', 'c'], { engine: 'lite', depth: 12, mode: 'balanced' });
+    await one.runner.whenIdle();
+    expect(one.engines()).toBe(1);
+    expect(one.runner.getState()).toMatchObject({ done: 3, mode: 'balanced' });
+    const two = setup({ pool: 2 });
+    await two.runner.enqueue(['a', 'b', 'c'], { engine: 'lite', depth: 12 });
+    expect(two.runner.getState().mode).toBe('maximum');
+    await two.runner.whenIdle();
+    expect(two.engines()).toBe(2);
   });
 
   it('skips games with an up-to-date review unless asked to re-run', async () => {

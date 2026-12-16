@@ -7,6 +7,27 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
 
+## 2.2.0 — 2026-12-16
+
+Reviews can now use almost all of your processor, and the screen stays on while they run.
+
+### Added
+
+- A **Speed** choice in the bulk review dialog. **Maximum** uses all processor cores but one (up to 16 engines), on
+  phones too. On a 6-core laptop it took 25% less time than before. **Balanced** works as before and leaves more room
+  for other apps. The choice is hidden when it would make no difference, for example on 4-core devices.
+- The screen stays on during a bulk review while the tab is showing, in browsers that allow it, so a phone's screen
+  timeout doesn't pause a long run.
+
+### Changed
+
+- **Maximum** is the default, for single-game reviews too. Pick **Balanced** if other apps feel slow or the device gets
+  hot during a review. The first estimate after updating may be a range until one run has been measured.
+
+### Backend
+
+No API changes in this release. Self-hosters only need to deploy the new web build.
+
 ## 2.1.0 — 2026-12-16
 
 Game reviews are much faster, and the app now tells you realistically how long a bulk review will take.

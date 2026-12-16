@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import { reviewAccuracy } from '../review/buildReview';
 import { toFact, type GameFact } from './gameFacts';
+import type { PoolMode } from '../engine/reviewEngine';
 import type { MoveTree } from '../review/tree';
 import type { StoredReview } from '../review/types';
 import type { Glicko, PuzzleAttempt, PuzzleRun } from '../puzzles/types';
@@ -141,6 +142,8 @@ export interface SavedBulkQueue {
   ids: string[];
   engine: string;
   depth: number;
+  /** missing in queues saved before there was a choice */
+  mode?: PoolMode;
   savedAt: string;
 }
 

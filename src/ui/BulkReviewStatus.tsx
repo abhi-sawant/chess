@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { db } from '../db/schema';
 import type { EngineId } from '../engine/engines';
+import { loadPrefs } from '../engine/prefs';
 import { bulkProgress, bulkReview, bulkTimeLeft, useBulkReview, useSavedBulkQueue } from '../review/bulkReview';
 import Icon from './Icon';
 import { Button } from '@/components/ui/button';
@@ -35,7 +36,11 @@ export default function BulkReviewStatus() {
     if (!saved) return null;
     // a bulk review was interrupted (tab closed or reloaded): offer to carry on with what was left
     const resume = async () => {
-      const r = await bulkReview().enqueue(saved.ids, { engine: saved.engine as EngineId, depth: saved.depth });
+      const r = await bulkReview().enqueue(saved.ids, {
+        engine: saved.engine as EngineId,
+        depth: saved.depth,
+        mode: saved.mode ?? loadPrefs().mode,
+      });
       if (r.queued === 0) await db.settings.delete('bulkQueue');
     };
     return (

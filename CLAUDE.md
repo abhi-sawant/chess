@@ -92,8 +92,8 @@ uses them as change stamps. Views read data reactively with `useLiveQuery` (see 
 
 Small UI preferences are in `localStorage`, not Dexie. Each module owns its key, all prefixed `chess-stats:`:
 - `theme` in `theme.ts`. The inline script in `index.html` reads this key before first paint, so the two must stay in sync.
-- `review-prefs` (engine, depth) in `engine/prefs.ts`.
-- `review-speed` (measured review speed per engine and depth) in `engine/speed.ts`.
+- `review-prefs` (engine, depth, pool mode) in `engine/prefs.ts`.
+- `review-speed` (measured review speed per engine, depth and pool mode) in `engine/speed.ts`.
 - `review-ui` (sounds, arrows, badges, explorer, tablebase, Lichess token) in `review/uiPrefs.ts`.
 - `puzzles` in `puzzles/prefs.ts`.
 - `page-size` (rows per page) in `ui/pageSize.ts`.
@@ -156,10 +156,11 @@ facts. The Openings list shows the top 60 families until "Show all".
 - `uci.ts` `UciEngine` is a promise wrapper over the Stockfish worker speaking UCI. Commands are serialized through an
   internal chain. `parse.ts` parses UCI output.
 - `createEngine.ts` falls back from `lite-mt` to `lite` if threads can't start.
-- `reviewEngine.ts` holds how reviews run engines: `defaultPoolSize` (logical cores minus 2, up to 8; phones 4, Full 2,
-  `lite-mt` 1), `reviewLimits` (node limit per depth plus a time safety net) and `createReviewEngine` (16 MB hash for
-  Lite). Measured: many single-thread engines beat one multi-thread engine by a wide margin, which is slower than one
-  thread at the same depth. The limits were checked against a much deeper search; re-check accuracy before lowering them.
+- `reviewEngine.ts` holds how reviews run engines: `reviewPoolSize(id, mode)` (mode `maximum`, the default: logical
+  cores minus 1, up to 16, phones too; `balanced`: cores minus 2, up to 8, phones 4; Full 2 and `lite-mt` 1 in both),
+  `reviewLimits` (node limit per depth plus a time safety net) and `createReviewEngine` (16 MB hash for Lite).
+  Measured: many single-thread engines beat one multi-thread engine by a wide margin, which is slower than one thread
+  at the same depth. The limits were checked against a much deeper search; re-check accuracy before lowering them.
 - `speed.ts` learns the wall time per position from bulk runs (browsers don't expose the CPU model). An unknown device
   gets a two-second test of the whole pool, shown as a range. Never go back to hardcoded seconds per position.
 - `fetchEngine.ts` downloads and caches the full wasm in Cache Storage.
@@ -197,6 +198,7 @@ Other review modules:
   `enqueue` asks `deps.upToDate(ids)` (facts' `reviewed` flag minus the `version` index) once instead of reading each
   review. The queue is taken in place (never copy a 50k-id array per game) and is saved to `settings` key `bulkQueue`
   at most every 15 s, so an interrupted run can be resumed after a reload.
+- `wakeLock.ts` keeps the screen on while a bulk review runs (re-requested when the tab becomes visible again).
 - `useLiveEngine.ts` drives the interactive live engine panel. It also feeds the eval bar: when the bar is on and the
   position has no stored review eval (a user variation, or an unreviewed game), `Review.tsx` runs it with 1 line even if
   the Engine panel is off.

@@ -6,7 +6,7 @@ import EvalGraph from '../charts/EvalGraph';
 import MoveTimeChart from '../charts/MoveTimeChart';
 import { putReviews } from '../db/gameFacts';
 import { db, type Shape } from '../db/schema';
-import { createReviewEngine, defaultPoolSize, reviewLimits } from '../engine/reviewEngine';
+import { createReviewEngine, reviewLimits, reviewPoolSize } from '../engine/reviewEngine';
 import { ENGINES, type EngineId } from '../engine/engines';
 import { DEPTHS, loadPrefs, savePrefs, type ReviewPrefs } from '../engine/prefs';
 import type { UciEngine } from '../engine/uci';
@@ -468,7 +468,7 @@ export default function Review() {
     let engines: UciEngine[] = [];
     try {
       // one engine per few positions at most: a very short game doesn't need the whole pool
-      const size = Math.min(defaultPoolSize(prefs.engine), Math.ceil((game.moves.length + 1) / 4));
+      const size = Math.min(reviewPoolSize(prefs.engine, prefs.mode), Math.ceil((game.moves.length + 1) / 4));
       const started = await Promise.allSettled(Array.from({ length: size }, () => createReviewEngine(prefs.engine)));
       const created = started.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
       engines = created.map((c) => c.engine);

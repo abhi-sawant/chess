@@ -3,12 +3,19 @@ import { useSyncExternalStore } from 'react';
 import { putReviews } from '../db/gameFacts';
 import { db, type Game, type SavedBulkQueue } from '../db/schema';
 import type { EngineId } from '../engine/engines';
-import { createReviewEngine, defaultPoolSize, reviewLimits } from '../engine/reviewEngine';
+import {
+  createReviewEngine,
+  DEFAULT_POOL_MODE,
+  reviewLimits,
+  reviewPoolSize,
+  type PoolMode,
+} from '../engine/reviewEngine';
 import { knownSpeed, recordSpeed } from '../engine/speed';
 import type { Analyser } from '../engine/uci';
 import { chunkSize, GameWork } from './analyzeGame';
 import { makeStoredReview } from './buildReview';
 import { REVIEW_MULTIPV, REVIEW_VERSION, type StoredReview } from './types';
+import { screenWakeLock } from './wakeLock';
 
 /** Reviews many games in the background, outside React, so a run survives navigation inside the app. */
 
@@ -31,6 +38,7 @@ export interface BulkState {
   total: number;
   engine: EngineId;
   depth: number;
+  mode: PoolMode;
   notice?: string;
   error?: string;
   /** set when a run ends; cleared by dismiss() or a new run */
@@ -40,6 +48,8 @@ export interface BulkState {
 export interface EnqueueOptions {
   engine: EngineId;
   depth: number;
+  /** how much of the processor to use */
+  mode?: PoolMode;
   /** also re-analyse games that already have an up-to-date review */
   rerun?: boolean;
 }
@@ -57,13 +67,13 @@ export interface BulkDeps {
   /** positions per game, for progress and time left; games missing here count as a typical one */
   sizes?(ids: string[]): Promise<Map<string, number>>;
   /** earlier speed (ms per position) for these settings */
-  expectedMs?(engine: EngineId, depth: number): number | undefined;
+  expectedMs?(engine: EngineId, depth: number, mode: PoolMode): number | undefined;
   /** a stretch of this run, to learn the device's speed from */
-  recordSpeed?(engine: EngineId, depth: number, positions: number, busyMs: number): void;
+  recordSpeed?(engine: EngineId, depth: number, mode: PoolMode, positions: number, busyMs: number): void;
   putReview(r: StoredReview): Promise<unknown>;
   makeEngine(id: EngineId): Promise<CreatedEngine>;
   /** how many engines to run side by side for this build */
-  poolSize(id: EngineId): number;
+  poolSize(id: EngineId, mode: PoolMode): number;
   /** keeps what is left of the queue so a reload can offer to resume it; null clears it */
   saveQueue?(q: SavedBulkQueue | null): Promise<unknown>;
 }
@@ -86,6 +96,7 @@ const IDLE: BulkState = {
   total: 0,
   engine: 'lite',
   depth: 16,
+  mode: DEFAULT_POOL_MODE,
 };
 
 interface OpenGame {
@@ -125,7 +136,7 @@ export function createBulkRunner(deps: BulkDeps) {
       void deps
         .saveQueue?.(
           state.status === 'running' && ids.length
-            ? { ids, engine: state.engine, depth: state.depth, savedAt: new Date().toISOString() }
+            ? { ids, engine: state.engine, depth: state.depth, mode: state.mode, savedAt: new Date().toISOString() }
             : null,
         )
         .catch(() => undefined);
@@ -158,7 +169,7 @@ export function createBulkRunner(deps: BulkDeps) {
   const learn = () => {
     const positions = state.posDone - recorded.positions;
     if (positions < 100) return;
-    deps.recordSpeed?.(state.engine, state.depth, positions, state.busyMs - recorded.busyMs);
+    deps.recordSpeed?.(state.engine, state.depth, state.mode, positions, state.busyMs - recorded.busyMs);
     recorded = { positions: state.posDone, busyMs: state.busyMs };
   };
 
@@ -288,7 +299,7 @@ export function createBulkRunner(deps: BulkDeps) {
 
   /** Start engines until the pool is full, or there is one for every few positions left. */
   function fillPool(signal: AbortSignal) {
-    const n = Math.max(1, Math.min(deps.poolSize(state.engine), Math.ceil(state.posLeft / 4)));
+    const n = Math.max(1, Math.min(deps.poolSize(state.engine, state.mode), Math.ceil(state.posLeft / 4)));
     while (live < n) {
       live++;
       const p = slot(signal).finally(() => slots.delete(p));
@@ -330,7 +341,7 @@ export function createBulkRunner(deps: BulkDeps) {
     },
 
     /**
-     * Queue games for review. While a run is going, new games join it with that run's engine and depth.
+     * Queue games for review. While a run is going, new games join it with that run's engine, depth and mode.
      * Resolves with how many were queued and how many were skipped as already reviewed.
      */
     async enqueue(ids: string[], opts: EnqueueOptions): Promise<{ queued: number; skipped: number }> {
@@ -354,6 +365,7 @@ export function createBulkRunner(deps: BulkDeps) {
         fillPool(ctrl.signal); // engines that had already run out of work
       } else if (state.status === 'idle') {
         addSizes();
+        const mode = opts.mode ?? DEFAULT_POOL_MODE;
         set({
           status: 'running',
           queue: todo,
@@ -363,10 +375,11 @@ export function createBulkRunner(deps: BulkDeps) {
           total: todo.length,
           engine: opts.engine,
           depth: opts.depth,
+          mode,
           posDone: 0,
           posLeft: positions,
           busyMs: 0,
-          expectedMs: deps.expectedMs?.(opts.engine, opts.depth),
+          expectedMs: deps.expectedMs?.(opts.engine, opts.depth, mode),
           notice: undefined,
           error: undefined,
           finished: undefined,
@@ -401,7 +414,7 @@ export function createBulkRunner(deps: BulkDeps) {
 
     /** Clear the finished summary. */
     dismiss() {
-      if (state.status === 'idle') set({ ...IDLE, engine: state.engine, depth: state.depth });
+      if (state.status === 'idle') set({ ...IDLE, engine: state.engine, depth: state.depth, mode: state.mode });
     },
 
     /** for tests: resolves when the current run has ended */
@@ -455,11 +468,13 @@ export function bulkReview(): BulkRunner {
     putReview: (r) => putReviews(db, [r]),
     saveQueue: (q) => (q ? db.settings.put({ key: 'bulkQueue', value: q }) : db.settings.delete('bulkQueue')),
     sizes: positionsOf,
-    expectedMs: (engine, depth) => knownSpeed(engine, depth)?.ms,
+    expectedMs: (engine, depth, mode) => knownSpeed(engine, depth, mode)?.ms,
     recordSpeed,
     makeEngine: createReviewEngine,
-    poolSize: defaultPoolSize,
+    poolSize: reviewPoolSize,
   });
+  const keepScreenOn = screenWakeLock();
+  singleton.subscribe(() => keepScreenOn(singleton?.getState().status === 'running'));
   if (typeof window !== 'undefined') {
     window.addEventListener('beforeunload', (e) => {
       if (singleton && singleton.getState().status !== 'idle') e.preventDefault();

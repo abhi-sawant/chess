@@ -3,10 +3,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { db } from '../db/schema';
 import type { EngineId } from '../engine/engines';
 import { DEPTHS, loadPrefs, savePrefs, type ReviewPrefs } from '../engine/prefs';
+import { hasPoolModes } from '../engine/reviewEngine';
 import { knownSpeed, reviewDuration, testSpeed } from '../engine/speed';
 import { bulkReview, bulkTimeLeft, useBulkReview } from './bulkReview';
 import EnginePicker from './EnginePicker';
+import { canKeepScreenOn } from './wakeLock';
 import { Button } from '@/components/ui/button';
+import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -86,20 +89,21 @@ export default function BulkReviewDialog({ ids, onClose, onQueued }: Props) {
   const lowSpace = !!counts && counts.freeBytes !== undefined && counts.needBytes > counts.freeBytes * 0.8;
   const engine = joining ? bulk.engine : prefs.engine;
   const depth = joining ? bulk.depth : prefs.depth;
+  const mode = joining ? bulk.mode : prefs.mode;
   const [tested, setTested] = useState<EngineId[]>([]);
-  const speed = knownSpeed(engine, depth);
+  const speed = knownSpeed(engine, depth, mode);
   // a device that never reviewed anything with this engine is measured once; a running review would spoil it
   const needsTest = !speed && bulk.status === 'idle' && !tested.includes(engine);
   useEffect(() => {
     if (!needsTest) return;
     let live = true;
-    void testSpeed(engine, depth)
+    void testSpeed(engine, depth, mode)
       .catch(() => undefined)
       .then(() => live && setTested((t) => [...t, engine]));
     return () => {
       live = false;
     };
-  }, [needsTest, engine, depth]);
+  }, [needsTest, engine, depth, mode]);
   // games joining a run go at its speed, after what it still has to do
   const ahead = joining ? (bulkTimeLeft(bulk) ?? 0) / 1000 : 0;
 
@@ -108,7 +112,7 @@ export default function BulkReviewDialog({ ids, onClose, onQueued }: Props) {
     setMsg('');
     // a big run is worth keeping the data of: ask the browser not to evict it (no prompt in most browsers)
     if (ids.length >= 200) void navigator.storage?.persist?.();
-    const r = await bulkReview().enqueue(ids, { engine, depth, rerun });
+    const r = await bulkReview().enqueue(ids, { engine, depth, mode, rerun });
     setBusy(false);
     if (r.queued === 0) {
       setMsg(
@@ -136,6 +140,7 @@ export default function BulkReviewDialog({ ids, onClose, onQueued }: Props) {
         <DialogDescription id="bulk-desc" className="m-0 text-sm text-muted-foreground">
           Games are analysed with Stockfish 19 on your device and saved as they finish. You can keep using the app while
           it runs; keep this tab open.
+          {canKeepScreenOn() && ' The screen stays on while the tab is showing.'}
         </DialogDescription>
 
         {joining ? (
@@ -166,6 +171,35 @@ export default function BulkReviewDialog({ ids, onClose, onQueued }: Props) {
                 </SelectContent>
               </Select>
             </label>
+            {hasPoolModes(prefs.engine) && (
+              <div className="grid gap-1.5">
+                <div className="flex flex-wrap items-center gap-2.5 text-sm">
+                  Speed
+                  <ButtonGroup aria-label="Speed">
+                    {(
+                      [
+                        ['balanced', 'Balanced'],
+                        ['maximum', 'Maximum'],
+                      ] as const
+                    ).map(([k, l]) => (
+                      <ButtonGroupItem
+                        key={k}
+                        active={prefs.mode === k}
+                        disabled={busy}
+                        onClick={() => updatePrefs({ ...prefs, mode: k })}
+                      >
+                        {l}
+                      </ButtonGroupItem>
+                    ))}
+                  </ButtonGroup>
+                </div>
+                <p className="m-0 text-xs text-muted-foreground">
+                  {prefs.mode === 'maximum'
+                    ? 'Uses almost the whole processor. Other apps may feel slower until it is done.'
+                    : 'Takes longer, but leaves room for other apps and keeps the device cooler.'}
+                </p>
+              </div>
+            )}
           </>
         )}
 
