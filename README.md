@@ -207,7 +207,7 @@ Puzzles load in small batches as you play, and the ones you have fetched are cac
   - classification badges,
   - the opt-in lichess opening explorer and tablebase. If the explorer asks for a Lichess API token, add it on the
     Import page.
-- **Engine and licenses**: Stockfish GPLv3 notice, source links and puzzle credits.
+- **Engine and licenses**: Stockfish GPLv3 notice, source links, and piece set and puzzle credits.
 - **Your data**:
   - **Export backup** downloads a `.jsonl` file with your usernames, games, engine reviews, annotations, puzzle rating,
     puzzle history and runs. It is written in pages, so even a very large library exports.
@@ -357,6 +357,8 @@ The puzzle shards are not deployed by the workflow. Build them once with `npm ru
   the built app, you distribute Stockfish. Keep `public/engines/LICENSE-GPL-3.0.txt`, `SOURCE.txt` and the credits in
   Settings.
 - **Openings** come from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0).
+- **Board pieces** are the [Fresca set](https://github.com/lichess-org/lila/tree/master/public/piece/fresca) by
+  sadsnake1, unmodified, under CC BY-NC-SA 4.0: non-commercial use only. Keep `public/pieces/fresca/LICENSE.txt`.
 - **Puzzles** come from the [lichess.org open puzzle database](https://database.lichess.org/#puzzles) (CC0).
 - **Opening explorer and tablebase** are provided by lichess.org (opt-in).
 - **Font**: Onest, self-hosted via `@fontsource-variable/onest`.

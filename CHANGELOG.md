@@ -7,21 +7,39 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
 
+## 2.3.0 — 2026-12-17
+
+A new look for the board, a Puzzles page that no longer freezes, and a tidier Games page, above all on phones.
+
 ### Added
 
-- Board pieces are now the Fresca set (by sadsnake1, CC BY-NC-SA 4.0), shipped unmodified in `public/pieces/fresca/` and
-  credited in Settings. The board uses chess.com's default green colours.
+- New board pieces: the Fresca set by sadsnake1 (CC BY-NC-SA 4.0), shipped unmodified and credited in Settings.
+- Pieces slide to their new square when a move is played. This is off if your device asks for reduced motion.
 - A clear loading state for puzzles: an empty, pulsing board that says what it is doing, placeholders for the side
   card, and a spinner on **Next puzzle**. If a puzzle can't be loaded, a **Try again** button appears.
+- The sidebar shows the app version.
 
 ### Changed
 
+- The board uses Chess.com's default green colours.
 - The next puzzle is fetched while you solve the current one, so it usually appears straight away.
+- On the Games page, the header checkbox selects only the games on the current page. To review every game that matches
+  your filters, use **Review all** or **Review these**.
+- On tablets and computers, the Games table scrolls inside the page, so its header row and the page controls stay in
+  view.
+- On phones, the Games page has smaller game cards, and tapping a card opens the game. The filters sit behind a
+  **Filters** button that shows how many are on.
+- On phones, the bulk review status in the top bar is shorter, which leaves room for the search box.
 
 ### Fixed
 
 - The Puzzles page no longer freezes when you have many reviewed games. With 300 reviewed games the first puzzle took
   over 30 seconds on a test machine; it now takes about a second.
+
+### Backend
+
+No API changes in this release. Self-hosters only need to deploy the new web build. The new pieces are licensed for
+non-commercial use only, so a commercial host must replace the files in `public/pieces/fresca/`.
 
 ## 2.2.0 — 2026-12-16
 
