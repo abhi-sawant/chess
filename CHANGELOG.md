@@ -7,6 +7,41 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
 
+## 2.5.0 — 2026-12-17
+
+Game review has a new layout: the numbers first, then the moves, with a much bigger board.
+
+### Added
+
+- The move list shows the better line under every inaccuracy, mistake, miss and blunder: the best move and up to five
+  moves of its continuation. Click a move to step through the line with the arrow keys, or hover for a preview.
+- **Key moments** has its own button under the board. It opens a panel with what happened at each turning point, the
+  best line and the engine's other choices.
+
+### Changed
+
+- A review opens on the game's numbers: accuracy, move classifications, phases and ratings. **Start review** opens the
+  moves, and the back button returns to the numbers. Click a count to go straight to that move.
+- The board uses the full height of the window. On a 1440×900 window it is about 65% wider than before.
+- **Learn from your mistakes** is now next to the move controls under the board. The better lines in the move list are
+  hidden while you retry, so they don't give the answer away.
+- Evaluation, Move times, Explorer and Share are tabs under the move list.
+- The endgame tablebase is in the Explorer tab.
+
+### Removed
+
+- The Engine tab, with its written lines and search depth. The live engine still draws arrows and shows threats: turn
+  them on in the board options, or press **L** and **X**.
+
+### Fixed
+
+- The file letters (a to h) were invisible when the board was shown from Black's side, in reviews and puzzles.
+- Variations played after the last move of a game now show in the move list.
+
+### Backend
+
+No API changes in this release. Self-hosters only need to deploy the new web build.
+
 ## 2.4.0 — 2026-12-17
 
 Best-move arrows now follow you into your own variations, and every engine arrow uses the same colours.
