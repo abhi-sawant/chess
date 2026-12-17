@@ -360,7 +360,7 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
   `text-sm` for explanatory sentences and `text-xs` for short meta lines (the old 13px `.muted` is off the Tailwind
   scale); flex rows are `flex flex-wrap items-center gap-2.5`. Legacy rules still win nothing over a utility, so when a
   legacy class carries a size or gap the element needs (`.controls`), don't add a competing utility.
-- Also in use: `ButtonGroup` + `ButtonGroupItem` (a joined row of choices; `active` marks the current one, `aria-pressed`), `Tabs` / `TabsList` / `TabsTrigger` (no `TabsContent`: the panel is rendered by the page) and `Badge` (variants
+- Also in use: `ButtonGroup` + `ButtonGroupItem` (a joined row of choices; `active` marks the current one, `aria-pressed`; `asChild` wraps a `Link`, as in `PuzzleNav`). Use it whenever exactly one option of a set is selected at a time (time control, colour, puzzle sub-pages); `Chip` is for independent toggles and links that aren't a single-choice set, `Tabs` / `TabsList` / `TabsTrigger` (no `TabsContent`: the panel is rendered by the page) and `Badge` (variants
   `win`, `loss`, `draw`, `tag`). A legacy class that sets a background, border, shadow or padding on a `Card` (`hero`,
   `retry`, `pz-status`) loses to the Card's own utilities, so restate those as utilities on the Card.
 - Dropdowns: use shadcn `Select` / `SelectTrigger` / `SelectValue` / `SelectContent` / `SelectItem` directly at the call site. Don't add wrapper components around it (no `ChipSelect`, `SimpleSelect`). Radix rejects `''` as an item value, so use a sentinel such as `'all'` for "no filter" and map it in `onValueChange`.

@@ -1,4 +1,3 @@
-import { Chip } from '@/components/ui/chip';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tile } from '@/components/ui/tile';
 import { Chess } from 'chess.js';
@@ -8,7 +7,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { Card, CardHeader } from '@/components/ui/card';
-import { ButtonGroup } from '@/components/ui/button-group';
+import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
 import { EmptyState, PageHeader } from '@/components/page-header';
 import { useUsernames } from '../useGames';
 import type { GameFact } from '../db/gameFacts';
@@ -320,14 +319,21 @@ export default function Dashboard() {
           )
         }
       >
-        <Chip on={!f.timeClass} onClick={() => set('timeClass', '')}>
-          All time controls
-        </Chip>
-        {allClasses.map((c) => (
-          <Chip key={c} on={f.timeClass === c} className="capitalize" onClick={() => set('timeClass', c)}>
-            {c}
-          </Chip>
-        ))}
+        <ButtonGroup aria-label="Time control">
+          <ButtonGroupItem active={!f.timeClass} onClick={() => set('timeClass', '')}>
+            All time controls
+          </ButtonGroupItem>
+          {allClasses.map((c) => (
+            <ButtonGroupItem
+              key={c}
+              active={f.timeClass === c}
+              className="capitalize"
+              onClick={() => set('timeClass', c)}
+            >
+              {c}
+            </ButtonGroupItem>
+          ))}
+        </ButtonGroup>
         {platforms.length > 1 && (
           <Select value={f.platform ?? 'all'} onValueChange={(v) => set('platform', v === 'all' ? '' : v)}>
             <SelectTrigger aria-label="Platform">

@@ -7,12 +7,17 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
 
+## 2.5.1 — 2026-12-17
+
+One header row per page, with search and status moved into the sidebar.
+
 ### Changed
 - Pages start at the top of the window: the top bar is gone on desktop. Search, theme, sync and bulk-review status are in
   the sidebar, and each page has one row with its title and filters.
 - Games: every filter is in one row, with a new Status filter, and 25 games per page by default.
 - Openings: the list and the details scroll separately, and the most played opening is shown to start with.
 - Puzzles: bigger board, and one row of tabs for every puzzle page instead of the mode cards.
+- The puzzle tabs and the Overview time-control filter are joined button groups, like the colour picker on Openings.
 - Import and Settings use two columns. The review board is bigger on short windows.
 
 ## 2.5.0 — 2026-12-17

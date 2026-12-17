@@ -1,4 +1,4 @@
-import { chipClass } from '@/components/ui/chip';
+import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
 import { Tile } from '@/components/ui/tile';
 import { useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
@@ -70,20 +70,19 @@ export function PuzzleNav() {
   }, [pathname]);
   return (
     <nav
-      className="-my-1 flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1 [scrollbar-width:none] max-sm:-mx-3 max-sm:basis-[calc(100%+1.5rem)] max-sm:px-3 [&::-webkit-scrollbar]:hidden"
+      className="-my-1 flex min-w-0 flex-1 items-center overflow-x-auto py-1 [scrollbar-width:none] max-sm:-mx-3 max-sm:basis-[calc(100%+1.5rem)] max-sm:px-3 [&::-webkit-scrollbar]:hidden"
       aria-label="Puzzles"
       ref={nav}
     >
-      {LINKS.map(([to, label]) => (
-        <Link
-          key={to}
-          to={to}
-          aria-current={to === current ? 'page' : undefined}
-          className={chipClass(to === current, 'min-[961px]:max-[1360px]:px-2.5')}
-        >
-          {label}
-        </Link>
-      ))}
+      <ButtonGroup className="w-max">
+        {LINKS.map(([to, label]) => (
+          <ButtonGroupItem key={to} asChild active={to === current} className="min-[961px]:max-[1360px]:px-2.5">
+            <Link to={to} aria-current={to === current ? 'page' : undefined}>
+              {label}
+            </Link>
+          </ButtonGroupItem>
+        ))}
+      </ButtonGroup>
     </nav>
   );
 }

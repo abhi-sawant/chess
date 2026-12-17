@@ -31,7 +31,7 @@ function ButtonGroupItem({
   return (
     <Button
       variant="outline"
-      size="sm"
+      size="default"
       aria-pressed={active}
       className={cn('font-normal', active && 'bg-accent font-semibold text-primary hover:bg-accent', className)}
       {...props}
