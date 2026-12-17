@@ -44,7 +44,7 @@ export class AbortError extends Error {
   }
 }
 
-async function analysePosition(fen: string, engine: Analyser, opts: PositionOptions): Promise<PlyAnalysis> {
+export async function analysePosition(fen: string, engine: Analyser, opts: PositionOptions): Promise<PlyAnalysis> {
   const term = terminalWin(fen);
   if (term !== undefined) return { fen, lines: [], terminalWhiteWin: term };
   const { depth, multipv, nodes, maxMs } = opts;

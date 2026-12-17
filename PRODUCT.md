@@ -40,7 +40,8 @@ specific mistakes, without handing their games to a service.
 
 ## Capabilities and Constraints
 
-- Views: Dashboard, Games, Openings (with explorer), Import, Settings, Review (`/game/:id/review`), Puzzles.
+- Views: Dashboard, Games, Openings (with explorer), Import, Settings, Review (`/game/:id/review`), Puzzles,
+  Analysis board (`/analysis`).
 - Puzzles: the lichess open puzzle database (CC0, ~5.6M) served as static shards: rated training with a Glicko-2
   puzzle rating and difficulty, themes in categories, puzzles by opening, Puzzle Storm, Streak, Rush (3 min, 5 min,
   Survival), a daily puzzle, a dashboard of strengths and improvement areas, history, and puzzles made from the

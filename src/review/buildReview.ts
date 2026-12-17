@@ -77,6 +77,53 @@ export function moveWins(before: PlyAnalysis, after: PlyAnalysis, uci: string, c
 
 const emptyCounts = () => Object.fromEntries([...CLS_ORDER, 'forced'].map((k) => [k, 0])) as Record<Cls, number>;
 
+/** Judge one move from the engine output of the positions before and after it. */
+export function reviewMove(
+  mv: { ply: number; san: string; uci: string; legalMoves: number; isBook: boolean },
+  before: PlyAnalysis,
+  after: PlyAnalysis,
+): MoveReview {
+  const { uci } = mv;
+  const color: 'w' | 'b' = mv.ply % 2 === 1 ? 'w' : 'b';
+  const second = before.lines[1];
+  const { best, bestUci, winBest, winAfter } = moveWins(before, after, uci, color);
+
+  const { cls, loss } = classify({
+    playedUci: uci,
+    bestUci,
+    winBest,
+    winSecond: second ? moverPct(winPct(second), color) : undefined,
+    winAfter,
+    legalMoves: mv.legalMoves,
+    isBook: mv.isBook,
+    isSacrifice: isSacrifice(before.fen, uci, color, after.lines[0]?.pv ?? []),
+  });
+
+  return {
+    ply: mv.ply,
+    color,
+    san: mv.san,
+    uci,
+    fenBefore: before.fen,
+    fenAfter: after.fen,
+    cls,
+    loss,
+    accuracy: moveAccuracy(loss),
+    winBefore: winBest,
+    winAfter,
+    scoreAfter: scoreOfPly(after),
+    bestUci,
+    bestSan: bestUci && bestUci !== uci ? uciToSan(before.fen, bestUci) : undefined,
+    bestScore: best ? { cp: best.cp, mate: best.mate } : undefined,
+    bestPv: best?.pv ?? [],
+    playedPv: [uci, ...(after.lines[0]?.pv ?? [])],
+    alternatives: before.lines.flatMap((l) => {
+      const san = l.pv[0] ? uciToSan(before.fen, l.pv[0]) : undefined;
+      return san ? [{ uci: l.pv[0], san, score: { cp: l.cp, mate: l.mate }, pv: l.pv }] : [];
+    }),
+  };
+}
+
 /** Turn raw engine output into move classifications, accuracy and summaries. Pure and cheap: safe to re-run. */
 export function buildReview(game: Pick<Game, 'moves' | 'opening'>, plies: PlyAnalysis[]): GameReview {
   const n = Math.min(game.moves.length, plies.length - 1);
@@ -84,50 +131,11 @@ export function buildReview(game: Pick<Game, 'moves' | 'opening'>, plies: PlyAna
   const moves: MoveReview[] = [];
 
   for (let i = 1; i <= n; i++) {
-    const before = plies[i - 1];
-    const after = plies[i];
-    const color: 'w' | 'b' = i % 2 === 1 ? 'w' : 'b';
     const legalMoves = chess.moves().length;
     const m: Move = chess.move(game.moves[i - 1]);
     const uci = m.from + m.to + (m.promotion ?? '');
-
-    const second = before.lines[1];
-    const { best, bestUci, winBest, winAfter } = moveWins(before, after, uci, color);
-
-    const { cls, loss } = classify({
-      playedUci: uci,
-      bestUci,
-      winBest,
-      winSecond: second ? moverPct(winPct(second), color) : undefined,
-      winAfter,
-      legalMoves,
-      isBook: i <= game.opening.plies,
-      isSacrifice: isSacrifice(before.fen, uci, color, after.lines[0]?.pv ?? []),
-    });
-
-    moves.push({
-      ply: i,
-      color,
-      san: m.san,
-      uci,
-      fenBefore: before.fen,
-      fenAfter: after.fen,
-      cls,
-      loss,
-      accuracy: moveAccuracy(loss),
-      winBefore: winBest,
-      winAfter,
-      scoreAfter: scoreOfPly(after),
-      bestUci,
-      bestSan: bestUci && bestUci !== uci ? uciToSan(before.fen, bestUci) : undefined,
-      bestScore: best ? { cp: best.cp, mate: best.mate } : undefined,
-      bestPv: best?.pv ?? [],
-      playedPv: [uci, ...(after.lines[0]?.pv ?? [])],
-      alternatives: before.lines.flatMap((l) => {
-        const san = l.pv[0] ? uciToSan(before.fen, l.pv[0]) : undefined;
-        return san ? [{ uci: l.pv[0], san, score: { cp: l.cp, mate: l.mate }, pv: l.pv }] : [];
-      }),
-    });
+    const isBook = i <= game.opening.plies;
+    moves.push(reviewMove({ ply: i, san: m.san, uci, legalMoves, isBook }, plies[i - 1], plies[i]));
   }
 
   const slice = plies.slice(0, n + 1);

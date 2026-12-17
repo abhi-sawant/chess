@@ -30,6 +30,7 @@ developers who want to host their own copy.
 - [Overview, Games and Openings](#overview-games-and-openings)
 - [Game review](#game-review)
 - [Bulk review](#bulk-review)
+- [Analysis board](#analysis-board)
 - [Puzzles](#puzzles)
 - [Settings and backups](#settings-and-backups)
 - [Account and sync (optional)](#account-and-sync-optional)
@@ -182,6 +183,19 @@ its progress shows in the sidebar (at the top on small screens). Games that alre
 them. The browser warns you before you close the tab mid-run, and an interrupted run can be resumed. The screen stays
 on during a bulk review while the tab is showing. On a phone, switching to another app can pause the run until you
 come back.
+
+## Analysis board
+
+**Analysis board** in the sidebar is an empty board to try moves on, with no game needed. Play for both sides: the
+evaluation bar and the best-move arrow follow the position, and every move appears in the list with its evaluation and
+classification, with the better line under each error. Go back and play something else to start a variation; right-click a
+move to comment on it, promote it or delete it. The board controls and shortcuts are the ones of the game review. The
+moves are kept in this browser until you press **New**.
+
+**Set up** creates any position without playing to it: drag pieces from the trays onto the board, around on it, or off it
+to remove them. You can also click a piece and then the squares to put it on, right-click a square to empty it, or paste a
+FEN. Choose the side to move and the castling rights. The evaluation and the best move update with every change; **Play
+from here** goes on to the moves.
 
 ## Puzzles
 

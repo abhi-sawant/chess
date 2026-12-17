@@ -6,7 +6,7 @@ import { formatSpent } from '../clocks';
 import { CLS_STYLE } from '../clsStyle';
 import { pvToSan, type LineMove } from '../lines';
 import { GLYPH } from '../pgnExport';
-import { gameNodeId, lineInTree, type MoveTree, type TreeNode } from '../tree';
+import { gameNodeId, lineInTree, ROOT, type MoveTree, type TreeNode } from '../tree';
 import { CLS_LABEL, ERROR_CLS, type GameReview, type MoveReview } from '../types';
 import { formatScore } from '../winProbability';
 import LineView from './LineView';
@@ -16,6 +16,11 @@ interface Props {
   tree: MoveTree;
   current: string;
   review: GameReview | null;
+  /**
+   * Given on the analysis board, where there is no game: the judged moves by node id. The main line is then simply the
+   * first move everywhere, and any move can be promoted or deleted.
+   */
+  analysis?: ReadonlyMap<string, MoveReview>;
   clocks: ClockData | null;
   compact: boolean;
   /** show the engine's better line under each inaccuracy, mistake, miss and blunder */
@@ -47,6 +52,7 @@ export default function MoveList({
   tree,
   current,
   review,
+  analysis,
   clocks,
   compact,
   bestLines,
@@ -84,19 +90,31 @@ export default function MoveList({
     return () => window.removeEventListener('pointerdown', close);
   }, [menu]);
 
+  /** the moves shown in the two columns */
+  const line = useMemo(() => {
+    const out: TreeNode[] = [];
+    const after = (n: TreeNode): TreeNode | undefined => tree.nodes[analysis ? n.children[0] : gameNodeId(n.ply + 1)];
+    for (let n = after(tree.nodes[ROOT]); n; n = after(n)) out.push(n);
+    return out;
+  }, [tree, analysis]);
+
+  const judged = (n: TreeNode): MoveReview | undefined =>
+    analysis ? analysis.get(n.id) : n.game ? review?.moves[n.ply - 1] : undefined;
+
   /** by ply: what the engine would have played instead of each error */
   const better = useMemo(() => {
     const out = new Map<number, { m: MoveReview; moves: LineMove[] }>();
-    for (const m of review?.moves ?? []) {
+    const played = analysis ? line.flatMap((n) => analysis.get(n.id) ?? []) : (review?.moves ?? []);
+    for (const m of played) {
       if (!ERROR_CLS.has(m.cls) || !m.bestUci || m.bestUci === m.uci) continue;
       const moves = pvToSan(m.fenBefore, m.bestPv, BEST_LINE_PLIES);
       if (moves.length) out.set(m.ply, { m, moves });
     }
     return out;
-  }, [review]);
+  }, [review, analysis, line]);
 
   const moveBtn = (n: TreeNode, label: string, main: boolean) => {
-    const m = n.game && review ? review.moves[n.ply - 1] : undefined;
+    const m = judged(n);
     const active = n.id === current;
     const glyph = m ? GLYPH[m.cls] : undefined;
     const spent = clocks?.spent[n.ply - 1];
@@ -106,7 +124,7 @@ export default function MoveList({
         data-active={active || undefined}
         aria-current={active || undefined}
         className={main ? MAIN : SIDE}
-        title={m ? CLS_LABEL[m.cls] : undefined}
+        title={m && (main ? CLS_LABEL[m.cls] : `${CLS_LABEL[m.cls]} (${formatScore(m.scoreAfter)})`)}
         onClick={() => onSelect(n.id)}
         onContextMenu={(e) => {
           e.preventDefault();
@@ -123,8 +141,9 @@ export default function MoveList({
           {n.san}
           {glyph ?? ''}
         </span>
+        {!main && !compact && analysis && m && <span className={cn(DIM, 'ml-0.5')}>{formatScore(m.scoreAfter)}</span>}
         {main && !compact && (m || spent !== undefined) && (
-          <span className={cn(DIM, 'ml-auto flex gap-2 max-[420px]:hidden')}>
+          <span className={cn(DIM, 'ml-auto flex gap-2', !analysis && 'max-[420px]:hidden')}>
             {m && <span>{formatScore(m.scoreAfter)}</span>}
             {spent !== undefined && <span className="min-w-8 text-right max-xl:hidden">{formatSpent(spent)}</span>}
           </span>
@@ -180,13 +199,12 @@ export default function MoveList({
       <div key={`r${row.no}-${blocks.length}`} className={ROW}>
         <span className={cn(DIM, 'pl-2')}>{row.no}</span>
         {row.w ?? dots}
-        {row.b ?? (tree.nodes[gameNodeId(row.no * 2)] ? dots : <span />)}
+        {row.b ?? (line[row.no * 2 - line[0].ply] ? dots : <span />)}
       </div>,
     );
     row = null;
   };
-  for (let p = 1; tree.nodes[gameNodeId(p)]; p++) {
-    const n = tree.nodes[gameNodeId(p)];
+  for (const n of line) {
     const parentId = n.parent!;
     let alts = tree.nodes[parentId].children.filter((c) => c !== n.id);
     if (white(n)) {
@@ -197,7 +215,7 @@ export default function MoveList({
       row.b = moveBtn(n, '', true);
     }
 
-    const best = bestLines ? better.get(p) : undefined;
+    const best = bestLines ? better.get(n.ply) : undefined;
     let bestNote: ReactNode = null;
     if (best) {
       const ucis = best.moves.map((x) => x.uci);
@@ -242,8 +260,7 @@ export default function MoveList({
   }
   flush();
   // variations from the start position after the last game move, or in a game without moves
-  const last = Object.values(tree.nodes).filter((n) => n.game).length - 1;
-  const after = tree.nodes[gameNodeId(last)]?.children ?? [];
+  const after = (line.at(-1) ?? tree.nodes[ROOT]).children;
   if (after.length) {
     blocks.push(
       <div key="vend" className={NOTE}>
@@ -275,7 +292,7 @@ export default function MoveList({
           onPointerDown={(e) => e.stopPropagation()}
         >
           {item(menuNode.comment ? 'Edit comment' : 'Add comment', onComment)}
-          {!menuNode.game && item('Promote variation', onPromote)}
+          {!menuNode.game && !line.includes(menuNode) && item('Promote variation', onPromote)}
           {!menuNode.game && item('Delete from here', onDelete)}
         </div>
       )}

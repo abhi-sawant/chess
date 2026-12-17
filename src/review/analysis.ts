@@ -1,0 +1,138 @@
+import { Chess } from 'chess.js';
+import type { Shape } from '../db/schema';
+import type { Analyser } from '../engine/uci';
+import { openingAt } from '../openings/detectOpening';
+import { analysePosition, type PositionOptions } from './analyzeGame';
+import { reviewMove } from './buildReview';
+import { fromMoves, ROOT, type MoveTree } from './tree';
+import type { MoveReview, PlyAnalysis } from './types';
+
+/** The analysis board: a free move tree (no game behind it) whose positions are evaluated as moves are played. */
+
+export interface SavedAnalysis {
+  tree: MoveTree;
+  nodeId: string;
+  shapes: Record<string, Shape[]>;
+}
+
+const KEY = 'chess-stats:analysis';
+
+/** An analysis without moves, from the start of a game or from the given position. */
+export const emptyAnalysis = (fen?: string): SavedAnalysis => ({
+  tree: fromMoves([], fen),
+  nodeId: ROOT,
+  shapes: {},
+});
+
+export function loadAnalysis(): SavedAnalysis {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as SavedAnalysis | null;
+    if (s?.tree.nodes[ROOT] && s.tree.nodes[s.nodeId]) return { ...s, shapes: s.shapes ?? {} };
+  } catch {
+    /* unreadable: start empty */
+  }
+  return emptyAnalysis();
+}
+
+export function saveAnalysis(a: SavedAnalysis) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(a));
+  } catch {
+    /* storage full: the board still works, it just isn't remembered */
+  }
+}
+
+/**
+ * Evaluates positions one after another, always taking the first one in the wanted list that has no result yet. So
+ * the list can change (and be reordered) while the engine works.
+ */
+export class PositionQueue {
+  private wanted: string[] = [];
+  private engine: Analyser | undefined;
+  private running = false;
+  private disposed = false;
+
+  constructor(
+    private deps: {
+      open: () => Promise<Analyser>;
+      opts: PositionOptions;
+      has: (fen: string) => boolean;
+      onResult: (ply: PlyAnalysis) => void;
+      onError: (e: Error) => void;
+    },
+  ) {}
+
+  want(fens: string[]) {
+    this.wanted = fens;
+    void this.run();
+  }
+
+  private next = () => this.wanted.find((f) => !this.deps.has(f));
+
+  private async run() {
+    if (this.running || this.disposed) return;
+    this.running = true;
+    try {
+      while (this.next() !== undefined) {
+        if (!this.engine) {
+          const engine = await this.deps.open();
+          if (this.disposed) {
+            engine.terminate();
+            return;
+          }
+          this.engine = engine;
+        }
+        const fen = this.next(); // the list may have changed while the engine was loading
+        if (fen === undefined) break;
+        const ply = await analysePosition(fen, this.engine, this.deps.opts);
+        if (this.disposed) return;
+        this.deps.onResult(ply);
+      }
+    } catch (e) {
+      this.engine?.terminate();
+      this.engine = undefined; // a new one starts with the next move
+      if (!this.disposed) this.deps.onError(e as Error);
+    } finally {
+      this.running = false;
+    }
+  }
+
+  dispose() {
+    this.disposed = true;
+    this.engine?.terminate();
+  }
+}
+
+/** Moves that are still theory: they lead to a named opening position, directly or later in the line. */
+export function bookNodes(tree: MoveTree): Set<string> {
+  const book = new Set<string>();
+  for (const n of Object.values(tree.nodes)) {
+    if (n.id === ROOT || !openingAt(n.fen)) continue;
+    for (let id: string | null = n.id; id && id !== ROOT && !book.has(id); id = tree.nodes[id].parent) book.add(id);
+  }
+  return book;
+}
+
+/** Judged moves by the evaluation after them, so that one new evaluation doesn't re-judge the whole tree. */
+const judged = new WeakMap<PlyAnalysis, { before: PlyAnalysis; isBook: boolean; move: MoveReview }>();
+
+/** Every move of the tree whose positions before and after it have been evaluated, by node id. */
+export function judgeTree(tree: MoveTree, evals: ReadonlyMap<string, PlyAnalysis>): Map<string, MoveReview> {
+  const book = bookNodes(tree);
+  const out = new Map<string, MoveReview>();
+  for (const n of Object.values(tree.nodes)) {
+    const before = n.parent ? evals.get(tree.nodes[n.parent].fen) : undefined;
+    const after = evals.get(n.fen);
+    if (!before || !after) continue;
+    const isBook = book.has(n.id);
+    let hit = judged.get(after);
+    if (hit?.before !== before || hit.isBook !== isBook || hit.move.uci !== n.uci) {
+      const legalMoves = new Chess(before.fen).moves().length;
+      const move = reviewMove({ ply: n.ply, san: n.san, uci: n.uci, legalMoves, isBook }, before, after);
+      hit = { before, isBook, move };
+      judged.set(after, hit);
+    }
+    out.set(n.id, hit.move);
+  }
+  return out;
+}

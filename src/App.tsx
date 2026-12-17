@@ -3,6 +3,7 @@ import { Link, Route, Routes, useLocation } from 'react-router-dom';
 import Dashboard from './views/Dashboard';
 import Games from './views/Games';
 import Openings from './views/Openings';
+import Analysis from './views/Analysis';
 import Review from './views/Review';
 import ImportView from './views/Import';
 import Settings from './views/Settings';
@@ -30,6 +31,7 @@ const TITLES: Record<string, string> = {
   '/': 'Overview',
   '/games': 'Games',
   '/openings': 'Openings',
+  '/analysis': 'Analysis board',
   '/import': 'Import',
   '/settings': 'Settings',
   '/puzzles': 'Puzzles',
@@ -207,6 +209,7 @@ export default function App() {
             active={inPuzzles}
             extra={puzzleRating?.games ? n(Math.round(puzzleRating.rating)) : null}
           />
+          <NavItem to="/analysis" icon="analysis" label="Analysis board" />
         </nav>
         <div className={NAV_GROUP}>Data</div>
         <nav className="grid gap-0.75">
@@ -294,6 +297,7 @@ export default function App() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/games" element={<Games />} />
           <Route path="/game/:id/review" element={<Review />} />
+          <Route path="/analysis" element={<Analysis />} />
           <Route path="/openings" element={<Openings />} />
           <Route path="/import" element={<ImportView />} />
           <Route path="/settings" element={<Settings />} />

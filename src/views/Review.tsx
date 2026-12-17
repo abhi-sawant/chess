@@ -15,6 +15,7 @@ import { bestMoveColor, engineArrows } from '../review/arrows';
 import Board, { type BoardArrow } from '../review/Board';
 import { buildReview, makeStoredReview } from '../review/buildReview';
 import { formatClock, parseClocks } from '../review/clocks';
+import { keyIsTaken } from '../review/keys';
 import { nullMoveFen } from '../review/lines';
 import { exportPgn } from '../review/pgnExport';
 import { detectPhases } from '../review/phases';
@@ -32,6 +33,8 @@ import {
   ROOT,
   sameGame,
   setComment,
+  STEP_KEYS,
+  stepTo,
   type MoveTree,
 } from '../review/tree';
 import { bulkProgress, useBulkReview } from '../review/bulkReview';
@@ -40,6 +43,7 @@ import { useUiPrefs } from '../review/uiPrefs';
 import { useLiveEngine } from '../review/useLiveEngine';
 import { moverPct, winPct } from '../review/winProbability';
 import BoardControls from '../review/ui/BoardControls';
+import Captured from '../review/ui/Captured';
 import ExplorerPanel from '../review/ui/ExplorerPanel';
 import ExportMenu from '../review/ui/ExportMenu';
 import MoveCard from '../review/ui/MoveCard';
@@ -60,34 +64,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 
 const KEY_MOMENTS = new Set<Cls>(['brilliant', 'great', 'miss', 'mistake', 'blunder']);
-const START_SET: Record<string, number> = { p: 8, n: 2, b: 2, r: 2, q: 1 };
-const VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
-const GLYPH: Record<string, string> = { q: '♛', r: '♜', b: '♝', n: '♞', p: '♟︎' };
-
 type Status = 'idle' | 'loading' | 'running';
 type Tab = 'eval' | 'time' | 'explorer' | 'share';
-
-/** Pieces each side has captured (from the opponent's missing pieces) and the material balance. */
-function material(fen: string) {
-  const board = fen.split(' ')[0];
-  const count = {
-    w: { p: 0, n: 0, b: 0, r: 0, q: 0 } as Record<string, number>,
-    b: { p: 0, n: 0, b: 0, r: 0, q: 0 } as Record<string, number>,
-  };
-  for (const ch of board) {
-    const t = ch.toLowerCase();
-    if (!(t in START_SET)) continue;
-    count[ch === t ? 'b' : 'w'][t]++;
-  }
-  const captured = (by: 'w' | 'b') => {
-    const opp = count[by === 'w' ? 'b' : 'w'];
-    return (['q', 'r', 'b', 'n', 'p'] as const).flatMap(
-      (t) => Array(Math.max(0, START_SET[t] - opp[t])).fill(t) as string[],
-    );
-  };
-  const sum = (c: Record<string, number>) => Object.entries(c).reduce((a, [t, n]) => a + VALUE[t] * n, 0);
-  return { captured, diff: sum(count.w) - sum(count.b) };
-}
 
 /** The stored engine lines of the position before a reviewed move. */
 const storedLines = (m: MoveReview) => m.alternatives.map((a) => ({ ...a.score, pv: a.pv }));
@@ -420,16 +398,8 @@ export default function Review() {
   };
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {
-    const tg = e.target as HTMLElement;
-    if (tg.tagName === 'INPUT' || tg.tagName === 'SELECT' || tg.tagName === 'TEXTAREA' || e.ctrlKey || e.metaKey)
-      return;
-    if (!t || !node) return;
-    // menus, tabs and dropdowns use the same keys themselves
-    if (e.defaultPrevented || tg.closest?.('[data-slot=popover-content], [role=tab], [role=combobox], [role=listbox]'))
-      return;
+    if (!t || !node || keyIsTaken(e)) return;
     const k = e.key;
-    const siblings = node.parent ? t.nodes[node.parent].children : [ROOT];
-    const si = siblings.indexOf(node.id);
     const handled = () => e.preventDefault();
     if (k === 'Escape') {
       if (help) setHelp(false);
@@ -438,33 +408,13 @@ export default function Review() {
       return;
     }
     if (retry && (k === 'ArrowLeft' || k === 'ArrowRight')) return;
+    if (STEP_KEYS.has(k)) {
+      handled();
+      const to = stepTo(t, node.id, k);
+      if (to) select(to);
+      return;
+    }
     switch (k) {
-      case 'ArrowRight': {
-        handled();
-        const n = node.children[0];
-        if (n) select(n);
-        break;
-      }
-      case 'ArrowLeft':
-        handled();
-        if (node.parent) select(node.parent);
-        break;
-      case 'Home':
-        handled();
-        select(ROOT);
-        break;
-      case 'End':
-        handled();
-        select(lineEnd(t, node.id));
-        break;
-      case 'ArrowUp':
-        handled();
-        select(siblings.length > 1 ? siblings[(si - 1 + siblings.length) % siblings.length] : ROOT);
-        break;
-      case 'ArrowDown':
-        handled();
-        select(siblings.length > 1 ? siblings[(si + 1) % siblings.length] : lineEnd(t, node.id));
-        break;
       case ' ': {
         handled();
         const b = bestUciHere();
@@ -641,7 +591,6 @@ export default function Review() {
   const whiteWin = retry ? 50 : liveTop ? winPct(liveTop) : node.game && review ? review.whiteWin[node.ply] : undefined;
 
   // ----- player bars
-  const mat = material(boardFen);
   const clockAt = (c: 'w' | 'b') => {
     if (!clocks) return undefined;
     for (let p = mainPly; p >= 1; p--)
@@ -649,8 +598,6 @@ export default function Review() {
     return clocks.base;
   };
   const playerBar = (c: 'w' | 'b') => {
-    const caps = mat.captured(c);
-    const adv = c === 'w' ? mat.diff : -mat.diff;
     const clk = clockAt(c);
     const toMove = boardFen.split(' ')[1] === c;
     return (
@@ -659,12 +606,7 @@ export default function Review() {
           <i className="sq" style={{ background: c === 'w' ? '#f4f4f4' : '#2b2b2b' }} />
           <strong>{names[c]}</strong>
           <span className="text-xs text-muted-foreground">{(c === 'w' ? game.whiteElo : game.blackElo) ?? ''}</span>
-          <span className="text-base tracking-[-2px] text-muted-foreground" title="Captured pieces">
-            {caps.map((p, i) => (
-              <span key={i}>{GLYPH[p]}</span>
-            ))}
-            {adv > 0 && <span className="text-xs text-muted-foreground"> +{adv}</span>}
-          </span>
+          <Captured fen={boardFen} color={c} />
         </span>
         {clk !== undefined && (
           <span

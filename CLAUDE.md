@@ -97,6 +97,7 @@ Small UI preferences are in `localStorage`, not Dexie. Each module owns its key,
 - `review-ui` (sounds, arrows, badges, explorer, tablebase, Lichess token) in `review/uiPrefs.ts`.
 - `puzzles` in `puzzles/prefs.ts`.
 - `page-size` (rows per page) in `ui/pageSize.ts`.
+- `analysis` (the analysis board: move tree, position, drawings) in `review/analysis.ts`.
 - `account` (sync sign-in token, email, user id) in `sync/account.ts`.
 
 **Backup: `src/backup.ts` (used by `views/Settings.tsx`).** Export/restore is newline-delimited JSON (`.jsonl`),
@@ -172,7 +173,7 @@ details appear above the list only after a pick.
   `SOURCE.txt`.
 
 **Board: `src/review/Board.tsx`.** An SVG board (800x800 viewBox). Pieces are the Fresca set by sadsnake1 (CC BY-NC-SA 4.0),
-unmodified SVGs in `public/pieces/fresca/` with a `LICENSE.txt`, drawn as `<image>` and precached by the service worker
+unmodified SVGs in `public/pieces/fresca/` with a `LICENSE.txt`, URLs from `review/pieces.ts`, drawn as `<image>` and precached by the service worker
 (`svg` is in `globPatterns`). The app must stay non-commercial while it ships them, and Settings credits the author. Square
 colours are chess.com's green (`SQ` in `Board.tsx`, mirrored in `index.css` `--color-board-*` and `styles.css` `.mini`).
 
@@ -233,6 +234,19 @@ Other review modules:
 - `ui/` holds the review sub-panels. `StepControls.tsx` is the stepping row under the board, shared with the puzzle `Trainer`. `EvalBar.tsx` holds its last value while the engine starts on a new position.
   Move sounds are synthesized with WebAudio (`ui/useSounds.ts`), so there are no audio files.
 - Analysis code depends on the `Analyser` interface, so tests use a fake engine instead of Stockfish.
+
+**Analysis board: `views/Analysis.tsx` (`/analysis`).** A free board with the review page's board, controls and move list,
+but no game and nothing in Dexie. Two engines run: `useLiveEngine` searches the position on the board (eval bar, arrows),
+and `usePositionEvals` evaluates every position of the tree once at the review depth (`PositionQueue` in `analysis.ts`,
+current position first; results are kept in memory only). `judgeTree` turns those into a `MoveReview` per node with
+`reviewMove` from `buildReview.ts`, so a move is judged exactly as in a game review. The tree has no `game` nodes except
+the root: passing `analysis` to `MoveList` makes the first-child chain the main line, shows scores in variations, and lets
+any move be promoted or deleted. `stepTo` (`tree.ts`), `keyIsTaken` (`keys.ts`) and `ui/Captured.tsx` are shared with `Review.tsx`.
+**Set up** swaps the board for `ui/BoardEditor.tsx` (pieces dragged with window pointer listeners and a portalled ghost, over
+a display-only `Board`) and the moves for `ui/PositionPanel.tsx`; both edit a `Setup` from `setup.ts`. The live engine runs
+on it whenever `checkSetup` accepts it: never send the engine an unchecked position, Stockfish can crash on impossible ones.
+A tree may start from any FEN: the root's `ply` is then odd when Black is to move, so colour and move number always come from
+`ply`, never from a list index.
 
 **Puzzles: `src/puzzles/`.** A lichess-style trainer over the CC0 lichess puzzle database (all ~5.6M puzzles).
 - `scripts/build-puzzles.ts` streams the `.zst` dump into `public/puzzles/` (generated, gitignored). It writes gzip TSV
@@ -391,7 +405,7 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
 - Never add `container-type` to a wrapper that holds `position: fixed` UI (search results, modals, menus): it makes
   the wrapper their containing block.
 
-**Shell: `src/App.tsx`.** Holds the sidebar (global search `ui/Search.tsx`, the nav: Overview, Games, Openings, To review; Train: Puzzles;
+**Shell: `src/App.tsx`.** Holds the sidebar (global search `ui/Search.tsx`, the nav: Overview, Games, Openings, To review; Train: Puzzles, Analysis board;
 Data: Import, Settings; then bulk-review status, privacy card, theme toggle, sync status and version) and all routes. There is
 **no top bar on desktop**: the page's own `PageHeader` row is the first thing in the content column. At 960px and below
 the sidebar is a drawer and a slim bar shows the menu button, the page title, the status indicators and a search button.

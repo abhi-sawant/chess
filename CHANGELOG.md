@@ -7,6 +7,12 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
 
+### Added
+- **Analysis board** (Train group in the sidebar): play moves for both sides and see each one evaluated and classified,
+  with the evaluation bar, the best-move arrow, variations and the better line under every error.
+- Analysis board: **Set up** a position by dragging pieces onto, around and off the board, or by pasting a FEN. The
+  evaluation and best move follow every change, and you can play on from there.
+
 ## 2.5.1 — 2026-12-17
 
 One header row per page, with search and status moved into the sidebar.

@@ -3,12 +3,8 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState, type PointerEvent
 import type { Shape } from '../db/schema';
 import { cn } from '@/lib/utils';
 import { CLS_STYLE } from './clsStyle';
+import { pieceUrl } from './pieces';
 import type { Cls } from './types';
-
-// Fresca piece set by sadsnake1 (CC BY-NC-SA 4.0), unmodified copies in public/pieces/fresca/.
-const PIECE_BASE = `${import.meta.env.BASE_URL}pieces/fresca/`;
-const pieceUrl = (fenChar: string) =>
-  `${PIECE_BASE}${fenChar === fenChar.toUpperCase() ? 'w' : 'b'}${fenChar.toUpperCase()}.svg`;
 
 // chess.com's default green board.
 const SQ = { light: '#EEEED2', dark: '#769656', hlLight: '#F6F669', hlDark: '#BACA2B' };

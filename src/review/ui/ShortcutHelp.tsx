@@ -19,7 +19,11 @@ const KEYS: [string, string][] = [
   ['Esc', 'Close help, retry mode or key moments'],
 ];
 
-export default function ShortcutHelp({ onClose }: { onClose: () => void }) {
+/** Keys that need a reviewed game. */
+const REVIEW_ONLY = new Set(['R', 'N / P', 'Esc']);
+
+export default function ShortcutHelp({ onClose, analysis = false }: { onClose: () => void; analysis?: boolean }) {
+  const keys = analysis ? KEYS.filter(([k]) => !REVIEW_ONLY.has(k)) : KEYS;
   return (
     <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/45 p-4" onClick={onClose}>
       <Card className="w-full max-w-115" onClick={(e) => e.stopPropagation()}>
@@ -31,7 +35,7 @@ export default function ShortcutHelp({ onClose }: { onClose: () => void }) {
         </div>
         <table className="mt-2">
           <tbody>
-            {KEYS.map(([k, d]) => (
+            {keys.map(([k, d]) => (
               <tr key={k}>
                 <td>
                   <kbd>{k}</kbd>

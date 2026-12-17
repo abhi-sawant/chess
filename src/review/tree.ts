@@ -27,8 +27,10 @@ export const gameNodeId = (ply: number) => `m${ply}`;
 
 export function fromMoves(moves: string[], startFen?: string): MoveTree {
   const c = startFen ? new Chess(startFen) : new Chess();
+  // odd plies are white's moves, so a position with black to move starts at an odd ply
+  const start = (c.moveNumber() - 1) * 2 + (c.turn() === 'b' ? 1 : 0);
   const nodes: Record<string, TreeNode> = {
-    [ROOT]: { id: ROOT, parent: null, ply: 0, san: '', uci: '', fen: c.fen(), children: [], game: true },
+    [ROOT]: { id: ROOT, parent: null, ply: start, san: '', uci: '', fen: c.fen(), children: [], game: true },
   };
   moves.forEach((san, i) => {
     const m = c.move(san);
@@ -36,7 +38,7 @@ export function fromMoves(moves: string[], startFen?: string): MoveTree {
     nodes[id] = {
       id,
       parent: gameNodeId(i),
-      ply: i + 1,
+      ply: start + i + 1,
       san: m.san,
       uci: m.from + m.to + (m.promotion ?? ''),
       fen: c.fen(),
@@ -133,6 +135,39 @@ export function lineEnd(tree: MoveTree, id: string): string {
   let cur = id;
   while (tree.nodes[cur]?.children[0]) cur = tree.nodes[cur].children[0];
   return cur;
+}
+
+export const STEP_KEYS: ReadonlySet<string> = new Set([
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowUp',
+  'ArrowDown',
+  'Home',
+  'End',
+]);
+
+/** Where a stepping key leads from `id`: along the line, or (up and down) between the moves tried in one position. */
+export function stepTo(tree: MoveTree, id: string, key: string): string | undefined {
+  const node = tree.nodes[id];
+  if (!node) return undefined;
+  const siblings = node.parent ? tree.nodes[node.parent].children : [ROOT];
+  const sibling = (d: number) => siblings[(siblings.indexOf(id) + d + siblings.length) % siblings.length];
+  switch (key) {
+    case 'ArrowRight':
+      return node.children[0];
+    case 'ArrowLeft':
+      return node.parent ?? undefined;
+    case 'Home':
+      return ROOT;
+    case 'End':
+      return lineEnd(tree, id);
+    case 'ArrowUp':
+      return siblings.length > 1 ? sibling(-1) : ROOT;
+    case 'ArrowDown':
+      return siblings.length > 1 ? sibling(1) : lineEnd(tree, id);
+    default:
+      return undefined;
+  }
 }
 
 /** Nearest game-move ancestor (or self): the mainline ply this node hangs off. */
