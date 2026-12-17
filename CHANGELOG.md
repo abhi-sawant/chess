@@ -7,6 +7,16 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
 
+### Added
+
+- The best-move arrow now shows while you explore your own variations in a review, without opening the Engine panel.
+  **Space** plays it.
+
+### Changed
+
+- Engine arrows use one colour code everywhere: green is the best move, blue is the only good move, grey is a close
+  alternative (thinner means worse) and red is a threat. Moves that are clearly worse no longer get an arrow.
+
 ## 2.3.0 — 2026-12-17
 
 A new look for the board, a Puzzles page that no longer freezes, and a tidier Games page, above all on phones.

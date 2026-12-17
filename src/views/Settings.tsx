@@ -204,6 +204,9 @@ export default function Settings() {
             <Checkbox checked={ui.arrows} onCheckedChange={(v) => setUi({ arrows: v === true })} /> Show best-move
             arrows on the board
           </label>
+          <p className="text-sm text-muted-foreground">
+            Green is the best move, blue is the only good move, grey is a close alternative and red is a threat.
+          </p>
           <label className="flex flex-nowrap items-start gap-2.5">
             <Checkbox checked={ui.badges} onCheckedChange={(v) => setUi({ badges: v === true })} /> Show move
             classification badges on the board

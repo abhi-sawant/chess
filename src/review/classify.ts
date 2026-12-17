@@ -32,6 +32,14 @@ export interface ClassifyInput {
   isSacrifice: boolean;
 }
 
+/**
+ * The best move is the only good one: the next best is clearly worse, and the mover wasn't winning anyway. Decides the
+ * Great badge and the blue best-move arrow, so the two always agree.
+ */
+export function isOnlyGoodMove(winBest: number, winSecond: number | undefined): boolean {
+  return winSecond !== undefined && winBest - winSecond >= THRESHOLDS.greatGap && winBest < THRESHOLDS.alreadyWinning;
+}
+
 export function classify(i: ClassifyInput): { cls: Cls; loss: number } {
   const loss = Math.max(0, i.winBest - i.winAfter);
   const T = THRESHOLDS;
@@ -50,8 +58,7 @@ export function classify(i: ClassifyInput): { cls: Cls; loss: number } {
     ) {
       return { cls: 'brilliant', loss };
     }
-    const gap = i.winSecond !== undefined ? i.winBest - i.winSecond : 0;
-    if (isBest && gap >= T.greatGap && i.winBest < T.alreadyWinning) return { cls: 'great', loss };
+    if (isBest && isOnlyGoodMove(i.winBest, i.winSecond)) return { cls: 'great', loss };
     return { cls: isBest ? 'best' : 'excellent', loss };
   }
 

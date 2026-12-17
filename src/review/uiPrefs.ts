@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 /** Review-page preferences (board, engine panel, opt-in network features). */
 export interface UiPrefs {
   sounds: boolean;
-  /** best-move / played-move arrows on the board */
+  /** best-move arrows: what a game move missed, and the best move in your own variations */
   arrows: boolean;
   /** classification badge on the moved piece */
   badges: boolean;

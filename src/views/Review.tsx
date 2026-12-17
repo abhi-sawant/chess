@@ -11,6 +11,7 @@ import { ENGINES, type EngineId } from '../engine/engines';
 import { DEPTHS, loadPrefs, savePrefs, type ReviewPrefs } from '../engine/prefs';
 import type { UciEngine } from '../engine/uci';
 import { AbortError, analyzeGame, gameFens } from '../review/analyzeGame';
+import { bestMoveColor, engineArrows } from '../review/arrows';
 import Board, { type BoardArrow } from '../review/Board';
 import { buildReview, makeStoredReview } from '../review/buildReview';
 import { formatClock, parseClocks } from '../review/clocks';
@@ -88,6 +89,9 @@ function material(fen: string) {
   const sum = (c: Record<string, number>) => Object.entries(c).reduce((a, [t, n]) => a + VALUE[t] * n, 0);
   return { captured, diff: sum(count.w) - sum(count.b) };
 }
+
+/** The stored engine lines of the position before a reviewed move. */
+const storedLines = (m: MoveReview) => m.alternatives.map((a) => ({ ...a.score, pv: a.pv }));
 
 const CTL_BTN = 'h-9 min-w-10 px-2.5 @max-[500px]:min-w-0 @max-[500px]:flex-1 @max-[500px]:px-0';
 
@@ -234,9 +238,16 @@ export default function Review() {
   // Positions with no stored review eval (user variations, or an unreviewed game) still feed the
   // eval bar, lichess-style: the engine runs quietly (1 line) even when the Engine panel is off.
   const hasStoredEval = !!(node?.game && review);
-  const barEngine = !liveOn && ui.evalBar && !hasStoredEval;
+  // It also draws the best-move arrow in variations, which takes a 2nd line to tell an only move from a best move.
+  const variationArrows = ui.arrows && !!node && !node.game;
+  const quietEngine = !liveOn && !hasStoredEval && (ui.evalBar || variationArrows);
   const searchFen = node ? (threat && liveOn ? nullMoveFen(node.fen) : node.fen) : null;
-  const live = useLiveEngine((liveOn || barEngine) && !retry, searchFen, liveOn ? ui.liveLines : 1, prefs.engine);
+  const live = useLiveEngine(
+    (liveOn || quietEngine) && !retry,
+    searchFen,
+    liveOn ? Math.max(2, ui.liveLines) : variationArrows ? 2 : 1,
+    prefs.engine,
+  );
 
   // ----- retry ("learn from your mistakes")
   const retryColor: 'w' | 'b' | undefined =
@@ -356,7 +367,8 @@ export default function Review() {
 
   const bestUciHere = (): string | undefined => {
     if (!node) return undefined;
-    if (liveOn && !threat && live.fen === node.fen && live.lines[0]?.pv[0]) return live.lines[0].pv[0];
+    if ((liveOn ? !threat : variationArrows) && live.fen === node.fen && live.lines[0]?.pv[0])
+      return live.lines[0].pv[0];
     if (node.game && review && node.ply < review.moves.length) return review.moves[node.ply].bestUci;
     return undefined;
   };
@@ -552,29 +564,30 @@ export default function Review() {
       }
     }
     if (retry.status === 'solution' && retryMove.bestUci) {
-      arrows.push({ from: retryMove.bestUci.slice(0, 2), to: retryMove.bestUci.slice(2, 4), color: '#15781b' });
+      arrows.push({
+        from: retryMove.bestUci.slice(0, 2),
+        to: retryMove.bestUci.slice(2, 4),
+        color: bestMoveColor(retryMove.fenBefore, storedLines(retryMove)),
+      });
     }
   } else {
     if (ui.arrows && cur?.bestUci && cur.bestUci !== cur.uci) {
-      arrows.push({ from: cur.bestUci.slice(0, 2), to: cur.bestUci.slice(2, 4), color: '#15781b', opacity: 0.75 });
-    }
-    if (liveOn && searchFen && live.fen === searchFen) {
-      live.lines.forEach((l, i) => {
-        if (!l.pv[0]) return;
-        arrows.push({
-          from: l.pv[0].slice(0, 2),
-          to: l.pv[0].slice(2, 4),
-          color: threat ? '#882020' : '#003088',
-          width: Math.max(6, 15 - i * 4),
-          opacity: i === 0 ? 0.75 : 0.45,
-        });
+      // the move that was missed; fainter when the live engine also shows what to play now
+      arrows.push({
+        from: cur.bestUci.slice(0, 2),
+        to: cur.bestUci.slice(2, 4),
+        color: bestMoveColor(cur.fenBefore, storedLines(cur)),
+        opacity: liveOn ? 0.35 : 0.75,
       });
+    }
+    if ((liveOn || variationArrows) && searchFen && live.fen === searchFen) {
+      arrows.push(...engineArrows(searchFen, live.lines, { max: liveOn ? ui.liveLines : 1, threat: liveOn && threat }));
     }
     if (ui.badges && cur) badge = { square: cur.uci.slice(2, 4), cls: cur.cls };
   }
 
   // ----- evaluation
-  const liveTop = (liveOn || barEngine) && !(liveOn && threat) && live.fen === node.fen ? live.lines[0] : undefined;
+  const liveTop = (liveOn || quietEngine) && !(liveOn && threat) && live.fen === node.fen ? live.lines[0] : undefined;
   const scoreNow = retry
     ? undefined
     : liveTop
@@ -1043,7 +1056,7 @@ export default function Review() {
             ))}
           {tab === 'analysis' && (
             <EnginePanel
-              live={live}
+              live={{ ...live, lines: live.lines.slice(0, ui.liveLines) }}
               enabled={liveOn}
               onToggle={() => setLiveOn((v) => !v)}
               multipv={ui.liveLines}

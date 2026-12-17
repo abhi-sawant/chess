@@ -205,8 +205,13 @@ Other review modules:
   at most every 15 s, so an interrupted run can be resumed after a reload.
 - `wakeLock.ts` keeps the screen on while a bulk review runs (re-requested when the tab becomes visible again).
 - `useLiveEngine.ts` drives the interactive live engine panel. It also feeds the eval bar: when the bar is on and the
-  position has no stored review eval (a user variation, or an unreviewed game), `Review.tsx` runs it with 1 line even if
-  the Engine panel is off.
+  position has no stored review eval (a user variation, or an unreviewed game), `Review.tsx` runs it quietly even if
+  the Engine panel is off. In user variations it also runs for the best-move arrow (`ui.arrows`), with 2 lines, because
+  telling an only move from a best move needs the second one.
+- `arrows.ts` is the only place that decides engine arrow colours (`ARROW`, also used by the puzzle `Trainer`): green
+  best move, blue only good move (`isOnlyGoodMove` in `classify.ts`, shared with the Great badge) or only legal move,
+  grey alternatives within 10 win% (thinner when worse, as on lichess), red threats. An arrow on a game move is the
+  move that was missed; in a variation it is the move to play next.
 - `explorer.ts` is the lichess explorer/tablebase client plus a "mine" explorer built from the user's own games.
 - `retry.ts` drives "Learn from your mistakes". `clocks.ts` parses `%clk`. `pgnExport.ts` writes annotated PGN.
   `lines.ts` formats PVs.

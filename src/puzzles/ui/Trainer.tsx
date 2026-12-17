@@ -12,6 +12,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { EmptyState } from '@/components/page-header';
 import { cn } from '@/lib/utils';
 import { loadPrefs } from '../../engine/prefs';
+import { ARROW, engineArrows } from '../../review/arrows';
 import Board, { type BoardArrow } from '../../review/Board';
 import { useLiveEngine } from '../../review/useLiveEngine';
 import { formatScore } from '../../review/winProbability';
@@ -219,17 +220,16 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
   const viewing = finished && viewIdx >= 0 && line[viewIdx];
   const boardFen = viewing ? line[viewIdx].fen : solver.fen;
   const lastUci = viewing ? line[viewIdx].uci : st?.last;
-  const live = useLiveEngine(engineOn && finished, engineOn && finished ? boardFen : null, 1, loadPrefs().engine);
+  const live = useLiveEngine(engineOn && finished, engineOn && finished ? boardFen : null, 2, loadPrefs().engine);
   const arrows: BoardArrow[] = [];
   const marks: { square: string; color: string }[] = [];
   const exp = st ? expectedMove(st) : undefined;
   if (st?.status === 'play' && exp && hint >= 1) marks.push({ square: exp.slice(0, 2), color: GREEN });
   if (st?.status === 'play' && exp && hint >= 2)
-    arrows.push({ from: exp.slice(0, 2), to: exp.slice(2, 4), color: '#15781b' });
+    arrows.push({ from: exp.slice(0, 2), to: exp.slice(2, 4), color: ARROW.best });
   if (flash) marks.push({ square: flash.slice(0, 2), color: RED }, { square: flash.slice(2, 4), color: RED });
   const top = live.fen === boardFen ? live.lines[0] : undefined;
-  if (engineOn && top?.pv[0])
-    arrows.push({ from: top.pv[0].slice(0, 2), to: top.pv[0].slice(2, 4), color: '#003088', opacity: 0.7 });
+  if (engineOn && top) arrows.push(...engineArrows(boardFen, live.lines, { max: 1 }));
 
   // keyboard: arrows step through the solution once solved
   useEffect(() => {

@@ -123,7 +123,8 @@ Open **Games → Review** on any game. Stockfish 19 analyses every position on y
 
 **The review shows:**
 - Per-move classification: brilliant, great, best, excellent, good, book, forced, inaccuracy, mistake, miss and blunder.
-- Badges and best-move arrows on the board.
+- Badges and best-move arrows on the board. Green is the best move, blue is the only good move (everything else is
+  clearly worse), grey is a close alternative (thinner means worse) and red is a threat.
 - Accuracy per side, ACPL, estimated game rating and per-phase accuracy (opening, middlegame, endgame).
 - An eval graph and a move-time chart from the game's clock data.
 - For every move that wasn't the engine's choice:
@@ -136,6 +137,7 @@ Open **Games → Review** on any game. Stockfish 19 analyses every position on y
 **Interactive analysis board:**
 - Drag or click moves to build variations. They show inline, like lichess.
 - The evaluation bar follows you into variations, and works on unreviewed games too.
+- The best-move arrow follows you into variations as well, even with the Engine panel off.
 - Right-click a move to comment on it, promote it or delete it.
 - Draw arrows and circles with right-click. Shift, Alt and Shift+Alt change the colour.
 - Live Stockfish with 1–5 lines and a threat mode.
