@@ -2,7 +2,7 @@ import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
 import { Chip } from '@/components/ui/chip';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tile } from '@/components/ui/tile';
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 import { loadPrefs } from '../../engine/prefs';
 import { ARROW, engineArrows } from '../../review/arrows';
 import Board, { type BoardArrow } from '../../review/Board';
+import StepControls from '../../review/ui/StepControls';
 import { useLiveEngine } from '../../review/useLiveEngine';
 import { formatScore } from '../../review/winProbability';
 import Icon from '../../ui/Icon';
@@ -21,7 +22,7 @@ import { requestPuzzle } from '../client';
 import { provisional } from '../glicko';
 import { retryMyPuzzles, useMyPuzzles } from '../myPuzzles';
 import { DIFFICULTIES, difficultyOffset, usePuzzlePrefs, type Difficulty } from '../prefs';
-import { expectedMove, solutionFens, type MoveResult, type SolveState } from '../solve';
+import { expectedMove, playReply, solutionFens, type MoveResult, type SolveState } from '../solve';
 import { puzzleStore, recordSolve, usePuzzleProfile } from '../store';
 import { angleLabel, openingName, themeInfo } from '../themes';
 import type { Angle, Puzzle, PuzzleAttempt, PuzzleMode } from '../types';
@@ -35,7 +36,24 @@ const EMPTY_FEN = '8/8/8/8/8/8/8/8 w - - 0 1';
 /** A puzzle fetched ahead is still used if the target rating moved less than this since. */
 const AHEAD_TOLERANCE = 100;
 const MINE_FAILED = { text: "Couldn't read the puzzles from your games.", retry: true };
-const CTL_BTN = 'h-9 min-w-10 px-2.5 @max-[500px]:min-w-0 @max-[500px]:flex-1 @max-[500px]:px-0';
+/** How long a solved puzzle stays up before the next one. */
+const ADVANCE_MS = 1200;
+const AUTOPLAY_MS = 1000;
+
+/** A puzzle of this session, with where it was left, so Previous and Next puzzle can return to it. */
+interface Visit {
+  puzzle: Puzzle;
+  state?: SolveState;
+  last?: MoveResult;
+  hinted: boolean;
+  view: number | null;
+  done?: PuzzleAttempt;
+  recorded: boolean;
+  vote?: 1 | -1;
+  ms: number;
+}
+/** The puzzle is copied, so serving the same one again still starts it over. */
+const firstVisit = (p: Puzzle): Visit => ({ puzzle: { ...p }, hinted: false, view: null, recorded: false, ms: 0 });
 
 interface Props {
   angle: Angle;
@@ -52,7 +70,11 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
   const [prefs, setPrefs] = usePuzzlePrefs();
   const navigate = useNavigate();
 
-  const [puzzle, setPuzzle] = useState<Puzzle | undefined>(fixed);
+  const [visit, setVisit] = useState<Visit | undefined>(() => fixed && firstVisit(fixed));
+  const puzzle = visit?.puzzle;
+  const [past, setPast] = useState<Visit[]>([]);
+  /** puzzles to return to with Next, after going back */
+  const [future, setFuture] = useState<Visit[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<{ text: string; retry: boolean }>();
   const [done, setDone] = useState<PuzzleAttempt>();
@@ -60,7 +82,12 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
   const [hint, setHint] = useState(0);
   /** a hint or the solution was used on this puzzle, so it does not count as solved */
   const [hinted, setHinted] = useState(false);
-  const [viewIdx, setViewIdx] = useState(-1);
+  /** the move of the line being looked at; null follows the puzzle */
+  const [view, setView] = useState<number | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [flipped, setFlipped] = useState(false);
+  /** just solved: the next puzzle comes up by itself, unless the user starts looking around */
+  const [advancing, setAdvancing] = useState(false);
   const [engineOn, setEngineOn] = useState(false);
   const [vote, setVote] = useState<1 | -1>();
   const [flash, showFlash] = useFlash();
@@ -70,6 +97,8 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
   const started = useRef(0);
   /** numbers the requests for a puzzle, so only the latest one is shown */
   const request = useRef(0);
+  /** the current puzzle as it stands, for when it is left */
+  const snapshot = useRef<() => Visit | undefined>(() => undefined);
   /** the next puzzle, fetched while this one is being solved */
   const ahead = useRef<{ key: string; target: number; puzzle: Promise<Puzzle | undefined> } | null>(null);
 
@@ -88,6 +117,16 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
       void navigate('/puzzles');
       return;
     }
+    const leaveFor = (v: Visit) => {
+      const left = snapshot.current();
+      if (left) setPast((list) => [...list, left]);
+      setVisit(v);
+    };
+    if (future.length) {
+      leaveFor(future[0]);
+      setFuture(future.slice(1));
+      return;
+    }
     if (isMine ? !mine : !meta) return;
     const n = ++request.current;
     setError(undefined);
@@ -104,7 +143,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
         if (!p || exclude.has(p.id)) p = await requestPuzzle({ angle, target, exclude, color });
       }
       if (n !== request.current) return;
-      if (p) setPuzzle(p);
+      if (p) leaveFor(firstVisit(p));
       else setError({ text: 'No puzzles left for this selection.', retry: false });
     } catch {
       if (n === request.current)
@@ -112,7 +151,19 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
     } finally {
       if (n === request.current) setLoading(false);
     }
-  }, [fixed, navigate, isMine, mine, meta, fits, angle, target, color]);
+  }, [fixed, navigate, future, isMine, mine, meta, fits, angle, target, color]);
+
+  const previous = () => {
+    const left = snapshot.current();
+    const back = past[past.length - 1];
+    if (!left || !back) return;
+    request.current++; // drop a puzzle still on its way
+    setLoading(false);
+    setError(undefined);
+    setPast(past.slice(0, -1));
+    setFuture([left, ...future]);
+    setVisit(back);
+  };
 
   // Fetch the next puzzle while this one is solved, and again if the result moves the rating far from it.
   // Failures are ignored: `next` then asks again.
@@ -133,28 +184,31 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
   // An effect event, so a new rating or preference does not swap the puzzle being solved.
   const loadFirst = useEffectEvent(() => {
     if (fixed) {
-      setPuzzle(fixed);
+      setVisit(firstVisit(fixed));
       return;
     }
-    setPuzzle(undefined);
+    setVisit(undefined);
     if ((isMine ? mine : meta) && profile) void next();
   });
   useEffect(() => {
     loadFirst();
   }, [readyKey]);
 
-  // reset per puzzle
+  // reset per puzzle, or pick up where it was left
   useEffect(() => {
-    recorded.current = null;
-    started.current = 0;
-    setDone(undefined);
-    setLast(undefined);
+    recorded.current = visit?.recorded ? visit.puzzle.id : null;
+    started.current = visit?.state ? performance.now() - visit.ms : 0;
+    setDone(visit?.done);
+    setLast(visit?.last);
     setHint(0);
-    setHinted(false);
-    setViewIdx(-1);
+    setHinted(visit?.hinted ?? false);
+    setView(visit?.view ?? null);
+    setPlaying(false);
+    setFlipped(false);
+    setAdvancing(false);
     setEngineOn(false);
-    setVote(undefined);
-  }, [puzzle]);
+    setVote(visit?.vote);
+  }, [visit]);
 
   const record = useCallback(
     async (p: Puzzle, solved: boolean, usedHint: boolean) => {
@@ -167,7 +221,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
         hinted: usedHint,
         ms: started.current ? performance.now() - started.current : 0,
       });
-      setDone(a);
+      if (recorded.current === p.id) setDone(a);
     },
     [mode],
   );
@@ -177,12 +231,15 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
       setLast(r);
       setHint(0);
       if (r === 'wrong') void record(s.puzzle, false, hinted);
-      if (r === 'solved') void record(s.puzzle, !s.failed && !hinted, hinted);
+      if (r === 'solved') {
+        setAdvancing(true);
+        void record(s.puzzle, !s.failed && !hinted, hinted);
+      }
     },
     [record, hinted],
   );
 
-  const solver = useSolver(puzzle, { sounds: prefs.sounds, onResult });
+  const solver = useSolver(puzzle, { sounds: prefs.sounds, onResult, resume: visit?.state });
   const st = solver.state;
   useEffect(() => {
     if (st && !started.current) started.current = performance.now();
@@ -190,21 +247,68 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
 
   const finished = st?.status === 'solved';
   const clean = finished && !st.failed && !hinted;
-  const line = useMemo(() => (puzzle && finished ? solutionFens(puzzle) : []), [puzzle, finished]);
-  useEffect(() => {
-    if (finished) setViewIdx(line.length - 1);
-  }, [finished, line.length]);
+  /** solved on the board, perhaps after a mistake or with a hint, rather than by viewing the solution */
+  const played = finished && last === 'solved';
+  const linePuzzle = st?.puzzle;
+  const line = useMemo(() => (linePuzzle ? solutionFens(linePuzzle) : []), [linePuzzle]);
+  // stepping reaches the moves played so far; the whole line once finished
+  const lastIdx = st ? (finished ? line.length : st.ply) - 1 : 0;
+  const at = view === null ? lastIdx : Math.min(view, lastIdx);
 
-  // auto-next after a clean solve
+  useLayoutEffect(() => {
+    snapshot.current = () =>
+      puzzle && {
+        puzzle,
+        state: st && playReply(st),
+        last,
+        hinted,
+        view,
+        done,
+        recorded: recorded.current === puzzle.id,
+        vote,
+        ms: started.current ? performance.now() - started.current : 0,
+      };
+  });
+
+  // Auto-next once solved. An effect event, so the new rating does not restart the wait.
+  const advance = useEffectEvent(() => void next());
+  const autoAdvance = advancing && prefs.autoAdvance && !fixed;
   useEffect(() => {
-    if (!clean || !prefs.autoNext || fixed) return;
-    const h = window.setTimeout(() => void next(), 1000);
+    if (!autoAdvance) return;
+    const h = window.setTimeout(() => {
+      setAdvancing(false);
+      advance();
+    }, ADVANCE_MS);
     return () => window.clearTimeout(h);
-  }, [clean, prefs.autoNext, fixed, next]);
+  }, [autoAdvance]);
+
+  // ---- stepping
+  const go = useCallback((i: number) => setView(i >= lastIdx ? null : Math.max(0, i)), [lastIdx]);
+  const step = (i: number) => {
+    setAdvancing(false);
+    setPlaying(false);
+    go(i);
+  };
+  const toggleAutoplay = () => {
+    if (lastIdx < 1) return;
+    setAdvancing(false);
+    if (!playing && at >= lastIdx) go(0);
+    setPlaying(!playing);
+  };
+  useEffect(() => {
+    if (!playing) return;
+    if (at >= lastIdx) {
+      setPlaying(false);
+      return;
+    }
+    const h = window.setTimeout(() => go(at + 1), AUTOPLAY_MS);
+    return () => window.clearTimeout(h);
+  }, [playing, at, lastIdx, go]);
 
   const doPlay = (uci: string) => {
-    const r = solver.play(uci);
-    if (r === 'wrong') showFlash(uci);
+    if (solver.play(uci) !== 'wrong') return;
+    showFlash(uci);
+    solver.retry();
   };
   const doHint = () => {
     setHinted(true);
@@ -213,35 +317,52 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
   const doSolution = () => {
     setHinted(true);
     if (puzzle) void record(puzzle, false, true);
+    // stay at the position to solve (after a reply still on its way): the arrow shows the move
+    if (st) setView(st.pending ? st.ply : st.ply - 1);
+    setPlaying(false);
     solver.giveUp();
   };
 
   // ---- board
-  const viewing = finished && viewIdx >= 0 && line[viewIdx];
-  const boardFen = viewing ? line[viewIdx].fen : solver.fen;
-  const lastUci = viewing ? line[viewIdx].uci : st?.last;
+  const viewing = view !== null ? line[at] : undefined;
+  const boardFen = viewing ? viewing.fen : solver.fen;
+  const lastUci = viewing ? viewing.uci : st?.last;
+  const canPlay = st?.status === 'play' && !st.pending && !viewing;
   const live = useLiveEngine(engineOn && finished, engineOn && finished ? boardFen : null, 2, loadPrefs().engine);
   const arrows: BoardArrow[] = [];
   const marks: { square: string; color: string }[] = [];
   const exp = st ? expectedMove(st) : undefined;
-  if (st?.status === 'play' && exp && hint >= 1) marks.push({ square: exp.slice(0, 2), color: GREEN });
-  if (st?.status === 'play' && exp && hint >= 2)
-    arrows.push({ from: exp.slice(0, 2), to: exp.slice(2, 4), color: ARROW.best });
-  if (flash) marks.push({ square: flash.slice(0, 2), color: RED }, { square: flash.slice(2, 4), color: RED });
+  if (canPlay && exp && hint >= 1) marks.push({ square: exp.slice(0, 2), color: GREEN });
+  if (canPlay && exp && hint >= 2) arrows.push({ from: exp.slice(0, 2), to: exp.slice(2, 4), color: ARROW.best });
+  if (flash && !viewing)
+    marks.push({ square: flash.slice(0, 2), color: RED }, { square: flash.slice(2, 4), color: RED });
   const top = live.fen === boardFen ? live.lines[0] : undefined;
+  const upcoming = finished ? line[at + 1]?.uci : undefined;
   if (engineOn && top) arrows.push(...engineArrows(boardFen, live.lines, { max: 1 }));
+  else if (upcoming) arrows.push({ from: upcoming.slice(0, 2), to: upcoming.slice(2, 4), color: ARROW.best });
 
-  // keyboard: arrows step through the solution once solved
+  // keyboard: the same keys as in the review
+  const onKey = useEffectEvent((e: KeyboardEvent) => {
+    if (!st || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    if ((e.target as HTMLElement).closest?.('input, select, textarea, [role=combobox], [role=listbox], [role=dialog]'))
+      return;
+    const act = {
+      ArrowLeft: () => step(at - 1),
+      ArrowRight: () => step(at + 1),
+      Home: () => step(0),
+      End: () => step(lastIdx),
+      a: toggleAutoplay,
+      f: () => setFlipped((v) => !v),
+    }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+    if (!act) return;
+    e.preventDefault();
+    act();
+  });
   useEffect(() => {
-    if (!finished) return;
-    const fn = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.closest('input, select, textarea')) return;
-      if (e.key === 'ArrowLeft') setViewIdx((i) => Math.max(0, i - 1));
-      if (e.key === 'ArrowRight') setViewIdx((i) => Math.min(line.length - 1, i + 1));
-    };
+    const fn = (e: KeyboardEvent) => onKey(e);
     window.addEventListener('keydown', fn);
     return () => window.removeEventListener('keydown', fn);
-  }, [finished, line.length]);
+  }, []);
 
   if (!isMine && meta === null && !fixed) return <NotInstalled />;
   if (isMine && mine && !mine.length) {
@@ -270,9 +391,16 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
     done?.ratingAfter !== undefined && done.ratingBefore !== undefined
       ? done.ratingAfter - done.ratingBefore
       : undefined;
+  const missed = !finished && last === 'wrong';
+  const previousButton = !fixed && (
+    <Button variant="outline" onClick={previous} disabled={!past.length}>
+      <Icon name="prev" />
+      Previous puzzle
+    </Button>
+  );
 
   return (
-    <div className="review puzzle">
+    <div className="review puzzle flex-1">
       <div className="boardcol">
         <LoadingBoard
           busy={loading || (!puzzle && !failed)}
@@ -288,65 +416,34 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
         >
           <Board
             fen={puzzle ? boardFen : EMPTY_FEN}
-            orientation={solverSide === 'w' ? 'white' : 'black'}
+            orientation={(solverSide === 'w') !== flipped ? 'white' : 'black'}
             lastMove={lastUci ? { from: lastUci.slice(0, 2), to: lastUci.slice(2, 4) } : undefined}
-            onMove={st?.status === 'play' && !st.pending ? doPlay : undefined}
+            onMove={canPlay ? doPlay : undefined}
             movable={solverSide}
             marks={marks}
             arrows={arrows}
           />
         </LoadingBoard>
-        {finished && line.length > 0 && (
-          <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 @max-[500px]:flex-nowrap @max-[500px]:gap-1">
-            <Button
-              className={CTL_BTN}
-              variant="outline"
-              onClick={() => setViewIdx(0)}
-              disabled={viewIdx <= 0}
-              aria-label="First move"
-            >
-              <Icon name="first" />
-            </Button>
-            <Button
-              className={CTL_BTN}
-              variant="outline"
-              onClick={() => setViewIdx((i) => Math.max(0, i - 1))}
-              disabled={viewIdx <= 0}
-              aria-label="Previous move"
-            >
-              <Icon name="prev" />
-            </Button>
-            <Button
-              className={CTL_BTN}
-              variant="outline"
-              onClick={() => setViewIdx((i) => Math.min(line.length - 1, i + 1))}
-              disabled={viewIdx >= line.length - 1}
-              aria-label="Next move"
-            >
-              <Icon name="next" />
-            </Button>
-            <Button
-              className={CTL_BTN}
-              variant="outline"
-              onClick={() => setViewIdx(line.length - 1)}
-              disabled={viewIdx >= line.length - 1}
-              aria-label="Last move"
-            >
-              <Icon name="last" />
-            </Button>
-          </div>
-        )}
+        <div className="mt-2 flex justify-center">
+          <StepControls
+            locked={!st}
+            atStart={at <= 0}
+            atEnd={at >= lastIdx}
+            onFirst={() => step(0)}
+            onPrev={() => step(at - 1)}
+            onNext={() => step(at + 1)}
+            onLast={() => step(lastIdx)}
+            autoplay={playing}
+            autoplayDisabled={lastIdx < 1}
+            onAutoplay={toggleAutoplay}
+            onFlip={() => setFlipped((v) => !v)}
+          />
+        </div>
       </div>
 
       <div className="sidecol">
         <Card
-          className={cn(
-            finished
-              ? clean
-                ? 'border-ok'
-                : 'border-destructive/60'
-              : st?.status === 'wrong' && 'border-destructive/60',
-          )}
+          className={cn(finished ? (clean ? 'border-ok' : 'border-destructive/60') : missed && 'border-destructive/60')}
         >
           {!puzzle ? (
             failed ? (
@@ -369,11 +466,13 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                   <Icon name={clean ? 'check' : 'eye'} />
                 </Tile>
                 <div>
-                  <b>{clean ? 'Success!' : 'Puzzle complete'}</b>
+                  <b>{clean ? 'Success!' : played ? 'Puzzle complete' : 'Solution'}</b>
                   <small>
                     {clean
                       ? 'You found the whole line.'
-                      : 'Not solved this time. Step through the line to see the idea.'}
+                      : played
+                        ? 'You got there, with some help or after a miss.'
+                        : 'The arrow shows the next move. Step through the line to see the idea.'}
                   </small>
                 </div>
                 {delta !== undefined && (
@@ -391,11 +490,15 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                 <Button
                   variant="outline"
                   className={engineOn ? 'border-primary bg-accent text-primary' : undefined}
-                  onClick={() => setEngineOn((v) => !v)}
+                  onClick={() => {
+                    setAdvancing(false);
+                    setEngineOn((v) => !v);
+                  }}
                 >
                   <Icon name="cpu" />
                   {engineOn ? 'Hide engine' : 'Engine'}
                 </Button>
+                {previousButton}
               </div>
               {error && (
                 <p className="mt-2 text-sm text-muted-foreground" role="alert">
@@ -417,39 +520,38 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                 </p>
               )}
             </>
-          ) : st?.status === 'wrong' ? (
-            <>
-              <div className="flex items-center gap-3 [&_b]:block [&_b]:font-semibold [&_small]:block [&_small]:text-xs [&_small]:text-muted-foreground">
-                <Tile tone="danger">
-                  <Icon name="x" />
-                </Tile>
-                <div>
-                  <b>That's not the move</b>
-                  <small>{done && mode === 'rated' ? 'Puzzle failed. ' : ''}Try something else.</small>
-                </div>
-              </div>
-              <div className="mt-3 flex flex-wrap items-center gap-2.5">
-                <Button onClick={solver.retry}>Try again</Button>
-                <Button variant="outline" onClick={doSolution}>
-                  <Icon name="eye" />
-                  View solution
-                </Button>
-              </div>
-            </>
           ) : (
             <>
               <div className="flex items-center gap-3 [&_b]:block [&_b]:font-semibold [&_small]:block [&_small]:text-xs [&_small]:text-muted-foreground">
-                <Tile tone="soft">
-                  <i
-                    className={cn(
-                      'inline-block size-4 rounded-[3px] border',
-                      solverSide === 'b' ? 'border-[#56635c] bg-[#1b1f1d]' : 'border-[#a7b0ab] bg-[#fafafa]',
-                    )}
-                  />
+                <Tile tone={missed ? 'danger' : 'soft'}>
+                  {missed ? (
+                    <Icon name="x" />
+                  ) : (
+                    <i
+                      className={cn(
+                        'inline-block size-4 rounded-[3px] border',
+                        solverSide === 'b' ? 'border-[#56635c] bg-[#1b1f1d]' : 'border-[#a7b0ab] bg-[#fafafa]',
+                      )}
+                    />
+                  )}
                 </Tile>
-                <div>
-                  <b>{!st ? 'Get ready…' : last === 'correct' ? 'Best move! Keep going…' : 'Your turn'}</b>
-                  <small>Find the best move for {side}.</small>
+                <div role="status">
+                  <b>
+                    {!st
+                      ? 'Get ready…'
+                      : missed
+                        ? "That's not the move"
+                        : last === 'correct'
+                          ? 'Best move! Keep going…'
+                          : 'Your turn'}
+                  </b>
+                  <small>
+                    {viewing
+                      ? 'Looking back. Step to the last move to play on.'
+                      : missed
+                        ? `${done && mode === 'rated' ? 'Puzzle failed. ' : ''}Try another move for ${side}.`
+                        : `Find the best move for ${side}.`}
+                  </small>
                 </div>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2.5">
@@ -461,6 +563,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                   <Icon name="eye" />
                   View solution
                 </Button>
+                {previousButton}
               </div>
             </>
           )}
@@ -471,10 +574,10 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                   key={i}
                   className={cn(
                     'inline cursor-pointer rounded-sm border border-transparent bg-transparent px-1 py-0 font-medium hover:border-primary hover:bg-card',
-                    i === viewIdx && 'border-primary bg-card',
+                    i === at && 'border-primary bg-card',
                     i === 0 && 'text-muted-foreground',
                   )}
-                  onClick={() => setViewIdx(i)}
+                  onClick={() => step(i)}
                 >
                   {moveNumber(puzzle!.fen, i)}
                   {m.san}
@@ -572,11 +675,11 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
             <div className="setting">
               <div>
                 <b>Jump to next puzzle</b>
-                <small>Right after a clean solve</small>
+                <small>Right after you solve one</small>
               </div>
               <Checkbox
-                checked={prefs.autoNext}
-                onCheckedChange={(v) => setPrefs({ autoNext: v === true })}
+                checked={prefs.autoAdvance}
+                onCheckedChange={(v) => setPrefs({ autoAdvance: v === true })}
                 aria-label="Jump to next puzzle"
               />
             </div>

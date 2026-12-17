@@ -38,11 +38,18 @@ export interface Solver {
 
 /**
  * Drives one puzzle: shows the start position, plays the setup move after `setupDelay`, checks the
- * solver's moves and plays the replies. `onResult` fires for every solver move.
+ * solver's moves and plays the replies. `onResult` fires for every solver move. `resume` picks a puzzle up where it
+ * was left instead of starting it.
  */
 export function useSolver(
   puzzle: Puzzle | undefined,
-  o: { sounds: boolean; setupDelay?: number; replyDelay?: number; onResult?: (r: MoveResult, s: SolveState) => void },
+  o: {
+    sounds: boolean;
+    setupDelay?: number;
+    replyDelay?: number;
+    onResult?: (r: MoveResult, s: SolveState) => void;
+    resume?: SolveState;
+  },
 ): Solver {
   const [state, setState] = useState<SolveState>();
   const soundFn = useSounds(o.sounds);
@@ -61,18 +68,19 @@ export function useSolver(
   const timer = useRef<number>(undefined);
   const setupDelay = o.setupDelay ?? 500;
   const replyDelay = o.replyDelay ?? 350;
+  const resume = o.resume;
 
   useEffect(() => {
-    setState(undefined);
+    setState(resume);
     window.clearTimeout(timer.current);
-    if (!puzzle) return;
+    if (!puzzle || resume) return;
     timer.current = window.setTimeout(() => {
       const s = startSolve(puzzle);
       setState(s);
       sound(sanSound(puzzle.fen, puzzle.moves[0]));
     }, setupDelay);
     return () => window.clearTimeout(timer.current);
-  }, [puzzle, setupDelay, sound]);
+  }, [puzzle, resume, setupDelay, sound]);
 
   const play = useCallback(
     (uci: string) => {

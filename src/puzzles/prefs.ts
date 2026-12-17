@@ -14,8 +14,8 @@ export interface PuzzlePrefs {
   /** play as: any colour, or only puzzles for one side */
   color: 'any' | 'w' | 'b';
   rated: boolean;
-  /** jump to the next puzzle after a clean solve */
-  autoNext: boolean;
+  /** go to the next puzzle once this one is solved (a new key: the old `autoNext` was off by default) */
+  autoAdvance: boolean;
   sounds: boolean;
   rushMode: 'rush3' | 'rush5' | 'survival';
 }
@@ -25,7 +25,7 @@ export const DEFAULT_PUZZLE_PREFS: PuzzlePrefs = {
   difficulty: 'normal',
   color: 'any',
   rated: true,
-  autoNext: false,
+  autoAdvance: true,
   sounds: true,
   rushMode: 'rush3',
 };

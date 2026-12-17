@@ -188,7 +188,9 @@ come back.
 A lichess-style trainer over the [lichess open puzzle database](https://database.lichess.org/#puzzles) (CC0, ~5.6M
 puzzles).
 
-- **Rated training**, with a Glicko-2 puzzle rating and a difficulty setting.
+- **Rated training**, with a Glicko-2 puzzle rating and a difficulty setting. A wrong move is taken back at once so you
+  can try again, a solved puzzle leads straight to the next (you can turn that off), and **Previous puzzle** goes back.
+- **View solution** shows the line and an arrow for the next move; step through it with the buttons under the board.
 - **Themes** in categories, with your success rate on each.
 - **Puzzles by opening**.
 - **Puzzle Storm**: 3 minutes.

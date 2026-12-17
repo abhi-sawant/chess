@@ -230,7 +230,7 @@ Other review modules:
 - `ui/MoveList.tsx` shows the engine's better line (10 plies) under each `ERROR_CLS` move, computed from the stored
   `bestPv`, never saved. Clicking into it stores it as a variation; `lineInTree` then tells whether the tree holds just
   that line, so it isn't drawn twice. The lines are hidden during retry (they would give the answer away).
-- `ui/` holds the review sub-panels. `EvalBar.tsx` holds its last value while the engine starts on a new position.
+- `ui/` holds the review sub-panels. `StepControls.tsx` is the stepping row under the board, shared with the puzzle `Trainer`. `EvalBar.tsx` holds its last value while the engine starts on a new position.
   Move sounds are synthesized with WebAudio (`ui/useSounds.ts`), so there are no audio files.
 - Analysis code depends on the `Analyser` interface, so tests use a fake engine instead of Stockfish.
 
@@ -257,6 +257,12 @@ Other review modules:
   A test keeps it equal to `buildReview`'s mistakes. The worker caches per game, so one new review costs one game.
   `myPuzzles.ts` `useMyPuzzles(on)` is the shared store (reloads coalesced to 3 s); pass `false` where they aren't shown.
 - `Trainer` fetches the next puzzle while the current one is solved, and again if the rating moves over 100 from it.
+  A wrong move flashes red, plays the sound and is taken back at once (`solver.retry`; the runs move on instead). A
+  puzzle solved on the board goes to the next one after `ADVANCE_MS` (`prefs.autoAdvance`, on by default; not for the
+  daily or a replay), unless the user steps back or opens the engine first. **View solution** keeps the board at the
+  position to solve and draws the next move of the line as an arrow. `view` (null = follow the puzzle) is the move
+  looked at; before the end it only reaches moves already played. Previous/Next puzzle walk `past`/`future`, lists of
+  `Visit` snapshots for this page view only, so a puzzle reopens as it was left and is never recorded twice.
 - `store.ts` `PuzzleStore` is the persistence seam the puzzle UI uses (Dexie now; meant to be swapped for an API
   backend later). Rating lives in `settings` under `puzzleRating`. `backup.ts` currently reads and writes
   the puzzle tables directly.

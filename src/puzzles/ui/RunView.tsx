@@ -371,7 +371,7 @@ export default function RunView({ kind }: { kind: RunKind }) {
   const bonusFresh = run.bonus && now - run.bonus.at < 1200;
 
   return (
-    <div className="review puzzle">
+    <div className="review puzzle flex-1">
       <div className="boardcol">
         <LoadingBoard
           busy={loading || (!puzzle && !failed)}

@@ -3,8 +3,9 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import Icon, { type IconName } from '../../ui/Icon';
+import Icon from '../../ui/Icon';
 import type { UiPrefs } from '../uiPrefs';
+import StepControls, { STEP } from './StepControls';
 
 interface Props {
   /** stepping is off while a mistake is being retried */
@@ -37,7 +38,6 @@ interface Props {
 }
 
 // One row under a board of 480px and up, so a short laptop window keeps its height for the board; two rows on phones.
-const STEP = 'h-9 min-w-10 px-2.5 @max-[580px]:min-w-8 @max-[580px]:px-0 @max-[479px]:flex-1';
 const MODE = '@max-[580px]:px-2 @max-[479px]:flex-1 @min-[480px]:@max-[580px]:[&_svg]:hidden';
 
 function Check({ on, onChange, children }: { on: boolean; onChange: (v: boolean) => void; children: ReactNode }) {
@@ -54,40 +54,21 @@ function Count({ n }: { n: number }) {
 
 /** The row under the board: step through the moves, open a review mode, board options. */
 export default function BoardControls(p: Props) {
-  const step = (icon: IconName, label: string, title: string, onClick: () => void, disabled: boolean) => (
-    <Button
-      className={STEP}
-      variant="outline"
-      onClick={onClick}
-      disabled={p.locked || disabled}
-      aria-label={label}
-      title={title}
-    >
-      <Icon name={icon} />
-    </Button>
-  );
   const m = p.modes;
   return (
     <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-      <div className="flex items-center gap-1.5 @max-[580px]:gap-1 @max-[479px]:w-full">
-        {step('first', 'First move', 'Start (Home)', p.onFirst, p.atStart)}
-        {step('prev', 'Previous move', 'Previous (←)', p.onPrev, p.atStart)}
-        <Button
-          className={STEP}
-          variant={p.autoplay ? 'default' : 'outline'}
-          onClick={p.onAutoplay}
-          disabled={p.locked}
-          aria-pressed={p.autoplay}
-          aria-label="Autoplay"
-          title="Autoplay (A)"
-        >
-          <Icon name={p.autoplay ? 'pause' : 'play'} />
-        </Button>
-        {step('next', 'Next move', 'Next (→)', p.onNext, p.atEnd)}
-        {step('last', 'Last move', 'End', p.onLast, p.atEnd)}
-        <Button className={STEP} variant="outline" onClick={p.onFlip} aria-label="Flip board" title="Flip board (F)">
-          <Icon name="flip" />
-        </Button>
+      <StepControls
+        locked={p.locked}
+        atStart={p.atStart}
+        atEnd={p.atEnd}
+        onFirst={p.onFirst}
+        onPrev={p.onPrev}
+        onNext={p.onNext}
+        onLast={p.onLast}
+        autoplay={p.autoplay}
+        onAutoplay={p.onAutoplay}
+        onFlip={p.onFlip}
+      >
         <Popover>
           <PopoverTrigger asChild>
             <Button className={STEP} variant="outline" aria-label="Board options" title="Board options">
@@ -155,7 +136,7 @@ export default function BoardControls(p: Props) {
             )}
           </PopoverContent>
         </Popover>
-      </div>
+      </StepControls>
       {m && (
         <div className="flex items-center gap-1.5 @max-[580px]:gap-1 @max-[479px]:w-full">
           <Button

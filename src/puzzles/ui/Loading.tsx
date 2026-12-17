@@ -110,7 +110,7 @@ export function SolveSkeleton() {
 /** A whole puzzle page while its one puzzle loads (daily, replay). */
 export function PuzzleLoading({ label }: { label: string }) {
   return (
-    <div className="review puzzle">
+    <div className="review puzzle flex-1">
       <div className="boardcol">
         <LoadingBoard busy label={label} />
       </div>
