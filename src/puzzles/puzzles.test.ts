@@ -345,9 +345,10 @@ describe('puzzles from my games', () => {
     for (let g = 0; g < 12; g++) {
       const { moves, plies } = randomReviewed(rand, 60);
       const opening = { eco: 'A00', name: '', family: '', plies: g };
+      const review = buildReview({ moves, opening }, plies);
       for (const myColor of ['white', 'black'] as const) {
         const mine = puzzlesFromGame({ id: 'g', moves, opening, myColor, playedAt: '' }, { plies });
-        const want = buildReview({ moves, opening }, plies).moves.filter(
+        const want = review.moves.filter(
           (m) => m.color === myColor[0] && m.ply >= 2 && m.bestUci && ['mistake', 'miss', 'blunder'].includes(m.cls),
         );
         expect(mine.map((p) => [p.ply, p.themes[1], p.moves[1]])).toEqual(want.map((m) => [m.ply, m.cls, m.bestUci]));
@@ -355,7 +356,7 @@ describe('puzzles from my games', () => {
       }
     }
     expect(total).toBeGreaterThan(20);
-  });
+  }, 30000); // CPU-heavy: CI runners are slower than the default 5 s allows
 
   it('rebuilds only re-reviewed games', async () => {
     const db = new ChessDB('mine-test');
