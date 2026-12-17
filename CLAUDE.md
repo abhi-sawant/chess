@@ -136,7 +136,7 @@ endings, opening tree.
 Ratings from Chess.com, Lichess and PGN are different pools: never merge them into one series. `ratingByPlatform`
 gives one series per site, and the Overview rating card draws one line per site. They are consumed by `views/Dashboard`, `Games` and `Openings`. Charts are hand-rolled d3 in
 `src/charts/`. `ui/reviewQueue.ts` defines the "To review" queue: unreviewed losses from the 30 days before the newest
-game. It feeds the sidebar badge, the Dashboard card and `Games?review=todo`. The Games table is paginated by `DataTable`'s shadcn footer (`components/ui/data-table-pagination.tsx`, sizes 5-100, default 10, remembered in `localStorage` key `chess-stats:page-size` by `ui/pageSize.ts`) and reads one page at a
+game. It feeds the sidebar badge, the Dashboard card and `Games?review=todo`. The Games table is paginated by `DataTable`'s shadcn footer (`components/ui/data-table-pagination.tsx`, sizes 5-100, default 25, remembered in `localStorage` key `chess-stats:page-size` by `ui/pageSize.ts`) and reads one page at a
 time from IndexedDB through `src/gamesQuery.ts`, never the whole library (plan for ~100k games). Every filter (time
 control, result, platform, reviewed / not reviewed / To review) picks a compound index on `gameFacts` (newest first, count and
 offset come from the index; the platform filter has its own `[platform+playedAt]` index, schema v12, used when it is the only
@@ -147,8 +147,10 @@ anywhere: read `GameFact.reviewed`. Whole-library stats (Dashboard, Openings) re
 `db/useGameFacts.ts` (a shared store, oldest first, reloaded at most every 1.5 s while writes stream in, not a live
 query), never full games; stats functions rely on that order but still sort if handed unsorted input. Load a
 single full `Game` with `db.games.get(id)` when one is needed (the board, an opening's move list). There is no
-`useGames()` any more: don't add a hook that loads every full game. The header search (`ui/Search.tsx`) also walks the
-facts. The Openings list shows the top 60 families until "Show all".
+`useGames()` any more: don't add a hook that loads every full game. The global search (`ui/Search.tsx`) also walks the
+facts. The Openings list shows the top 60 families until "Show all". Above 1180px its two
+cards fill the window and scroll on their own, and with no `?sel=` the details show the most played family; narrower, the
+details appear above the list only after a pick.
 
 **Engine: `src/engine/`.**
 - `engines.ts` defines the three builds: `lite` (the default), `lite-mt` (multi-thread, needs SharedArrayBuffer) and
@@ -181,8 +183,9 @@ screen is the board with `ui/BoardControls.tsx` under it (stepping, options, **L
 moments**) and one panel beside it: `RetryPanel` or `MoveCard` (only while its button is on), the move list, then the
 tabs Evaluation, Move times, Explorer (with `TablebasePanel`) and Share. There is no engine panel: the live engine only
 draws arrows and feeds the eval bar (toggles in the board options, `L` / `X`). The layout is utilities with the
-`review-wide` / `review-stacked` variants from `index.css`; the board is sized by `100dvh` minus everything else in its
-column, so re-measure that constant when the header, player bars or controls change height. The flow:
+`review-wide` / `review-stacked` variants from `index.css`; the board is sized by `100dvh` minus `--chrome`, everything else in
+its column (it is larger at 960px and below, where there is a top bar), so re-measure it when the top bar, player bars or
+controls change height. The flow:
 1. `analyzeGame` runs an engine eval for each position (MultiPV, with PVs capped at `MAX_PV`), split between a pool of
    engines. `GameWork` hands out runs of neighbouring positions (`chunkSize`: 10, smaller near the end), and each run
    starts with `ucinewgame`. Bulk review uses the same pieces.
@@ -207,7 +210,8 @@ Other review modules:
   games with a pool of engines. An idle engine takes positions from a game already started before opening the next one,
   so no long game runs alone at the end. Progress and time left (`bulkTimeLeft`) count positions, not games. It is started from `BulkReviewDialog.tsx` (Games page selection;
   it takes ids and counts from the facts, never full games, and warns when the reviews may not fit in browser
-  storage), and its progress, time left and a "Resume review" chip show in `ui/BulkReviewStatus.tsx` in the top bar.
+  storage), and its progress, time left and a "Resume review" chip show in `ui/BulkReviewStatus.tsx` in the sidebar (`compact` in the
+  top bar at 960px and below).
   `enqueue` asks `deps.upToDate(ids)` (facts' `reviewed` flag minus the `version` index) once instead of reading each
   review. The queue is taken in place (never copy a 50k-id array per game) and is saved to `settings` key `bulkQueue`
   at most every 15 s, so an interrupted run can be resumed after a reload.
@@ -256,7 +260,8 @@ Other review modules:
 - `store.ts` `PuzzleStore` is the persistence seam the puzzle UI uses (Dexie now; meant to be swapped for an API
   backend later). Rating lives in `settings` under `puzzleRating`. `backup.ts` currently reads and writes
   the puzzle tables directly.
-- Views: `views/Puzzles.tsx` (hub, train, single, daily, runs), `PuzzleThemes.tsx` (themes, openings) and
+- Views: `views/Puzzles.tsx` (train, single, daily, runs; every puzzle page is titled "Puzzles" and `PuzzleNav` tabs in the
+  page header switch between them), `PuzzleThemes.tsx` (themes, openings) and
   `PuzzleDashboard.tsx` (+ history). Shared UI is in `puzzles/ui/` (`Trainer`, `RunView`, hooks). Every puzzle
   load shows `Loading.tsx`: `LoadingBoard` (an empty pulsing board with a label, after 200 ms if a puzzle is already up;
   a "still downloading" label after 5 s), `SolveSkeleton`, and a **Try again** action on failure.
@@ -276,7 +281,7 @@ Other review modules:
 - `codec.ts` gzip + base64 via `CompressionStream`. `scheduler.ts` is a singleton started from `main.tsx`: it syncs
   15 s after writes (`Dexie.on('storagemutated')`, which also records the dirty kinds), on start, every 5 min while visible and on `online`, and holds the
   account actions (sign in/out, wipe, delete). A 401 signs the browser out and keeps local data.
-- UI: `ui/AccountCard.tsx` (Settings), `ui/SyncStatus.tsx` (top bar, only when signed in), the sidebar privacy card.
+- UI: `ui/AccountCard.tsx` (Settings), `ui/SyncStatus.tsx` (sidebar foot, or the top bar at 960px and below; only when signed in), the sidebar privacy card.
   Storage used and the per-account quota are never shown to users (the 413 message has no figure either).
 - First download: before a browser's first completed sync for an account, the scheduler reads `/me` (counts and stored
   bytes). With at least `FIRST_SYNC_MIN_ITEMS` items it sets `status.firstSync`, which `ui/FirstSyncDialog.tsx` (mounted
@@ -349,7 +354,9 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
   the Button utilities, so size those with classes on the Button instead. Left raw on purpose: buttons with legacy
   widget classes (`chip`, `seg`, `tabs`, `pg`, `nav`, `iconbtn`), selects inside `.chip`, radios and file inputs.
 - Layout: `Card` (`flush` for edge-to-edge tables) + `CardHeader`, `PageHeader` and `EmptyState` (`components/page-header.tsx`)
-  replace the old `.card`, `.cardhead`, `.pagehead` and `.empty` classes. Muted text is `text-muted-foreground` with
+  replace the old `.card`, `.cardhead`, `.pagehead` and `.empty` classes. `PageHeader` is one row per page: `title`, the page's
+  controls as `children`, a short `note`, and `end` (right-aligned action or count). Put filters there, never in a second row
+  under it, and don't add a sentence that only describes the page. Its h1 is screen-reader-only at 960px and below. Muted text is `text-muted-foreground` with
   `text-sm` for explanatory sentences and `text-xs` for short meta lines (the old 13px `.muted` is off the Tailwind
   scale); flex rows are `flex flex-wrap items-center gap-2.5`. Legacy rules still win nothing over a utility, so when a
   legacy class carries a size or gap the element needs (`.controls`), don't add a competing utility.
@@ -378,10 +385,12 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
 - Never add `container-type` to a wrapper that holds `position: fixed` UI (search results, modals, menus): it makes
   the wrapper their containing block.
 
-**Shell: `src/App.tsx`.** Holds the sidebar nav (Overview, Games, Openings, To review; Train: Puzzles; Data: Import,
-Settings), the top bar (breadcrumb, `ui/Search.tsx` global search, bulk-review status, sync status, theme toggle) and
-all routes.
-New pages need a route there and a `TITLES` entry for the breadcrumb and `document.title`; unknown paths fall through
+**Shell: `src/App.tsx`.** Holds the sidebar (global search `ui/Search.tsx`, the nav: Overview, Games, Openings, To review; Train: Puzzles;
+Data: Import, Settings; then bulk-review status, privacy card, theme toggle, sync status and version) and all routes. There is
+**no top bar on desktop**: the page's own `PageHeader` row is the first thing in the content column. At 960px and below
+the sidebar is a drawer and a slim bar shows the menu button, the page title, the status indicators and a search button.
+`ui/useNarrow.ts` decides which place mounts Search and the indicators, so there is only ever one of each.
+New pages need a route there and a `TITLES` entry for the slim bar and `document.title`; unknown paths fall through
 to `views/NotFound.tsx`. Routes are real paths, so navigate with `<Link>`/`useNavigate`, never `location.hash` or
 `#/...` hrefs. `main.tsx` sets the router `basename` from `BASE_URL` and rewrites legacy `/#/...` URLs. Production hosts
 need an SPA fallback to `index.html` and `no-cache` on `index.html`, `sw.js` and `manifest.webmanifest`;

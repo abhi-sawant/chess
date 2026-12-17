@@ -44,23 +44,25 @@ export default function Openings() {
   const [f, setF] = useState<Filters>({});
   const [open, setOpen] = useState<string | null>(null); // expanded family
   const [showAll, setShowAll] = useState(false); // a big library has hundreds of families: render the top ones first
-  const sel = params.get('sel');
+  const picked = params.get('sel');
   const setSel = (name: string) => setParams({ sel: name }, { replace: true });
 
   const games = useMemo(() => applyFilters(all ?? [], f), [all, f]);
   const tree = useMemo(() => openingTree(games), [games]);
+  // Nothing picked yet: the details start on the most played opening. With one column they stay hidden until a pick.
+  const sel = picked ?? tree[0]?.name;
   const mine = useMemo(() => applyFilters(all ?? [], {}), [all]);
   const hasMine = mine.length > 0;
   const classes = useMemo(() => timeClassesByCount(mine), [mine]);
 
   // A family picked from search or the overview opens its variations.
   useEffect(() => {
-    if (sel && tree.some((t) => t.name === sel)) setOpen(sel);
-  }, [sel, tree]);
+    if (picked && tree.some((t) => t.name === picked)) setOpen(picked);
+  }, [picked, tree]);
   // On a single-column layout the detail card sits above the list, so bring it into view when one is picked.
   useEffect(() => {
-    if (sel && window.matchMedia('(max-width: 1180px)').matches) window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [sel]);
+    if (picked && window.matchMedia('(max-width: 1180px)').matches) window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [picked]);
 
   const selGames = useMemo(
     () =>
@@ -80,7 +82,13 @@ export default function Openings() {
   // only this one game is loaded in full, for the opening's move list
   const example = useLiveQuery(async () => (exampleId ? await db.games.get(exampleId) : undefined), [exampleId]);
 
-  if (!all) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (!all)
+    return (
+      <>
+        <PageHeader title="Openings" />
+        <p className="text-sm text-muted-foreground">Loading…</p>
+      </>
+    );
   if (!hasMine) {
     return (
       <Card role="region" className="p-0 max-sm:p-0">
@@ -112,7 +120,7 @@ export default function Openings() {
   const row = (name: string, o: Row, indent: boolean, toggle?: () => void) => (
     <tr
       key={`${indent ? 'v' : 'f'}:${name}`}
-      className={`clickrow${sel === name ? ' sel' : ''}`}
+      className={cn('clickrow', sel === name && (picked ? 'sel' : 'min-[1181px]:[&>td]:bg-accent'))}
       onClick={() => setSel(name)}
     >
       <td className={cn('c-main', indent && 'pl-12')}>
@@ -154,9 +162,15 @@ export default function Openings() {
     <>
       <PageHeader
         title="Openings"
-        sub="Named from the positions you reached, so transpositions land in the right place"
-      />
-      <div className="flex flex-wrap items-center gap-2">
+        end={
+          <span
+            className="text-xs text-muted-foreground min-[961px]:max-[1180px]:hidden"
+            title="Named from the positions you reached, so transpositions land in the right place"
+          >
+            {int(games.length)} games · {int(tree.length)} opening families
+          </span>
+        }
+      >
         <ButtonGroup aria-label="Colour">
           {(
             [
@@ -175,7 +189,7 @@ export default function Openings() {
           ))}
         </ButtonGroup>
         <Select value={f.timeClass ?? 'all'} onValueChange={(v) => set('timeClass', v === 'all' ? '' : v)}>
-          <SelectTrigger size="sm" aria-label="Time control">
+          <SelectTrigger aria-label="Time control">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -187,14 +201,17 @@ export default function Openings() {
             ))}
           </SelectContent>
         </Select>
-        <span className="ml-auto text-xs text-muted-foreground">
-          {int(games.length)} games · {int(tree.length)} opening families
-        </span>
-      </div>
+      </PageHeader>
 
-      <div className={`ov-r3${sel ? ' has-sel' : ''}`}>
-        <Card flush>
-          <div className="tw">
+      {/* Two columns fill the window and scroll on their own (5.5rem: page padding, header row and gap). */}
+      <div
+        className={cn(
+          'ov-r3 min-[1181px]:h-[calc(100vh-5.5rem)] min-[1181px]:min-h-110 min-[1181px]:grid-rows-[minmax(0,1fr)]',
+          picked && 'has-sel',
+        )}
+      >
+        <Card flush className="min-[1181px]:flex min-[1181px]:flex-col">
+          <div className="tw min-[1181px]:min-h-0 min-[1181px]:overflow-y-auto min-[1181px]:[&_th]:sticky min-[1181px]:[&_th]:top-0 min-[1181px]:[&_th]:z-1 min-[1181px]:[&_th]:bg-card">
             <table className="cards">
               <thead>
                 <tr>
@@ -226,7 +243,7 @@ export default function Openings() {
           )}
         </Card>
 
-        <Card className="opening-detail">
+        <Card className="opening-detail min-[1181px]:static min-[1181px]:flex min-[1181px]:flex-col min-[1181px]:self-stretch">
           {!sel || !selRow ? (
             <div className="px-2 py-10 text-center">
               <Tile size="lg" tone="soft" className="mx-auto mb-3">
@@ -254,7 +271,7 @@ export default function Openings() {
                   {lineText(example.moves.slice(0, example.opening.plies))}
                 </p>
               )}
-              <div className="stat3">
+              <div className="stat3 grid-cols-[auto_auto_auto] gap-2 [&>div]:px-2.5">
                 <div>
                   <small className="text-xs text-muted-foreground">Games</small>
                   <div className="big">{int(selRow.games)}</div>
@@ -271,7 +288,7 @@ export default function Openings() {
                 </div>
               </div>
               <p className="mb-1.5 text-sm text-muted-foreground">Newest first, up to 50 games.</p>
-              <div className="tw max-h-105 overflow-y-auto">
+              <div className="tw max-h-105 overflow-y-auto min-[1181px]:max-h-none min-[1181px]:min-h-0 min-[1181px]:[&_th]:sticky min-[1181px]:[&_th]:top-0 min-[1181px]:[&_th]:z-1 min-[1181px]:[&_th]:bg-card">
                 <table className="cards">
                   <thead>
                     <tr>

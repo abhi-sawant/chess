@@ -107,7 +107,7 @@ You can filter by platform, time control, colour and date range.
 
 **Openings**: an opening tree of families and variations with your results in each.
 
-**Search** (`Ctrl K` / `⌘ K`) in the top bar jumps to an opponent's games or to an opening.
+**Search** (`Ctrl K` / `⌘ K`) in the sidebar (a search button at the top on small screens) jumps to an opponent's games or to an opening.
 
 ## Game review
 
@@ -178,7 +178,7 @@ dialog estimates how long the run will take. On a phone, tap a game's card to op
 - **Balanced** takes longer but leaves room for other apps: up to 8 engines, up to 4 on phones.
 
 Games are analysed in the background with a pool of engines. The run keeps going while you move around the app, and
-its progress shows in the top bar. Games that already have an up-to-date review are skipped unless you ask to re-run
+its progress shows in the sidebar (at the top on small screens). Games that already have an up-to-date review are skipped unless you ask to re-run
 them. The browser warns you before you close the tab mid-run, and an interrupted run can be resumed. The screen stays
 on during a bulk review while the tab is showing. On a phone, switching to another app can pause the run until you
 come back.
@@ -230,10 +230,10 @@ no passwords.
 - **What syncs**: games, engine reviews, board annotations, your usernames and puzzle progress (rating, history,
   Storm/Streak/Rush runs). Theme and review preferences stay per browser.
 - **When**: automatically a few seconds after changes, when the app opens, every few minutes and when you come back
-  online, plus a **Sync now** button. A cloud icon in the top bar shows the state.
+  online, plus a **Sync now** button. A cloud icon at the foot of the sidebar (at the top on small screens) shows the state.
 - **Signing in on a new browser** downloads your whole cloud copy. When there is a lot of it, a dialog shows what is
   coming (games, reviews, annotations, puzzle results), the download size and an estimated time, then live progress
-  with the time left. You can keep using the app meanwhile: **Continue in background** hides it, and the top bar shows
+  with the time left. You can keep using the app meanwhile: **Continue in background** hides it, and the sync indicator shows
   the percentage until it finishes. An interrupted download resumes where it stopped.
 - **Signing in on a browser that already has games** merges both libraries. Deleting games while signed in deletes
   them everywhere; **Sign out** keeps everything in that browser.

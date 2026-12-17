@@ -112,7 +112,7 @@ function ContinueCard({ mine, queue }: { mine: GameFact[]; queue: GameFact[] }) 
       );
     const errs = ERR.filter((c) => sum.counts[c]);
     return (
-      <Card className="grid grid-cols-[176px_minmax(0,1fr)] gap-4.5 max-sm:grid-cols-[minmax(0,1fr)]">
+      <Card className="grid grid-cols-[176px_minmax(0,1fr)] content-start gap-x-4.5 gap-y-3.5 max-sm:grid-cols-[minmax(0,1fr)]">
         <MiniBoard
           fen={worst?.fenAfter ?? built.moves.at(-1)?.fenAfter ?? ''}
           flip={side === 'b'}
@@ -136,6 +136,9 @@ function ContinueCard({ mine, queue }: { mine: GameFact[]; queue: GameFact[] }) 
               <span className="text-xs text-muted-foreground">opponent</span>
             </div>
           </div>
+        </div>
+        {/* under the board at full width, so the card is no taller than the rating chart beside it */}
+        <div className="col-span-full">
           {errs.length > 0 && (
             <div className="clsrow">
               {errs.map((c) => (
@@ -249,7 +252,13 @@ export default function Dashboard() {
     return m;
   }, [games]);
 
-  if (!all || !usernames) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (!all || !usernames)
+    return (
+      <>
+        <PageHeader title="Overview" />
+        <p className="text-sm text-muted-foreground">Loading…</p>
+      </>
+    );
   if (all.length === 0) {
     return (
       <Card flush>
@@ -295,21 +304,22 @@ export default function Dashboard() {
   };
   const filtered = !!(f.platform || f.timeClass || f.color || range !== 'all');
   const lossTime = games.filter((g) => g.myResult === 'loss' && g.termination === 'timeout').length;
-  const sites = platforms.map((p) => PLATFORM_LABEL[p]).join(' and ');
+  const { first, last } = summary(games);
+  const span = first && last ? { first, last } : undefined;
 
   return (
     <>
       <PageHeader
         title="Overview"
-        sub={
-          <>
-            {games_(mine.length)} on {sites} · {shortDate(summary(mine).first!)} {summary(mine).first!.slice(0, 4)} to{' '}
-            {shortDate(summary(mine).last!)} {summary(mine).last!.slice(0, 4)}
-          </>
+        end={
+          span && (
+            <span className="text-xs text-muted-foreground min-[961px]:max-[1360px]:hidden">
+              {games_(games.length)} · {shortDate(span.first)} {span.first.slice(0, 4)} to {shortDate(span.last)}{' '}
+              {span.last.slice(0, 4)}
+            </span>
+          )
         }
-      />
-
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filters">
+      >
         <Chip on={!f.timeClass} onClick={() => set('timeClass', '')}>
           All time controls
         </Chip>
@@ -366,8 +376,7 @@ export default function Dashboard() {
             Reset
           </Button>
         )}
-        <span className="ml-auto text-xs text-muted-foreground">{games_(games.length)} in view</span>
-      </div>
+      </PageHeader>
 
       {games.length === 0 ? (
         <Card flush>

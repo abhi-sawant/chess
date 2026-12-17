@@ -25,6 +25,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 
 const PLATFORMS: Platform[] = ['chesscom', 'lichess', 'other'];
 
+const COLUMN = 'contents min-[1181px]:grid min-[1181px]:min-w-0 min-[1181px]:gap-4';
+
 export default function Settings() {
   const usernames = useUsernames();
   const gameCount = useGamesCount();
@@ -120,191 +122,202 @@ export default function Settings() {
     <>
       <PageHeader
         title="Settings"
-        sub={account ? 'Stored in this browser and synced to your account' : 'Stored in this browser only'}
+        note={account ? 'Stored in this browser and synced to your account' : 'Stored in this browser only'}
       />
-      <Card>
-        <h2>Your usernames</h2>
-        <p className="mb-2.5 text-sm text-muted-foreground">
-          Games are matched to you by these names, which decides your colour and result. Add one per platform you play
-          on. Changing the list updates every stored game.
-        </p>
-        {usernames?.length === 0 && (
-          <p className="text-sm text-muted-foreground">None yet. Add your Chess.com or Lichess username below.</p>
-        )}
-        <div className="mb-2.5 flex flex-wrap items-center gap-2.5">
-          {usernames?.map((u) => (
-            <span
-              key={`${u.platform}:${u.name}`}
-              className="inline-flex items-center gap-2 rounded-full border border-border bg-muted py-1 pr-1.5 pl-3 font-medium"
-            >
-              {u.name} <span className="text-xs text-muted-foreground">{PLATFORM_LABEL[u.platform]}</span>
-              <button
-                className="size-5.5 rounded-full border-0 bg-transparent p-0 text-muted-foreground"
-                aria-label={`Remove ${u.name}`}
-                onClick={() => void save(usernames.filter((x) => x !== u))}
-              >
-                <Icon name="x" size="sm" />
-              </button>
-            </span>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Select value={platform} onValueChange={(v) => setPlatform(v as Platform)}>
-            <SelectTrigger aria-label="Platform">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {PLATFORMS.map((p) => (
-                <SelectItem key={p} value={p}>
-                  {PLATFORM_LABEL[p]}
-                </SelectItem>
+      {/* Two columns on a wide window; one column otherwise, with the licenses last. */}
+      <div className="flex flex-col gap-4 min-[1181px]:grid min-[1181px]:grid-cols-2 min-[1181px]:items-start">
+        <div className={COLUMN}>
+          <Card>
+            <h2>Your usernames</h2>
+            <p className="mb-2.5 text-sm text-muted-foreground">
+              Games are matched to you by these names, which decides your colour and result. Add one per platform you
+              play on. Changing the list updates every stored game.
+            </p>
+            {usernames?.length === 0 && (
+              <p className="text-sm text-muted-foreground">None yet. Add your Chess.com or Lichess username below.</p>
+            )}
+            <div className="mb-2.5 flex flex-wrap items-center gap-2.5">
+              {usernames?.map((u) => (
+                <span
+                  key={`${u.platform}:${u.name}`}
+                  className="inline-flex items-center gap-2 rounded-full border border-border bg-muted py-1 pr-1.5 pl-3 font-medium"
+                >
+                  {u.name} <span className="text-xs text-muted-foreground">{PLATFORM_LABEL[u.platform]}</span>
+                  <button
+                    className="size-5.5 rounded-full border-0 bg-transparent p-0 text-muted-foreground"
+                    aria-label={`Remove ${u.name}`}
+                    onClick={() => void save(usernames.filter((x) => x !== u))}
+                  >
+                    <Icon name="x" size="sm" />
+                  </button>
+                </span>
               ))}
-            </SelectContent>
-          </Select>
-          <Input
-            placeholder="Username"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && void add()}
-          />
-          <Button onClick={() => void add()} disabled={!name.trim()}>
-            Add
-          </Button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Select value={platform} onValueChange={(v) => setPlatform(v as Platform)}>
+                <SelectTrigger aria-label="Platform">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PLATFORMS.map((p) => (
+                    <SelectItem key={p} value={p}>
+                      {PLATFORM_LABEL[p]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Input
+                placeholder="Username"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && void add()}
+              />
+              <Button onClick={() => void add()} disabled={!name.trim()}>
+                Add
+              </Button>
+            </div>
+          </Card>
+
+          <AccountCard />
+
+          <Card id="data">
+            <h2>Your data</h2>
+            <p className="mb-2.5 text-sm text-muted-foreground">
+              {account ? (
+                <>
+                  Everything is stored in this browser ({gameCount !== undefined ? gameCount.toLocaleString() : '…'}{' '}
+                  games) and synced to your account. A backup file is still a good idea.
+                </>
+              ) : (
+                <>
+                  Everything is stored only in this browser (
+                  {gameCount !== undefined ? gameCount.toLocaleString() : '…'} games). Clearing site data or switching
+                  browsers loses it, so keep a backup or sign in above to sync.
+                </>
+              )}
+            </p>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Button onClick={() => void exportAll()} disabled={gameCount === undefined}>
+                <Icon name="database" />
+                Export backup
+              </Button>
+              <Button variant="outline" onClick={() => fileRef.current?.click()}>
+                Restore from backup
+              </Button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".jsonl,.json"
+                hidden
+                onChange={(e) => e.target.files?.[0] && void restore(e.target.files[0])}
+              />
+              <Button variant="danger" onClick={() => void clearAll()} disabled={!gameCount}>
+                Delete all games
+              </Button>
+              <Button variant="danger" onClick={() => void clearAllReviews()} disabled={!gameCount}>
+                Delete all reviews
+              </Button>
+              <Button variant="danger" onClick={() => void resetPuzzles()}>
+                Reset puzzle progress
+              </Button>
+            </div>
+            {msg && <p className="mt-2 text-sm text-muted-foreground">{msg}</p>}
+          </Card>
+
+          <Card className="max-[1180px]:order-last">
+            <h2>Engine and licenses</h2>
+            <p className="text-sm text-muted-foreground">
+              Game review runs <strong>Stockfish 19</strong> on your device through WebAssembly; no game data leaves
+              your browser. Stockfish is free software under the GNU General Public License v3. Source:{' '}
+              <a
+                href="https://github.com/official-stockfish/Stockfish/releases/tag/sf_19"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Stockfish 19 (sf_19)
+              </a>
+              , WebAssembly build{' '}
+              <a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noreferrer">
+                stockfish.js 19.0.2
+              </a>{' '}
+              by Nathan Rugg. Full text:{' '}
+              <a href={`${import.meta.env.BASE_URL}engines/LICENSE-GPL-3.0.txt`} target="_blank" rel="noreferrer">
+                GPL-3.0
+              </a>
+              . Board pieces are the Fresca set by sadsnake1, from{' '}
+              <a
+                href="https://github.com/lichess-org/lila/tree/master/public/piece/fresca"
+                target="_blank"
+                rel="noreferrer"
+              >
+                lichess
+              </a>
+              , used under{' '}
+              <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noreferrer">
+                CC BY-NC-SA 4.0
+              </a>{' '}
+              (unmodified, non-commercial). Puzzles come from the{' '}
+              <a href="https://database.lichess.org/#puzzles" target="_blank" rel="noreferrer">
+                lichess.org open puzzle database
+              </a>
+              , released under CC0 (public domain).
+            </p>
+          </Card>
         </div>
-      </Card>
+        <div className={COLUMN}>
+          <Card>
+            <h2>Game review</h2>
+            <div className="grid gap-2">
+              <label className="flex flex-nowrap items-start gap-2.5">
+                <Checkbox checked={ui.sounds} onCheckedChange={(v) => setUi({ sounds: v === true })} /> Move sounds
+              </label>
+              <label className="flex flex-nowrap items-start gap-2.5">
+                <Checkbox checked={ui.arrows} onCheckedChange={(v) => setUi({ arrows: v === true })} /> Show best-move
+                arrows on the board
+              </label>
+              <p className="text-sm text-muted-foreground">
+                Green is the best move, blue is the only good move, grey is a close alternative and red is a threat.
+              </p>
+              <label className="flex flex-nowrap items-start gap-2.5">
+                <Checkbox checked={ui.badges} onCheckedChange={(v) => setUi({ badges: v === true })} /> Show move
+                classification badges on the board
+              </label>
+              <p className="mt-1.5 text-sm text-muted-foreground">
+                Optional online lookups. Both are off until you turn them on and send only the board position (FEN) to
+                lichess.org, never your games or usernames. If the explorer asks for a Lichess API token, add it in the
+                Lichess sync card on the Import page.
+              </p>
+              <label className="flex flex-nowrap items-start gap-2.5">
+                <Checkbox checked={ui.explorer} onCheckedChange={(v) => setUi({ explorer: v === true })} /> Opening
+                explorer (Masters and Lichess databases)
+              </label>
+              <label className="flex flex-nowrap items-start gap-2.5">
+                <Checkbox checked={ui.tablebase} onCheckedChange={(v) => setUi({ tablebase: v === true })} /> Endgame
+                tablebase (7 pieces or fewer)
+              </label>
+            </div>
+          </Card>
 
-      <AccountCard />
+          <Card>
+            <h2>Appearance</h2>
+            <div className="setting">
+              <div>
+                <b>Theme</b>
+                <small>System follows your device's light or dark setting.</small>
+              </div>
+              <ButtonGroup aria-label="Theme">
+                {(['system', 'light', 'dark'] as ThemePref[]).map((t) => (
+                  <ButtonGroupItem key={t} active={themePref === t} onClick={() => setThemePref(t)}>
+                    {t[0].toUpperCase() + t.slice(1)}
+                  </ButtonGroupItem>
+                ))}
+              </ButtonGroup>
+            </div>
+          </Card>
 
-      <InstallCard />
-
-      <Card>
-        <h2>Appearance</h2>
-        <div className="setting">
-          <div>
-            <b>Theme</b>
-            <small>System follows your device's light or dark setting.</small>
-          </div>
-          <ButtonGroup aria-label="Theme">
-            {(['system', 'light', 'dark'] as ThemePref[]).map((t) => (
-              <ButtonGroupItem key={t} active={themePref === t} onClick={() => setThemePref(t)}>
-                {t[0].toUpperCase() + t.slice(1)}
-              </ButtonGroupItem>
-            ))}
-          </ButtonGroup>
+          <InstallCard />
         </div>
-      </Card>
-
-      <Card>
-        <h2>Game review</h2>
-        <div className="grid gap-2">
-          <label className="flex flex-nowrap items-start gap-2.5">
-            <Checkbox checked={ui.sounds} onCheckedChange={(v) => setUi({ sounds: v === true })} /> Move sounds
-          </label>
-          <label className="flex flex-nowrap items-start gap-2.5">
-            <Checkbox checked={ui.arrows} onCheckedChange={(v) => setUi({ arrows: v === true })} /> Show best-move
-            arrows on the board
-          </label>
-          <p className="text-sm text-muted-foreground">
-            Green is the best move, blue is the only good move, grey is a close alternative and red is a threat.
-          </p>
-          <label className="flex flex-nowrap items-start gap-2.5">
-            <Checkbox checked={ui.badges} onCheckedChange={(v) => setUi({ badges: v === true })} /> Show move
-            classification badges on the board
-          </label>
-          <p className="mt-1.5 text-sm text-muted-foreground">
-            Optional online lookups. Both are off until you turn them on and send only the board position (FEN) to
-            lichess.org, never your games or usernames. If the explorer asks for a Lichess API token, add it in the
-            Lichess sync card on the Import page.
-          </p>
-          <label className="flex flex-nowrap items-start gap-2.5">
-            <Checkbox checked={ui.explorer} onCheckedChange={(v) => setUi({ explorer: v === true })} /> Opening explorer
-            (Masters and Lichess databases)
-          </label>
-          <label className="flex flex-nowrap items-start gap-2.5">
-            <Checkbox checked={ui.tablebase} onCheckedChange={(v) => setUi({ tablebase: v === true })} /> Endgame
-            tablebase (7 pieces or fewer)
-          </label>
-        </div>
-      </Card>
-
-      <Card>
-        <h2>Engine and licenses</h2>
-        <p className="text-sm text-muted-foreground">
-          Game review runs <strong>Stockfish 19</strong> on your device through WebAssembly; no game data leaves your
-          browser. Stockfish is free software under the GNU General Public License v3. Source:{' '}
-          <a href="https://github.com/official-stockfish/Stockfish/releases/tag/sf_19" target="_blank" rel="noreferrer">
-            Stockfish 19 (sf_19)
-          </a>
-          , WebAssembly build{' '}
-          <a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noreferrer">
-            stockfish.js 19.0.2
-          </a>{' '}
-          by Nathan Rugg. Full text:{' '}
-          <a href={`${import.meta.env.BASE_URL}engines/LICENSE-GPL-3.0.txt`} target="_blank" rel="noreferrer">
-            GPL-3.0
-          </a>
-          . Board pieces are the Fresca set by sadsnake1, from{' '}
-          <a
-            href="https://github.com/lichess-org/lila/tree/master/public/piece/fresca"
-            target="_blank"
-            rel="noreferrer"
-          >
-            lichess
-          </a>
-          , used under{' '}
-          <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noreferrer">
-            CC BY-NC-SA 4.0
-          </a>{' '}
-          (unmodified, non-commercial). Puzzles come from the{' '}
-          <a href="https://database.lichess.org/#puzzles" target="_blank" rel="noreferrer">
-            lichess.org open puzzle database
-          </a>
-          , released under CC0 (public domain).
-        </p>
-      </Card>
-
-      <Card id="data">
-        <h2>Your data</h2>
-        <p className="mb-2.5 text-sm text-muted-foreground">
-          {account ? (
-            <>
-              Everything is stored in this browser ({gameCount !== undefined ? gameCount.toLocaleString() : '…'} games)
-              and synced to your account. A backup file is still a good idea.
-            </>
-          ) : (
-            <>
-              Everything is stored only in this browser ({gameCount !== undefined ? gameCount.toLocaleString() : '…'}{' '}
-              games). Clearing site data or switching browsers loses it, so keep a backup or sign in above to sync.
-            </>
-          )}
-        </p>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Button onClick={() => void exportAll()} disabled={gameCount === undefined}>
-            <Icon name="database" />
-            Export backup
-          </Button>
-          <Button variant="outline" onClick={() => fileRef.current?.click()}>
-            Restore from backup
-          </Button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".jsonl,.json"
-            hidden
-            onChange={(e) => e.target.files?.[0] && void restore(e.target.files[0])}
-          />
-          <Button variant="danger" onClick={() => void clearAll()} disabled={!gameCount}>
-            Delete all games
-          </Button>
-          <Button variant="danger" onClick={() => void clearAllReviews()} disabled={!gameCount}>
-            Delete all reviews
-          </Button>
-          <Button variant="danger" onClick={() => void resetPuzzles()}>
-            Reset puzzle progress
-          </Button>
-        </div>
-        {msg && <p className="mt-2 text-sm text-muted-foreground">{msg}</p>}
-      </Card>
+      </div>
     </>
   );
 }

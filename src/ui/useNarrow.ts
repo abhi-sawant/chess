@@ -1,0 +1,18 @@
+import { useSyncExternalStore } from 'react';
+
+/** The width at which the sidebar becomes a drawer. Keep it equal to the `max-[960px]` classes in App.tsx. */
+const query = typeof matchMedia === 'function' ? matchMedia('(max-width: 960px)') : undefined;
+
+function subscribe(onChange: () => void): () => void {
+  query?.addEventListener('change', onChange);
+  return () => query?.removeEventListener('change', onChange);
+}
+
+/** True while the sidebar is a drawer, so search and the status indicators belong in the top bar. */
+export function useNarrow(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => query?.matches ?? false,
+    () => false,
+  );
+}

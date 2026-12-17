@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { db } from '../db/schema';
 import Icon from './Icon';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 
 interface Hit {
   kind: 'opening' | 'opponent';
@@ -11,8 +13,11 @@ interface Hit {
   to: string;
 }
 
-/** Header search: jumps to an opponent's games or an opening in the explorer. Ctrl/⌘ K focuses it. */
-export default function Search() {
+/**
+ * Global search: jumps to an opponent's games or an opening in the explorer. Ctrl/⌘ K focuses it. It sits in the sidebar;
+ * below 960px the top bar opens it over the page title, and then `onClose` is given.
+ */
+export default function Search({ onClose }: { onClose?: () => void }) {
   const nav = useNavigate();
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
@@ -31,7 +36,7 @@ export default function Search() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // Scanned on demand (debounced) over the slim facts rows (no PGN or moves are read), so the header never keeps the
+  // Scanned on demand (debounced) over the slim facts rows (no PGN or moves are read), so the search never keeps the
   // whole library in memory and a keystroke costs a cursor walk over small rows.
   const [hits, setHits] = useState<Hit[]>([]);
   useEffect(() => {
@@ -79,42 +84,68 @@ export default function Search() {
     ref.current?.blur();
   };
 
+  const close = () => {
+    setOpen(false);
+    ref.current?.blur();
+    onClose?.();
+  };
+
   return (
-    <div className="relative ml-auto flex w-80 items-center max-[960px]:w-auto max-[960px]:min-w-0 max-[960px]:flex-1">
-      <Icon name="search" className="pointer-events-none absolute left-3 text-muted-foreground" />
-      <Input
-        className="h-10 w-full rounded-xl pr-14 pl-9"
-        ref={ref}
-        value={q}
-        placeholder="Search opponents or openings"
-        aria-label="Search opponents or openings"
-        onChange={(e) => {
-          setQ(e.target.value);
-          setIdx(0);
-          setOpen(true);
-        }}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 120)}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowDown') {
-            e.preventDefault();
-            setIdx((i) => Math.min(i + 1, hits.length - 1));
-          } else if (e.key === 'ArrowUp') {
-            e.preventDefault();
-            setIdx((i) => Math.max(i - 1, 0));
-          } else if (e.key === 'Enter' && hits[idx]) go(hits[idx]);
-          else if (e.key === 'Escape') {
-            setOpen(false);
-            ref.current?.blur();
-          }
-        }}
-      />
-      <kbd className="absolute right-2.5 max-[960px]:hidden">Ctrl K</kbd>
-      {open && q.trim().length >= 2 && (
-        <div
-          className="absolute inset-x-0 top-11.5 z-30 grid max-h-90 overflow-auto rounded-xl border border-border bg-card p-1.5 shadow-pop max-[960px]:fixed max-[960px]:inset-x-3 max-[960px]:top-[calc(66px+env(safe-area-inset-top))] max-[960px]:max-h-[min(60dvh,440px)]"
-          role="listbox"
-        >
+    // The results are portalled: the sidebar scrolls, so it would clip them. The input keeps the focus throughout.
+    <Popover open={open && q.trim().length >= 2}>
+      <PopoverAnchor asChild>
+        <div className="relative flex min-w-0 flex-1 items-center">
+          <Icon name="search" className="pointer-events-none absolute left-3 text-muted-foreground" />
+          <Input
+            className="w-full pr-14 pl-9 max-[960px]:h-10"
+            ref={ref}
+            value={q}
+            autoFocus={!!onClose}
+            placeholder={onClose ? 'Search opponents or openings' : 'Search'}
+            aria-label="Search opponents or openings"
+            title="Search opponents or openings"
+            onChange={(e) => {
+              setQ(e.target.value);
+              setIdx(0);
+              setOpen(true);
+            }}
+            onFocus={() => setOpen(true)}
+            onBlur={() => setTimeout(() => setOpen(false), 120)}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setIdx((i) => Math.min(i + 1, hits.length - 1));
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setIdx((i) => Math.max(i - 1, 0));
+              } else if (e.key === 'Enter' && hits[idx]) go(hits[idx]);
+              else if (e.key === 'Escape') close();
+            }}
+          />
+          {onClose ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="absolute right-1 size-8 text-muted-foreground"
+              aria-label="Close search"
+              onClick={close}
+            >
+              <Icon name="x" />
+            </Button>
+          ) : (
+            <kbd className="pointer-events-none absolute right-2">Ctrl K</kbd>
+          )}
+        </div>
+      </PopoverAnchor>
+      <PopoverContent
+        align="start"
+        sideOffset={6}
+        collisionPadding={12}
+        className="w-90 max-w-[calc(100vw-24px)] rounded-xl p-1.5 shadow-pop"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        onCloseAutoFocus={(e) => e.preventDefault()}
+      >
+        <div className="grid max-h-[min(60dvh,360px)] overflow-auto" role="listbox" aria-label="Search results">
           {hits.length === 0 && (
             <p className="p-3.5 text-center text-sm text-muted-foreground">
               No opponent or opening matches “{q.trim()}”.
@@ -140,7 +171,7 @@ export default function Search() {
             </Link>
           ))}
         </div>
-      )}
-    </div>
+      </PopoverContent>
+    </Popover>
   );
 }

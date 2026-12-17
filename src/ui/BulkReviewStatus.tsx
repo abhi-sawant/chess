@@ -7,6 +7,7 @@ import { loadPrefs } from '../engine/prefs';
 import { bulkProgress, bulkReview, bulkTimeLeft, useBulkReview, useSavedBulkQueue } from '../review/bulkReview';
 import Icon from './Icon';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
 function etaText(ms: number): string {
@@ -17,8 +18,11 @@ function etaText(ms: number): string {
   return h < 48 ? `about ${h < 10 ? h.toFixed(1) : Math.round(h)} h` : `about ${Math.round(h / 24)} days`;
 }
 
-/** Topbar indicator for a running (or just finished) bulk review, with details and cancel in a popover. */
-export default function BulkReviewStatus() {
+/**
+ * A running (or just finished) bulk review, with details and cancel in a popover. It sits in the sidebar; `compact` is the
+ * short form for the top bar on small screens.
+ */
+export default function BulkReviewStatus({ compact = false }: { compact?: boolean }) {
   const s = useBulkReview();
   const saved = useSavedBulkQueue();
   const [open, setOpen] = useState(false);
@@ -47,15 +51,13 @@ export default function BulkReviewStatus() {
       <div className="relative flex items-center">
         <Button
           variant="outline"
-          className="h-10 rounded-xl text-sm whitespace-nowrap max-sm:px-3"
+          className={cn('whitespace-nowrap', compact ? 'h-10 rounded-xl px-3' : 'min-w-0 flex-1 justify-start px-2.5')}
           onClick={() => void resume()}
           title="Continue the bulk review that was interrupted"
           aria-label={`Resume review, ${saved.ids.length.toLocaleString()} left`}
         >
           <Icon name="cpu" />
-          {/* phones get the short form: the top bar also has to fit the search box */}
-          <span className="max-sm:hidden">Resume review · {saved.ids.length.toLocaleString()} left</span>
-          <span className="sm:hidden">Resume</span>
+          {compact ? 'Resume' : `Resume · ${saved.ids.length.toLocaleString()} left`}
         </Button>
         <Button
           variant="ghost"
@@ -85,7 +87,7 @@ export default function BulkReviewStatus() {
       : s.finished?.cancelled
         ? `Stopped · ${s.done} reviewed`
         : `${s.done} reviewed${s.failed.length ? ` · ${s.failed.length} failed` : ''}`;
-  // phones: just the number that changes, so the search box keeps its room in the top bar
+  // compact: just the number that changes, so the page title keeps its room in the top bar
   const short = running
     ? s.status === 'cancelling'
       ? 'Stopping'
@@ -102,23 +104,26 @@ export default function BulkReviewStatus() {
         <PopoverTrigger asChild>
           <Button
             variant="outline"
-            className="h-10 rounded-xl text-sm whitespace-nowrap tabular-nums max-sm:px-3"
+            className={cn(
+              'whitespace-nowrap tabular-nums',
+              compact ? 'h-10 rounded-xl px-3' : 'h-auto w-full flex-wrap justify-start gap-y-1.5 px-2.5 py-2',
+            )}
             title="Bulk review progress"
             aria-label={`Bulk review: ${label}${running ? `, ${pct}%` : ''}`}
           >
             <Icon name="cpu" />
-            <span className="max-sm:hidden">{label}</span>
-            <span className="sm:hidden">{short}</span>
-            {running && (
-              <span className="h-1.5 w-18 overflow-hidden rounded-full bg-muted max-sm:hidden" aria-hidden="true">
+            {compact ? short : label}
+            {running && !compact && (
+              <span className="h-1.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden="true">
                 <i className="block h-full bg-primary transition-[width] duration-300" style={{ width: `${pct}%` }} />
               </span>
             )}
           </Button>
         </PopoverTrigger>
         <PopoverContent
+          side={compact ? 'bottom' : 'right'}
           align="end"
-          sideOffset={6}
+          sideOffset={compact ? 6 : 12}
           aria-label="Bulk review"
           className="grid w-80 max-w-[calc(100vw-24px)] gap-2 rounded-xl p-3.5 text-sm shadow-pop"
         >

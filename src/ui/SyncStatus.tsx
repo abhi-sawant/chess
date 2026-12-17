@@ -7,7 +7,7 @@ import { timeAgo } from './timeAgo';
 import Icon from './Icon';
 import { cn } from '@/lib/utils';
 
-/** Small topbar indicator, shown only when signed in to sync. Links to the account settings. */
+/** Small sync indicator (sidebar foot, or the top bar on small screens), shown only when signed in. Links to the account settings. */
 export default function SyncStatus() {
   const account = useAccount();
   const s = useSyncStatus();

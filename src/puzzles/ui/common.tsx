@@ -1,7 +1,7 @@
 import { chipClass } from '@/components/ui/chip';
 import { Tile } from '@/components/ui/tile';
 import { useEffect, useRef } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import Icon from '../../ui/Icon';
@@ -26,37 +26,63 @@ export function NotInstalled() {
   );
 }
 
-/** Sub-navigation shared by the puzzle pages. */
+const LINKS: [string, string][] = [
+  ['/puzzles', 'Train'],
+  ['/puzzles/daily', 'Daily'],
+  ['/puzzles/train/mine', 'My games'],
+  ['/puzzles/themes', 'Themes'],
+  ['/puzzles/openings', 'Openings'],
+  ['/puzzles/storm', 'Storm'],
+  ['/puzzles/streak', 'Streak'],
+  ['/puzzles/rush', 'Rush'],
+  ['/puzzles/dashboard', 'Dashboard'],
+  ['/puzzles/history', 'History'],
+];
+
+/** The tab a path belongs to: training one theme or opening counts as its list. */
+function tabOf(pathname: string): string {
+  if (LINKS.some(([to]) => to === pathname)) return pathname;
+  if (pathname.startsWith('/puzzles/train/opening:')) return '/puzzles/openings';
+  if (pathname === '/puzzles/train/mix') return '/puzzles';
+  return pathname.startsWith('/puzzles/train/') ? '/puzzles/themes' : '';
+}
+
+/** Sub-navigation shared by the puzzle pages; it sits in the page header, after the title. */
 export function PuzzleNav() {
-  const links: [string, string][] = [
-    ['/puzzles', 'Train'],
-    ['/puzzles/themes', 'Themes'],
-    ['/puzzles/openings', 'Openings'],
-    ['/puzzles/storm', 'Storm'],
-    ['/puzzles/streak', 'Streak'],
-    ['/puzzles/rush', 'Rush'],
-    ['/puzzles/dashboard', 'Dashboard'],
-    ['/puzzles/history', 'History'],
-  ];
   const nav = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
-  // On a phone the strip scrolls sideways: bring the current page's chip into view.
+  const current = tabOf(decodeURIComponent(pathname));
+  // The strip scrolls sideways when it runs out of room: bring the current page's chip into view.
   useEffect(() => {
     const box = nav.current;
     const on = box?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (box && on && box.scrollWidth > box.clientWidth)
-      box.scrollLeft = on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2;
+    if (!box || !on) return;
+    const show = () => {
+      const b = box.getBoundingClientRect();
+      const c = on.getBoundingClientRect();
+      box.scrollLeft += c.left - b.left - (b.width - c.width) / 2;
+    };
+    // again when either changes width: the font arrives late, and the controls beside the strip come and go
+    const seen = new ResizeObserver(show);
+    seen.observe(box);
+    seen.observe(on);
+    return () => seen.disconnect();
   }, [pathname]);
   return (
     <nav
-      className="-mt-1.5 flex flex-wrap items-center gap-2 max-sm:-mx-3 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-3 max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden"
+      className="-my-1 flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1 [scrollbar-width:none] max-sm:-mx-3 max-sm:basis-[calc(100%+1.5rem)] max-sm:px-3 [&::-webkit-scrollbar]:hidden"
       aria-label="Puzzles"
       ref={nav}
     >
-      {links.map(([to, label]) => (
-        <NavLink key={to} to={to} end className={({ isActive }) => chipClass(isActive)}>
+      {LINKS.map(([to, label]) => (
+        <Link
+          key={to}
+          to={to}
+          aria-current={to === current ? 'page' : undefined}
+          className={chipClass(to === current, 'min-[961px]:max-[1360px]:px-2.5')}
+        >
           {label}
-        </NavLink>
+        </Link>
       ))}
     </nav>
   );

@@ -21,6 +21,7 @@ import { promptInstall, usePwa } from './pwa/pwa';
 import { useAccount } from './sync/account';
 import { useGamesCount, useOpeningCount, useReviewQueueCount } from './gamesQuery';
 import { setThemePref, useTheme } from './theme';
+import { useNarrow } from './ui/useNarrow';
 import { Button } from '@/components/ui/button';
 import { Tile } from '@/components/ui/tile';
 import { cn } from '@/lib/utils';
@@ -43,13 +44,10 @@ const TITLES: Record<string, string> = {
 };
 
 const NAV =
-  'group flex w-full cursor-pointer items-center justify-start gap-3 rounded-xl border-0 bg-transparent px-2 py-1.5 text-left text-[length:inherit] leading-[inherit] font-medium text-fg-2 no-underline transition-colors hover:bg-muted data-[active=true]:bg-card data-[active=true]:font-semibold data-[active=true]:text-foreground data-[active=true]:shadow-[0_4px_14px_rgba(17,24,22,0.08)] dark:data-[active=true]:bg-muted dark:data-[active=true]:shadow-none';
+  'group flex w-full cursor-pointer items-center justify-start gap-3 rounded-xl border-0 bg-transparent px-2 py-1.5 min-[961px]:[@media(max-height:780px)]:py-0.5 text-left text-[length:inherit] leading-[inherit] font-medium text-fg-2 no-underline transition-colors hover:bg-muted data-[active=true]:bg-card data-[active=true]:font-semibold data-[active=true]:text-foreground data-[active=true]:shadow-[0_4px_14px_rgba(17,24,22,0.08)] dark:data-[active=true]:bg-muted dark:data-[active=true]:shadow-none';
 const NAV_TILE =
   'size-8 rounded-[9px] group-data-[active=true]:bg-primary group-data-[active=true]:text-primary-foreground';
-const PRIVACY_LINK =
-  'flex h-8.5 items-center justify-center rounded-lg bg-card text-xs font-semibold text-primary no-underline';
-const CRUMB_NOW = 'font-medium text-foreground';
-const NAV_GROUP = 'px-2.5 pt-4 pb-1.5 text-xs font-semibold tracking-wider text-muted-foreground uppercase';
+const NAV_GROUP = 'px-2.5 pt-3 pb-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase';
 
 function NavItem({
   to,
@@ -86,8 +84,13 @@ export default function App() {
   const account = useAccount();
   const pwa = usePwa();
   const loc = useLocation();
+  const narrow = useNarrow();
   const [menu, setMenu] = useState(false);
-  useEffect(() => setMenu(false), [loc.pathname, loc.search]);
+  const [searching, setSearching] = useState(false); // small screens: the search is open over the page title
+  useEffect(() => {
+    setMenu(false);
+    setSearching(false);
+  }, [loc.pathname, loc.search]);
 
   const queueCount = useReviewQueueCount() ?? 0;
   const openingCount = useOpeningCount() ?? 0;
@@ -95,12 +98,14 @@ export default function App() {
   const inPuzzles = loc.pathname.startsWith('/puzzles');
   const title = inReview
     ? 'Game review'
-    : (TITLES[loc.pathname] ??
-      (loc.pathname.startsWith('/puzzles/train/')
-        ? 'Training'
-        : loc.pathname.startsWith('/puzzles/p/')
-          ? 'Puzzle'
-          : ''));
+    : loc.pathname === '/games' && loc.search.includes('review=todo')
+      ? 'To review'
+      : (TITLES[loc.pathname] ??
+        (loc.pathname.startsWith('/puzzles/train/')
+          ? 'Training'
+          : loc.pathname.startsWith('/puzzles/p/')
+            ? 'Puzzle'
+            : ''));
   const n = (v: number) => (
     <span className="ml-auto text-xs font-medium text-muted-foreground">{v.toLocaleString()}</span>
   );
@@ -110,6 +115,18 @@ export default function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [menu]);
+  // The search itself handles Ctrl K while it is on screen; on small screens it has to be opened first.
+  useEffect(() => {
+    if (!narrow) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearching(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [narrow]);
   const known = inReview || title !== '';
 
   useEffect(() => {
@@ -140,7 +157,7 @@ export default function App() {
       >
         <Link
           to="/"
-          className="mb-2 flex items-center gap-2.5 border-b border-border px-1.5 pb-4 text-base font-bold tracking-[-0.01em] text-foreground no-underline"
+          className="mb-3 flex items-center gap-2.5 border-b border-border px-1.5 pb-3.5 text-base font-bold tracking-[-0.01em] text-foreground no-underline"
         >
           <span
             className="grid size-7.5 shrink-0 grid-cols-3 overflow-hidden rounded-lg [&>i]:bg-primary [&>i:nth-child(even)]:bg-accent"
@@ -152,6 +169,11 @@ export default function App() {
           </span>
           Chess Stats
         </Link>
+        {!narrow && (
+          <div className="mb-2 flex">
+            <Search />
+          </div>
+        )}
         <nav className="grid gap-0.75">
           <NavItem to="/" end icon="overview" label="Overview" />
           <NavItem
@@ -199,92 +221,75 @@ export default function App() {
             </button>
           )}
         </nav>
-        <div className="mt-auto rounded-2xl bg-hero p-3.5 text-hero-foreground">
-          <div className="flex items-center justify-between">
-            <span className="grid size-7.5 place-items-center rounded-lg bg-hero-line">
-              <Icon name="lock" />
-            </span>
-            <span className="text-xs text-hero-muted tabular-nums">v{__APP_VERSION__}</span>
+        <div className="mt-auto grid gap-2 pt-3">
+          {!narrow && <BulkReviewStatus />}
+          <div className="rounded-xl bg-hero px-3 py-2.5 text-xs leading-normal text-hero-muted">
+            <b className="block text-sm font-semibold text-hero-foreground">Private by design</b>
+            {gameCount !== undefined
+              ? `${gameCount.toLocaleString()} game${gameCount === 1 ? '' : 's'}`
+              : 'Your games'}{' '}
+            live {account ? 'in this browser and are backed up to your account.' : 'only in this browser.'}{' '}
+            <Link
+              to={account ? '/settings#account' : '/settings#data'}
+              className="font-semibold text-hero-foreground underline underline-offset-2"
+            >
+              {account ? 'Account and sync' : 'Back up games'}
+            </Link>
           </div>
-          <b className="mt-2.5 mb-0.5 block font-semibold">Private by design</b>
-          {account ? (
-            <>
-              <p className="mb-3 text-xs leading-normal text-hero-muted">
-                {gameCount !== undefined
-                  ? `${gameCount.toLocaleString()} game${gameCount === 1 ? '' : 's'}`
-                  : 'Your games'}{' '}
-                live in this browser and are backed up to your account.
-              </p>
-              <Link to="/settings#account" className={PRIVACY_LINK}>
-                Account and sync
-              </Link>
-            </>
-          ) : (
-            <>
-              <p className="mb-3 text-xs leading-normal text-hero-muted">
-                {gameCount !== undefined
-                  ? `${gameCount.toLocaleString()} game${gameCount === 1 ? '' : 's'}`
-                  : 'Your games'}{' '}
-                live only in this browser. Keep a backup before clearing site data.
-              </p>
-              <Link to="/settings#data" className={PRIVACY_LINK}>
-                Back up games
-              </Link>
-            </>
-          )}
+          <div className="flex items-center gap-1.5">
+            <Button
+              variant="outline"
+              size="icon"
+              className="text-fg-2"
+              onClick={() => setThemePref(theme === 'dark' ? 'light' : 'dark')}
+              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              title="Toggle theme"
+            >
+              <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
+            </Button>
+            {!narrow && <SyncStatus />}
+            <span className="ml-auto px-1 text-xs text-muted-foreground tabular-nums">v{__APP_VERSION__}</span>
+          </div>
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-col gap-5">
-        <header className="flex min-h-12 items-center gap-2.5">
-          <Button
-            variant="outline"
-            size="icon"
-            className="hidden text-fg-2 max-[960px]:inline-flex"
-            onClick={() => setMenu(true)}
-            aria-label="Open menu"
-            aria-expanded={menu}
-            aria-controls="sidebar"
-          >
-            <Icon name="menu" />
-          </Button>
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground max-[960px]:hidden">
-            {inReview ? (
-              <>
-                <Link to="/games">Games</Link>
-                <Icon name="chevron" size="sm" />
-                <b className={CRUMB_NOW}>Review</b>
-              </>
-            ) : inPuzzles && loc.pathname !== '/puzzles' ? (
-              <>
-                <Link to="/puzzles">Puzzles</Link>
-                <Icon name="chevron" size="sm" />
-                <b className={CRUMB_NOW}>{title}</b>
-              </>
+      <div className="flex min-w-0 flex-col gap-4">
+        {narrow && (
+          <header className="flex h-10 items-center gap-2">
+            <Button
+              variant="outline"
+              size="icon"
+              className="text-fg-2"
+              onClick={() => setMenu(true)}
+              aria-label="Open menu"
+              aria-expanded={menu}
+              aria-controls="sidebar"
+            >
+              <Icon name="menu" />
+            </Button>
+            {searching ? (
+              <Search onClose={() => setSearching(false)} />
             ) : (
-              <b className={CRUMB_NOW}>{known ? title : 'Not found'}</b>
+              <>
+                {/* the page's own h1 is for screen readers at this width */}
+                <span className="min-w-0 flex-1 truncate px-1 text-xl font-bold tracking-tight" aria-hidden="true">
+                  {!known ? 'Not found' : inPuzzles ? 'Puzzles' : title}
+                </span>
+                <BulkReviewStatus compact />
+                <SyncStatus />
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="text-fg-2"
+                  onClick={() => setSearching(true)}
+                  aria-label="Search"
+                >
+                  <Icon name="search" />
+                </Button>
+              </>
             )}
-          </div>
-          <Search />
-          <BulkReviewStatus />
-          <SyncStatus />
-          <Button
-            variant="outline"
-            size="icon"
-            className="text-fg-2"
-            onClick={() => setThemePref(theme === 'dark' ? 'light' : 'dark')}
-            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            title="Toggle theme"
-          >
-            <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
-          </Button>
-          <Button asChild className="h-10 rounded-xl max-[960px]:hidden!">
-            <Link to="/import">
-              <Icon name="import" />
-              Import games
-            </Link>
-          </Button>
-        </header>
+          </header>
+        )}
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/games" element={<Games />} />

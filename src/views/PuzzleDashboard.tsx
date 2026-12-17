@@ -1,6 +1,5 @@
-import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
-import { Chip } from '@/components/ui/chip';
 import { Tile } from '@/components/ui/tile';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -24,7 +23,7 @@ const PERIODS = [
   { k: 7, label: 'Week' },
   { k: 30, label: 'Month' },
   { k: 90, label: '3 months' },
-  { k: 0, label: 'All' },
+  { k: 0, label: 'All time' },
 ];
 /** Tags that describe length/goal/origin rather than a skill. */
 const NOT_SKILLS = new Set([
@@ -110,16 +109,25 @@ export default function PuzzleDashboard() {
 
   return (
     <>
-      <PageHeader title="Puzzle dashboard" sub="How your tactics are going, and which themes to work on">
-        <ButtonGroup aria-label="Period">
-          {PERIODS.map((p) => (
-            <ButtonGroupItem key={p.k} active={days === p.k} onClick={() => setDays(p.k)}>
-              {p.label}
-            </ButtonGroupItem>
-          ))}
-        </ButtonGroup>
+      <PageHeader
+        title="Puzzles"
+        end={
+          <Select value={String(days)} onValueChange={(v) => setDays(Number(v))}>
+            <SelectTrigger aria-label="Period">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PERIODS.map((p) => (
+                <SelectItem key={p.k} value={String(p.k)}>
+                  {p.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        }
+      >
+        <PuzzleNav />
       </PageHeader>
-      <PuzzleNav />
       <div className="grid grid-cols-4 gap-5 max-[844px]:grid-cols-2 min-[961px]:max-[1124px]:grid-cols-2 max-sm:gap-3">
         <Card className="flex items-center gap-3.5 max-sm:gap-2.5">
           <Tile size="xl" tone="soft" className="max-sm:size-9.5">
@@ -234,16 +242,28 @@ export function PuzzleHistory() {
   const rows = (attempts ?? []).filter((a) => filter === 'all' || (filter === 'solved') === (a.solved && !a.hinted));
   return (
     <>
-      <PageHeader title="Puzzle history" sub="Every puzzle you have played. Open one to try it again." />
-      <PuzzleNav />
-      <div className="flex flex-wrap items-center gap-2">
-        {(['all', 'solved', 'failed'] as const).map((f) => (
-          <Chip key={f} on={filter === f} onClick={() => setFilter(f)}>
-            {f === 'all' ? 'All' : f === 'solved' ? 'Solved' : 'Failed'}
-          </Chip>
-        ))}
-        <span className="ml-auto text-xs text-muted-foreground">{rows.length.toLocaleString()} puzzles</span>
-      </div>
+      <PageHeader
+        title="Puzzles"
+        end={
+          <>
+            <span className="text-xs text-muted-foreground min-[961px]:max-[1360px]:hidden">
+              {rows.length.toLocaleString()} puzzles
+            </span>
+            <Select value={filter} onValueChange={(v) => setFilter(v as typeof filter)}>
+              <SelectTrigger aria-label="Result">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All results</SelectItem>
+                <SelectItem value="solved">Solved</SelectItem>
+                <SelectItem value="failed">Failed</SelectItem>
+              </SelectContent>
+            </Select>
+          </>
+        }
+      >
+        <PuzzleNav />
+      </PageHeader>
       {attempts && !rows.length && (
         <Card className="p-0 max-sm:p-0">
           <EmptyState

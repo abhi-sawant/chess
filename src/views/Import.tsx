@@ -83,14 +83,13 @@ function ChesscomSync({ onSummary }: { onSummary: (s: ImportSummary | null) => v
 
   const busy = !!progress;
   return (
-    <Card>
+    <Card className="flex flex-col">
       <h2>Sync from Chess.com</h2>
       <p className="mb-3 text-sm text-muted-foreground">
-        Downloads all your public Chess.com games and your current ratings. This sends only your username to
-        api.chess.com; the games are stored in this browser like any other import. Later syncs fetch only months that
-        can have new games.
+        Downloads your public games and current ratings. Only your username is sent, to api.chess.com. Later syncs fetch
+        only months that can have new games.
       </p>
-      <div className="flex flex-wrap items-center gap-2.5">
+      <div className="mt-auto flex flex-wrap items-center gap-2.5">
         <Input
           placeholder="Chess.com username"
           value={name}
@@ -213,10 +212,8 @@ function LichessSync({ onSummary }: { onSummary: (s: ImportSummary | null) => vo
     <Card>
       <h2>Sync from Lichess</h2>
       <p className="mb-3 text-sm text-muted-foreground">
-        Downloads your public Lichess games. Lichess only allows this with a personal API token (no scopes needed), so
-        this sends your username and token to lichess.org (the token is also what the opening explorer uses, if you turn
-        that on in Settings); the games are stored in this browser like any other import. Later syncs fetch only newer
-        games.
+        Downloads your public games. Lichess needs a personal API token for this. Only your username and the token are
+        sent, to lichess.org. Later syncs fetch only newer games.
       </p>
       <div className="mb-2.5 flex flex-wrap items-center gap-2.5">
         <Input
@@ -234,7 +231,7 @@ function LichessSync({ onSummary }: { onSummary: (s: ImportSummary | null) => vo
           <a href="https://lichess.org/account/oauth/token/create" target="_blank" rel="noreferrer">
             Create a token
           </a>{' '}
-          with no boxes ticked. Stored only in this browser.
+          with no boxes ticked. Stored only in this browser; the opening explorer uses it too.
         </span>
       </div>
       <div className="flex flex-wrap items-center gap-2.5">
@@ -368,78 +365,84 @@ export default function ImportView() {
 
   return (
     <>
-      <PageHeader title="Import games" sub="Games are read and stored in this browser. Nothing is uploaded." />
-      <ChesscomSync
-        onSummary={(s) => {
-          setSummary(s);
-          setShowRows(false);
-        }}
-      />
-      <LichessSync
-        onSummary={(s) => {
-          setSummary(s);
-          setShowRows(false);
-        }}
-      />
-      <Card>
-        <p className="mb-3.5 text-sm text-muted-foreground">
-          One box takes all three formats and works out which it is: a single game or several games as PGN (any site),
-          one month from the Chess.com API (<code>{'{"games":[…]}'}</code>), or an object of months like your{' '}
-          <code>games-data.json</code>. Games already in your library are skipped.
-        </p>
-        <div
-          className={cn(
-            'rounded-2xl border-[1.5px] border-dashed bg-muted px-6 py-8 text-center text-muted-foreground transition-[border-color,background-color] duration-150',
-            over
-              ? 'border-primary bg-accent text-foreground'
-              : 'border-[color-mix(in_srgb,var(--muted)_45%,var(--line))]',
-          )}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setOver(true);
+      <PageHeader title="Import games" note="Games are read and stored in this browser. Nothing is uploaded." />
+      <div className="grid gap-4 md:grid-cols-2">
+        <ChesscomSync
+          onSummary={(s) => {
+            setSummary(s);
+            setShowRows(false);
           }}
-          onDragLeave={() => setOver(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setOver(false);
-            void readFiles(e.dataTransfer.files);
-          }}
-        >
-          <Tile size="lg" tone="soft" className="mx-auto mb-2.5">
-            <Icon name="file" />
-          </Tile>
-          <b className="mb-0.5 block text-foreground">Drop .pgn or .json files here</b>
-          or{' '}
-          <Button variant="link" onClick={() => fileRef.current?.click()}>
-            choose files
-          </Button>{' '}
-          from your computer
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".pgn,.json,.txt"
-            multiple
-            hidden
-            onChange={(e) => e.target.files && void readFiles(e.target.files)}
-          />
-        </div>
-        <p className="mt-4 mb-1.5 text-sm text-muted-foreground">
-          Or paste text{text && ` (${(text.length / 1024).toFixed(0)} KB from ${source})`}
-        </p>
-        <Textarea
-          className="min-h-35 resize-y font-mono text-xs"
-          value={
-            text.length > 200_000
-              ? `${text.slice(0, 2000)}\n…(${(text.length / 1024).toFixed(0)} KB loaded, preview truncated)`
-              : text
-          }
-          readOnly={text.length > 200_000}
-          onChange={(e) => {
-            setText(e.target.value);
-            setSource('Pasted text');
-          }}
-          placeholder="Paste a PGN, a Chess.com month JSON, or the full multi-month JSON"
         />
+        <LichessSync
+          onSummary={(s) => {
+            setSummary(s);
+            setShowRows(false);
+          }}
+        />
+      </div>
+      <Card>
+        <h2>Import a file or text</h2>
+        <p className="mb-3.5 text-sm text-muted-foreground">
+          PGN from any site (one game or many), a Chess.com month (<code>{'{"games":[…]}'}</code>) or a full Chess.com
+          export. Games already in your library are skipped.
+        </p>
+        <div className="grid gap-4 md:grid-cols-2">
+          <div
+            className={cn(
+              'content-center rounded-2xl border-[1.5px] border-dashed bg-muted px-6 py-8 text-center text-muted-foreground transition-[border-color,background-color] duration-150',
+              over
+                ? 'border-primary bg-accent text-foreground'
+                : 'border-[color-mix(in_srgb,var(--muted)_45%,var(--line))]',
+            )}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setOver(true);
+            }}
+            onDragLeave={() => setOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setOver(false);
+              void readFiles(e.dataTransfer.files);
+            }}
+          >
+            <Tile size="lg" tone="soft" className="mx-auto mb-2.5">
+              <Icon name="file" />
+            </Tile>
+            <b className="mb-0.5 block text-foreground">Drop .pgn or .json files here</b>
+            or{' '}
+            <Button variant="link" onClick={() => fileRef.current?.click()}>
+              choose files
+            </Button>{' '}
+            from your computer
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".pgn,.json,.txt"
+              multiple
+              hidden
+              onChange={(e) => e.target.files && void readFiles(e.target.files)}
+            />
+          </div>
+          <div className="flex flex-col">
+            <p className="mb-1.5 text-sm text-muted-foreground">
+              Or paste text{text && ` (${(text.length / 1024).toFixed(0)} KB from ${source})`}
+            </p>
+            <Textarea
+              className="min-h-35 flex-1 resize-y font-mono text-xs"
+              value={
+                text.length > 200_000
+                  ? `${text.slice(0, 2000)}\n…(${(text.length / 1024).toFixed(0)} KB loaded, preview truncated)`
+                  : text
+              }
+              readOnly={text.length > 200_000}
+              onChange={(e) => {
+                setText(e.target.value);
+                setSource('Pasted text');
+              }}
+              placeholder="Paste a PGN, a Chess.com month JSON, or the full multi-month JSON"
+            />
+          </div>
+        </div>
         <div className="mt-3 flex flex-wrap items-center gap-2.5">
           <Button disabled={busy || !text.trim()} onClick={run}>
             <Icon name="import" />

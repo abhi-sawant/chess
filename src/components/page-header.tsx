@@ -1,26 +1,32 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
-/** Top of a page: the h1 with a muted line under it, and the page's actions pushed to the right. */
+/**
+ * The one row at the top of a page: the h1, then the page's own controls, a short muted note, and actions on the right.
+ * It wraps when it runs out of room. Below 960px the top bar shows the title, so the h1 is there for screen readers only.
+ */
 export function PageHeader({
   title,
-  sub,
+  note,
+  end,
   children,
   className,
 }: {
   title: ReactNode;
-  sub?: ReactNode;
-  /** Actions: buttons, filters. */
+  /** A few words worth knowing on this page, not a description of it. */
+  note?: ReactNode;
+  /** Pushed to the right: the page's action, a count. */
+  end?: ReactNode;
+  /** Filters and other controls, right after the title. */
   children?: ReactNode;
   className?: string;
 }) {
   return (
-    <div className={cn('flex flex-wrap items-end gap-4', className)}>
-      <div>
-        <h1>{title}</h1>
-        {sub && <p className="mt-0.75 text-muted-foreground">{sub}</p>}
-      </div>
-      {children && <div className="ml-auto flex flex-wrap items-center gap-2">{children}</div>}
+    <div className={cn('flex shrink-0 flex-wrap items-center gap-2 min-[961px]:min-h-10', className)}>
+      <h1 className="mr-2 whitespace-nowrap max-[960px]:sr-only">{title}</h1>
+      {children}
+      {note && <p className="text-xs text-muted-foreground">{note}</p>}
+      {end && <div className="ml-auto flex items-center gap-2">{end}</div>}
     </div>
   );
 }

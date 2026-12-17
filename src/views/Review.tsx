@@ -741,7 +741,9 @@ export default function Review() {
 
   return (
     <>
-      <div className="grid gap-x-5 gap-y-3 review-wide:grid-cols-[minmax(0,clamp(420px,calc(100dvh-176px),940px))_minmax(320px,1fr)] review-wide:grid-rows-[auto_minmax(0,1fr)] flex-1">
+      {/* --chrome is everything in the board's column except the board, so the page never scrolls: the page padding, player
+          bars and controls, plus the top bar while there is one (960px and below). */}
+      <div className="grid flex-1 gap-x-5 gap-y-3 [--chrome:176px] [--panel-min:320px] min-[961px]:[--chrome:108px] min-[1280px]:[--panel-min:370px] review-wide:grid-cols-[minmax(0,clamp(420px,calc(100dvh-var(--chrome)),940px))_minmax(var(--panel-min),1fr)] review-wide:grid-rows-[auto_minmax(0,1fr)]">
         <header className="flex min-w-0 items-center gap-3 review-wide:col-start-2">
           {atMoves ? (
             <Button
@@ -802,11 +804,10 @@ export default function Review() {
           )}
         </header>
 
-        {/* 176px in the sizes here and above is everything in this column except the board, so the page never scrolls. */}
         <Card
           className={cn(
             '@container px-3 py-2 max-sm:px-2.5 max-sm:py-2',
-            'review-stacked:mx-auto review-stacked:w-full review-stacked:max-w-[max(340px,calc(100dvh-176px))]',
+            'review-stacked:mx-auto review-stacked:w-full review-stacked:max-w-[max(340px,calc(100dvh-var(--chrome)))]',
             'review-wide:col-start-1 review-wide:row-span-2 review-wide:row-start-1 review-wide:self-start',
             !atMoves && 'review-stacked:hidden',
           )}

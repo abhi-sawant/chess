@@ -6,11 +6,11 @@ Approved reference mock: `.impeccable/mocks/v2/board.tpl.html` (light and dark b
 
 ## Shell
 All of it is Tailwind utilities in `src/App.tsx` and `src/ui/Search.tsx`.
-- **Floating sidebar** (236 px): a sticky card with a gap around it. It holds the brand (3×3 checker logo), the main nav (Overview, Games, Openings, To review), the **Train** and **Data** groups, and a green **Private by design** card at the bottom that links to the backup section.
+- **Floating sidebar** (236 px): a sticky card with a gap around it. It holds the brand (3×3 checker logo), global search (`Ctrl K`, matches opponents and openings), the main nav (Overview, Games, Openings, To review), the **Train** and **Data** groups, and at the bottom the bulk-review status, a small green **Private by design** card that links to the backup section, and a row with the theme toggle, sync status and version.
   - Nav items have a `Tile`. The active item's tile fills with the accent colour. Counts are muted; the unreviewed-loss count is a red pill.
   - At ≤960 px the sidebar becomes an off-canvas drawer: the menu button (`aria-expanded`) opens it, and the scrim, Escape or a route change closes it.
-- **Top bar**: breadcrumb, global search (`Ctrl K`, matches opponents and openings), theme toggle, and the primary **Import games** button.
-- **Page head**: `PageHeader`, an h1 plus a muted sub line, with actions on the right.
+- **No top bar on desktop.** Content starts at the first row of the page. At ≤960 px a slim bar holds the menu button, page title, status indicators and a search button.
+- **Page head**: `PageHeader`, one row per page: the h1, then the page's filters or tabs, then a count or action on the right. The page name appears once. No sentence that only describes the page.
 
 ## Colour
 Tokens live in `src/styles.css`. Light values are on `:root` and dark values on `:root[data-theme='dark']`.
@@ -46,7 +46,7 @@ and `src/index.css` maps them to shadcn token names (`bg-card`, `text-muted-fore
 Type sizes follow Tailwind (`text-xs` 12, `text-sm` 14, `text-base` 16, `text-lg` 18, ...): body and explanatory text
 is `text-sm`, short meta lines are `text-xs`. See CLAUDE.md "Styling" for the layer order and conventions.
 - **Cards:** `Card` has a 16 px radius, a soft shadow and a 1 px line border. `<Card flush>` is for cards whose table runs edge to edge; give it a `CardHeader` (title, subtitle and an action link). Never nest one card inside another; use a `bg-accent` tinted block instead. Page tops use `PageHeader`, empty states `EmptyState`.
-- **Filters:** `.chips` are pill buttons and pill-shaped `select.chip`s (still legacy CSS). `.on` marks the active one. `.count` on the right says how many games are in view.
+- **Filters:** `Chip` pills or `Select`s in the `PageHeader` row. Use a `Select` when the choices would push the row onto a second line. The count sits at the right end.
 - **Segmented control:** `ButtonGroup` + `ButtonGroupItem`. Use it for two to four mutually exclusive choices. `Tabs` for panel switching.
 - **Tables:**
   - Plain `table` markup styled by `styles.css`; the phone card layout (`table.cards`, `c-*` cells) is a custom pattern.

@@ -416,7 +416,6 @@ tr.sel td {
   border-radius: 999px;
   box-shadow: var(--shadow-pop);
 }
-/* topbar bulk review progress */
 .eco {
   display: inline-grid;
   place-items: center;
@@ -933,10 +932,10 @@ a.ev:hover b {
 /* Desktop: the side column is as tall as the board column (size containment keeps its content from growing the row),
    and the move list takes whatever height is left, scrolling inside its card. */
 @media (min-width: 761px) {
-  /* board column narrows on short screens so board, controls and graph fit in one viewport (~435px of header, player bars, controls and graph) */
+  /* the board takes the window's height: 140px is the header row, page padding, card padding and the stepping buttons */
   .review {
     align-items: stretch;
-    grid-template-columns: minmax(0, clamp(400px, calc(100dvh - 435px), 600px)) minmax(300px, 1fr);
+    grid-template-columns: minmax(0, clamp(400px, calc(100dvh - 140px), 860px)) minmax(320px, 1fr);
   }
   .sidecol {
     display: flex;

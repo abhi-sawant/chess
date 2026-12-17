@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Input } from '@/components/ui/input';
-import { Card, CardHeader } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { PageHeader } from '@/components/page-header';
 import type { PuzzleMeta } from '../puzzles/codec';
 import { useAttempts } from '../puzzles/store';
@@ -74,15 +74,13 @@ export default function PuzzleThemes() {
 
   return (
     <>
-      <PageHeader
-        title="Puzzle themes"
-        sub="Train one tactic, mate pattern or phase at a time. Your solve rate shows on themes you have played."
-      />
-      <PuzzleNav />
+      <PageHeader title="Puzzles">
+        <PuzzleNav />
+      </PageHeader>
       {meta === null && <NotInstalled />}
       <Card>
         <h2>Recommended</h2>
-        <div className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2.5">
+        <div className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-2.5">
           <Tile
             to="/puzzles/train/mix"
             name="Healthy mix"
@@ -104,7 +102,7 @@ export default function PuzzleThemes() {
         groupsFor(meta.themes).map((g) => (
           <Card key={g.name}>
             <h2>{g.name}</h2>
-            <div className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2.5">
+            <div className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-2.5">
               {g.themes.map((t) => (
                 <Tile
                   key={t.key}
@@ -137,23 +135,28 @@ export function PuzzleOpenings() {
   const shown = q ? list.filter((x) => openingName(x.k).toLowerCase().includes(q.toLowerCase())) : list;
   return (
     <>
-      <PageHeader title="Puzzles by opening" sub="Tactics that come out of a particular opening." />
-      <PuzzleNav />
-      {meta === null ? (
-        <NotInstalled />
-      ) : (
-        <Card>
-          <CardHeader>
-            <h2>{list.length} openings</h2>
+      <PageHeader
+        title="Puzzles"
+        end={
+          meta !== null && (
             <Input
               type="search"
               placeholder="Filter openings"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              className="w-60"
+              className="w-40 max-sm:w-[calc(100vw-1.5rem)] min-[961px]:max-[1360px]:w-34"
               aria-label="Filter openings"
             />
-          </CardHeader>
+          )
+        }
+      >
+        <PuzzleNav />
+      </PageHeader>
+      {meta === null ? (
+        <NotInstalled />
+      ) : (
+        <Card>
+          <h2>{list.length} openings</h2>
           <div className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2.5">
             {shown.map((x) => (
               <Tile key={x.k} to={`/puzzles/train/opening:${x.k}`} name={openingName(x.k)} count={x.n} />

@@ -1,4 +1,3 @@
-import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -38,10 +37,10 @@ export default function Games() {
   const [tc, setTc] = useState<TimeClass | 'all'>('all');
   const [result, setResult] = useState<'all' | 'win' | 'loss' | 'draw'>('all');
   const [platform, setPlatform] = useState<Platform | 'all'>('all');
-  // phones fold the three filter selects behind one button; wider screens always show them
+  // phones fold the filter selects behind one button; wider screens always show them
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const activeFilters = [tc, result, platform].filter((v) => v !== 'all').length;
   const rv = (params.get('review') as ReviewFilter | null) ?? 'all';
+  const activeFilters = [rv, tc, result, platform].filter((v) => v !== 'all').length;
   const [pageSize, setPageSize] = usePageSize();
   const [pageRaw, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -127,8 +126,14 @@ export default function Games() {
     [pageReviewed, waiting, bulk.active],
   );
 
+  const title = rv === 'todo' ? 'To review' : 'Games';
   if (library === undefined || total === undefined || rows === undefined)
-    return <p className="text-sm text-muted-foreground">Loading…</p>;
+    return (
+      <>
+        <PageHeader title={title} />
+        <p className="text-sm text-muted-foreground">Loading…</p>
+      </>
+    );
   if (library === 0) {
     return (
       <Card role="region" className="p-0 max-sm:p-0">
@@ -150,134 +155,138 @@ export default function Games() {
     );
   }
 
+  const statusSelect = (
+    <Select value={rv} onValueChange={(v) => setRv(v as ReviewFilter)}>
+      <SelectTrigger aria-label="Review status">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="all">Any status</SelectItem>
+        <SelectItem value="todo">To review</SelectItem>
+        <SelectItem value="reviewed">Reviewed</SelectItem>
+        <SelectItem value="unreviewed">Not reviewed</SelectItem>
+      </SelectContent>
+    </Select>
+  );
+
   return (
-    <div className="flex flex-col gap-5 sm:h-[calc(100vh-6.875rem)] min-[960px]:h-[calc(100vh-6.25rem)]">
+    // the list fills the window: 2rem is the page padding, and small screens also have the top bar
+    <div className="flex flex-col gap-4 sm:h-[calc(100vh-6.125rem)] lg:h-[calc(100vh-2rem)] min-[961px]:h-[calc(100vh-2rem)]">
       <PageHeader
-        // phones: the actions join the header row, so "Review all" sits beside the title and the tabs take a full row
-        className="max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-4 max-sm:[&>div:first-child]:flex-1 max-sm:[&>div:last-child]:contents"
-        title={rv === 'todo' ? 'To review' : 'Games'}
-        sub={
-          rv === 'todo' ? (
-            `Losses from the last ${QUEUE_DAYS} days that have no engine review yet`
-          ) : (
-            <span className="max-sm:hidden">Every game in your library, newest first</span>
+        title={title}
+        note={rv === 'todo' && `Losses from the last ${QUEUE_DAYS} days with no engine review yet`}
+        end={
+          count > 0 && (
+            <Button
+              variant="outline"
+              className="max-sm:px-3"
+              onClick={() => void reviewMatching()}
+              aria-label={`Review ${count === library ? 'all' : 'these'} ${count.toLocaleString()} games`}
+            >
+              <Icon name="cpu" />
+              <span className={rv === 'todo' ? undefined : 'max-sm:hidden'}>
+                Review {count === library ? 'all' : 'these'} {count.toLocaleString()}
+              </span>
+            </Button>
           )
         }
       >
-        {count > 0 && (
-          <Button variant="outline" size="sm" onClick={() => void reviewMatching()}>
-            <Icon name="cpu" />
-            Review {count === library ? 'all' : 'these'}
-            <span className="max-sm:hidden">{count.toLocaleString()}</span>
-          </Button>
+        {rv === 'todo' ? (
+          statusSelect
+        ) : (
+          <>
+            <Input
+              placeholder="Search opponent or opening"
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setPage(1);
+              }}
+              aria-label="Search opponent or opening"
+              className="min-w-30 flex-1 sm:max-w-55"
+            />
+            <Button
+              variant="outline"
+              className="sm:hidden aria-expanded:bg-accent aria-expanded:text-primary"
+              aria-expanded={filtersOpen}
+              aria-controls="games-filters"
+              onClick={() => setFiltersOpen((o) => !o)}
+            >
+              <Icon name="sliders" />
+              Filters
+              {activeFilters > 0 && (
+                <span className="grid size-5 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground tabular-nums">
+                  {activeFilters}
+                </span>
+              )}
+            </Button>
+            <div
+              id="games-filters"
+              className={cn(
+                // phones: the open filters take a row of their own, under the search
+                'max-sm:order-last max-sm:w-full max-sm:grid-cols-2 max-sm:gap-2 sm:contents max-sm:[&>button]:w-full',
+                filtersOpen ? 'max-sm:grid' : 'max-sm:hidden',
+              )}
+            >
+              {statusSelect}
+              <Select
+                value={tc}
+                onValueChange={(v) => {
+                  setTc(v as TimeClass | 'all');
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger aria-label="Time control">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {CLASSES.map((c) => (
+                    <SelectItem key={c} value={c}>
+                      {c === 'all' ? 'All time controls' : c[0].toUpperCase() + c.slice(1)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select
+                value={result}
+                onValueChange={(v) => {
+                  setResult(v as typeof result);
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger aria-label="Result">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All results</SelectItem>
+                  <SelectItem value="win">Wins</SelectItem>
+                  <SelectItem value="loss">Losses</SelectItem>
+                  <SelectItem value="draw">Draws</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select
+                value={platform}
+                onValueChange={(v) => {
+                  setPlatform(v as Platform | 'all');
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger aria-label="Platform">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All platforms</SelectItem>
+                  {(Object.keys(PLATFORM_LABEL) as Platform[]).map((p) => (
+                    <SelectItem key={p} value={p}>
+                      {PLATFORM_LABEL[p]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </>
         )}
-        <ButtonGroup aria-label="Review status" className="max-sm:w-full max-sm:[&>*]:flex-auto">
-          {(
-            [
-              ['all', 'All'],
-              ['todo', 'To review'],
-              ['reviewed', 'Reviewed'],
-              ['unreviewed', 'Not reviewed'],
-            ] as const
-          ).map(([k, l]) => (
-            <ButtonGroupItem key={k} active={rv === k} onClick={() => setRv(k)}>
-              {l}
-            </ButtonGroupItem>
-          ))}
-        </ButtonGroup>
       </PageHeader>
-      {rv !== 'todo' && (
-        <div className="flex flex-wrap items-center gap-2">
-          <Input
-            placeholder="Search opponent or opening"
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-              setPage(1);
-            }}
-            aria-label="Search opponent or opening"
-            className="max-sm:min-w-0 max-sm:flex-1"
-          />
-          <Button
-            variant="outline"
-            className="sm:hidden aria-expanded:bg-accent aria-expanded:text-primary"
-            aria-expanded={filtersOpen}
-            aria-controls="games-filters"
-            onClick={() => setFiltersOpen((o) => !o)}
-          >
-            <Icon name="sliders" />
-            Filters
-            {activeFilters > 0 && (
-              <span className="grid size-5 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground tabular-nums">
-                {activeFilters}
-              </span>
-            )}
-          </Button>
-          <div
-            id="games-filters"
-            className={cn(
-              'sm:contents max-sm:w-full max-sm:grid-cols-1 max-sm:gap-2 max-sm:[&>button]:w-full',
-              filtersOpen ? 'max-sm:grid' : 'max-sm:hidden',
-            )}
-          >
-            <Select
-              value={tc}
-              onValueChange={(v) => {
-                setTc(v as TimeClass | 'all');
-                setPage(1);
-              }}
-            >
-              <SelectTrigger aria-label="Time control">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {CLASSES.map((c) => (
-                  <SelectItem key={c} value={c}>
-                    {c === 'all' ? 'All time controls' : c[0].toUpperCase() + c.slice(1)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={result}
-              onValueChange={(v) => {
-                setResult(v as typeof result);
-                setPage(1);
-              }}
-            >
-              <SelectTrigger aria-label="Result">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All results</SelectItem>
-                <SelectItem value="win">Wins</SelectItem>
-                <SelectItem value="loss">Losses</SelectItem>
-                <SelectItem value="draw">Draws</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select
-              value={platform}
-              onValueChange={(v) => {
-                setPlatform(v as Platform | 'all');
-                setPage(1);
-              }}
-            >
-              <SelectTrigger aria-label="Platform">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All platforms</SelectItem>
-                {(Object.keys(PLATFORM_LABEL) as Platform[]).map((p) => (
-                  <SelectItem key={p} value={p}>
-                    {PLATFORM_LABEL[p]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <span className="ml-auto text-xs text-muted-foreground max-sm:hidden">{count.toLocaleString()} games</span>
-        </div>
-      )}
       <Card flush className="sm:flex sm:min-h-0 sm:flex-col">
         {count === 0 ? (
           <EmptyState title={rv === 'todo' ? 'All caught up' : 'No games match'}>
