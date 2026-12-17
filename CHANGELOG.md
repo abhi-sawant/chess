@@ -7,15 +7,27 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
 
+## 2.4.0 — 2026-12-17
+
+Best-move arrows now follow you into your own variations, and every engine arrow uses the same colours.
+
 ### Added
 
-- The best-move arrow now shows while you explore your own variations in a review, without opening the Engine panel.
-  **Space** plays it.
+- The best-move arrow shows while you explore your own variations in a review, even with the Engine panel off. Press
+  **Space** to play it. The **Best-move arrows** option turns it off.
+- Settings explains what the arrow colours mean.
 
 ### Changed
 
-- Engine arrows use one colour code everywhere: green is the best move, blue is the only good move, grey is a close
-  alternative (thinner means worse) and red is a threat. Moves that are clearly worse no longer get an arrow.
+- Engine arrows use one colour code in reviews and puzzles: green is the best move, blue is the only good move, grey is
+  a close alternative (thinner means worse) and red is a threat.
+- The Engine panel no longer draws arrows for moves that are clearly worse than the best one.
+- When the live engine is on, the arrow for the move you missed in the game is fainter, so the move to play now stands
+  out.
+
+### Backend
+
+No API changes in this release. Self-hosters only need to deploy the new web build.
 
 ## 2.3.0 — 2026-12-17
 
