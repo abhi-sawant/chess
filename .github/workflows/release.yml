@@ -1,11 +1,11 @@
 name: Release
 
-# Publishes a GitHub Release whenever a push to master carries a version that has no tag yet.
-# The release skill (.claude/skills/release) bumps "version" in package.json (and package-lock.json) and writes the
-# CHANGELOG section. This workflow builds the web zip and (only when backend/ changed since the previous release)
+# Publishes a GitHub Release when a push to master changes the VERSION file (and that version has no tag yet).
+# The release skill (.claude/skills/release) writes VERSION, bumps "version" in package.json (and package-lock.json)
+# and writes the CHANGELOG section. This workflow builds the web zip and (only when backend/ changed since the previous release)
 # the backend zip, then creates the release from them. Deploying is deploy.yml's job, not this one's.
 #
-# - Version: "version" in package.json (package-lock.json must match). There is one version for app and API.
+# - Version: the VERSION file (package.json and package-lock.json must match). There is one version for app and API.
 # - Tag: `vX.Y.Z`, created by `gh release create` on the pushed commit, so no manual tagging.
 # - Notes: the `## X.Y.Z — date` section of CHANGELOG.md, plus a downloads table and checksums.
 # - Idempotent: if the tag already exists the run does nothing, so re-runs, unrelated pushes and several pushes in
@@ -15,8 +15,7 @@ on:
   push:
     branches: [master]
     paths:
-      - 'package.json'
-      - 'CHANGELOG.md'
+      - 'VERSION'
   workflow_dispatch:
 
 concurrency:
@@ -45,16 +44,18 @@ jobs:
       - id: version
         name: Read version
         run: |
-          version="$(jq -r .version package.json)"
+          version="$(tr -d '[:space:]' < VERSION)"
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error file=package.json::version '$version' is not X.Y.Z"
+            echo "::error file=VERSION::version '$version' is not X.Y.Z"
             exit 1
           fi
-          lock="$(jq -r .version package-lock.json)"
-          if [[ "$lock" != "$version" ]]; then
-            echo "::error file=package-lock.json::version $lock does not match package.json $version (use npm version X.Y.Z --no-git-tag-version)"
-            exit 1
-          fi
+          for f in package.json package-lock.json; do
+            other="$(jq -r .version "$f")"
+            if [[ "$other" != "$version" ]]; then
+              echo "::error file=$f::version $other does not match VERSION $version (use npm version X.Y.Z --no-git-tag-version)"
+              exit 1
+            fi
+          done
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - id: release

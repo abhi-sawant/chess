@@ -7,7 +7,8 @@ argument-hint: <version, e.g. 0.2.0>
 
 Prepare the release `$ARGUMENTS` of Chess Stats. Work from the repo root (`C:\Code\Chess Stats`). The web app is the
 Vite project at the root (npm), the PHP sync API is in `backend/`. There is one version for both: `"version"` in
-`package.json` (and `package-lock.json`, kept in step by `npm version`). There is no `VERSION` file. Tags are
+`package.json` (and `package-lock.json`, kept in step by `npm version`), mirrored in the `VERSION` file at the root,
+which is what triggers the Release workflow. Tags are
 `vX.Y.Z`. This is a Windows machine: run the shell steps below with the Bash tool (Git Bash). It has `unzip` and
 `sha256sum` but no `zip`, so zips are made with Windows' own `tar.exe` (bsdtar), called by its full path because
 Git Bash's `tar` is GNU tar, which cannot write zips.
@@ -41,7 +42,8 @@ Also note anything self-hosters must do: new `config.php` keys (compare `config.
 ## 2. Bump and document
 
 - `npm version X.Y.Z --no-git-tag-version` (add `--allow-same-version` if it already equals). This sets
-  `package.json` and `package-lock.json`; check both changed and nothing else did.
+  `package.json` and `package-lock.json`, then write the same `X.Y.Z` plus a newline to `VERSION`; check all three
+  changed and nothing else did.
 - Add a `## X.Y.Z — <today's date, YYYY-MM-DD>` section at the top of `CHANGELOG.md`, above the previous release.
   Replace an `## Unreleased` section if one exists, folding its entries in (leave an empty `## Unreleased` heading
   above the new section). Use `### Added / Changed / Fixed` as needed, plus `### Backend` for API changes and

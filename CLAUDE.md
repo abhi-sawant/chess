@@ -293,15 +293,17 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
 - Icons are generated from `public/favicon.svg` (the 3x3 checker logo) and committed.
 
 **Releases and deployment: `.github/workflows/` + `.claude/skills/release/`.**
-- Version: `"version"` in `package.json` (and `package-lock.json`), one version for app and API. Tags are `vX.Y.Z`. `vite.config.ts` inlines it as `__APP_VERSION__` (declared in `src/env.d.ts`), shown in the sidebar privacy card.
+- Version: the `VERSION` file at the root (`X.Y.Z` plus a newline) must equal `"version"` in `package.json` and
+  `package-lock.json`; one version for app and API. Tags are `vX.Y.Z`. `vite.config.ts` inlines it as `__APP_VERSION__` (declared in `src/env.d.ts`), shown in the sidebar privacy card.
   `CHANGELOG.md` has a `## X.Y.Z — YYYY-MM-DD` section per release; keep that heading shape, the workflow parses it.
-- `/release X.Y.Z` (the skill) bumps with `npm version --no-git-tag-version`, writes the CHANGELOG section, runs
+- `/release X.Y.Z` (the skill) bumps with `npm version --no-git-tag-version` (and writes `VERSION`), writes the CHANGELOG section, runs
   tests, PHP lint and (if the local API is up) the smoke test, and builds a gitignored `releases/vX.Y.Z/` dry run. It
   never commits, tags or pushes. Its backend zip is built from `git ls-files`, so the local `config.php` and
   `mail.log` can never be included.
-- `release.yml`: on a push to `master` whose version has no tag and has a CHANGELOG section, builds the web zip and
-  (if `backend/` changed since the last tag) the backend zip, and creates the GitHub Release. Without a section it
-  only warns.
+- `release.yml`: runs only on a push to `master` that changes `VERSION`, not on every push. It fails if `VERSION`
+  differs from `package.json` / `package-lock.json`. If that version has no tag and has a CHANGELOG section, it builds
+  the web zip and (if `backend/` changed since the last tag) the backend zip, and creates the GitHub Release. Without a
+  section it only warns.
 - `deploy.yml`: on pushes to `master`, uploads `dist/` (web paths changed) and/or `backend/` (backend paths
   changed) to the cPanel host over FTPS (`SamKirkland/FTP-Deploy-Action`, secrets `FTP_SERVER`, `FTP_USERNAME`,
   `FTP_PASSWORD`, `FTP_WEB_DIR`, `FTP_API_DIR`). It never uploads or deletes `puzzles/**`, `config/config.php` or
