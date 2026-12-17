@@ -7,11 +7,28 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
 
+## 2.6.0 — 2026-12-17
+
+A new analysis board: play moves or set up any position, and see it evaluated as you go.
+
 ### Added
 - **Analysis board** (Train group in the sidebar): play moves for both sides and see each one evaluated and classified,
-  with the evaluation bar, the best-move arrow, variations and the better line under every error.
+  with the evaluation bar, the best-move arrow, variations and the better line under every error. Your moves stay in this
+  browser until you press **New**.
 - Analysis board: **Set up** a position by dragging pieces onto, around and off the board, or by pasting a FEN. The
   evaluation and best move follow every change, and you can play on from there.
+- Puzzles: **Previous puzzle** returns to the puzzles of this visit, each as you left it.
+- Puzzles: the stepping buttons, autoplay and keyboard shortcuts of the game review work under the puzzle board too.
+
+### Changed
+- Puzzles: a wrong move is taken back at once, so you can try again.
+- Puzzles: a puzzle solved on the board leads straight to the next one. This is now on by default; you can turn it off.
+- Puzzles: **View solution** keeps the position to solve on the board and shows the next move as an arrow, so you can step
+  through the line yourself.
+
+### Backend
+
+No API changes in this release. Self-hosters only need to deploy the new web build.
 
 ## 2.5.1 — 2026-12-17
 
