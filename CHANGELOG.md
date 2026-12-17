@@ -7,6 +7,10 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
 
+## 2.6.1 — 2026-12-17
+
+Made a few UI tweaks in the review sidebar and reordered the puzzles navigation
+
 ## 2.6.0 — 2026-12-17
 
 A new analysis board: play moves or set up any position, and see it evaluated as you go.

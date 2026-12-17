@@ -301,7 +301,8 @@ export default function App() {
           <Route path="/openings" element={<Openings />} />
           <Route path="/import" element={<ImportView />} />
           <Route path="/settings" element={<Settings />} />
-          <Route path="/puzzles" element={<Puzzles />} />
+          <Route path="/puzzles" element={<PuzzleDashboard />} />
+          <Route path="/puzzles/train" element={<Puzzles />} />
           <Route path="/puzzles/train/:angle" element={<PuzzleTrain />} />
           <Route path="/puzzles/p/:id" element={<PuzzleSingle />} />
           <Route path="/puzzles/daily" element={<PuzzleDaily />} />
@@ -310,7 +311,7 @@ export default function App() {
           <Route path="/puzzles/storm" element={<PuzzleRun kind="storm" />} />
           <Route path="/puzzles/streak" element={<PuzzleRun kind="streak" />} />
           <Route path="/puzzles/rush" element={<PuzzleRun kind="rush" />} />
-          <Route path="/puzzles/dashboard" element={<PuzzleDashboard />} />
+          {/* <Route path="/puzzles/dashboard" element={<PuzzleDashboard />} /> */}
           <Route path="/puzzles/history" element={<PuzzleHistory />} />
           <Route path="*" element={<NotFound />} />
         </Routes>

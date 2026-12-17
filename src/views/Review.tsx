@@ -707,7 +707,8 @@ export default function Review() {
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2.5">
               <h1 className="truncate text-lg leading-tight font-bold tracking-tight">
-                {game.white} vs {game.black}
+                {/* {game.white} vs {game.black} */}
+                vs {game.myColor === 'white' ? game.black : game.white}
               </h1>
               {game.myResult && !exploring && (
                 <Badge variant={game.myResult} className="shrink-0">
@@ -719,14 +720,14 @@ export default function Review() {
               {game.opening.eco && `${game.opening.eco} `}
               {game.opening.name}
             </p>
-            <p className="truncate text-xs text-muted-foreground">
+            {/* <p className="truncate text-xs text-muted-foreground">
               {game.result} · {game.timeControl} · {PLATFORM_LABEL[game.platform]} ·{' '}
               {new Date(game.playedAt).toLocaleDateString(undefined, {
                 day: 'numeric',
                 month: 'short',
                 year: 'numeric',
               })}
-            </p>
+            </p> */}
           </div>
           {exploring ? (
             <Button onClick={() => go(mainPly)} title="Leave the variation">

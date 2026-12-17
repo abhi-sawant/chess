@@ -27,7 +27,8 @@ export function NotInstalled() {
 }
 
 const LINKS: [string, string][] = [
-  ['/puzzles', 'Train'],
+  ['/puzzles', 'Dashboard'],
+  ['/puzzles/train', 'Train'],
   ['/puzzles/daily', 'Daily'],
   ['/puzzles/train/mine', 'My games'],
   ['/puzzles/themes', 'Themes'],
@@ -35,7 +36,6 @@ const LINKS: [string, string][] = [
   ['/puzzles/storm', 'Storm'],
   ['/puzzles/streak', 'Streak'],
   ['/puzzles/rush', 'Rush'],
-  ['/puzzles/dashboard', 'Dashboard'],
   ['/puzzles/history', 'History'],
 ];
 

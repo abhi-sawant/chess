@@ -101,7 +101,7 @@ export default function SummaryPanel({ review, names, elos, phases, currentPly, 
                 className="size-3 shrink-0 rounded-sm border border-draw"
                 style={{ background: c === 'w' ? '#f4f4f4' : '#2b2b2b' }}
               />
-              <span className="truncate">{names[c]}</span>
+              <span className="truncate">{names[c] === 'You' ? 'You' : 'Opponent'}</span>
             </span>
             <b className="text-3xl leading-tight font-bold tracking-tight tabular-nums">
               {(c === 'w' ? review.white : review.black).accuracy.toFixed(1)}
