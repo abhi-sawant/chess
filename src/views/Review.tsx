@@ -53,7 +53,7 @@ import RetryPanel, { type RetryState } from '../review/ui/RetryPanel';
 import SetupPanel from '../review/ui/SetupPanel';
 import ShortcutHelp from '../review/ui/ShortcutHelp';
 import Icon from '../ui/Icon';
-import { PLATFORM_LABEL } from '../ui/reviewQueue';
+// import { PLATFORM_LABEL } from '../ui/reviewQueue';
 import SummaryPanel from '../review/ui/SummaryPanel';
 import TablebasePanel from '../review/ui/TablebasePanel';
 import { soundForSan, useSounds } from '../review/ui/useSounds';
