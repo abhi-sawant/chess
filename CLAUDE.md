@@ -174,7 +174,15 @@ unmodified SVGs in `public/pieces/fresca/` with a `LICENSE.txt`, drawn as `<imag
 (`svg` is in `globPatterns`). The app must stay non-commercial while it ships them, and Settings credits the author. Square
 colours are chess.com's green (`SQ` in `Board.tsx`, mirrored in `index.css` `--color-board-*` and `styles.css` `.mini`).
 
-**Review: `src/review/`.** The flow lives in `views/Review.tsx`:
+**Review: `src/review/`.** `views/Review.tsx` is one route with two screens. The summary (`ui/SummaryPanel.tsx`, or
+`ui/SetupPanel.tsx` for an unreviewed game) comes first; `?view=moves` is the moves screen, and `?ply=N` opens it at a
+position. Stepping, playing a move or clicking a count on the summary opens the moves (`select` → `openMoves`). The moves
+screen is the board with `ui/BoardControls.tsx` under it (stepping, options, **Learn from your mistakes**, **Key
+moments**) and one panel beside it: `RetryPanel` or `MoveCard` (only while its button is on), the move list, then the
+tabs Evaluation, Move times, Explorer (with `TablebasePanel`) and Share. There is no engine panel: the live engine only
+draws arrows and feeds the eval bar (toggles in the board options, `L` / `X`). The layout is utilities with the
+`review-wide` / `review-stacked` variants from `index.css`; the board is sized by `100dvh` minus everything else in its
+column, so re-measure that constant when the header, player bars or controls change height. The flow:
 1. `analyzeGame` runs an engine eval for each position (MultiPV, with PVs capped at `MAX_PV`), split between a pool of
    engines. `GameWork` hands out runs of neighbouring positions (`chunkSize`: 10, smaller near the end), and each run
    starts with `ucinewgame`. Bulk review uses the same pieces.
@@ -204,9 +212,9 @@ Other review modules:
   review. The queue is taken in place (never copy a 50k-id array per game) and is saved to `settings` key `bulkQueue`
   at most every 15 s, so an interrupted run can be resumed after a reload.
 - `wakeLock.ts` keeps the screen on while a bulk review runs (re-requested when the tab becomes visible again).
-- `useLiveEngine.ts` drives the interactive live engine panel. It also feeds the eval bar: when the bar is on and the
+- `useLiveEngine.ts` drives the live engine (arrows). It also feeds the eval bar: when the bar is on and the
   position has no stored review eval (a user variation, or an unreviewed game), `Review.tsx` runs it quietly even if
-  the Engine panel is off. In user variations it also runs for the best-move arrow (`ui.arrows`), with 2 lines, because
+  the live engine is off. In user variations it also runs for the best-move arrow (`ui.arrows`), with 2 lines, because
   telling an only move from a best move needs the second one.
 - `arrows.ts` is the only place that decides engine arrow colours (`ARROW`, also used by the puzzle `Trainer`): green
   best move, blue only good move (`isOnlyGoodMove` in `classify.ts`, shared with the Great badge) or only legal move,
@@ -215,6 +223,9 @@ Other review modules:
 - `explorer.ts` is the lichess explorer/tablebase client plus a "mine" explorer built from the user's own games.
 - `retry.ts` drives "Learn from your mistakes". `clocks.ts` parses `%clk`. `pgnExport.ts` writes annotated PGN.
   `lines.ts` formats PVs.
+- `ui/MoveList.tsx` shows the engine's better line (10 plies) under each `ERROR_CLS` move, computed from the stored
+  `bestPv`, never saved. Clicking into it stores it as a variation; `lineInTree` then tells whether the tree holds just
+  that line, so it isn't drawn twice. The lines are hidden during retry (they would give the answer away).
 - `ui/` holds the review sub-panels. `EvalBar.tsx` holds its last value while the engine starts on a new position.
   Move sounds are synthesized with WebAudio (`ui/useSounds.ts`), so there are no audio files.
 - Analysis code depends on the `Analyser` interface, so tests use a fake engine instead of Stockfish.
@@ -317,7 +328,7 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
 - `backend-test.yml` (reusable, called by both): PHP 8.1 lint plus `tools/smoke-test.php` against MySQL 8.
 - New build inputs for the web app need adding to the `paths` lists in `deploy.yml`.
 
-**Styling: Tailwind v4 + shadcn/ui.** What is left in the legacy `styles.css`: tables (incl. the phone card layout), the global `button`/`input`/`select` element rules (a few raw controls still rely on them), and the review page layout (`.review`, board column, eval bar, move list, narrow-column rules) and chart UI. The review side panels, move card and retry panel are utilities. Move a piece to utilities when you touch it, and delete its rules. `src/index.css` is the entry stylesheet (imported by `main.tsx`).
+**Styling: Tailwind v4 + shadcn/ui.** What is left in the legacy `styles.css`: tables (incl. the phone card layout), the global `button`/`input`/`select` element rules (a few raw controls still rely on them), the puzzle pages' board layout (`.review`, `.boardcol`, `.sidecol`), the eval bar and chart UI. The review page is utilities. Move a piece to utilities when you touch it, and delete its rules. `src/index.css` is the entry stylesheet (imported by `main.tsx`).
 - Layer order is `theme, base, legacy, components, utilities`. The old `styles.css` is imported into the `legacy` layer:
   above Tailwind's Preflight, below utilities, so a utility or a shadcn component always beats an old global rule
   (`button`, `input`, ...). A small "Preflight compat" block in `index.css` restores browser defaults the old sheet relied
@@ -336,12 +347,12 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
   phones get their own picker, and empty-string option values work) and `Checkbox` (Radix, `checked` can be
   `'indeterminate'`). Legacy rules that target a button by context (`.controls button`, ...) lose to
   the Button utilities, so size those with classes on the Button instead. Left raw on purpose: buttons with legacy
-  widget classes (`chip`, `seg`, `tabs`, `pg`, `nav`, `iconbtn`, `mv`), selects inside `.chip`, radios and file inputs.
+  widget classes (`chip`, `seg`, `tabs`, `pg`, `nav`, `iconbtn`), selects inside `.chip`, radios and file inputs.
 - Layout: `Card` (`flush` for edge-to-edge tables) + `CardHeader`, `PageHeader` and `EmptyState` (`components/page-header.tsx`)
   replace the old `.card`, `.cardhead`, `.pagehead` and `.empty` classes. Muted text is `text-muted-foreground` with
   `text-sm` for explanatory sentences and `text-xs` for short meta lines (the old 13px `.muted` is off the Tailwind
   scale); flex rows are `flex flex-wrap items-center gap-2.5`. Legacy rules still win nothing over a utility, so when a
-  legacy class carries a size or gap the element needs (`.controls`, `.msc`, `.mtime`), don't add a competing utility.
+  legacy class carries a size or gap the element needs (`.controls`), don't add a competing utility.
 - Also in use: `ButtonGroup` + `ButtonGroupItem` (a joined row of choices; `active` marks the current one, `aria-pressed`), `Tabs` / `TabsList` / `TabsTrigger` (no `TabsContent`: the panel is rendered by the page) and `Badge` (variants
   `win`, `loss`, `draw`, `tag`). A legacy class that sets a background, border, shadow or padding on a `Card` (`hero`,
   `retry`, `pz-status`) loses to the Card's own utilities, so restate those as utilities on the Card.
@@ -357,9 +368,9 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
   `styles.css` still size and stroke them until the call sites move to `size-*` utilities.
 
 **Responsive layout: `src/styles.css` (legacy) and Tailwind.** Test every page at 375x710 (phone), 768 (tablet) and 1280+ (desktop).
-- Breakpoints: 960 (sidebar becomes a drawer), 1180 (two-column grids stack; `.hide-md` columns hide), 760 (review and
-  puzzle boards go single-column), 640 (phone). Between 761 and 1100 the review side column is only ~300px wide, so
-  the "narrow column" rules in the review section apply there as well as on phones.
+- Breakpoints: 960 (sidebar becomes a drawer), 1180 (two-column grids stack; `.hide-md` columns hide), 760 (puzzle
+  boards go single-column), 640 (phone). The review page has its own: two columns at 860–960 and from 1080, stacked
+  otherwise (`review-wide` / `review-stacked`), so the board never shrinks to make room for the panel.
 - Wide tables become cards on phones with `<table className="cards">`: the header hides and each row is a grid.
   Place cells with `c-main` (title), `c-end` (top right), `c-meta` (muted line), `c-full`, `c-act` (full-width action),
   `c-stat` (labelled number, with `trio`); `data-label` adds a label. The Games table places its cells with utilities instead. Keep DOM order

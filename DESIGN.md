@@ -58,6 +58,13 @@ is `text-sm`, short meta lines are `text-xs`. See CLAUDE.md "Styling" for the la
 - **Icons:** `lucide-react`, mapped by name in `src/ui/Icon.tsx`. Don't use emoji or Unicode glyphs for controls.
 - **KPI tiles:** a `Card` with a `Tile`, a label, a value and a muted subline (see the Overview and Puzzle dashboard).
 
+## Game review
+- Two steps: the numbers once (summary), then the moves. Numbers never sit next to the analysis.
+- The board leads: it takes all the height the window has, and everything else fits around it without page scroll.
+- One panel beside the board, split by lines, not a stack of cards. Retry and key moments appear at its top only when
+  their button under the board is on.
+- The engine's better line is a `bg-muted` block under the move it corrects.
+
 ## Charts
 - Charts are hand-rolled d3 in `src/charts/`. They read CSS variables only, so they follow the theme.
 - Grid lines are dashed, at 22% of `--muted`. There is no left axis domain line.

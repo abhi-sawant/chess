@@ -109,6 +109,9 @@ export const CLS_ORDER: Cls[] = [
   'blunder',
 ];
 
+/** The moves worth correcting: they get a better line in the move list and can be retried. */
+export const ERROR_CLS: ReadonlySet<Cls> = new Set<Cls>(['inaccuracy', 'mistake', 'miss', 'blunder']);
+
 export const CLS_LABEL: Record<Cls, string> = {
   brilliant: 'Brilliant',
   great: 'Great',

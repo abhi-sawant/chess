@@ -6,7 +6,7 @@ const KEYS: [string, string][] = [
   ['↑ / ↓', 'Switch between variations at this move'],
   ['Mouse wheel on board', 'Step through moves'],
   ['Space', 'Play the best engine move'],
-  ['L', 'Toggle live engine'],
+  ['L', 'Toggle live engine arrows'],
   ['X', 'Show opponent threat'],
   ['F', 'Flip board'],
   ['A', 'Autoplay'],
@@ -16,7 +16,7 @@ const KEYS: [string, string][] = [
   ['Right-click square', 'Draw circle'],
   ['Right-click a move', 'Comment, promote or delete a variation'],
   ['?', 'This help'],
-  ['Esc', 'Close help / leave retry mode'],
+  ['Esc', 'Close help, retry mode or key moments'],
 ];
 
 export default function ShortcutHelp({ onClose }: { onClose: () => void }) {

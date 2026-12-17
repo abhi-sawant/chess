@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-/** Review-page preferences (board, engine panel, opt-in network features). */
+/** Review-page preferences (board, live engine arrows, opt-in network features). */
 export interface UiPrefs {
   sounds: boolean;
   /** best-move arrows: what a game move missed, and the best move in your own variations */
@@ -8,9 +8,9 @@ export interface UiPrefs {
   /** classification badge on the moved piece */
   badges: boolean;
   evalBar: boolean;
-  /** number of live engine lines */
+  /** number of moves the live engine draws as arrows */
   liveLines: number;
-  /** compact two-column move list instead of the lichess-style inline tree */
+  /** leave the evaluations and move times out of the move list */
   compactMoves: boolean;
   autoplayMs: number;
   /** opt-in: lichess opening explorer (sends only the FEN) */

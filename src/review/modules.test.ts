@@ -8,7 +8,20 @@ import { exportPgn } from './pgnExport';
 import { detectPhases, phaseOf } from './phases';
 import { acpl, estimateRating } from './rating';
 import { judgeAttempt, judgeByWin, retryList } from './retry';
-import { addLine, addMove, fromMoves, lineEnd, mainlinePly, pathTo, promote, removeNode, ROOT, sameGame } from './tree';
+import {
+  addLine,
+  addMove,
+  fromMoves,
+  lineEnd,
+  lineInTree,
+  mainlinePly,
+  pathTo,
+  promote,
+  removeNode,
+  ROOT,
+  sameGame,
+  setComment,
+} from './tree';
 import type { Analyser } from '../engine/uci';
 import type { MoveReview } from './types';
 
@@ -60,6 +73,31 @@ describe('tree', () => {
     expect(removeNode(r, 'm2')).toBe(r); // game moves stay
     expect(sameGame(r, fromMoves(moves))).toBe(true);
     expect(sameGame(r, fromMoves(['e4', 'e5']))).toBe(false);
+  });
+});
+
+describe('lineInTree', () => {
+  const t = fromMoves(['e4', 'e5', 'Nf3']);
+  const pv = ['c7c5', 'g1f3', 'd7d6'];
+
+  it('finds nothing of an unexplored line', () => {
+    expect(lineInTree(t, 'm1', pv)).toEqual({ ids: [], whole: true });
+  });
+
+  it('is whole while the tree holds only (a start of) the line', () => {
+    const part = addLine(t, 'm1', pv.slice(0, 2));
+    expect(lineInTree(part.tree, 'm1', pv)).toEqual({ ids: part.ids, whole: true });
+    const full = addLine(t, 'm1', pv);
+    expect(lineInTree(full.tree, 'm1', pv)).toEqual({ ids: full.ids, whole: true });
+  });
+
+  it('is not whole once the user branches off, plays on or comments', () => {
+    const full = addLine(t, 'm1', pv);
+    const branch = addMove(full.tree, full.ids[0], 'b1c3')!;
+    expect(lineInTree(branch.tree, 'm1', pv)).toEqual({ ids: full.ids, whole: false });
+    const on = addMove(full.tree, full.ids[2], 'd2d4')!;
+    expect(lineInTree(on.tree, 'm1', pv).whole).toBe(false);
+    expect(lineInTree(setComment(full.tree, full.ids[1], 'note'), 'm1', pv).whole).toBe(false);
   });
 });
 

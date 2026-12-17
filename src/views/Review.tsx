@@ -8,14 +8,13 @@ import { putReviews } from '../db/gameFacts';
 import { db, type Shape } from '../db/schema';
 import { createReviewEngine, reviewLimits, reviewPoolSize } from '../engine/reviewEngine';
 import { ENGINES, type EngineId } from '../engine/engines';
-import { DEPTHS, loadPrefs, savePrefs, type ReviewPrefs } from '../engine/prefs';
+import { loadPrefs, savePrefs, type ReviewPrefs } from '../engine/prefs';
 import type { UciEngine } from '../engine/uci';
 import { AbortError, analyzeGame, gameFens } from '../review/analyzeGame';
 import { bestMoveColor, engineArrows } from '../review/arrows';
 import Board, { type BoardArrow } from '../review/Board';
 import { buildReview, makeStoredReview } from '../review/buildReview';
 import { formatClock, parseClocks } from '../review/clocks';
-import EnginePicker from '../review/EnginePicker';
 import { nullMoveFen } from '../review/lines';
 import { exportPgn } from '../review/pgnExport';
 import { detectPhases } from '../review/phases';
@@ -40,25 +39,25 @@ import { REVIEW_MULTIPV, REVIEW_VERSION, type Cls, type MoveReview } from '../re
 import { useUiPrefs } from '../review/uiPrefs';
 import { useLiveEngine } from '../review/useLiveEngine';
 import { moverPct, winPct } from '../review/winProbability';
-import EnginePanel from '../review/ui/EnginePanel';
+import BoardControls from '../review/ui/BoardControls';
 import ExplorerPanel from '../review/ui/ExplorerPanel';
 import ExportMenu from '../review/ui/ExportMenu';
 import MoveCard from '../review/ui/MoveCard';
 import EvalBar from '../review/ui/EvalBar';
 import MoveList from '../review/ui/MoveList';
 import RetryPanel, { type RetryState } from '../review/ui/RetryPanel';
+import SetupPanel from '../review/ui/SetupPanel';
 import ShortcutHelp from '../review/ui/ShortcutHelp';
 import Icon from '../ui/Icon';
 import { PLATFORM_LABEL } from '../ui/reviewQueue';
 import SummaryPanel from '../review/ui/SummaryPanel';
+import TablebasePanel from '../review/ui/TablebasePanel';
 import { soundForSan, useSounds } from '../review/ui/useSounds';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 const KEY_MOMENTS = new Set<Cls>(['brilliant', 'great', 'miss', 'mistake', 'blunder']);
 const START_SET: Record<string, number> = { p: 8, n: 2, b: 2, r: 2, q: 1 };
@@ -66,7 +65,7 @@ const VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 const GLYPH: Record<string, string> = { q: '♛', r: '♜', b: '♝', n: '♞', p: '♟︎' };
 
 type Status = 'idle' | 'loading' | 'running';
-type Tab = 'review' | 'analysis' | 'explorer' | 'share';
+type Tab = 'eval' | 'time' | 'explorer' | 'share';
 
 /** Pieces each side has captured (from the opponent's missing pieces) and the material balance. */
 function material(fen: string) {
@@ -93,12 +92,21 @@ function material(fen: string) {
 /** The stored engine lines of the position before a reviewed move. */
 const storedLines = (m: MoveReview) => m.alternatives.map((a) => ({ ...a.score, pv: a.pv }));
 
-const CTL_BTN = 'h-9 min-w-10 px-2.5 @max-[500px]:min-w-0 @max-[500px]:flex-1 @max-[500px]:px-0';
-
 export default function Review() {
   const { id = '' } = useParams();
-  const [search] = useSearchParams();
+  const [search, setSearch] = useSearchParams();
   const startPly = Number(search.get('ply')) || 0;
+  // Two screens on one page: the game's numbers first, then the moves. The screen is in the URL, so Back returns to the
+  // numbers; a link to a position (?ply=N) goes straight to the moves.
+  const atMoves = search.get('view') === 'moves' || startPly > 0;
+  const openMoves = useCallback(() => {
+    if (atMoves) return;
+    setSearch((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('view', 'moves');
+      return next;
+    });
+  }, [atMoves, setSearch]);
   const game = useLiveQuery(async () => (await db.games.get(id)) ?? null, [id]);
   const stored = useLiveQuery(async () => (await db.reviews.get(id)) ?? null, [id]);
   const annotation = useLiveQuery(async () => (await db.annotations.get(id)) ?? null, [id]);
@@ -117,8 +125,10 @@ export default function Review() {
   const loadedFor = useRef<string | null>(null);
   const [nodeId, setNodeId] = useState(ROOT);
   const [flipped, setFlipped] = useState(false);
-  const [tab, setTab] = useState<Tab>('review');
-  const [graph, setGraph] = useState<'eval' | 'time'>('eval');
+  const [tab, setTab] = useState<Tab>('eval');
+  const [keyOpen, setKeyOpen] = useState(false);
+  /** the game move the key-moments panel describes: it stays while a variation from it is explored */
+  const [cardPly, setCardPly] = useState(0);
   const [liveOn, setLiveOn] = useState(false);
   const [threat, setThreat] = useState(false);
   const [retry, setRetry] = useState<RetryState | null>(null);
@@ -177,6 +187,16 @@ export default function Review() {
   const node = t?.nodes[nodeId] ?? t?.nodes[ROOT];
   const mainPly = t && node ? mainlinePly(t, node.id) : 0;
   const total = game ? game.moves.length : 0;
+  if (node?.game && !queue.length && cardPly !== node.ply) setCardPly(node.ply);
+
+  // back at the numbers: whatever was running over the moves ends
+  useEffect(() => {
+    if (atMoves) return;
+    setRetry(null);
+    setKeyOpen(false);
+    setAutoplay(false);
+    setQueue([]);
+  }, [atMoves]);
 
   // move sounds when stepping forward one move
   const prevNode = useRef<string>(ROOT);
@@ -186,18 +206,22 @@ export default function Review() {
     prevNode.current = node.id;
   }, [node, t, play]);
 
-  const select = useCallback((nid: string) => {
-    setQueue([]);
-    setNodeId(nid);
-  }, []);
+  const select = useCallback(
+    (nid: string) => {
+      setQueue([]);
+      setNodeId(nid);
+      openMoves();
+    },
+    [openMoves],
+  );
   const go = useCallback((p: number) => select(gameNodeId(Math.max(0, Math.min(total, p)))), [select, total]);
 
   const addLineAt = useCallback(
-    (parentId: string, ucis: string[]) => {
+    (parentId: string, ucis: string[], i = ucis.length - 1) => {
       if (!t) return;
       const r = addLine(t, parentId, ucis);
       setTree(r.tree);
-      select(r.ids.at(-1) ?? parentId);
+      select(r.ids[i] ?? r.ids.at(-1) ?? parentId);
     },
     [t, select],
   );
@@ -236,7 +260,7 @@ export default function Review() {
 
   // ----- live engine
   // Positions with no stored review eval (user variations, or an unreviewed game) still feed the
-  // eval bar, lichess-style: the engine runs quietly (1 line) even when the Engine panel is off.
+  // eval bar, lichess-style: the engine runs quietly (1 line) even when the live engine is off.
   const hasStoredEval = !!(node?.game && review);
   // It also draws the best-move arrow in variations, which takes a 2nd line to tell an only move from a best move.
   const variationArrows = ui.arrows && !!node && !node.game;
@@ -269,10 +293,14 @@ export default function Review() {
           )
         : 0;
       setRetry({ list, idx, status: 'try', results: {} });
+      setKeyOpen(false);
       setAutoplay(false);
+      setQueue([]);
+      setNotice('');
+      openMoves();
       if (list[idx]) setNodeId(gameNodeId(list[idx].ply - 1));
     },
-    [review, retryCandidates],
+    [review, retryCandidates, openMoves],
   );
   const retryMove = retry?.list[retry.idx];
 
@@ -377,12 +405,28 @@ export default function Review() {
   const keyPlies = review ? review.moves.filter((m) => KEY_MOMENTS.has(m.cls)).map((m) => m.ply) : [];
   const prevKey = [...keyPlies].reverse().find((p) => p < mainPly);
   const nextKey = keyPlies.find((p) => p > mainPly);
+  const goKey = (ply: number) => {
+    setRetry(null);
+    setKeyOpen(true);
+    go(ply);
+  };
+  const toggleKey = () => {
+    if (keyOpen && !retry) setKeyOpen(false);
+    else goKey(keyPlies.includes(mainPly) ? mainPly : (nextKey ?? keyPlies[0]));
+  };
+  const toggleRetry = () => {
+    if (retry) setRetry(null);
+    else startRetry();
+  };
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     const tg = e.target as HTMLElement;
     if (tg.tagName === 'INPUT' || tg.tagName === 'SELECT' || tg.tagName === 'TEXTAREA' || e.ctrlKey || e.metaKey)
       return;
     if (!t || !node) return;
+    // menus, tabs and dropdowns use the same keys themselves
+    if (e.defaultPrevented || tg.closest?.('[data-slot=popover-content], [role=tab], [role=combobox], [role=listbox]'))
+      return;
     const k = e.key;
     const siblings = node.parent ? t.nodes[node.parent].children : [ROOT];
     const si = siblings.indexOf(node.id);
@@ -390,6 +434,7 @@ export default function Review() {
     if (k === 'Escape') {
       if (help) setHelp(false);
       else if (retry) setRetry(null);
+      else setKeyOpen(false);
       return;
     }
     if (retry && (k === 'ArrowLeft' || k === 'ArrowRight')) return;
@@ -441,22 +486,20 @@ export default function Review() {
         break;
       case 'a':
       case 'A':
+        openMoves();
         setAutoplay((v) => !v);
         break;
       case 'r':
       case 'R':
-        if (review) {
-          if (retry) setRetry(null);
-          else startRetry();
-        }
+        if (review) toggleRetry();
         break;
       case 'n':
       case 'N':
-        if (nextKey !== undefined) go(nextKey);
+        if (nextKey !== undefined) goKey(nextKey);
         break;
       case 'p':
       case 'P':
-        if (prevKey !== undefined) go(prevKey);
+        if (prevKey !== undefined) goKey(prevKey);
         break;
       case '?':
         setHelp((v) => !v);
@@ -611,7 +654,7 @@ export default function Review() {
     const clk = clockAt(c);
     const toMove = boardFen.split(' ')[1] === c;
     return (
-      <div className="flex items-center justify-between px-0.5 py-1.5">
+      <div className="flex min-h-8 items-center justify-between gap-2 px-0.5 py-0.5">
         <span className="flex flex-wrap items-center gap-2">
           <i className="sq" style={{ background: c === 'w' ? '#f4f4f4' : '#2b2b2b' }} />
           <strong>{names[c]}</strong>
@@ -653,51 +696,123 @@ export default function Review() {
         : undefined,
     });
 
-  const tabs: { k: Tab; label: string }[] = [
-    { k: 'review', label: 'Review' },
-    { k: 'analysis', label: 'Engine' },
-    { k: 'explorer', label: 'Explorer' },
-    { k: 'share', label: 'Share' },
-  ];
+  const tabs = [
+    review && { k: 'eval' as const, label: 'Evaluation' },
+    clocks && { k: 'time' as const, label: 'Move times' },
+    { k: 'explorer' as const, label: 'Explorer' },
+    { k: 'share' as const, label: 'Share' },
+  ].filter((x) => !!x);
+  // an unreviewed game has no evaluation graph, and not every game has clock times
+  const shownTab = tabs.some((x) => x.k === tab) ? tab : tabs[0].k;
+  const reviewedWith = stored && (ENGINES[stored.engine as EngineId]?.label ?? stored.engine);
+  const exploring = atMoves && !node.game && !retry;
+  const openSummary = () =>
+    setSearch((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('view');
+      next.delete('ply');
+      return next;
+    });
+  const evalGraph = review && (
+    <EvalGraph whiteWin={review.whiteWin} moves={review.moves} current={mainPly} onSelect={go} phases={phases} />
+  );
+  const progressBar = (busy || bulkActive) && (
+    <div>
+      <progress
+        value={bulkActive ? bulkActive[0] : status === 'loading' ? undefined : progress[0]}
+        max={bulkActive ? bulkActive[1] : progress[1]}
+        className="w-full"
+      />
+      <p className="text-sm text-muted-foreground">
+        {bulkActive
+          ? `Bulk review is analysing this game: position ${bulkActive[0]} of ${bulkActive[1]}, whole run ${Math.round(bulkProgress(bulk) * 100)}%`
+          : status === 'loading'
+            ? 'Loading engine…'
+            : `Analysing position ${progress[0]} of ${progress[1]} (${pct}%)`}
+      </p>
+    </div>
+  );
+  const messages = (
+    <>
+      {notice && <p className="text-sm text-muted-foreground">{notice}</p>}
+      {error && <p className="text-sm text-destructive">{error}</p>}
+    </>
+  );
 
   return (
     <>
-      <div className="flex flex-wrap items-end gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-3.5">
-            <h1 className="text-xl font-bold tracking-tight">
-              {game.white} vs {game.black}
-            </h1>
-            {game.myResult && (
-              <Badge variant={game.myResult}>
-                {game.myResult === 'win' ? 'You won' : game.myResult === 'loss' ? 'You lost' : 'Draw'}
-              </Badge>
-            )}
-          </div>
-          <p className="mt-0.75 text-muted-foreground">
-            <span className="eco">{game.opening.eco || '—'}</span>
-            {game.opening.name} · {game.result} · {game.timeControl} · {PLATFORM_LABEL[game.platform]} ·{' '}
-            {new Date(game.playedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}
-          </p>
-        </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Button variant="outline" onClick={() => setHelp(true)}>
-            <Icon name="keyboard" />
-            Shortcuts
-          </Button>
-          <Button asChild variant="outline">
-            <Link to="/games">
+      <div className="grid gap-x-5 gap-y-3 review-wide:grid-cols-[minmax(0,clamp(420px,calc(100dvh-176px),940px))_minmax(320px,1fr)] review-wide:grid-rows-[auto_minmax(0,1fr)] flex-1">
+        <header className="flex min-w-0 items-center gap-3 review-wide:col-start-2">
+          {atMoves ? (
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={openSummary}
+              aria-label="Back to the game summary"
+              title="Game summary"
+            >
               <Icon name="back" />
-              All games
-            </Link>
-          </Button>
-        </div>
-      </div>
+            </Button>
+          ) : (
+            <Button asChild variant="outline" size="icon">
+              <Link to="/games" aria-label="All games" title="All games">
+                <Icon name="back" />
+              </Link>
+            </Button>
+          )}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2.5">
+              <h1 className="truncate text-lg leading-tight font-bold tracking-tight">
+                {game.white} vs {game.black}
+              </h1>
+              {game.myResult && !exploring && (
+                <Badge variant={game.myResult} className="shrink-0">
+                  {game.myResult === 'win' ? 'You won' : game.myResult === 'loss' ? 'You lost' : 'Draw'}
+                </Badge>
+              )}
+            </div>
+            <p className="mt-0.5 truncate text-xs text-muted-foreground" title={game.opening.name}>
+              {game.opening.eco && `${game.opening.eco} `}
+              {game.opening.name}
+            </p>
+            <p className="truncate text-xs text-muted-foreground">
+              {game.result} · {game.timeControl} · {PLATFORM_LABEL[game.platform]} ·{' '}
+              {new Date(game.playedAt).toLocaleDateString(undefined, {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+              })}
+            </p>
+          </div>
+          {exploring ? (
+            <Button onClick={() => go(mainPly)} title="Leave the variation">
+              Back to game
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              size="icon"
+              className="max-sm:hidden"
+              onClick={() => setHelp(true)}
+              aria-label="Keyboard shortcuts"
+              title="Keyboard shortcuts (?)"
+            >
+              <Icon name="keyboard" />
+            </Button>
+          )}
+        </header>
 
-      <div className={`review${retry ? ' retrying' : ''}`}>
-        <div className="boardcol">
+        {/* 176px in the sizes here and above is everything in this column except the board, so the page never scrolls. */}
+        <Card
+          className={cn(
+            '@container px-3 py-2 max-sm:px-2.5 max-sm:py-2',
+            'review-stacked:mx-auto review-stacked:w-full review-stacked:max-w-[max(340px,calc(100dvh-176px))]',
+            'review-wide:col-start-1 review-wide:row-span-2 review-wide:row-start-1 review-wide:self-start',
+            !atMoves && 'review-stacked:hidden',
+          )}
+        >
           {playerBar(topColor)}
-          <div className="boardwrap">
+          <div className="flex gap-2">
             {ui.evalBar && <EvalBar whiteWin={whiteWin} score={scoreNow} orientation={orientation} />}
             <div className="min-w-0 flex-1">
               <Board
@@ -712,7 +827,7 @@ export default function Review() {
                 onMove={onBoardMove}
                 movable={retry && retryMove ? retryMove.color : undefined}
                 onWheelStep={
-                  retry
+                  retry || !atMoves
                     ? undefined
                     : (d) => {
                         if (d > 0) {
@@ -725,404 +840,269 @@ export default function Review() {
             </div>
           </div>
           {playerBar(bottomColor)}
-          <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 @max-[500px]:flex-nowrap @max-[500px]:gap-1">
-            <Button
-              className={CTL_BTN}
-              variant="outline"
-              onClick={() => select(ROOT)}
-              disabled={!!retry || node.id === ROOT}
-              aria-label="First move"
-              title="Start (Home)"
-            >
-              <Icon name="first" />
-            </Button>
-            <Button
-              className={CTL_BTN}
-              variant="outline"
-              onClick={() => node.parent && select(node.parent)}
-              disabled={!!retry || !node.parent}
-              aria-label="Previous move"
-              title="Previous (←)"
-            >
-              <Icon name="prev" />
-            </Button>
-            <Button
-              className={CTL_BTN}
-              variant={autoplay ? 'default' : 'outline'}
-              onClick={() => setAutoplay((v) => !v)}
-              disabled={!!retry}
-              aria-label="Autoplay"
-              title="Autoplay (A)"
-            >
-              <Icon name={autoplay ? 'pause' : 'play'} />
-            </Button>
-            <Button
-              className={CTL_BTN}
-              variant="outline"
-              onClick={() => node.children[0] && select(node.children[0])}
-              disabled={!!retry || !node.children[0]}
-              aria-label="Next move"
-              title="Next (→)"
-            >
-              <Icon name="next" />
-            </Button>
-            <Button
-              className={CTL_BTN}
-              variant="outline"
-              onClick={() => select(lineEnd(t, node.id))}
-              disabled={!!retry || !node.children[0]}
-              aria-label="Last move"
-              title="End"
-            >
-              <Icon name="last" />
-            </Button>
-            <Button
-              className={CTL_BTN}
-              variant="outline"
-              onClick={() => setFlipped((v) => !v)}
-              aria-label="Flip board"
-              title="Flip board (F)"
-            >
-              <Icon name="flip" />
-            </Button>
-            <Button
-              className={CTL_BTN}
-              variant={liveOn ? 'default' : 'outline'}
-              onClick={() => setLiveOn((v) => !v)}
-              title="Live engine (L)"
-              aria-label="Live engine"
-            >
-              <Icon name="cpu" />
-              <span className="@max-[500px]:hidden">Engine</span>
-            </Button>
-            <details className="relative @max-[500px]:min-w-0 @max-[500px]:flex-1">
-              <summary
-                aria-label="Board options"
-                title="Board options"
-                className="flex h-9 cursor-pointer list-none items-center rounded-lg border border-border bg-card px-3 font-medium @max-[500px]:min-w-0 @max-[500px]:justify-center @max-[500px]:px-0 [&::-webkit-details-marker]:hidden"
-              >
-                <Icon name="sliders" />
-                <span className="@max-[500px]:hidden">&nbsp;Options</span>
-              </summary>
-              <div className="absolute right-0 bottom-[115%] z-5 grid min-w-57.5 gap-2 rounded-xl border border-border bg-card p-3 text-xs shadow-pop">
-                <label>
-                  <Checkbox checked={ui.arrows} onCheckedChange={(v) => setUi({ arrows: v === true })} /> Best-move
-                  arrows
-                </label>
-                <label>
-                  <Checkbox checked={ui.badges} onCheckedChange={(v) => setUi({ badges: v === true })} /> Move badges
-                </label>
-                <label>
-                  <Checkbox checked={ui.evalBar} onCheckedChange={(v) => setUi({ evalBar: v === true })} /> Evaluation
-                  bar
-                </label>
-                <label>
-                  <Checkbox checked={ui.sounds} onCheckedChange={(v) => setUi({ sounds: v === true })} /> Sounds
-                </label>
-                <label>
-                  <Checkbox checked={ui.compactMoves} onCheckedChange={(v) => setUi({ compactMoves: v === true })} />{' '}
-                  Compact move list
-                </label>
-                <label>
-                  Autoplay speed{' '}
-                  <Select value={String(ui.autoplayMs)} onValueChange={(v) => setUi({ autoplayMs: Number(v) })}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {[500, 800, 1200, 2000, 3000].map((ms) => (
-                        <SelectItem key={ms} value={String(ms)}>
-                          {ms / 1000}s
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </label>
-                {Object.values(shapes).some((s) => s.length) && (
-                  <Button variant="link" onClick={() => setShapes({})}>
-                    Clear all drawings
-                  </Button>
-                )}
-              </div>
-            </details>
-          </div>
-          {(review || clocks) && (
-            <div className={cn('mt-3.5 border-t border-border pt-3', retry && 'max-[760px]:hidden')}>
-              <div className="mb-2 flex items-center justify-between gap-2">
-                {review && clocks ? (
-                  <Tabs value={graph} onValueChange={(v) => setGraph(v as typeof graph)} className="block gap-0">
-                    <TabsList small aria-label="Game graph">
-                      <TabsTrigger value="eval">Evaluation</TabsTrigger>
-                      <TabsTrigger value="time">Move times</TabsTrigger>
-                    </TabsList>
-                  </Tabs>
-                ) : (
-                  <h2 className="m-0 text-sm">{review ? 'Evaluation' : 'Move times'}</h2>
-                )}
-              </div>
-              {review && (graph === 'eval' || !clocks) ? (
-                <EvalGraph
-                  whiteWin={review.whiteWin}
-                  moves={review.moves}
-                  current={mainPly}
-                  onSelect={go}
-                  phases={phases}
-                />
-              ) : (
-                clocks && (
-                  <MoveTimeChart
-                    spent={clocks.spent}
-                    sans={game.moves}
-                    moves={review?.moves}
-                    current={mainPly}
-                    onSelect={go}
-                  />
-                )
-              )}
-            </div>
+          {atMoves && (
+            <BoardControls
+              locked={!!retry}
+              atStart={!node.parent}
+              atEnd={!node.children[0]}
+              onFirst={() => select(ROOT)}
+              onPrev={() => node.parent && select(node.parent)}
+              onNext={() => node.children[0] && select(node.children[0])}
+              onLast={() => select(lineEnd(t, node.id))}
+              autoplay={autoplay}
+              onAutoplay={() => setAutoplay((v) => !v)}
+              onFlip={() => setFlipped((v) => !v)}
+              modes={
+                review
+                  ? {
+                      mistakes: retryCandidates.length,
+                      retrying: !!retry,
+                      onRetry: toggleRetry,
+                      moments: keyPlies.length,
+                      momentsOpen: keyOpen && !retry,
+                      onMoments: toggleKey,
+                    }
+                  : undefined
+              }
+              ui={ui}
+              onUi={setUi}
+              live={liveOn}
+              onLive={setLiveOn}
+              threat={liveOn && threat}
+              onThreat={(on) => {
+                if (on) setLiveOn(true);
+                setThreat(on);
+              }}
+              onClearShapes={Object.values(shapes).some((s) => s.length) ? () => setShapes({}) : undefined}
+            />
           )}
-        </div>
+        </Card>
 
-        <div className="sidecol">
-          {inBulk && (
-            <Card>
-              {bulkActive ? (
-                <>
-                  <p className="m-0 mb-1.5 text-sm text-muted-foreground">Bulk review is analysing this game…</p>
-                  <progress value={bulkActive[0]} max={bulkActive[1]} className="w-full" />
-                  <p className="text-sm text-muted-foreground">
-                    Position {bulkActive[0]} of {bulkActive[1]} · whole run {Math.round(bulkProgress(bulk) * 100)}%
-                  </p>
-                </>
-              ) : (
-                <p className="m-0 text-sm text-muted-foreground">
-                  Queued for bulk review (#{bulkPos + 1} of {bulk.queue.length}). The review appears here when it's
-                  done.
-                </p>
-              )}
-            </Card>
-          )}
-          {!inBulk && (askSetup || busy || outdated || notice || error) && (
-            <Card>
-              {review && stored && (
-                <p className="m-0 mb-1.5 text-sm text-muted-foreground">
-                  Reviewed with {ENGINES[stored.engine as EngineId]?.label ?? stored.engine}, depth {stored.depth}
-                  {' · '}
-                  <Button variant="link" onClick={() => setShowSetup((s) => !s)} disabled={busy}>
-                    Re-run
-                  </Button>
-                </p>
-              )}
-              {outdated && !askSetup && (
-                <p className="text-sm text-muted-foreground">
-                  This review was made by an older version and has short engine lines.{' '}
-                  <Button variant="link" onClick={() => setShowSetup(true)}>
-                    Re-run it
-                  </Button>{' '}
-                  for full best-move lines.
-                </p>
-              )}
-              {askSetup && (
-                <div className={cn('grid gap-2.5', review && 'mt-2')}>
-                  {!review && (
+        {/* As tall as the board (size containment keeps its content from growing the row); the middle part scrolls. */}
+        <Card
+          flush
+          className="flex flex-col review-stacked:overflow-visible review-wide:col-start-2 review-wide:min-h-120 review-wide:overflow-y-auto review-wide:[contain:size]"
+        >
+          {atMoves ? (
+            <>
+              {(progressBar || notice || error || !review || live.status === 'error') && (
+                <div className="grid gap-1 border-b border-border px-4 py-2.5">
+                  {progressBar}
+                  {messages}
+                  {!review && !progressBar && (
                     <p className="text-sm text-muted-foreground">
-                      Analyse this game with Stockfish 19, entirely on your device. Nothing is uploaded.
+                      {bulkPos >= 0 ? (
+                        'Queued for bulk review.'
+                      ) : (
+                        <>
+                          Not reviewed yet.{' '}
+                          <Button variant="link" onClick={openSummary}>
+                            Analyse this game
+                          </Button>
+                        </>
+                      )}
                     </p>
                   )}
-                  <EnginePicker value={prefs.engine} onChange={setEngine} disabled={busy} />
-                  <label className="flex flex-nowrap items-start gap-2.5">
-                    Depth
-                    <Select
-                      value={String(prefs.depth)}
-                      disabled={busy}
-                      onValueChange={(v) => updatePrefs({ ...prefs, depth: Number(v) })}
+                  {live.status === 'error' && <p className="text-sm text-destructive">{live.error}</p>}
+                </div>
+              )}
+              {(retry || (keyOpen && review)) && (
+                <div className="shrink-0 border-b border-border review-wide:max-h-[42%] review-wide:overflow-y-auto">
+                  {retry ? (
+                    <RetryPanel
+                      state={retry}
+                      names={names}
+                      onSolution={() => {
+                        if (retryMove)
+                          setRetry({
+                            ...retry,
+                            status: 'solution',
+                            results: { ...retry.results, [retryMove.ply]: retry.results[retryMove.ply] ?? 'failed' },
+                          });
+                      }}
+                      onAgain={() => setRetry({ ...retry, status: 'try', attempt: undefined, feedback: undefined })}
+                      onNext={() => retryNav(1)}
+                      onPrev={() => retryNav(-1)}
+                      onExit={() => setRetry(null)}
+                    />
+                  ) : (
+                    <MoveCard
+                      move={review?.moves[cardPly - 1]}
+                      keyPlies={keyPlies}
+                      openingName={game.opening.name}
+                      orientation={orientation}
+                      onLine={addLineAt}
+                      onPlayThrough={playThrough}
+                      onRetry={startRetry}
+                      prevKey={prevKey}
+                      nextKey={nextKey}
+                      onGo={goKey}
+                      onClose={() => setKeyOpen(false)}
+                    />
+                  )}
+                </div>
+              )}
+              <MoveList
+                tree={t}
+                current={node.id}
+                review={review}
+                clocks={clocks}
+                compact={ui.compactMoves}
+                // the lines would give the answers away while a mistake is being retried
+                bestLines={!retry}
+                orientation={orientation}
+                onSelect={select}
+                onLine={addLineAt}
+                onPromote={(nid) => setTree(promote(t, nid))}
+                onDelete={(nid) => {
+                  const parent = t.nodes[nid]?.parent;
+                  if (parent && pathTo(t, node.id).includes(nid)) setNodeId(parent);
+                  setTree(removeNode(t, nid));
+                }}
+                onComment={(nid) => {
+                  const text = window.prompt('Comment for this move', t.nodes[nid]?.comment ?? '');
+                  if (text !== null) setTree(setComment(t, nid, text.trim()));
+                }}
+              />
+              <Tabs
+                value={shownTab}
+                onValueChange={(v) => setTab(v as Tab)}
+                className="shrink-0 gap-0 border-t border-border p-3"
+              >
+                <TabsList>
+                  {tabs.map((x) => (
+                    <TabsTrigger
+                      key={x.k}
+                      value={x.k}
+                      // after a click the arrow keys go back to stepping through the moves
+                      onClick={(e) => e.detail > 0 && e.currentTarget.blur()}
                     >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {DEPTHS.map((d) => (
-                          <SelectItem key={d} value={String(d)}>
-                            {d}
-                            {d === 16 ? ' (balanced)' : d <= 12 ? ' (fast)' : d >= 20 ? ' (slow)' : ''}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </label>
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <Button onClick={() => void start()} disabled={busy}>
-                      {review ? 'Run review again' : 'Start review'}
-                    </Button>
-                    {busy && (
-                      <Button variant="outline" onClick={() => abortRef.current?.abort()}>
-                        Cancel
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              )}
-              {busy && (
-                <div className="mt-2">
-                  <progress
-                    value={status === 'loading' ? undefined : progress[0]}
-                    max={progress[1]}
-                    className="w-full"
+                      {x.label}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+                <TabsContent value="eval" className="pt-3">
+                  {evalGraph}
+                </TabsContent>
+                <TabsContent value="time" className="pt-3">
+                  {clocks && (
+                    <MoveTimeChart
+                      spent={clocks.spent}
+                      sans={game.moves}
+                      moves={review?.moves}
+                      current={mainPly}
+                      onSelect={go}
+                    />
+                  )}
+                </TabsContent>
+                <TabsContent value="explorer" className="mt-3 h-52 flex-none overflow-y-auto">
+                  <TablebasePanel
+                    fen={node.fen}
+                    enabled={ui.tablebase}
+                    onEnable={() => setUi({ tablebase: true })}
+                    onMove={(uci) => addLineAt(node.id, [uci])}
                   />
-                  <p className="text-sm text-muted-foreground">
-                    {status === 'loading'
-                      ? 'Loading engine…'
-                      : `Analysing position ${progress[0]} of ${progress[1]} (${pct}%)`}
-                  </p>
-                </div>
-              )}
-              {notice && <p className="mt-2 text-sm text-muted-foreground">{notice}</p>}
-              {error && <p className="mt-2 text-destructive">{error}</p>}
-            </Card>
-          )}
-
-          {retry && (
-            <RetryPanel
-              state={retry}
-              names={names}
-              onSolution={() => {
-                if (retryMove)
-                  setRetry({
-                    ...retry,
-                    status: 'solution',
-                    results: { ...retry.results, [retryMove.ply]: retry.results[retryMove.ply] ?? 'failed' },
-                  });
-              }}
-              onAgain={() => setRetry({ ...retry, status: 'try', attempt: undefined, feedback: undefined })}
-              onNext={() => retryNav(1)}
-              onPrev={() => retryNav(-1)}
-              onExit={() => setRetry(null)}
-            />
-          )}
-
-          <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)} className="block gap-0">
-            <TabsList>
-              {tabs.map((x) => (
-                <TabsTrigger key={x.k} value={x.k}>
-                  {x.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-
-          {tab === 'review' &&
-            (review ? (
-              <>
-                <MoveCard
-                  node={node}
-                  review={review}
-                  openingName={game.opening.name}
-                  orientation={orientation}
-                  onLine={addLineAt}
-                  onPlayThrough={playThrough}
-                  onRetry={(p) => startRetry(p)}
-                  canRetry={(p) => ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(review.moves[p - 1]?.cls)}
-                  onMainline={() => go(mainPly)}
-                  prevKey={prevKey}
-                  nextKey={nextKey}
-                  onGo={go}
-                />
-                {!retry && retryCandidates.length > 0 && (
-                  <Button onClick={() => startRetry()}>
-                    <Icon name="retry" />
-                    Learn from your mistakes ({retryCandidates.length})
-                  </Button>
+                  <ExplorerPanel
+                    fen={node.fen}
+                    sans={sans}
+                    myColor={game.myColor}
+                    enabled={ui.explorer}
+                    token={ui.lichessToken}
+                    onEnable={() => setUi({ explorer: true })}
+                    onMove={(uci) => addLineAt(node.id, [uci])}
+                  />
+                </TabsContent>
+                <TabsContent value="share" className="pt-3">
+                  <ExportMenu
+                    fen={node.fen}
+                    buildPgn={buildPgn}
+                    gameUrl={game.url}
+                    fileName={`${game.white}-vs-${game.black}-${game.playedAt.slice(0, 10)}-review.pgn`.replace(
+                      /[^\w.-]+/g,
+                      '_',
+                    )}
+                  />
+                </TabsContent>
+              </Tabs>
+            </>
+          ) : (
+            <>
+              <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-5 py-4 max-sm:px-4">
+                {askSetup && !inBulk ? (
+                  <SetupPanel
+                    prefs={prefs}
+                    reviewed={!!review}
+                    busy={busy}
+                    onEngine={setEngine}
+                    onDepth={(depth) => updatePrefs({ ...prefs, depth })}
+                  />
+                ) : review ? (
+                  <>
+                    {evalGraph}
+                    <SummaryPanel
+                      review={review}
+                      names={
+                        retryColor
+                          ? { w: retryColor === 'w' ? 'You' : game.white, b: retryColor === 'b' ? 'You' : game.black }
+                          : names
+                      }
+                      elos={{ w: game.whiteElo, b: game.blackElo }}
+                      phases={phases}
+                      currentPly={mainPly}
+                      onGo={go}
+                    />
+                  </>
+                ) : (
+                  !bulkActive && (
+                    <p className="text-sm text-muted-foreground">
+                      Queued for bulk review ({bulkPos + 1} of {bulk.queue.length}). The numbers appear here when it is
+                      done.
+                    </p>
+                  )
                 )}
-                <SummaryPanel
-                  review={review}
-                  names={
-                    retryColor
-                      ? { w: retryColor === 'w' ? 'You' : 'Opponent', b: retryColor === 'b' ? 'You' : 'Opponent' }
-                      : names
-                  }
-                  elos={{ w: game.whiteElo, b: game.blackElo }}
-                  phases={phases}
-                  currentPly={mainPly}
-                  onGo={go}
-                />
-              </>
-            ) : (
-              <Card>
-                <p className="text-sm text-muted-foreground">
-                  Run the review to see move classifications, best moves and lines. The engine and explorer tabs work
-                  without it.
-                </p>
-              </Card>
-            ))}
-          {tab === 'analysis' && (
-            <EnginePanel
-              live={{ ...live, lines: live.lines.slice(0, ui.liveLines) }}
-              enabled={liveOn}
-              onToggle={() => setLiveOn((v) => !v)}
-              multipv={ui.liveLines}
-              onMultipv={(n) => setUi({ liveLines: n })}
-              threat={threat}
-              onThreat={() => setThreat((v) => !v)}
-              fen={node.fen}
-              searchFen={searchFen}
-              orientation={orientation}
-              onLine={(ucis) => addLineAt(node.id, ucis)}
-              tablebase={ui.tablebase}
-              onEnableTablebase={() => setUi({ tablebase: true })}
-            />
+                {review && stored && !showSetup && !inBulk && (
+                  <p className="text-xs text-muted-foreground">
+                    {outdated
+                      ? 'Reviewed by an older version, with short engine lines. '
+                      : `Reviewed with ${reviewedWith}, depth ${stored.depth}. `}
+                    <Button variant="link" onClick={() => setShowSetup(true)}>
+                      Analyse again
+                    </Button>
+                  </p>
+                )}
+              </div>
+              <div className="grid gap-2 rounded-b-2xl border-t border-border bg-card p-4 review-stacked:sticky review-stacked:bottom-0">
+                {progressBar}
+                {messages}
+                <div className="flex gap-2">
+                  {busy ? (
+                    <Button variant="outline" size="lg" className="flex-1" onClick={() => abortRef.current?.abort()}>
+                      Cancel
+                    </Button>
+                  ) : askSetup && !inBulk ? (
+                    <>
+                      <Button size="lg" className="flex-1" onClick={() => void start()}>
+                        {review ? 'Analyse again' : 'Analyse game'}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="lg"
+                        className="px-4"
+                        onClick={() => (review ? setShowSetup(false) : openMoves())}
+                      >
+                        {review ? 'Cancel' : 'Go to the moves'}
+                      </Button>
+                    </>
+                  ) : (
+                    <Button size="lg" className="flex-1" onClick={openMoves}>
+                      {!review ? 'Go to the moves' : node.id === ROOT ? 'Start review' : 'Continue review'}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </>
           )}
-          {tab === 'explorer' && (
-            <ExplorerPanel
-              fen={node.fen}
-              sans={sans}
-              myColor={game.myColor}
-              enabled={ui.explorer}
-              token={ui.lichessToken}
-              onEnable={() => setUi({ explorer: true })}
-              onMove={(uci) => addLineAt(node.id, [uci])}
-            />
-          )}
-          {tab === 'share' && (
-            <ExportMenu
-              fen={node.fen}
-              buildPgn={buildPgn}
-              gameUrl={game.url}
-              fileName={`${game.white}-vs-${game.black}-${game.playedAt.slice(0, 10)}-review.pgn`.replace(
-                /[^\w.-]+/g,
-                '_',
-              )}
-            />
-          )}
-
-          <Card className="movescard">
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <h2 className="m-0">Moves</h2>
-              {!node.game && (
-                <Button variant="link" onClick={() => go(mainPly)}>
-                  Back to game
-                </Button>
-              )}
-            </div>
-            <MoveList
-              tree={t}
-              current={node.id}
-              review={review}
-              clocks={clocks}
-              compact={ui.compactMoves}
-              onSelect={select}
-              onPromote={(nid) => setTree(promote(t, nid))}
-              onDelete={(nid) => {
-                const parent = t.nodes[nid]?.parent;
-                if (parent && pathTo(t, node.id).includes(nid)) setNodeId(parent);
-                setTree(removeNode(t, nid));
-              }}
-              onComment={(nid) => {
-                const text = window.prompt('Comment for this move', t.nodes[nid]?.comment ?? '');
-                if (text !== null) setTree(setComment(t, nid, text.trim()));
-              }}
-            />
-          </Card>
-        </div>
+        </Card>
       </div>
 
       {help && <ShortcutHelp onClose={() => setHelp(false)} />}

@@ -118,8 +118,11 @@ Open **Games → Review** on any game. Stockfish 19 analyses every position on y
 | Engine | Size | Notes |
 |---|---|---|
 | Stockfish 19 Lite | 1.7 MB | Default. Single thread, loads instantly. |
-| Stockfish 19 Lite (multi-thread) | 1.6 MB | For the live engine panel; slower than Lite for reviews. Falls back to Lite if your browser can't run threads. |
+| Stockfish 19 Lite (multi-thread) | 1.6 MB | For the live engine; slower than Lite for reviews. Falls back to Lite if your browser can't run threads. |
 | Stockfish 19 Full NNUE | ~94 MB | Strongest. Downloaded only when you choose it, then cached in the browser. |
+
+A review opens on the game's numbers: accuracy, move classifications and ratings. **Start review** then opens the moves:
+the board on the left, the move list on the right. The back button (or your browser's) returns to the numbers.
 
 **The review shows:**
 - Per-move classification: brilliant, great, best, excellent, good, book, forced, inaccuracy, mistake, miss and blunder.
@@ -127,24 +130,24 @@ Open **Games → Review** on any game. Stockfish 19 analyses every position on y
   clearly worse), grey is a close alternative (thinner means worse) and red is a threat.
 - Accuracy per side, ACPL, estimated game rating and per-phase accuracy (opening, middlegame, endgame).
 - An eval graph and a move-time chart from the game's clock data.
-- For every move that wasn't the engine's choice:
-  - the best move and its full line, which is clickable, with hover previews and "Play line",
-  - the engine's continuation after your move,
-  - the top 3 alternatives.
-- Coach explanations of what went wrong or right.
-- **Learn from your mistakes**: replay your errors and try to find the better move.
+- Under every inaccuracy, mistake, miss and blunder in the move list: the best move and up to five moves of its line.
+  Click a move to step through the line, or hover for a preview.
+- **Key moments** (button under the board): what went wrong or right at each turning point, the full best line with
+  "Play line", the engine's continuation after the move played, and the top 3 alternatives.
+- **Learn from your mistakes** (button under the board): replay your errors and try to find the better move.
+- Tabs under the moves: **Evaluation**, **Move times**, **Explorer** and **Share**.
 
 **Interactive analysis board:**
 - Drag or click moves to build variations. They show inline, like lichess.
 - The evaluation bar follows you into variations, and works on unreviewed games too.
-- The best-move arrow follows you into variations as well, even with the Engine panel off.
+- The best-move arrow follows you into variations as well, even with the live engine off.
 - Right-click a move to comment on it, promote it or delete it.
 - Draw arrows and circles with right-click. Shift, Alt and Shift+Alt change the colour.
-- Live Stockfish with 1–5 lines and a threat mode.
+- Live Stockfish arrows (1–5 moves) and a threat mode, in the board options or with `L` and `X`.
 - Your variations, comments and drawings are saved per game.
 - Optional opening explorer with three sources: your own games, Masters and the Lichess database.
-- Optional endgame tablebase for 7 pieces or fewer.
-- **Share & export**: annotated PGN with classifications, evals, clocks and your variations.
+- Optional endgame tablebase for 7 pieces or fewer, in the Explorer tab.
+- **Share**: annotated PGN with classifications, evals, clocks and your variations.
 
 **Keyboard shortcuts** (press `?` on the review page):
 
@@ -159,7 +162,7 @@ Open **Games → Review** on any game. Stockfish 19 analyses every position on y
 | `F` / `A` | Flip board / autoplay |
 | `R` | Learn from your mistakes |
 | `N` / `P` | Next / previous key moment |
-| `Esc` | Close help, leave retry mode |
+| `Esc` | Close help, leave retry mode, close key moments |
 
 Reviews are saved, so reopening a game is instant. When the app's classification or accuracy logic improves, old
 reviews pick up the change without re-analysis. When a deeper change needs a new analysis, older reviews are marked

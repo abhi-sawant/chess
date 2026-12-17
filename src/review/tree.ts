@@ -94,6 +94,26 @@ export function addLine(tree: MoveTree, parentId: string, ucis: string[]): { tre
   return { tree: t, ids };
 }
 
+/**
+ * How much of an engine line the tree already holds. `ids` are the nodes of its moves, as far as they go. `whole` means
+ * the tree holds nothing but (a start of) the line there: no comment and no other branch, so drawing the line shows it all.
+ */
+export function lineInTree(tree: MoveTree, parentId: string, ucis: string[]): { ids: string[]; whole: boolean } {
+  const ids: string[] = [];
+  let at = tree.nodes[parentId];
+  for (const u of ucis) {
+    const next = at?.children.find((c) => tree.nodes[c].uci === u);
+    if (!next) break;
+    ids.push(next);
+    at = tree.nodes[next];
+  }
+  const whole = ids.every((id, i) => {
+    const n = tree.nodes[id];
+    return !n.game && !n.comment && n.children.length === (i < ids.length - 1 ? 1 : 0);
+  });
+  return { ids, whole };
+}
+
 /** Ids from the root to `id`, inclusive. */
 export function pathTo(tree: MoveTree, id: string): string[] {
   const out: string[] = [];

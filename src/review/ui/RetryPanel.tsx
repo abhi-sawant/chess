@@ -1,6 +1,6 @@
-import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import Icon from '../../ui/Icon';
 import type { MoveReview } from '../types';
 import { ClsDot } from './MoveCard';
 
@@ -30,7 +30,7 @@ export default function RetryPanel({ state, names, onSolution, onAgain, onNext, 
   const solved = done.filter((r) => r === 'solved').length;
   if (!m) {
     return (
-      <Card className="border-primary ring-[3px] ring-primary/15">
+      <section className="bg-accent px-4 py-3.5" aria-label="Learn from your mistakes">
         <h2>Learn from your mistakes</h2>
         <p className="text-sm text-muted-foreground">No inaccuracies, mistakes or blunders to retry. Well played!</p>
         <div className="flex flex-wrap items-center gap-2.5 mt-2">
@@ -38,13 +38,13 @@ export default function RetryPanel({ state, names, onSolution, onAgain, onNext, 
             Close
           </Button>
         </div>
-      </Card>
+      </section>
     );
   }
   const side = m.color === 'w' ? 'White' : 'Black';
   const moveName = `${Math.ceil(m.ply / 2)}${m.color === 'w' ? '.' : '...'} ${m.san}`;
   return (
-    <Card className="border-primary ring-[3px] ring-primary/15">
+    <section className="bg-accent px-4 py-3.5" aria-label="Learn from your mistakes">
       <div className="flex flex-wrap items-center gap-2.5 justify-between">
         <h2 className="m-0">Learn from your mistakes</h2>
         <span className="text-xs text-muted-foreground">
@@ -80,12 +80,12 @@ export default function RetryPanel({ state, names, onSolution, onAgain, onNext, 
         )}
         {state.status === 'right' && (
           <span className="text-ok">
-            ✓ <strong>{state.attempt?.san}</strong> — {state.feedback ?? 'Correct!'}
+            <Icon name="check" /> <strong>{state.attempt?.san}</strong>: {state.feedback ?? 'Correct!'}
           </span>
         )}
         {state.status === 'wrong' && (
           <span className="text-destructive">
-            ✗ <strong>{state.attempt?.san}</strong> — {state.feedback ?? "That's not it."}
+            <Icon name="x" /> <strong>{state.attempt?.san}</strong>: {state.feedback ?? "That's not it."}
           </span>
         )}
         {state.status === 'solution' && (
@@ -102,7 +102,8 @@ export default function RetryPanel({ state, names, onSolution, onAgain, onNext, 
           </Button>
         )}
         <Button variant="outline" onClick={onPrev} disabled={state.idx === 0}>
-          ◀ Previous
+          <Icon name="prev" />
+          Previous
         </Button>
         <Button
           variant={state.status === 'right' || state.status === 'solution' ? 'default' : 'outline'}
@@ -111,13 +112,14 @@ export default function RetryPanel({ state, names, onSolution, onAgain, onNext, 
           {state.idx + 1 === state.list.length
             ? 'Finish'
             : state.status === 'right' || state.status === 'solution'
-              ? 'Next ▶'
-              : 'Skip ▶'}
+              ? 'Next'
+              : 'Skip'}
+          {state.idx + 1 < state.list.length && <Icon name="next" />}
         </Button>
         <Button variant="outline" onClick={onExit}>
           Exit
         </Button>
       </div>
-    </Card>
+    </section>
   );
 }

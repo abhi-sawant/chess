@@ -1,7 +1,7 @@
 import type { ClockData } from './clocks';
 import { pvToSan } from './lines';
 import { ROOT, type MoveTree, type TreeNode } from './tree';
-import { CLS_LABEL, type Cls, type GameReview, type Score } from './types';
+import { CLS_LABEL, ERROR_CLS, type Cls, type GameReview, type Score } from './types';
 
 export const NAG: Partial<Record<Cls, string>> = {
   brilliant: '$3',
@@ -19,7 +19,6 @@ export const GLYPH: Partial<Record<Cls, string>> = {
   miss: '?',
   blunder: '??',
 };
-const ERRORS = new Set<Cls>(['inaccuracy', 'mistake', 'miss', 'blunder']);
 
 export function pgnEval(s: Score): string {
   if (s.mate !== undefined) return `#${s.mate}`;
@@ -71,7 +70,7 @@ export function exportPgn({ pgn, tree, review, clocks, annotator }: ExportInput)
       comment.push(`[%clk ${pgnClock(clocks.clocks[n.ply - 1]!)}]`);
     if (n.game && review) {
       const m = review.moves[n.ply - 1];
-      if (m && ERRORS.has(m.cls)) comment.push(`${CLS_LABEL[m.cls]}.${m.bestSan ? ` ${m.bestSan} was best.` : ''}`);
+      if (m && ERROR_CLS.has(m.cls)) comment.push(`${CLS_LABEL[m.cls]}.${m.bestSan ? ` ${m.bestSan} was best.` : ''}`);
     }
     if (n.comment) comment.push(escape(n.comment));
     if (comment.length) parts.push(`{ ${comment.join(' ')} }`);
@@ -81,7 +80,7 @@ export function exportPgn({ pgn, tree, review, clocks, annotator }: ExportInput)
   const engineVariation = (n: TreeNode): string | null => {
     if (!n.game || !review) return null;
     const m = review.moves[n.ply - 1];
-    if (!m || !ERRORS.has(m.cls) || !m.bestPv.length) return null;
+    if (!m || !ERROR_CLS.has(m.cls) || !m.bestPv.length) return null;
     // skip if the user already explored this exact move as a variation
     const siblings = tree.nodes[n.parent!].children.map((k) => tree.nodes[k].uci);
     if (siblings.includes(m.bestPv[0])) return null;

@@ -1,12 +1,10 @@
 import { THRESHOLDS } from './classify';
-import type { GameReview, MoveReview } from './types';
+import { ERROR_CLS, type GameReview, type MoveReview } from './types';
 import { moverPct, winPct } from './winProbability';
-
-const RETRY = new Set(['inaccuracy', 'mistake', 'miss', 'blunder']);
 
 /** Your errors, in game order. */
 export function retryList(review: GameReview, color: 'w' | 'b'): MoveReview[] {
-  return review.moves.filter((m) => m.color === color && RETRY.has(m.cls) && m.bestUci);
+  return review.moves.filter((m) => m.color === color && ERROR_CLS.has(m.cls) && m.bestUci);
 }
 
 export type Verdict = 'best' | 'good' | 'bad' | 'unknown';

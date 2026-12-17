@@ -59,6 +59,21 @@
 @custom-variant dark (&:is([data-theme='dark'] *));
 
 /*
+  The review page puts its panel next to the board only where the board stays big. Between 961 and 1079 the sidebar takes
+  that room, so the page stacks there as it does on phones.
+*/
+@custom-variant review-wide {
+  @media (860px <= width <= 960px), (width >= 1080px) {
+    @slot;
+  }
+}
+@custom-variant review-stacked {
+  @media (width < 860px), (960px < width < 1080px) {
+    @slot;
+  }
+}
+
+/*
   The palette stays in styles.css (:root and :root[data-theme='dark']). These map those variables onto the shadcn
   token names, so `bg-card`, `text-muted-foreground`, `border-border`, `ring-ring` ... follow the theme. `inline`
   keeps the utilities pointing at the variable, which is what lets dark mode switch without extra classes.

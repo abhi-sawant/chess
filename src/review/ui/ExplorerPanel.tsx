@@ -1,4 +1,3 @@
-import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -87,7 +86,7 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
 
   const data = res?.key === key ? res.data : undefined;
   return (
-    <Card>
+    <div>
       <div className="flex flex-wrap items-center gap-2.5 justify-between">
         <h2 className="m-0">Opening explorer</h2>
         <Tabs value={source} onValueChange={(v) => setSource(v as ExplorerSource)} className="block gap-0">
@@ -168,6 +167,6 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
             </tbody>
           </table>
         ))}
-    </Card>
+    </div>
   );
 }

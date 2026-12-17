@@ -950,18 +950,6 @@ a.ev:hover b {
   .sidecol > * {
     flex-shrink: 0;
   }
-  .sidecol > .movescard {
-    flex: 1 1 0;
-    min-height: 240px;
-    display: flex;
-    flex-direction: column;
-  }
-  .movescard .movelist {
-    max-height: none;
-    flex: 1;
-    min-height: 0;
-    margin-top: 6px;
-  }
 }
 .boardcol {
   container-type: inline-size;
@@ -983,11 +971,6 @@ a.ev:hover b {
   .controls {
     gap: 4px;
   }
-}
-/* compact game summary */
-.boardwrap {
-  display: flex;
-  gap: 8px;
 }
 .evalbar {
   position: relative;
@@ -1028,48 +1011,6 @@ a.ev:hover b {
   flex: 1;
   min-width: 120px;
 }
-.movelist {
-  max-height: 440px;
-  overflow-y: auto;
-  display: grid;
-  gap: 2px;
-  position: relative;
-}
-.mrow {
-  display: grid;
-  grid-template-columns: 36px 1fr 1fr;
-  align-items: center;
-}
-.mv {
-  text-align: left;
-  background: none;
-  border-color: transparent;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  padding: 4px 8px;
-  border-radius: 8px;
-  justify-content: flex-start;
-}
-.mv.active,
-.mv.active:hover:not(:disabled) {
-  background: var(--soft);
-  border-color: transparent;
-  color: var(--fg);
-}
-.msc {
-  margin-left: auto;
-  font-size: 11px;
-}
-.mdots {
-  padding: 6px 10px;
-}
-.mtime {
-  font-size: 10px;
-  min-width: 32px;
-  text-align: right;
-}
 .sq {
   display: inline-block;
   width: 12px;
@@ -1088,11 +1029,6 @@ a.ev:hover b {
   height: 36px;
   padding: 0 10px;
 }
-.caps {
-  font-size: 15px;
-  letter-spacing: -2px;
-  color: var(--muted);
-}
 .clock {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
@@ -1109,68 +1045,6 @@ a.ev:hover b {
 .evalnow {
   font-size: 20px;
   margin: 0 0 0 8px;
-}
-.summary td,
-.summary th {
-  text-align: center;
-}
-.summary td:first-child,
-.summary th:first-child {
-  text-align: left;
-}
-.summary .big {
-  font-size: 24px;
-}
-.vblock {
-  padding: 4px 8px 6px 36px;
-  border-left: 2px solid var(--line);
-  margin: 2px 0 4px 14px;
-  font-size: 13px;
-  line-height: 1.8;
-}
-.vline + .vline {
-  border-top: 1px dashed var(--line);
-}
-.vmv {
-  background: none;
-  border: 1px solid transparent;
-  padding: 0 4px;
-  border-radius: 6px;
-  display: inline-flex;
-  gap: 3px;
-  font-size: 13px;
-}
-.vmv:hover:not(:disabled) {
-  border-color: var(--line);
-  background: none;
-}
-.vmv.active {
-  border-color: var(--accent);
-  background: var(--soft);
-  font-weight: 600;
-}
-.vpar {
-  color: var(--muted);
-}
-.mcomment {
-  color: var(--accent);
-  font-style: italic;
-  font-size: 12px;
-  margin: 0 4px;
-}
-.ctxmenu {
-  position: fixed;
-  z-index: 30;
-  display: grid;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: var(--shadow-pop);
-  padding: 4px;
-}
-.ctxmenu button {
-  border: none;
-  justify-content: flex-start;
 }
 
 /* settings rows stack their control under the text so labels keep their width */
@@ -1195,32 +1069,6 @@ label.row input[type='checkbox'] {
   }
   .setting button {
     white-space: nowrap;
-  }
-}
-
-/* summary comparison table: used instead of the two player blocks in a narrow column */
-
-/* review panels in a narrow column (phones, and tablets where the side column is ~300px): keep numbers whole instead of clipping them */
-@media (max-width: 640px), (min-width: 761px) and (max-width: 1100px) {
-  .mrow {
-    grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr);
-  }
-  .mv {
-    white-space: nowrap;
-    overflow: hidden;
-    padding: 6px 6px;
-    gap: 5px;
-  }
-  .mrow .mtime {
-    display: none;
-  }
-  .mrow .msc {
-    display: none;
-  }
-}
-@media (min-width: 421px) and (max-width: 640px) {
-  .mrow .msc {
-    display: inline;
   }
 }
 

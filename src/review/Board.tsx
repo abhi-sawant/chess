@@ -425,11 +425,11 @@ export default function Board({
     for (let i = 0; i < 8; i++) {
       const file = FILES[flip ? 7 - i : i];
       const rank = flip ? i + 1 : 8 - i;
-      const dark = (i + (flip ? 0 : 7)) % 2 === 1;
+      const dark = i % 2 === 0; // bottom row of the board as drawn, the same for both orientations
       labels.push(
         <text
           key={`f${i}`}
-          x={i * 100 + 90}
+          x={i * 100 + 95}
           y={792}
           fontSize={20}
           textAnchor="end"
