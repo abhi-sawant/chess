@@ -88,11 +88,12 @@ transaction (a Dexie hook can't, implicit transactions only cover the written ta
 facts if the row counts ever differ. `reviews.version` is indexed so outdated reviews are found without loading them.
 Never load every review or every full game (`toArray()` on `games` or `reviews`); page by key, or use the facts. `settings` rows are keyed:
 `usernames`, `puzzleRating` and `syncState`. `reviews.createdAt` and `annotations.updatedAt` are indexed because sync
-uses them as change stamps. Views read data reactively with `useLiveQuery` (see `src/useGames.ts`).
+uses them as change stamps. `reviews.scored` is indexed too (schema v14), so the reviews still missing their saved
+scores are found without loading them (v13 indexed a `method` field that v14 dropped). Views read data reactively with `useLiveQuery` (see `src/useGames.ts`).
 
 Small UI preferences are in `localStorage`, not Dexie. Each module owns its key, all prefixed `chess-stats:`:
 - `theme` in `theme.ts`. The inline script in `index.html` reads this key before first paint, so the two must stay in sync.
-- `review-prefs` (engine, depth, pool mode) in `engine/prefs.ts`.
+- `review-prefs` (engine, depth, pool mode, default review method) in `engine/prefs.ts`.
 - `review-speed` (measured review speed per engine, depth and pool mode) in `engine/speed.ts`.
 - `review-ui` (sounds, arrows, badges, explorer, tablebase, Lichess token) in `review/uiPrefs.ts`.
 - `puzzles` in `puzzles/prefs.ts`.
@@ -191,16 +192,46 @@ controls change height. The flow:
    engines. `GameWork` hands out runs of neighbouring positions (`chunkSize`: 10, smaller near the end), and each run
    starts with `ucinewgame`. Bulk review uses the same pieces.
 2. The result is stored as a `StoredReview` in `db.reviews`.
-3. `buildReview` derives the rest from it: per-move classification (`classify.ts`), accuracy (`accuracy.ts`, via
-   `winProbability.ts`; the constants are calibrated against Chess.com's own game accuracies, not lichess's formula, see the
-   comment there before changing them), phases (`phases.ts`), estimated rating and ACPL (`rating.ts`), and explanations
-   (`explain.ts`).
+3. `buildReview(game, plies, method)` derives the rest from it with one of the review methods (below): per-move
+   classification, accuracy, phases and their accuracy, ACPL, then the estimated rating (`rating.ts`, per method; none
+   for lichess) and explanations (`explain.ts`).
+
+**Review methods: `src/review/methods/`.** One stored analysis (MultiPV 3) is scored by any of three methods
+(`ReviewMethod`, `REVIEW_METHODS`, `METHOD_INFO`, `SCORERS` in `index.ts`). Each is a `ReviewScorer` (`types.ts`):
+`judge(move, prev)` gives a move's class, loss and accuracy; `summarize` gives side accuracies, phases, phase accuracy
+and ACPL.
+- `lichess` (the default, `DEFAULT_REVIEW_METHOD`): `lichess.ts` is a pure port of lila/scalachess (win%, move accuracy,
+  windowed volatility-weighted + harmonic game accuracy, `Advice` judgements and mate advice, ACPL, `Divider` phases).
+  `methods.test.ts` checks it against lichess's own numbers on real games; it matched 399 of 400 sides exactly on
+  lichess's evals, so differences come from the engine, not the formula. Keep it a faithful port: change it only to
+  follow lichess. It judges only inaccuracy / mistake / blunder; other moves get `Cls` `'none'` (no badge, no dot).
+  Its accuracy shows as an integer (`formatAccuracy`).
+- `chesscom` (`chesscom.ts`): classes on Chess.com's expected-points scale with its published bands, the curve's slope
+  scaled by the mover's rating (`epSlope`; `MoveInput.rating` is `chesscomRating`: the game's `whiteElo` / `blackElo`
+  for Chess.com games only, other sites' pools don't fit the curve, so pass the whole game to `buildReview`). It reads
+  the opponent's previous move for Miss, so the analysis board passes it to `reviewMove` too. `CHESSCOM_RULES` holds the book, Brilliant (`offer.ts`: material left for the taking), Great,
+  Miss and Blunder-needs-material limits, fitted to Chess.com's own labels; `CHESSCOM_FIT` holds the accuracy, fitted to
+  Chess.com's own accuracies. The comments there give the data and error: re-fit rather than hand-tune.
+  `classifyChesscom` takes a rules object so a fit can try others.
+- `custom` (`custom.ts`, "Original"): the app's first method (`classify.ts`, `accuracy.ts`), unchanged so old reviews read
+  the same.
+The engine analysis does not depend on the method, so a review is never "of" a method and the user never picks one to
+start a review. Every review is scored by all three: `makeStoredReview` saves `StoredReview.scores` (both sides'
+accuracy per method, from `reviewScores`, which replays the game once) and `scored: SCORES_VERSION`, and they sync
+with the review. The review page's summary has a `MethodPicker` (compact) that switches the tab it is shown with (view
+only, writes nothing), opening at the default from `review-prefs`. That default (Settings, `MethodSetting.tsx`) also
+picks the accuracy the Games list and the Dashboard show and how puzzles from games (`fromGames.ts`; the worker gets it
+in the `mine` request) and the analysis board (`judgeTree`) judge; nothing is ever converted from one method to another.
+Reviews saved before scores (one `accuracy`, by `method`, absent meaning `custom`) are read through `savedAccuracy`
+and filled in by `scoresFill.ts`: `startScoresFill` (from `main.tsx`) runs `scores.worker.ts` on start and 10 s after
+reviews change, which scores the reviews the `scored` index lacks, in small transactions that skip any review changed
+meanwhile or whose game isn't stored yet, and keeps `createdAt` (every device derives the same numbers, so nothing is
+uploaded again). `myPuzzles.ts` rebuilds when the default method has changed since its last load.
 
 Raw plies are cached and everything else is recomputed from them when a review is opened. The one exception is
-`StoredReview.accuracy` (both sides), computed by `makeStoredReview` when the review finishes and only read after that
-(the Games list shows it; never recompute it for display). Dexie v8 backfilled older reviews, and the review sync adapter
-fills it for reviews arriving from a device without it. If the accuracy method ever changes, tell the user and offer a
-re-review rather than silently recomputing. Bump `REVIEW_VERSION` in `review/types.ts` only when the stored analysis shape or content changes. Older
+`StoredReview.scores`, computed when the review is saved and only read after that (the Games list shows the default
+method's; never recompute it for display). If a method's game accuracy ever changes, bump `SCORES_VERSION` in
+`review/types.ts`: the filler then scores every review again in the background, from the stored analysis. Bump `REVIEW_VERSION` in `review/types.ts` only when the stored analysis shape or content changes. Older
 reviews are flagged as outdated, not discarded, and bulk review re-runs them.
 
 Other review modules:

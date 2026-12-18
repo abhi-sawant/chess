@@ -7,6 +7,32 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
 
+## 2.7.0 — 2026-12-18
+
+Three ways to score a review: Lichess's own formulas (now the default), a Chess.com-style method and the original one.
+
+### Added
+- **Three review methods.** The engine analyses a game once, and that analysis is scored three ways. Every review saves
+  all three scores, and the review summary shows each in its own tab:
+  - **Lichess**: a faithful copy of lichess's formulas for accuracy, inaccuracies, mistakes and blunders, average
+    centipawn loss and game phases. It agrees with lichess's own numbers when given the same evaluations.
+  - **Chess.com style**: Chess.com's move classes, from Best to Blunder, plus Great, Brilliant and Miss, and an
+    accuracy. Chess.com keeps its rules private, so the classes and accuracy were fitted to Chess.com's own labels on
+    hundreds of games. They match its label about 60% of the time, and within one step about 85%. The estimated rating
+    uses your Chess.com rating for Chess.com games.
+  - **Original**: this app's earlier method, unchanged.
+- Settings: pick the default method. It is the tab a review opens on, the accuracy the Games list and Overview show,
+  and how puzzles from your games and the analysis board judge moves.
+
+### Changed
+- Reviews you already have get the other two scores in the background, worked out from the saved analysis without
+  running the engine again. Signed-in devices sync all three scores with each review.
+- Lichess's method doesn't label every move, so in its tab most moves have no badge, as on lichess.
+
+### Fixed
+- Bulk review: when one engine can't start, its positions go to the engines that did start instead of failing the
+  game.
+
 ## 2.6.1 — 2026-12-17
 
 Made a few UI tweaks in the review sidebar and reordered the puzzles navigation

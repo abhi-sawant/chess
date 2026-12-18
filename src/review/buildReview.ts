@@ -1,116 +1,45 @@
 import { Chess, type Move } from 'chess.js';
 import type { Game } from '../db/schema';
-import { gameAccuracy, moveAccuracy } from './accuracy';
-import { classify } from './classify';
+import { DEFAULT_REVIEW_METHOD, REVIEW_METHODS, SCORERS } from './methods';
+import type { JudgedMove, MoveInput } from './methods/types';
+import { uciToSan } from './moves';
 import {
   CLS_ORDER,
+  SCORES_VERSION,
   REVIEW_MULTIPV,
   REVIEW_VERSION,
   type Cls,
   type GameReview,
   type MoveReview,
   type PlyAnalysis,
-  type SideSummary,
+  type ReviewMethod,
+  type SideAccuracy,
   type StoredReview,
 } from './types';
-import { moverPct, scoreOfPly, whiteWinOfPly, winPct } from './winProbability';
+import { scoreOfPly, whiteWinOfPly } from './winProbability';
 
-const VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+export { isSacrifice, materialDiff, moveWins, uciToMove, uciToSan } from './moves';
 
-/** material(mover) - material(opponent) in pawn units */
-export function materialDiff(chess: Chess, mover: 'w' | 'b'): number {
-  let d = 0;
-  for (const row of chess.board()) {
-    for (const sq of row) if (sq) d += (sq.color === mover ? 1 : -1) * VALUE[sq.type];
-  }
-  return d;
-}
+const emptyCounts = () =>
+  Object.fromEntries([...CLS_ORDER, 'forced', 'none'].map((k) => [k, 0])) as Record<Cls, number>;
 
-export function uciToMove(uci: string) {
-  return { from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci.length > 4 ? uci[4] : undefined };
-}
-
-export function uciToSan(fen: string, uci: string): string | undefined {
-  try {
-    return new Chess(fen).move(uciToMove(uci)).san;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Did this move give up material that the engine's main line does not win back within two plies?
- * `after` is the analysis of the resulting position (opponent to move).
- */
-function isSacrifice(fenBefore: string, uci: string, mover: 'w' | 'b', afterPv: string[]): boolean {
-  if (afterPv.length < 2) return false;
-  try {
-    const c = new Chess(fenBefore);
-    const base = materialDiff(c, mover);
-    c.move(uciToMove(uci));
-    c.move(uciToMove(afterPv[0]));
-    c.move(uciToMove(afterPv[1]));
-    return materialDiff(c, mover) - base <= -2;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * The mover's win chances around one move: with the engine's best move, and after the move played. Plain arithmetic
- * on the stored evals (no board), so callers can skip the uninteresting moves cheaply.
- */
-export function moveWins(before: PlyAnalysis, after: PlyAnalysis, uci: string, color: 'w' | 'b') {
+/** The review of one move: the method's verdict plus the engine lines around it. */
+function moveReview(m: MoveInput, j: Omit<JudgedMove, keyof MoveInput>): MoveReview {
+  const { before, after, uci } = m;
   const best = before.lines[0];
-  // same-depth eval of the played move if it appeared among MultiPV lines, else the next position's eval
-  const matched = before.lines.find((l) => l.pv[0] === uci);
+  const bestUci = best?.pv[0];
   return {
-    best,
-    bestUci: best?.pv[0],
-    winBest: moverPct(best ? winPct(best) : whiteWinOfPly(before), color),
-    winAfter:
-      matched && after.terminalWhiteWin === undefined
-        ? moverPct(winPct(matched), color)
-        : moverPct(whiteWinOfPly(after), color),
-  };
-}
-
-const emptyCounts = () => Object.fromEntries([...CLS_ORDER, 'forced'].map((k) => [k, 0])) as Record<Cls, number>;
-
-/** Judge one move from the engine output of the positions before and after it. */
-export function reviewMove(
-  mv: { ply: number; san: string; uci: string; legalMoves: number; isBook: boolean },
-  before: PlyAnalysis,
-  after: PlyAnalysis,
-): MoveReview {
-  const { uci } = mv;
-  const color: 'w' | 'b' = mv.ply % 2 === 1 ? 'w' : 'b';
-  const second = before.lines[1];
-  const { best, bestUci, winBest, winAfter } = moveWins(before, after, uci, color);
-
-  const { cls, loss } = classify({
-    playedUci: uci,
-    bestUci,
-    winBest,
-    winSecond: second ? moverPct(winPct(second), color) : undefined,
-    winAfter,
-    legalMoves: mv.legalMoves,
-    isBook: mv.isBook,
-    isSacrifice: isSacrifice(before.fen, uci, color, after.lines[0]?.pv ?? []),
-  });
-
-  return {
-    ply: mv.ply,
-    color,
-    san: mv.san,
+    ply: m.ply,
+    color: m.color,
+    san: m.san,
     uci,
     fenBefore: before.fen,
     fenAfter: after.fen,
-    cls,
-    loss,
-    accuracy: moveAccuracy(loss),
-    winBefore: winBest,
-    winAfter,
+    cls: j.cls,
+    loss: j.loss,
+    accuracy: j.accuracy,
+    winBefore: j.winBefore,
+    winAfter: j.winAfter,
     scoreAfter: scoreOfPly(after),
     bestUci,
     bestSan: bestUci && bestUci !== uci ? uciToSan(before.fen, bestUci) : undefined,
@@ -124,50 +53,142 @@ export function reviewMove(
   };
 }
 
+/** What a review reads from a game. The ratings and platform are optional: only the Chess.com-style method uses them. */
+export type ReviewGame = Pick<Game, 'moves' | 'opening'> & Partial<Pick<Game, 'whiteElo' | 'blackElo' | 'platform'>>;
+
+/**
+ * A player's rating for the Chess.com-style method: only Chess.com's own, as its rating curve is fitted on Chess.com
+ * ratings (other sites' pools are not comparable; without one it uses its default).
+ */
+export function chesscomRating(game: Partial<Pick<Game, 'whiteElo' | 'blackElo' | 'platform'>>, color: 'w' | 'b') {
+  return game.platform === 'chesscom' ? (color === 'w' ? game.whiteElo : game.blackElo) : undefined;
+}
+
+type BareMove = { ply: number; san: string; uci: string; legalMoves: number; isBook: boolean };
+
+/**
+ * Judge one move from the engine output of the positions before and after it, outside a game (the analysis board).
+ * `prev` is the move before it (the other side's) with its positions, when both are evaluated: the Chess.com-style
+ * method needs it for Miss.
+ */
+export function reviewMove(
+  mv: BareMove,
+  before: PlyAnalysis,
+  after: PlyAnalysis,
+  method: ReviewMethod = DEFAULT_REVIEW_METHOD,
+  prev?: { move: BareMove; before: PlyAnalysis },
+): MoveReview {
+  const scorer = SCORERS[method];
+  const input: MoveInput = { ...mv, color: mv.ply % 2 === 1 ? 'w' : 'b', before, after };
+  let prevJudged: JudgedMove | undefined;
+  if (prev) {
+    const p: MoveInput = {
+      ...prev.move,
+      color: prev.move.ply % 2 === 1 ? 'w' : 'b',
+      before: prev.before,
+      after: before,
+    };
+    prevJudged = { ...p, ...scorer.judge(p) };
+  }
+  return moveReview(input, scorer.judge(input, prevJudged));
+}
+
 /** Turn raw engine output into move classifications, accuracy and summaries. Pure and cheap: safe to re-run. */
-export function buildReview(game: Pick<Game, 'moves' | 'opening'>, plies: PlyAnalysis[]): GameReview {
+export function buildReview(game: ReviewGame, plies: PlyAnalysis[], method: ReviewMethod): GameReview {
   const n = Math.min(game.moves.length, plies.length - 1);
   const chess = new Chess();
-  const moves: MoveReview[] = [];
+  const scorer = SCORERS[method];
+  const judged: JudgedMove[] = [];
 
   for (let i = 1; i <= n; i++) {
     const legalMoves = chess.moves().length;
     const m: Move = chess.move(game.moves[i - 1]);
-    const uci = m.from + m.to + (m.promotion ?? '');
-    const isBook = i <= game.opening.plies;
-    moves.push(reviewMove({ ply: i, san: m.san, uci, legalMoves, isBook }, plies[i - 1], plies[i]));
+    const input: MoveInput = {
+      ply: i,
+      color: i % 2 === 1 ? 'w' : 'b',
+      san: m.san,
+      uci: m.from + m.to + (m.promotion ?? ''),
+      legalMoves,
+      isBook: i <= game.opening.plies,
+      before: plies[i - 1],
+      after: plies[i],
+      rating: chesscomRating(game, i % 2 === 1 ? 'w' : 'b'),
+      bookPlies: game.opening.plies,
+    };
+    judged.push({ ...input, ...scorer.judge(input, judged[i - 2]) });
   }
 
   const slice = plies.slice(0, n + 1);
-  const whiteWin = slice.map(whiteWinOfPly);
-  const scores = slice.map(scoreOfPly);
-
-  const summary = (color: 'w' | 'b'): SideSummary => {
-    const mine = moves.filter((m) => m.color === color);
-    const counts = emptyCounts();
-    for (const m of mine) counts[m.cls]++;
-    return {
-      counts,
-      accuracy: gameAccuracy(mine.map((m) => m.accuracy)),
-    };
+  const sum = scorer.summarize(judged, slice, game.opening.plies);
+  const moves = judged.map((j) => moveReview(j, j));
+  const counts = (color: 'w' | 'b') => {
+    const c = emptyCounts();
+    for (const m of moves) if (m.color === color) c[m.cls]++;
+    return c;
   };
 
-  return { moves, scores, whiteWin, white: summary('w'), black: summary('b') };
+  return {
+    method,
+    moves,
+    scores: slice.map(scoreOfPly),
+    whiteWin: slice.map(whiteWinOfPly),
+    white: { counts: counts('w'), accuracy: sum.accuracy.w },
+    black: { counts: counts('b'), accuracy: sum.accuracy.b },
+    phases: sum.phases,
+    phaseAccuracy: sum.phaseAccuracy,
+    acpl: sum.acpl,
+  };
 }
 
-/** Both sides' accuracy for a game, or undefined if the plies don't replay against the moves. */
-export function reviewAccuracy(game: Pick<Game, 'moves' | 'opening'>, plies: PlyAnalysis[]): StoredReview['accuracy'] {
+/**
+ * Both sides' accuracy by every method, or undefined if the plies don't replay against the moves. Only judges and
+ * summarizes (no explanations), replaying the game once for all methods.
+ */
+export function reviewScores(game: ReviewGame, plies: PlyAnalysis[]): StoredReview['scores'] {
   try {
-    const r = buildReview(game, plies);
-    return { white: r.white.accuracy, black: r.black.accuracy };
+    const n = Math.min(game.moves.length, plies.length - 1);
+    const chess = new Chess();
+    const inputs: MoveInput[] = [];
+    for (let i = 1; i <= n; i++) {
+      const legalMoves = chess.moves().length;
+      const m: Move = chess.move(game.moves[i - 1]);
+      const color = i % 2 === 1 ? 'w' : 'b';
+      inputs.push({
+        ply: i,
+        color,
+        san: m.san,
+        uci: m.from + m.to + (m.promotion ?? ''),
+        legalMoves,
+        isBook: i <= game.opening.plies,
+        before: plies[i - 1],
+        after: plies[i],
+        rating: chesscomRating(game, color),
+        bookPlies: game.opening.plies,
+      });
+    }
+    const slice = plies.slice(0, n + 1);
+    const out: Partial<Record<ReviewMethod, SideAccuracy>> = {};
+    for (const method of REVIEW_METHODS) {
+      const scorer = SCORERS[method];
+      const judged: JudgedMove[] = [];
+      inputs.forEach((input, i) => judged.push({ ...input, ...scorer.judge(input, judged[i - 1]) }));
+      const { accuracy } = scorer.summarize(judged, slice, game.opening.plies);
+      out[method] = { white: accuracy.w, black: accuracy.b };
+    }
+    return out;
   } catch {
     return undefined;
   }
 }
 
-/** The record stored in db.reviews for a finished analysis. Accuracy is computed here, once, and stored. */
+/** Both sides' accuracy by one method (the Dexie v8 upgrade backfills older reviews with it). */
+export function reviewAccuracy(game: ReviewGame, plies: PlyAnalysis[], method: ReviewMethod): SideAccuracy | undefined {
+  return reviewScores(game, plies)?.[method];
+}
+
+/** The record stored in db.reviews for a finished analysis, scored by every method. */
 export function makeStoredReview(
-  game: Pick<Game, 'id' | 'moves' | 'opening'>,
+  game: ReviewGame & Pick<Game, 'id'>,
   plies: PlyAnalysis[],
   engine: string,
   depth: number,
@@ -180,6 +201,8 @@ export function makeStoredReview(
     version: REVIEW_VERSION,
     createdAt: new Date().toISOString(),
     plies,
-    accuracy: reviewAccuracy(game, plies),
+    scores: reviewScores(game, plies),
+    // set even when the plies don't replay: scoring them again would not help
+    scored: SCORES_VERSION,
   };
 }

@@ -12,4 +12,5 @@ export const CLS_STYLE: Record<Cls, { color: string; glyph: string }> = {
   mistake: { color: '#e58f2a', glyph: '?' },
   miss: { color: '#d8613b', glyph: '✗' },
   blunder: { color: '#ca3431', glyph: '??' },
+  none: { color: 'transparent', glyph: '' },
 };

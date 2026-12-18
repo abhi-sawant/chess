@@ -4,6 +4,7 @@ import type { Analyser } from '../engine/uci';
 import { openingAt } from '../openings/detectOpening';
 import { analysePosition, type PositionOptions } from './analyzeGame';
 import { reviewMove } from './buildReview';
+import { DEFAULT_REVIEW_METHOD, type ReviewMethod } from './methods';
 import { fromMoves, ROOT, type MoveTree } from './tree';
 import type { MoveReview, PlyAnalysis } from './types';
 
@@ -114,10 +115,17 @@ export function bookNodes(tree: MoveTree): Set<string> {
 }
 
 /** Judged moves by the evaluation after them, so that one new evaluation doesn't re-judge the whole tree. */
-const judged = new WeakMap<PlyAnalysis, { before: PlyAnalysis; isBook: boolean; move: MoveReview }>();
+const judged = new WeakMap<
+  PlyAnalysis,
+  { before: PlyAnalysis; prevBefore?: PlyAnalysis; isBook: boolean; method: ReviewMethod; move: MoveReview }
+>();
 
 /** Every move of the tree whose positions before and after it have been evaluated, by node id. */
-export function judgeTree(tree: MoveTree, evals: ReadonlyMap<string, PlyAnalysis>): Map<string, MoveReview> {
+export function judgeTree(
+  tree: MoveTree,
+  evals: ReadonlyMap<string, PlyAnalysis>,
+  method: ReviewMethod = DEFAULT_REVIEW_METHOD,
+): Map<string, MoveReview> {
   const book = bookNodes(tree);
   const out = new Map<string, MoveReview>();
   for (const n of Object.values(tree.nodes)) {
@@ -125,11 +133,27 @@ export function judgeTree(tree: MoveTree, evals: ReadonlyMap<string, PlyAnalysis
     const after = evals.get(n.fen);
     if (!before || !after) continue;
     const isBook = book.has(n.id);
+    // the Chess.com-style method reads the move before (Miss): only then is it worth passing
+    const parent = n.parent ? tree.nodes[n.parent] : undefined;
+    const grand = method === 'chesscom' && parent?.parent ? evals.get(tree.nodes[parent.parent].fen) : undefined;
     let hit = judged.get(after);
-    if (hit?.before !== before || hit.isBook !== isBook || hit.move.uci !== n.uci) {
+    if (
+      hit?.before !== before ||
+      hit.prevBefore !== grand ||
+      hit.isBook !== isBook ||
+      hit.method !== method ||
+      hit.move.uci !== n.uci
+    ) {
       const legalMoves = new Chess(before.fen).moves().length;
-      const move = reviewMove({ ply: n.ply, san: n.san, uci: n.uci, legalMoves, isBook }, before, after);
-      hit = { before, isBook, move };
+      const prev =
+        grand && parent
+          ? {
+              move: { ply: parent.ply, san: parent.san, uci: parent.uci, legalMoves: 2, isBook: book.has(parent.id) },
+              before: grand,
+            }
+          : undefined;
+      const move = reviewMove({ ply: n.ply, san: n.san, uci: n.uci, legalMoves, isBook }, before, after, method, prev);
+      hit = { before, prevBefore: grand, isBook, method, move };
       judged.set(after, hit);
     }
     out.set(n.id, hit.move);

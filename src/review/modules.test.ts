@@ -6,7 +6,7 @@ import { explainMove, forkTargets, materialSwing } from './explain';
 import { formatLine, nullMoveFen, pvToSan } from './lines';
 import { exportPgn } from './pgnExport';
 import { detectPhases, phaseOf } from './phases';
-import { acpl, estimateRating } from './rating';
+import { estimateRating } from './rating';
 import { judgeAttempt, judgeByWin, retryList } from './retry';
 import {
   addLine,
@@ -161,8 +161,12 @@ describe('phases, rating, retry', () => {
     expect(phaseOf(1, ph)).toBe('endgame');
   });
   it('estimates rating monotonically', () => {
-    expect(estimateRating(90)).toBeGreaterThan(estimateRating(70));
-    expect(estimateRating(0)).toBe(100);
+    for (const m of ['custom', 'chesscom'] as const) {
+      expect(estimateRating(m, 90)!).toBeGreaterThan(estimateRating(m, 70)!);
+      expect(estimateRating(m, 0)).toBe(100);
+    }
+    // lichess shows no estimate, and its accuracy hardly follows rating
+    expect(estimateRating('lichess', 90)).toBeNull();
   });
   it('judges attempts by win% loss', () => {
     expect(judgeByWin(60, 59)).toBe('best');
@@ -193,13 +197,14 @@ describe('review integration', () => {
 
   it('fills best lines, retry list, ACPL and PGN export', async () => {
     const plies = await analyzeGame({ moves }, engine, { depth: 8, multipv: 2 });
-    const r = buildReview({ moves, opening: { eco: '', name: '', family: '', plies: 0 } }, plies);
+    const r = buildReview({ moves, opening: { eco: '', name: '', family: '', plies: 0 } }, plies, 'lichess');
     const nf6 = r.moves[5];
+    expect(nf6.cls).toBe('blunder');
     expect(nf6.playedPv[0]).toBe('g8f6');
     expect(nf6.playedPv[1]).toBe('h5f7');
     expect(retryList(r, 'b').map((m) => m.san)).toContain('Nf6');
     expect(judgeAttempt(nf6, nf6.uci)).toBe('bad');
-    expect(acpl(r, 'b')).toBeGreaterThan(acpl(r, 'w'));
+    expect(r.acpl.b).toBeGreaterThan(r.acpl.w);
     const pgn = exportPgn({
       pgn: '[White "a"]\n[Black "b"]\n[Result "1-0"]\n\n1. e4 *',
       tree: fromMoves(moves),

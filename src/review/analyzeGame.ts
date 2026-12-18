@@ -70,6 +70,8 @@ export class GameWork {
   readonly fens: string[];
   private plies: PlyAnalysis[] = [];
   private next = 0;
+  /** runs handed back by an engine that could not start, given out again first */
+  private returned: [number, number][] = [];
   done = 0;
   failed = false;
 
@@ -82,7 +84,7 @@ export class GameWork {
   }
   /** positions no engine has claimed yet */
   get unclaimed() {
-    return this.failed ? 0 : this.fens.length - this.next;
+    return this.failed ? 0 : this.fens.length - this.next + this.returned.reduce((a, [f, t]) => a + t - f, 0);
   }
   get complete() {
     return !this.failed && this.done === this.fens.length;
@@ -90,9 +92,16 @@ export class GameWork {
 
   /** Take the next `size` positions; returns [from, to). */
   claim(size: number): [number, number] {
+    const back = this.returned.shift();
+    if (back) return back;
     const from = this.next;
     this.next = Math.min(this.fens.length, from + size);
     return [from, this.next];
+  }
+
+  /** Give a claimed run back untouched, for another engine. */
+  release(part: [number, number]): void {
+    if (part[1] > part[0]) this.returned.push(part);
   }
 
   /** Analyse a claimed run. Stops early when another engine failed the game. Throws AbortError on cancel. */

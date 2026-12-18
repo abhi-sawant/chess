@@ -11,7 +11,18 @@ export type Cls =
   | 'inaccuracy'
   | 'mistake'
   | 'miss'
-  | 'blunder';
+  | 'blunder'
+  /** no verdict: lichess judges only inaccuracies, mistakes and blunders */
+  | 'none';
+
+/**
+ * How moves are classified and accuracy counted. The engine analysis is the same for all three, so a review can be
+ * re-scored with another method without running the engine again.
+ * - `lichess`: lichess's own formulas, ported from its source.
+ * - `chesscom`: Chess.com's published move classes, with accuracy fitted to real Chess.com accuracies.
+ * - `custom`: this app's original method (reviews made before methods existed have no `method` and use it).
+ */
+export type ReviewMethod = 'lichess' | 'chesscom' | 'custom';
 
 /** Score from WHITE's perspective. */
 export interface Score {
@@ -34,10 +45,35 @@ export interface StoredReview {
   depth: number;
   multipv: number;
   version: number;
+  /** When the engine analysis was made: the sync change stamp. */
   createdAt: string;
   plies: PlyAnalysis[];
-  /** Per-side game accuracy, stored when the review finishes. Absent only if it could not be computed. */
-  accuracy?: { white: number; black: number };
+  /**
+   * Both sides' game accuracy by every review method, all scored from the same `plies` when the review is saved. A
+   * method is missing only if it could not be computed.
+   */
+  scores?: Partial<Record<ReviewMethod, SideAccuracy>>;
+  /**
+   * `SCORES_VERSION` when `scores` holds every method as scored now (indexed: the background filler finds the reviews
+   * without it). Absent on reviews saved before scores were stored.
+   */
+  scored?: number;
+  /** Before `scores`: one accuracy, by `method` (absent: `custom`). Read only for such older reviews. */
+  accuracy?: SideAccuracy;
+  method?: ReviewMethod;
+}
+
+export type SideAccuracy = { white: number; black: number };
+
+/**
+ * Bump when a method's game accuracy changes: every review's `scores` are then worked out again in the background, from
+ * the stored analysis (no engine).
+ */
+export const SCORES_VERSION = 1;
+
+/** A review's saved accuracy by one method, if it has one (older reviews: only the method they were scored with). */
+export function savedAccuracy(r: StoredReview, method: ReviewMethod): SideAccuracy | undefined {
+  return r.scores?.[method] ?? ((r.method ?? 'custom') === method ? r.accuracy : undefined);
 }
 
 /** 2: full-length PVs (up to 20 plies). Version 1 reviews still render, with short lines. */
@@ -86,7 +122,17 @@ export interface SideSummary {
   counts: Record<Cls, number>;
 }
 
+export type Phase = 'opening' | 'middlegame' | 'endgame';
+
+export interface Phases {
+  /** first ply (1-based move index) of the middlegame, or null if the game never left the opening */
+  middlegame: number | null;
+  /** first ply of the endgame, or null */
+  endgame: number | null;
+}
+
 export interface GameReview {
+  method: ReviewMethod;
   moves: MoveReview[];
   /** evals per ply (index 0 = start position), white perspective */
   scores: Score[];
@@ -94,6 +140,12 @@ export interface GameReview {
   whiteWin: number[];
   white: SideSummary;
   black: SideSummary;
+  /** where the middlegame and endgame start, as the method divides the game */
+  phases: Phases;
+  /** each side's accuracy per phase; null when the side made no move there (or the method gives none) */
+  phaseAccuracy: Record<Phase, { w: number | null; b: number | null }>;
+  /** average centipawn loss per side, as the method counts it */
+  acpl: { w: number; b: number };
 }
 
 export const CLS_ORDER: Cls[] = [
@@ -124,4 +176,5 @@ export const CLS_LABEL: Record<Cls, string> = {
   mistake: 'Mistake',
   miss: 'Miss',
   blunder: 'Blunder',
+  none: '',
 };

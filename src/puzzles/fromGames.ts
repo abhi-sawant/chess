@@ -3,10 +3,13 @@
 import { Chess } from 'chess.js';
 import Dexie from 'dexie';
 import type { ChessDB, Game } from '../db/schema';
-import { moveWins, uciToSan } from '../review/buildReview';
-import { classify, THRESHOLDS } from '../review/classify';
+import { chesscomRating, moveWins, uciToSan, type ReviewGame } from '../review/buildReview';
+import { SCORERS } from '../review/methods';
+import { chesscomMayBeError } from '../review/methods/chesscom';
+import { judgeLichess } from '../review/methods/lichessReview';
+import type { JudgedMove, MoveInput } from '../review/methods/types';
 import { judgeByWin } from '../review/retry';
-import type { StoredReview } from '../review/types';
+import type { ReviewMethod, StoredReview } from '../review/types';
 import { moverPct, winPct } from '../review/winProbability';
 import type { Puzzle } from './types';
 
@@ -15,13 +18,17 @@ const KINDS = new Set(['mistake', 'miss', 'blunder']);
 /** How many of the newest reviewed games feed the "from your games" puzzles. */
 const MY_PUZZLE_GAMES = 300;
 
+/** The original method calls a move a mistake only past this win% loss against the best line. */
+const MIN_LOSS = 10;
+
 /**
- * Gives the same mistakes as `buildReview`, about 9x faster: the stored evals alone rule out most moves, so legal
- * moves and SAN are only worked out for the few that lost enough to count.
+ * Gives the same mistakes as `buildReview` with `method` (the default from Settings), about 9x faster: the stored evals alone rule
+ * out most moves, so legal moves and SAN are only worked out for the few that lost enough to count.
  */
 export function puzzlesFromGame(
-  game: Pick<Game, 'id' | 'moves' | 'opening' | 'myColor' | 'myRating' | 'playedAt'>,
+  game: Pick<Game, 'id' | 'moves' | 'opening' | 'myColor' | 'myRating' | 'playedAt'> & ReviewGame,
   stored: Pick<StoredReview, 'plies'>,
+  method: ReviewMethod,
 ): Puzzle[] {
   if (!game.myColor) return [];
   const me = game.myColor === 'white' ? 'w' : 'b';
@@ -30,24 +37,47 @@ export function puzzlesFromGame(
   const chess = new Chess();
   const out: Puzzle[] = [];
   let uci = '';
+  let setupSan = '';
   for (let ply = 1; ply <= n; ply++) {
     const setup = uci;
+    const prevSan = setupSan;
     const m = chess.move(game.moves[ply - 1]);
     uci = m.from + m.to + (m.promotion ?? '');
+    setupSan = m.san;
     if (m.color !== me || ply < 2) continue;
 
     const before = plies[ply - 1];
     const { bestUci, winBest, winAfter } = moveWins(before, plies[ply], uci, me);
-    if (!bestUci || winBest - winAfter <= THRESHOLDS.inaccuracy) continue;
-    const { cls } = classify({
-      playedUci: uci,
-      bestUci,
-      winBest,
-      winAfter,
-      legalMoves: new Chess(before.fen).moves().length,
-      isBook: ply <= game.opening.plies,
-      isSacrifice: false, // only matters for good moves
+    if (!bestUci) continue;
+    /** `legal`: work the legal moves out (chess.js), only for the methods that need them */
+    const input = (p: number, san: string, u: string, c: 'w' | 'b', legal = true): MoveInput => ({
+      ply: p,
+      color: c,
+      san,
+      uci: u,
+      // lichess never looks at the legal moves
+      legalMoves: legal ? new Chess(plies[p - 1].fen).moves().length : 2,
+      isBook: p <= game.opening.plies,
+      before: plies[p - 1],
+      after: plies[p],
+      rating: chesscomRating(game, c),
+      bookPlies: game.opening.plies,
     });
+    let cls: string;
+    if (method === 'lichess') {
+      // pure arithmetic on the evals: cheap enough for every move
+      cls = judgeLichess(input(ply, m.san, uci, me, false)).cls;
+    } else {
+      if (
+        method === 'chesscom' ? !chesscomMayBeError(input(ply, m.san, uci, me, false)) : winBest - winAfter <= MIN_LOSS
+      ) {
+        continue;
+      }
+      const opp = me === 'w' ? 'b' : 'w';
+      const prevInput = input(ply - 1, prevSan, setup, opp);
+      const prev: JudgedMove = { ...prevInput, ...SCORERS[method].judge(prevInput) };
+      cls = SCORERS[method].judge(input(ply, m.san, uci, me), prev).cls;
+    }
     if (!KINDS.has(cls)) continue;
 
     const alsoOk = before.lines
@@ -80,7 +110,7 @@ export type MineCache = Map<string, { stamp: string; puzzles: Puzzle[] }>;
  * Puzzles from the newest reviewed games (newest first). Runs in the puzzle worker. Games in `cache` are not
  * rebuilt, so a new review during a bulk run only costs that one game.
  */
-export async function buildMyPuzzles(db: ChessDB, cache: MineCache): Promise<Puzzle[]> {
+export async function buildMyPuzzles(db: ChessDB, cache: MineCache, method: ReviewMethod): Promise<Puzzle[]> {
   // only the newest reviewed games: loading every review (tens of KB each) would not scale to a big library
   const ids = await db.gameFacts
     .where('[reviewed+playedAt]')
@@ -97,12 +127,12 @@ export async function buildMyPuzzles(db: ChessDB, cache: MineCache): Promise<Puz
     const r = reviews[i];
     const g = games[i];
     if (!r || !g) return;
-    const stamp = `${r.createdAt}|${g.myColor}|${g.myRating}`;
+    const stamp = `${r.createdAt}|${g.myColor}|${g.myRating}|${method}`;
     let hit = old.get(id);
     if (hit?.stamp !== stamp) {
       hit = { stamp, puzzles: [] };
       try {
-        hit.puzzles = puzzlesFromGame(g, r);
+        hit.puzzles = puzzlesFromGame(g, r, method);
       } catch {
         /* skip broken review */
       }

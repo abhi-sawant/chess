@@ -85,7 +85,7 @@ export default function Analysis() {
     [path, tree],
   );
   const { evals, error } = usePositionEvals(fens, prefs);
-  const moves = useMemo(() => judgeTree(tree, evals), [tree, evals]);
+  const moves = useMemo(() => judgeTree(tree, evals, prefs.method), [tree, evals, prefs.method]);
 
   // The live engine keeps searching the position on the board: it feeds the eval bar and the best-move arrow. That
   // goes on while a position is set up, whenever what is on the board is a possible position.

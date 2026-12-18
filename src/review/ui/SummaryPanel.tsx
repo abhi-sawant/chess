@@ -1,16 +1,15 @@
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { phaseAccuracy, type Phase, type Phases } from '../phases';
-import { acpl, estimateRating } from '../rating';
-import { CLS_LABEL, CLS_ORDER, type Cls, type GameReview } from '../types';
+import { formatAccuracy } from '../methods';
+import { estimateRating } from '../rating';
+import { CLS_LABEL, CLS_ORDER, type Cls, type GameReview, type Phase } from '../types';
 import { ClsDot } from './MoveCard';
 
 interface Props {
   review: GameReview;
   names: { w: string; b: string };
   elos: { w?: number; b?: number };
-  phases: Phases;
   currentPly: number;
   /** open the moves at this ply */
   onGo: (ply: number) => void;
@@ -64,7 +63,7 @@ function Row({ label, title, w, b }: { label: ReactNode; title?: string; w: Reac
 }
 
 /** The game's numbers, shown once before the moves: one table, white and black side by side. */
-export default function SummaryPanel({ review, names, elos, phases, currentPly, onGo }: Props) {
+export default function SummaryPanel({ review, names, elos, currentPly, onGo }: Props) {
   /** next move of this class for this side after the current ply, wrapping around (chess.com) */
   const cycle = (cls: Cls, c: 'w' | 'b') => {
     const plies = review.moves.filter((m) => m.cls === cls && m.color === c).map((m) => m.ply);
@@ -104,7 +103,7 @@ export default function SummaryPanel({ review, names, elos, phases, currentPly, 
               <span className="truncate">{names[c] === 'You' ? 'You' : 'Opponent'}</span>
             </span>
             <b className="text-3xl leading-tight font-bold tracking-tight tabular-nums">
-              {(c === 'w' ? review.white : review.black).accuracy.toFixed(1)}
+              {formatAccuracy(review.method, (c === 'w' ? review.white : review.black).accuracy)}
             </b>
           </span>
         ))}
@@ -132,21 +131,23 @@ export default function SummaryPanel({ review, names, elos, phases, currentPly, 
           <Row
             key={p.key}
             label={p.label}
-            w={phaseMark(phaseAccuracy(review, phases, p.key, 'w'))}
-            b={phaseMark(phaseAccuracy(review, phases, p.key, 'b'))}
+            w={phaseMark(review.phaseAccuracy[p.key].w)}
+            b={phaseMark(review.phaseAccuracy[p.key].b)}
           />
         ))}
       </div>
 
       <div className={group} role="rowgroup">
-        <Row
-          label="Estimated rating"
-          title="A rough estimate from this game's accuracy alone"
-          w={<b>{estimateRating(review.white.accuracy)}</b>}
-          b={<b>{estimateRating(review.black.accuracy)}</b>}
-        />
+        {estimateRating(review.method, 50) !== null && (
+          <Row
+            label="Estimated rating"
+            title="A rough estimate from this game's accuracy alone"
+            w={<b>{estimateRating(review.method, review.white.accuracy)}</b>}
+            b={<b>{estimateRating(review.method, review.black.accuracy)}</b>}
+          />
+        )}
         {(elos.w || elos.b) && <Row label="Actual rating" w={elos.w ?? NONE} b={elos.b ?? NONE} />}
-        <Row label="Avg. centipawn loss" w={acpl(review, 'w')} b={acpl(review, 'b')} />
+        <Row label="Avg. centipawn loss" w={review.acpl.w} b={review.acpl.b} />
       </div>
     </div>
   );

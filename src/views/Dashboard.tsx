@@ -27,6 +27,8 @@ import {
 import { db, type Platform, type TimeClass } from '../db/schema';
 import { MonthChart, RatingChart, SplitChart, type RatingLine } from '../charts/Charts';
 import { buildReview } from '../review/buildReview';
+import { loadPrefs } from '../engine/prefs';
+import { formatAccuracy } from '../review/methods';
 import { CLS_STYLE } from '../review/clsStyle';
 import { CLS_LABEL, type Cls } from '../review/types';
 import ChesscomRatings from '../ui/ChesscomRatings';
@@ -80,7 +82,7 @@ function ContinueCard({ mine, queue }: { mine: GameFact[]; queue: GameFact[] }) 
   const built = useMemo(() => {
     if (!last || !stored) return undefined;
     try {
-      return buildReview(last, stored.plies);
+      return buildReview(last, stored.plies, loadPrefs().method);
     } catch {
       return undefined;
     }
@@ -127,11 +129,11 @@ function ContinueCard({ mine, queue }: { mine: GameFact[]; queue: GameFact[] }) 
           </p>
           <div className="my-3 flex gap-4.5">
             <div>
-              <b className="block text-2xl font-bold tracking-tight">{sum.accuracy.toFixed(1)}</b>
+              <b className="block text-2xl font-bold tracking-tight">{formatAccuracy(built.method, sum.accuracy)}</b>
               <span className="text-xs text-muted-foreground">your accuracy</span>
             </div>
             <div>
-              <b className="block text-2xl font-bold tracking-tight">{opp.accuracy.toFixed(1)}</b>
+              <b className="block text-2xl font-bold tracking-tight">{formatAccuracy(built.method, opp.accuracy)}</b>
               <span className="text-xs text-muted-foreground">opponent</span>
             </div>
           </div>

@@ -6,6 +6,7 @@ import { dailyPuzzle } from './daily';
 import { buildMyPuzzles, type MineCache } from './fromGames';
 import { pickPuzzle, type ChooseOpts } from './picker';
 import { findPuzzle, loadMeta, loadShard } from './source';
+import type { ReviewMethod } from '../review/types';
 import type { Puzzle } from './types';
 
 export type PickRequest = Omit<ChooseOpts, 'rand'>;
@@ -13,7 +14,7 @@ export type PuzzleCall =
   | { op: 'pick'; opts: PickRequest }
   | { op: 'daily'; day: string }
   | { op: 'find'; id: string; ratingHint?: number }
-  | { op: 'mine' };
+  | { op: 'mine'; method: ReviewMethod };
 export type PuzzleRequest = PuzzleCall & { n: number };
 export type PuzzleReply = { n: number; result?: Puzzle | Puzzle[]; error?: string };
 
@@ -35,7 +36,7 @@ async function run(r: PuzzleCall): Promise<Puzzle | Puzzle[] | undefined> {
     case 'find':
       return findPuzzle(r.id, await meta(), r.ratingHint);
     case 'mine':
-      return buildMyPuzzles(db, mineCache);
+      return buildMyPuzzles(db, mineCache, r.method);
   }
 }
 

@@ -30,6 +30,8 @@ interface Props {
 }
 
 export function ClsDot({ cls, small = false }: { cls: Cls; small?: boolean }) {
+  // lichess leaves most moves without a verdict: nothing to show
+  if (cls === 'none') return null;
   const s = CLS_STYLE[cls];
   return (
     <span
@@ -137,8 +139,8 @@ export default function MoveCard({
             <strong>
               {Math.ceil(m.ply / 2)}
               {m.color === 'w' ? '.' : '...'} {m.san}
-            </strong>{' '}
-            is {verdict(m.cls)}
+            </strong>
+            {m.cls !== 'none' && ` is ${verdict(m.cls)}`}
             <span className="text-xs text-muted-foreground"> · {formatScore(m.scoreAfter)}</span>
           </p>
           <ul className="my-1.5 list-disc pl-4.5 text-sm">

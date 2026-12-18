@@ -12,8 +12,8 @@ that survives clearing site data, an optional account syncs your library between
 
 - **Private by default.** Games, reviews and puzzle progress live in your browser. Stockfish runs on your device.
 - **Across sites.** Chess.com, Lichess and any PGN go into one library, with duplicates removed.
-- **Free deep review.** Chess.com-style move classifications, accuracy, eval graph, best lines, a coach and "learn from
-  your mistakes". No paywall and no daily limit.
+- **Free deep review.** Lichess's accuracy formulas or Chess.com-style classifications (your choice), eval graph, best
+  lines, a coach and "learn from your mistakes". No paywall and no daily limit.
 - **Honest openings.** Openings are named from the actual positions, so transpositions are caught.
 - **Works offline.** Install it as an app; games, stats and reviews work with no connection.
 
@@ -122,14 +122,31 @@ Open **Games → Review** on any game. Stockfish 19 analyses every position on y
 | Stockfish 19 Lite (multi-thread) | 1.6 MB | For the live engine; slower than Lite for reviews. Falls back to Lite if your browser can't run threads. |
 | Stockfish 19 Full NNUE | ~94 MB | Strongest. Downloaded only when you choose it, then cached in the browser. |
 
+**Three review methods.** A game is analysed by the engine once, and that analysis is scored all three ways. Every
+review saves all three scores (and syncs them), and the review summary shows each in its own tab. The default method,
+set in Settings, is the tab a review opens with, the accuracy the Games list and Overview show, and how puzzles from
+your games and the analysis board judge moves.
+
+| Method | What it copies |
+|---|---|
+| **Lichess** (default) | Lichess's published formulas, exactly: win-chance accuracy with its windowed game average, inaccuracy / mistake / blunder by lost winning chances, average centipawn loss and per-phase accuracy. Shown as a whole number, as on lichess. |
+| **Chess.com style** | Chess.com's classifications (brilliant, great, best, excellent, good, book, inaccuracy, mistake, miss, blunder) by its published expected-points bands, scaled by the player's rating, and an accuracy fitted to Chess.com's own numbers on real games. Brilliant (a piece left for the taking), Great, Miss and the book are fitted to Chess.com's own labels on 320 games: about 60% of moves get exactly Chess.com's label and 85% are within one step, as close as public copies get. Chess.com keeps its formula secret, so this is a close estimate. |
+| **Original** | This app's first method, kept so older reviews still read the same. |
+
+The numbers can still differ from the sites' own by a few points: Lichess and Chess.com analyse with their own
+servers' engines and settings, and accuracy is very sensitive to the engine's evaluations. Reviews made before the
+methods existed get their other two scores worked out in the background, from the saved analysis.
+
 A review opens on the game's numbers: accuracy, move classifications and ratings. **Start review** then opens the moves:
 the board on the left, the move list on the right. The back button (or your browser's) returns to the numbers.
 
 **The review shows:**
-- Per-move classification: brilliant, great, best, excellent, good, book, forced, inaccuracy, mistake, miss and blunder.
+- Per-move classification: brilliant, great, best, excellent, good, book, forced, inaccuracy, mistake, miss and blunder
+  (Chess.com style and Original), or inaccuracy, mistake and blunder only (Lichess).
 - Badges and best-move arrows on the board. Green is the best move, blue is the only good move (everything else is
   clearly worse), grey is a close alternative (thinner means worse) and red is a threat.
-- Accuracy per side, ACPL, estimated game rating and per-phase accuracy (opening, middlegame, endgame).
+- Accuracy per side, ACPL, per-phase accuracy (opening, middlegame, endgame) and an estimated game rating (not for
+  Lichess, which shows none).
 - An eval graph and a move-time chart from the game's clock data.
 - Under every inaccuracy, mistake, miss and blunder in the move list: the best move and up to five moves of its line.
   Click a move to step through the line, or hover for a preview.
@@ -165,15 +182,14 @@ the board on the left, the move list on the right. The back button (or your brow
 | `N` / `P` | Next / previous key moment |
 | `Esc` | Close help, leave retry mode, close key moments |
 
-Reviews are saved, so reopening a game is instant. When the app's classification or accuracy logic improves, old
-reviews pick up the change without re-analysis. When a deeper change needs a new analysis, older reviews are marked
+Reviews are saved, so reopening a game is instant. When a deeper change needs a new analysis, older reviews are marked
 outdated rather than deleted.
 
 ## Bulk review
 
 Select games on the Games page and choose **Review selected**. The header checkbox selects the games on the current
-page; **Review all** takes every game the filters match. You can pick the engine, the depth and the speed. The
-dialog estimates how long the run will take. On a phone, tap a game's card to open it.
+page; **Review all** takes every game the filters match. You can pick the engine, the depth and the
+speed. The dialog estimates how long the run will take. On a phone, tap a game's card to open it.
 
 - **Maximum** (the default) uses all processor cores but one, on phones too. Other apps may feel slower meanwhile.
 - **Balanced** takes longer but leaves room for other apps: up to 8 engines, up to 4 on phones.
@@ -223,6 +239,8 @@ Puzzles load in small batches as you play, and the ones you have fetched are cac
 - **App**: install Chess Stats as an app, see offline status, and ask the browser to keep your data from being cleared
   when the device is low on space.
 - **Game review**:
+  - the default review method (Lichess, Chess.com style or Original): the tab a review opens with, the accuracy the
+    Games list and Overview show, and how puzzles from your games and the analysis board judge moves,
   - move sounds,
   - best-move arrows,
   - classification badges,

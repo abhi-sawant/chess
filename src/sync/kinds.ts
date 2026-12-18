@@ -5,7 +5,6 @@ import { deleteGames, deleteReviews, putGames, putReviews } from '../db/gameFact
 import { deriveMine } from '../import/normalizeGame';
 import { rederiveGames } from '../import/rederive';
 import type { Glicko, PuzzleAttempt, PuzzleRun } from '../puzzles/types';
-import { reviewAccuracy } from '../review/buildReview';
 import type { StoredReview } from '../review/types';
 import type { SyncKind } from './api';
 import { hashValue } from './codec';
@@ -90,18 +89,10 @@ function reviewAdapter(db: ChessDB): Adapter<StoredReview> {
       return r;
     },
     async put(values) {
+      // a review from a device that predates stored scores gets them from the background filler (review/scoresFill.ts)
       await chunked(
         values.map((v) => v.wire as StoredReview),
-        async (part) => {
-          // a review from a device that predates stored accuracy: store it once on arrival
-          const missing = part.filter((r) => !r.accuracy);
-          const games = await db.games.bulkGet(missing.map((r) => r.gameId));
-          missing.forEach((r, i) => {
-            const g = games[i];
-            if (g) r.accuracy = reviewAccuracy(g, r.plies);
-          });
-          await putReviews(db, part);
-        },
+        (part) => putReviews(db, part),
       );
     },
     async remove(keys) {

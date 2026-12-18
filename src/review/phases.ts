@@ -1,14 +1,6 @@
-import { gameAccuracy } from './accuracy';
-import type { GameReview } from './types';
+import type { Phase, Phases } from './types';
 
-export type Phase = 'opening' | 'middlegame' | 'endgame';
-
-export interface Phases {
-  /** first ply (1-based move index) of the middlegame, or null if the game never left the opening */
-  middlegame: number | null;
-  /** first ply of the endgame, or null */
-  endgame: number | null;
-}
+export type { Phase, Phases };
 
 function counts(fen: string) {
   const board = fen.split(' ')[0];
@@ -55,11 +47,4 @@ export function phaseOf(ply: number, ph: Phases): Phase {
   if (ph.endgame !== null && ply >= ph.endgame) return 'endgame';
   if (ph.middlegame !== null && ply >= ph.middlegame) return 'middlegame';
   return 'opening';
-}
-
-/** Accuracy of one side within one phase, or null if that side made no moves there. */
-export function phaseAccuracy(review: GameReview, ph: Phases, phase: Phase, color: 'w' | 'b'): number | null {
-  const mine = review.moves.filter((m) => m.color === color && phaseOf(m.ply, ph) === phase);
-  if (mine.length === 0) return null;
-  return gameAccuracy(mine.map((m) => m.accuracy));
 }

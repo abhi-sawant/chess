@@ -2,6 +2,7 @@
 // never holds up finding the next puzzle.
 import { todayKey } from './daily';
 import type { PickRequest, PuzzleCall, PuzzleReply, PuzzleRequest } from './puzzle.worker';
+import type { ReviewMethod } from '../review/types';
 import type { Puzzle } from './types';
 
 class PuzzleWorker {
@@ -46,4 +47,5 @@ export const requestPuzzle = (opts: PickRequest) => finder.call<Puzzle | undefin
 export const requestDaily = () => finder.call<Puzzle | undefined>({ op: 'daily', day: todayKey() });
 export const requestById = (id: string, ratingHint?: number) =>
   finder.call<Puzzle | undefined>({ op: 'find', id, ratingHint });
-export const requestMine = () => mine.call<Puzzle[]>({ op: 'mine' });
+/** puzzles from the user's reviewed games, judged with `method` (the worker can't read the Settings default) */
+export const requestMine = (method: ReviewMethod) => mine.call<Puzzle[]>({ op: 'mine', method });

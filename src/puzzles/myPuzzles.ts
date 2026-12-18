@@ -1,6 +1,8 @@
 import Dexie from 'dexie';
 import { useSyncExternalStore } from 'react';
 import { requestMine } from './client';
+import { loadPrefs } from '../engine/prefs';
+import type { ReviewMethod } from '../review/types';
 import type { Puzzle } from './types';
 
 /**
@@ -23,6 +25,8 @@ let loading = false;
 let stale = true;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let started = false;
+/** the default method (Settings) the puzzles were judged with: changing it there rebuilds them */
+let judgedWith: ReviewMethod | undefined;
 
 function set(next: MyPuzzles) {
   state = next;
@@ -33,8 +37,9 @@ async function load() {
   if (loading) return;
   loading = true;
   stale = false;
+  judgedWith = loadPrefs().method;
   try {
-    set({ puzzles: await requestMine(), failed: false });
+    set({ puzzles: await requestMine(judgedWith), failed: false });
   } catch {
     stale = true; // try again the next time a page needs them
     set({ ...state, failed: true });
@@ -61,7 +66,7 @@ function subscribe(fn: () => void) {
     });
   }
   subs.add(fn);
-  if (stale) void load();
+  if (stale || judgedWith !== loadPrefs().method) void load();
   return () => {
     subs.delete(fn);
   };

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { addGames } from '../db/gameFacts';
 import { ChessDB, type Game } from '../db/schema';
 import type { PuzzleAttempt } from '../puzzles/types';
-import type { StoredReview } from '../review/types';
+import { SCORES_VERSION, type StoredReview } from '../review/types';
 import { ApiError, type PullResult, type PushResult, type SyncApi, type WireItem } from './api';
 import { decode, encode } from './codec';
 import { loadSyncState, resetSyncState, runSync } from './engine';
@@ -153,6 +153,22 @@ describe('runSync', () => {
     expect(g2).toMatchObject({ myColor: 'black', myResult: 'loss', opponent: 'opp' });
     expect(await b.reviews.get('g1')).toMatchObject({ createdAt: '2026-02-01T00:00:00Z' });
     expect((await b.annotations.get('g1'))?.shapes.m1).toHaveLength(1);
+  });
+
+  it("carries every method's saved accuracy to the other device", async () => {
+    const server = new FakeServer();
+    const a = device();
+    const b = device();
+    await a.games.put(game('g1'));
+    const scores = {
+      lichess: { white: 87, black: 79 },
+      chesscom: { white: 83.1, black: 74.4 },
+      custom: { white: 72, black: 68 },
+    };
+    await a.reviews.put({ ...review('g1', '2026-02-01T00:00:00Z'), scores, scored: SCORES_VERSION });
+    await sync(a, server);
+    await sync(b, server);
+    expect(await b.reviews.get('g1')).toMatchObject({ scores, scored: SCORES_VERSION });
   });
 
   it('propagates deletions both ways', async () => {

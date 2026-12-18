@@ -13,7 +13,7 @@ import {
 import { knownSpeed, recordSpeed } from '../engine/speed';
 import type { Analyser } from '../engine/uci';
 import { chunkSize, GameWork } from './analyzeGame';
-import { makeStoredReview } from './buildReview';
+import { makeStoredReview, type ReviewGame } from './buildReview';
 import { REVIEW_MULTIPV, REVIEW_VERSION, type StoredReview } from './types';
 import { screenWakeLock } from './wakeLock';
 
@@ -61,7 +61,7 @@ interface CreatedEngine {
 }
 
 export interface BulkDeps {
-  getGame(id: string): Promise<Pick<Game, 'id' | 'moves' | 'opening'> | undefined>;
+  getGame(id: string): Promise<(Pick<Game, 'id'> & ReviewGame) | undefined>;
   /** which of these ids already have an up-to-date review (asked in one go, never one game at a time) */
   upToDate(ids: string[]): Promise<Set<string>>;
   /** positions per game, for progress and time left; games missing here count as a typical one */
@@ -101,7 +101,7 @@ const IDLE: BulkState = {
 
 interface OpenGame {
   id: string;
-  game: Pick<Game, 'id' | 'moves' | 'opening'>;
+  game: Pick<Game, 'id'> & ReviewGame;
   work: GameWork;
 }
 
@@ -251,6 +251,9 @@ export function createBulkRunner(deps: BulkDeps) {
     let created: CreatedEngine | undefined;
     try {
       for (;;) {
+        const c = await claim(signal);
+        if (!c) return;
+        const { g, part } = c;
         if (!created) {
           try {
             created = await deps.makeEngine(state.engine);
@@ -258,16 +261,15 @@ export function createBulkRunner(deps: BulkDeps) {
             if (created.notice && !state.notice) set({ notice: created.notice });
           } catch (e) {
             live--;
+            // not the game's fault: hand its positions to an engine that did start
+            g.work.release(part);
             // the last engine is gone with work left: give up on the whole run
-            if (live === 0 && !signal.aborted && (state.queue.length || open.length)) {
+            if (live === 0 && !signal.aborted) {
               set({ error: (e as Error).message || 'The engine could not start.', queue: [] });
             }
             return;
           }
         }
-        const c = await claim(signal);
-        if (!c) return;
-        const { g, part } = c;
         try {
           const limits = reviewLimits(created.used as EngineId, state.depth);
           const opts = { depth: state.depth, multipv: REVIEW_MULTIPV, ...limits };
@@ -428,7 +430,7 @@ export type BulkRunner = ReturnType<typeof createBulkRunner>;
  * Ids that already have a current-version review: the facts' reviewed flag (one slim row each) minus the few
  * reviews the `version` index lists as outdated. Nothing is loaded one game at a time and no review is read.
  */
-async function upToDateIds(ids: string[]): Promise<Set<string>> {
+export async function upToDateIds(ids: string[]): Promise<Set<string>> {
   const out = new Set<string>();
   const stale = new Set(await db.reviews.where('version').below(REVIEW_VERSION).primaryKeys());
   for (let i = 0; i < ids.length; i += 1000) {

@@ -479,7 +479,7 @@ export default function Board({
   );
 
   let badgeEl = null;
-  if (badge) {
+  if (badge && badge.cls !== 'none') {
     const c = centre(badge.square);
     const s = CLS_STYLE[badge.cls];
     badgeEl = (

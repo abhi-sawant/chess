@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Analyser } from '../engine/uci';
 import { gameFens } from './analyzeGame';
 import { bulkProgress, bulkTimeLeft, createBulkRunner, type BulkDeps } from './bulkReview';
-import { REVIEW_VERSION, type StoredReview } from './types';
+import { REVIEW_VERSION, SCORES_VERSION, type StoredReview } from './types';
 
 const GAMES: Record<string, string[]> = {
   a: ['e4', 'e5', 'Nf3'],
@@ -33,6 +33,8 @@ function setup(
     delayMs?: number;
     pool?: number;
     engineFails?: boolean;
+    /** this many engines fail to start, the rest start */
+    failStarts?: number;
   } = {},
 ) {
   const stored = new Map<string, StoredReview>();
@@ -40,6 +42,7 @@ function setup(
     stored.set(id, { gameId: id, version, engine: 'lite', depth: 12, multipv: 3, createdAt: '', plies: [] });
   }
   let engines = 0;
+  let starts = 0;
   const recorded: number[] = [];
   // only the "bad" game (1.h4) reaches a position with this pawn structure
   const failFen = opts.failGame ? 'PPPPPPP1' : undefined;
@@ -51,6 +54,7 @@ function setup(
     },
     makeEngine: async () => {
       if (opts.engineFails) throw new Error('no engine');
+      if (starts++ < (opts.failStarts ?? 0)) throw new Error('out of memory');
       engines++;
       return { engine: fakeEngine(failFen, opts.delayMs), used: 'lite' };
     },
@@ -76,6 +80,21 @@ describe('bulk review runner', () => {
     expect(engines()).toBe(2);
     expect(stored.get('a')?.plies).toHaveLength(4);
     expect(stored.get('b')).toMatchObject({ depth: 12, multipv: 3, version: REVIEW_VERSION, engine: 'lite' });
+    // scored by every method
+    expect(Object.keys(stored.get('b')?.scores ?? {}).sort()).toEqual(['chesscom', 'custom', 'lichess']);
+    expect(stored.get('b')?.scored).toBe(SCORES_VERSION);
+  });
+
+  it("hands an engine's positions to the others when it cannot start", async () => {
+    const { runner, stored, engines } = setup({ pool: 3, failStarts: 2 });
+    await runner.enqueue(['a', 'b', 'c'], { engine: 'lite', depth: 12 });
+    await runner.whenIdle();
+    const s = runner.getState();
+    expect(s.failed).toEqual([]);
+    expect(s.error).toBeUndefined();
+    expect(s.done).toBe(3);
+    expect(engines()).toBe(1);
+    expect(stored.get('a')?.plies).toHaveLength(4);
   });
 
   it('sizes the pool by the mode, maximum unless told otherwise', async () => {

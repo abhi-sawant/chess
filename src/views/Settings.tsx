@@ -5,6 +5,7 @@ import { db, type Platform, type UsernameEntry } from '../db/schema';
 import { clearPuzzleCache } from '../puzzles/source';
 import { puzzleStore } from '../puzzles/store';
 import { rederiveAll } from '../import/importer';
+import MethodSetting from '../review/MethodSetting';
 import { useUiPrefs } from '../review/uiPrefs';
 import { useUsernames } from '../useGames';
 import { useGamesCount } from '../gamesQuery';
@@ -268,6 +269,7 @@ export default function Settings() {
           <Card>
             <h2>Game review</h2>
             <div className="grid gap-2">
+              <MethodSetting />
               <label className="flex flex-nowrap items-start gap-2.5">
                 <Checkbox checked={ui.sounds} onCheckedChange={(v) => setUi({ sounds: v === true })} /> Move sounds
               </label>

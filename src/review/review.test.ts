@@ -115,7 +115,7 @@ describe('analyzeGame + buildReview', () => {
     // eval after 2.Qh5 stays equal, after 3...Nf6?? (index 6) white is winning
     const score = (fen: string) => (fen === fens[6] ? { cp: 900, best: 'h5f7' } : { cp: 0, best: 'e2e4' });
     const plies = await analyzeGame({ moves }, fakeEngine(score), { depth: 8, multipv: 1 });
-    const r = buildReview({ moves, opening: { eco: '', name: '', family: '', plies: 0 } }, plies);
+    const r = buildReview({ moves, opening: { eco: '', name: '', family: '', plies: 0 } }, plies, 'custom');
     const blunder = r.moves[5]; // 3...Nf6
     expect(blunder.san).toBe('Nf6');
     expect(['mistake', 'blunder', 'miss']).toContain(blunder.cls);
@@ -130,7 +130,7 @@ describe('analyzeGame + buildReview', () => {
       fakeEngine(() => ({ cp: 0, best: 'e2e4' })),
       { depth: 8, multipv: 1 },
     );
-    const r = buildReview({ moves, opening: { eco: 'C20', name: 'x', family: 'x', plies: 2 } }, plies);
+    const r = buildReview({ moves, opening: { eco: 'C20', name: 'x', family: 'x', plies: 2 } }, plies, 'custom');
     expect(r.moves[0].cls).toBe('book');
     expect(r.moves[1].cls).toBe('book');
   });

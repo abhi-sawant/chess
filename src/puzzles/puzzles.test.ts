@@ -9,6 +9,7 @@ import { analyzeGame, gameFens } from '../review/analyzeGame';
 import type { PlyAnalysis } from '../review/types';
 import { decodeRow, decodeShard, encodeRow, parseCsvLine, rng32, type PuzzleMeta, type ShardInfo } from './codec';
 import { buildReview } from '../review/buildReview';
+import { REVIEW_METHODS } from '../review/methods';
 import { buildMyPuzzles, puzzlesFromGame, type MineCache } from './fromGames';
 import { glickoUpdate, ratePuzzle, DEFAULT_GLICKO } from './glicko';
 import { chooseFrom, pickPuzzle, shardOrder, solverColor } from './picker';
@@ -328,14 +329,14 @@ describe('puzzles from my games', () => {
       myRating: 1200,
       playedAt: '',
     };
-    const ps = puzzlesFromGame(game, { plies });
+    const ps = puzzlesFromGame(game, { plies }, 'custom');
     const p = ps.find((x) => x.ply === 6)!;
     expect(p).toBeDefined();
     expect(p.fen).toBe(fens[4]);
     expect(p.moves).toEqual(['f1c4', 'g7g6']);
     expect(p.source).toBe('mine');
     expect(p.themes).toContain('mine');
-    expect(puzzlesFromGame({ ...game, myColor: undefined }, { plies })).toEqual([]);
+    expect(puzzlesFromGame({ ...game, myColor: undefined }, { plies }, 'custom')).toEqual([]);
   });
 
   // puzzlesFromGame rules most moves out without a full review, so it must still find exactly the review's mistakes
@@ -345,18 +346,20 @@ describe('puzzles from my games', () => {
     for (let g = 0; g < 12; g++) {
       const { moves, plies } = randomReviewed(rand, 60);
       const opening = { eco: 'A00', name: '', family: '', plies: g };
-      const review = buildReview({ moves, opening }, plies);
-      for (const myColor of ['white', 'black'] as const) {
-        const mine = puzzlesFromGame({ id: 'g', moves, opening, myColor, playedAt: '' }, { plies });
-        const want = review.moves.filter(
-          (m) => m.color === myColor[0] && m.ply >= 2 && m.bestUci && ['mistake', 'miss', 'blunder'].includes(m.cls),
-        );
-        expect(mine.map((p) => [p.ply, p.themes[1], p.moves[1]])).toEqual(want.map((m) => [m.ply, m.cls, m.bestUci]));
-        total += mine.length;
+      for (const method of REVIEW_METHODS) {
+        const review = buildReview({ moves, opening }, plies, method);
+        for (const myColor of ['white', 'black'] as const) {
+          const mine = puzzlesFromGame({ id: 'g', moves, opening, myColor, playedAt: '' }, { plies }, method);
+          const want = review.moves.filter(
+            (m) => m.color === myColor[0] && m.ply >= 2 && m.bestUci && ['mistake', 'miss', 'blunder'].includes(m.cls),
+          );
+          expect(mine.map((p) => [p.ply, p.themes[1], p.moves[1]])).toEqual(want.map((m) => [m.ply, m.cls, m.bestUci]));
+          total += mine.length;
+        }
       }
     }
-    expect(total).toBeGreaterThan(20);
-  }, 30000); // CPU-heavy: CI runners are slower than the default 5 s allows
+    expect(total).toBeGreaterThan(60);
+  }, 60000); // CPU-heavy: CI runners are slower than the default 5 s allows
 
   it('rebuilds only re-reviewed games', async () => {
     const db = new ChessDB('mine-test');
@@ -374,13 +377,17 @@ describe('puzzles from my games', () => {
     await putGames(db, [game]);
     await putReviews(db, [review]);
     const cache: MineCache = new Map();
-    expect((await buildMyPuzzles(db, cache)).length).toBeGreaterThan(0);
+    expect((await buildMyPuzzles(db, cache, 'custom')).length).toBeGreaterThan(0);
     const built = cache.get('g1')!;
-    await buildMyPuzzles(db, cache);
+    await buildMyPuzzles(db, cache, 'custom');
     expect(cache.get('g1')).toBe(built);
     await putReviews(db, [{ ...review, createdAt: '2' }]);
-    await buildMyPuzzles(db, cache);
+    await buildMyPuzzles(db, cache, 'custom');
     expect(cache.get('g1')).not.toBe(built);
+    // another default method judges the game again
+    const again = cache.get('g1');
+    await buildMyPuzzles(db, cache, 'lichess');
+    expect(cache.get('g1')).not.toBe(again);
     db.close();
   });
 });

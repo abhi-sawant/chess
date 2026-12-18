@@ -252,7 +252,7 @@ export class ChessDB extends Dexie {
         for (const id of await reviews.toCollection().primaryKeys()) {
           const r = await reviews.get(id);
           const g = r && !r.accuracy ? await games.get(id) : undefined;
-          if (r && g) await reviews.put({ ...r, accuracy: reviewAccuracy(g, r.plies) });
+          if (r && g) await reviews.put({ ...r, accuracy: reviewAccuracy(g, r.plies, 'custom') });
         }
       });
     // additive: compound indexes so the Games list can filter by time control / result and still read newest first
@@ -341,6 +341,39 @@ export class ChessDB extends Dexie {
       imports: '++id, at',
       settings: 'key',
       reviews: 'gameId, createdAt, version',
+      annotations: 'gameId, updatedAt',
+      puzzleAttempts: '++id, puzzleId, at, mode, *themes, runId',
+      puzzleRuns: '++id, mode, at',
+      chesscomMonths: 'id, username',
+      chesscomStats: 'username',
+      syncMeta: 'id',
+      lichessSync: 'username',
+    });
+    // additive: which review method scored each review, so bulk review finds the ones scored another way without
+    // reading them. Older reviews have no method (the original one) and are simply absent from the index.
+    this.version(13).stores({
+      games: 'id',
+      gameFacts:
+        'id, playedAt, [platform+playedAt], [timeClass+playedAt], [myResult+playedAt], [timeClass+myResult+playedAt], [reviewed+playedAt], [reviewed+myResult+playedAt], [myResult+opening.family]',
+      imports: '++id, at',
+      settings: 'key',
+      reviews: 'gameId, createdAt, version, method',
+      annotations: 'gameId, updatedAt',
+      puzzleAttempts: '++id, puzzleId, at, mode, *themes, runId',
+      puzzleRuns: '++id, mode, at',
+      chesscomMonths: 'id, username',
+      chesscomStats: 'username',
+      syncMeta: 'id',
+      lichessSync: 'username',
+    });
+    // reviews store every method's accuracy (`scores`); `scored` finds the ones still to fill, and `method` is gone
+    this.version(14).stores({
+      games: 'id',
+      gameFacts:
+        'id, playedAt, [platform+playedAt], [timeClass+playedAt], [myResult+playedAt], [timeClass+myResult+playedAt], [reviewed+playedAt], [reviewed+myResult+playedAt], [myResult+opening.family]',
+      imports: '++id, at',
+      settings: 'key',
+      reviews: 'gameId, createdAt, version, scored',
       annotations: 'gameId, updatedAt',
       puzzleAttempts: '++id, puzzleId, at, mode, *themes, runId',
       puzzleRuns: '++id, mode, at',

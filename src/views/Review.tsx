@@ -10,7 +10,7 @@ import { createReviewEngine, reviewLimits, reviewPoolSize } from '../engine/revi
 import { ENGINES, type EngineId } from '../engine/engines';
 import { loadPrefs, savePrefs, type ReviewPrefs } from '../engine/prefs';
 import type { UciEngine } from '../engine/uci';
-import { AbortError, analyzeGame, gameFens } from '../review/analyzeGame';
+import { AbortError, analyzeGame } from '../review/analyzeGame';
 import { bestMoveColor, engineArrows } from '../review/arrows';
 import Board, { type BoardArrow } from '../review/Board';
 import { buildReview, makeStoredReview } from '../review/buildReview';
@@ -18,7 +18,8 @@ import { formatClock, parseClocks } from '../review/clocks';
 import { keyIsTaken } from '../review/keys';
 import { nullMoveFen } from '../review/lines';
 import { exportPgn } from '../review/pgnExport';
-import { detectPhases } from '../review/phases';
+import MethodPicker from '../review/MethodPicker';
+import { METHOD_INFO, type ReviewMethod } from '../review/methods';
 import { judgeAttempt, judgeByWin, retryList } from '../review/retry';
 import {
   addLine,
@@ -90,6 +91,8 @@ export default function Review() {
   const annotation = useLiveQuery(async () => (await db.annotations.get(id)) ?? null, [id]);
 
   const [prefs, setPrefs] = useState<ReviewPrefs>(loadPrefs);
+  /** The method tab the review is shown with: every method scores the same analysis. Opens at the Settings default. */
+  const [method, setMethod] = useState<ReviewMethod>(() => loadPrefs().method);
   const [ui, setUi] = useUiPrefs();
   const [status, setStatus] = useState<Status>('idle');
   const [progress, setProgress] = useState<[number, number]>([0, 1]);
@@ -115,24 +118,24 @@ export default function Review() {
   const [queue, setQueue] = useState<string[]>([]);
   const bulk = useBulkReview();
 
-  const updatePrefs = useCallback((p: ReviewPrefs) => {
+  // merged into what is saved now, so the default method chosen in Settings is never overwritten from here
+  const updatePrefs = useCallback((patch: Partial<ReviewPrefs>) => {
+    const p = { ...loadPrefs(), ...patch };
     setPrefs(p);
     savePrefs(p);
   }, []);
-  const setEngine = useCallback((engine: EngineId) => updatePrefs({ ...loadPrefs(), engine }), [updatePrefs]);
+  const setEngine = useCallback((engine: EngineId) => updatePrefs({ engine }), [updatePrefs]);
   const play = useSounds(ui.sounds);
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  const fens = useMemo(() => (game ? gameFens(game.moves) : []), [game]);
   const baseTree = useMemo(() => (game ? fromMoves(game.moves) : null), [game]);
   const review = useMemo(() => {
     if (!game || !stored || stored.version < 1 || stored.plies.length !== game.moves.length + 1) return null;
-    return buildReview(game, stored.plies);
-  }, [game, stored]);
+    return buildReview(game, stored.plies, method);
+  }, [game, stored, method]);
   const outdated = Boolean(review && stored && stored.version < REVIEW_VERSION);
   const clocks = useMemo(() => (game ? parseClocks(game.pgn, game.timeControl, game.moves.length) : null), [game]);
-  const phases = useMemo(() => detectPhases(fens, game?.opening.plies ?? 0), [fens, game]);
 
   // load saved variations/shapes once per game
   useEffect(() => {
@@ -634,7 +637,7 @@ export default function Review() {
       review,
       clocks,
       annotator: stored
-        ? `Chess Stats (${ENGINES[stored.engine as EngineId]?.label ?? stored.engine}, depth ${stored.depth})`
+        ? `Chess Stats (${ENGINES[stored.engine as EngineId]?.label ?? stored.engine}, depth ${stored.depth}, ${METHOD_INFO[method].label} method)`
         : undefined,
     });
 
@@ -656,7 +659,7 @@ export default function Review() {
       return next;
     });
   const evalGraph = review && (
-    <EvalGraph whiteWin={review.whiteWin} moves={review.moves} current={mainPly} onSelect={go} phases={phases} />
+    <EvalGraph whiteWin={review.whiteWin} moves={review.moves} current={mainPly} onSelect={go} phases={review.phases} />
   );
   const progressBar = (busy || bulkActive) && (
     <div>
@@ -978,11 +981,15 @@ export default function Review() {
                     reviewed={!!review}
                     busy={busy}
                     onEngine={setEngine}
-                    onDepth={(depth) => updatePrefs({ ...prefs, depth })}
+                    onDepth={(depth) => updatePrefs({ depth })}
                   />
                 ) : review ? (
                   <>
                     {evalGraph}
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                      <span className="text-sm text-fg-2">Review method</span>
+                      <MethodPicker compact value={method} onChange={setMethod} />
+                    </div>
                     <SummaryPanel
                       review={review}
                       names={
@@ -991,7 +998,6 @@ export default function Review() {
                           : names
                       }
                       elos={{ w: game.whiteElo, b: game.blackElo }}
-                      phases={phases}
                       currentPly={mainPly}
                       onGo={go}
                     />
@@ -1008,7 +1014,7 @@ export default function Review() {
                   <p className="text-xs text-muted-foreground">
                     {outdated
                       ? 'Reviewed by an older version, with short engine lines. '
-                      : `Reviewed with ${reviewedWith}, depth ${stored.depth}. `}
+                      : `Reviewed with ${reviewedWith}, depth ${stored.depth}. Every method scores the same analysis. `}
                     <Button variant="link" onClick={() => setShowSetup(true)}>
                       Analyse again
                     </Button>

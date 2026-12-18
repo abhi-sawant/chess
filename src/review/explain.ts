@@ -113,7 +113,12 @@ export function explainMove(m: MoveReview, ctx: ExplainContext = {}): string[] {
   }
 
   const good =
-    m.cls === 'brilliant' || m.cls === 'great' || m.cls === 'best' || m.cls === 'excellent' || m.cls === 'good';
+    m.cls === 'brilliant' ||
+    m.cls === 'great' ||
+    m.cls === 'best' ||
+    m.cls === 'excellent' ||
+    m.cls === 'good' ||
+    m.cls === 'none';
   const playedSwing = materialSwing(m.fenBefore, m.playedPv, me);
   const bestSwing = m.bestPv.length ? materialSwing(m.fenBefore, m.bestPv, me) : 0;
 
@@ -124,7 +129,14 @@ export function explainMove(m: MoveReview, ctx: ExplainContext = {}): string[] {
       out.push('A great find: the only move that keeps your advantage. Everything else is clearly worse.');
     else if (m.cls === 'best') out.push("The engine's top choice.");
     else if (m.cls === 'excellent') out.push('An excellent move, practically as good as the best one.');
-    else out.push(`A solid move${m.bestSan ? `, though ${m.bestSan} was a little stronger` : ''}.`);
+    else if (m.cls === 'none') {
+      // lichess's verdict-free moves: anything that keeps the win chances within 5 points
+      out.push(
+        m.bestUci === m.uci
+          ? "The engine's top choice."
+          : `Fine${m.bestSan ? `, though ${m.bestSan} was a little better` : ''}.`,
+      );
+    } else out.push(`A solid move${m.bestSan ? `, though ${m.bestSan} was a little stronger` : ''}.`);
 
     if (mateAfter !== undefined && mateAfter > 0) out.push(`It leads to a forced checkmate in ${mateAfter}.`);
     const fork = forkTargets(m.fenBefore, m.uci);
@@ -166,8 +178,11 @@ export function explainMove(m: MoveReview, ctx: ExplainContext = {}): string[] {
   if (out.length === 0 || m.cls === 'miss') {
     const before = Math.round(m.winBefore);
     const after = Math.round(m.winAfter);
-    if (m.cls === 'miss') out.push(`You had a winning position (${before}% win chance) and let it slip to ${after}%.`);
-    else out.push(`This drops your winning chances from ${before}% to ${after}%.`);
+    if (m.cls === 'miss') {
+      out.push(
+        `Your opponent had just gone wrong, and this move let the chance go: ${before}% win chance down to ${after}%.`,
+      );
+    } else out.push(`This drops your winning chances from ${before}% to ${after}%.`);
   }
   return out;
 }
