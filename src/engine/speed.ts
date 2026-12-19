@@ -18,6 +18,8 @@ interface Speed {
   ms: number;
   /** positions behind it; 0 for a short speed test */
   n: number;
+  /** engines in the pool; absent in speeds saved before Full's pool followed memory (Full ran 2 then) */
+  pool?: number;
 }
 type Speeds = Partial<Record<string, Speed>>;
 
@@ -55,24 +57,35 @@ const keyOf = (engine: EngineId, depth: number, mode: PoolMode) =>
  * More engines help less and less, as they share cores and the power limit. Measured on a 6-core laptop: 6 to 8 and
  * 8 to 11 engines each gave about 12%.
  */
-const poolGain = (engine: EngineId, from: PoolMode, to: PoolMode) =>
-  (reviewPoolSize(engine, to) / reviewPoolSize(engine, from)) ** 0.4;
+const gain = (from: number, to: number) => (to / from) ** 0.4;
+
+/** The pool a saved speed was measured with. */
+const poolOf = (engine: EngineId, mode: PoolMode, s: Speed) =>
+  s.pool ?? (engine === 'full' ? 2 : reviewPoolSize(engine, mode));
 
 /** Add a stretch of a real run. */
 export function recordSpeed(engine: EngineId, depth: number, mode: PoolMode, positions: number, busyMs: number) {
   if (positions < MIN_POSITIONS || busyMs <= 0) return;
   const all = load();
   const key = keyOf(engine, depth, mode);
-  const old = all[key];
+  const pool = reviewPoolSize(engine, mode);
+  const saved = all[key];
+  // a speed from another pool size says little about this one
+  const old = saved && poolOf(engine, mode, saved) === pool ? saved : undefined;
   const n = Math.min(old?.n ?? 0, MEMORY);
-  all[key] = { ms: ((old?.ms ?? 0) * n + busyMs) / (n + positions), n: n + positions };
+  all[key] = { ms: ((old?.ms ?? 0) * n + busyMs) / (n + positions), n: n + positions, pool };
   save(all);
 }
 
 export function knownSpeed(engine: EngineId, depth: number, mode: PoolMode): SpeedEstimate | undefined {
   const all = load();
   const exact = all[keyOf(engine, depth, mode)];
-  if (exact) return { ms: exact.ms, source: exact.n > 0 ? 'measured' : 'rough' };
+  if (exact) {
+    const was = poolOf(engine, mode, exact);
+    const now = reviewPoolSize(engine, mode);
+    if (was === now) return { ms: exact.ms, source: exact.n > 0 ? 'measured' : 'rough' };
+    return { ms: exact.ms / gain(was, now), source: 'rough' };
+  }
   // the same engine at the nearest depth or in the other mode, real runs before speed tests
   const others = Object.entries(all).flatMap(([k, v]) => {
     const [e, d, m] = k.split(':');
@@ -87,7 +100,10 @@ export function knownSpeed(engine: EngineId, depth: number, mode: PoolMode): Spe
   );
   const o = others[0];
   return (
-    o && { ms: (o.ms * nodesFor(depth)) / nodesFor(o.depth) / poolGain(engine, o.mode, mode), source: 'rough' as const }
+    o && {
+      ms: (o.ms * nodesFor(depth)) / nodesFor(o.depth) / gain(poolOf(engine, o.mode, o), reviewPoolSize(engine, mode)),
+      source: 'rough' as const,
+    }
   );
 }
 
@@ -127,7 +143,7 @@ async function runTest(engine: EngineId, depth: number, mode: PoolMode): Promise
     const all = load();
     // a real run may have finished meanwhile: never replace it with a test
     const key = keyOf(engine, depth, mode);
-    if (!all[key]) save({ ...all, [key]: { ms, n: 0 } });
+    if (!all[key]) save({ ...all, [key]: { ms, n: 0, pool: engines.length } });
     return { ms, source: 'rough' };
   } finally {
     for (const e of engines) e.terminate();

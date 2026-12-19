@@ -20,18 +20,41 @@ function isPhoneOrTablet(): boolean {
 }
 
 /**
+ * Memory one Full engine adds with the review hash, rounded up: measured in Chrome at 320 MB (the wasm, the network
+ * and its weights; 450 MB with a 128 MB hash). Lite engines take about a third of that.
+ */
+const FULL_ENGINE_MB = 350;
+/** Full engines may take this share of the device's memory: a tab that runs out is killed, review and all. */
+const FULL_MEMORY_SHARE = 1 / 4;
+const MAX_FULL_POOL = 8;
+
+/**
+ * The Full pool is limited by memory, and by physical cores: its big network leans on memory bandwidth, so on a
+ * 12-thread (6-core) desktop 6 engines were 2.4x as fast as 2, but 8 and 11 only added 5% and 11%. Browsers report
+ * threads, so half of them stands for the cores. Without a memory figure (Firefox, Safari) or on a phone, where
+ * tabs are killed far below the device's memory, it stays at 2.
+ */
+function fullPoolSize(cores: number, mode: PoolMode): number {
+  const known = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  if (!known || isPhoneOrTablet()) return Math.max(1, Math.min(2, cores - 1));
+  const byMemory = Math.floor((known * 1024 * FULL_MEMORY_SHARE) / FULL_ENGINE_MB);
+  const byCores = Math.floor(cores / 2);
+  const max = Math.max(1, Math.min(MAX_FULL_POOL, cores - 1, byCores, byMemory));
+  return mode === 'maximum' ? max : Math.max(Math.min(2, max), Math.min(max, byCores - 1, 4));
+}
+
+/**
  * Engines run side by side. More single-thread engines beat more threads in one engine by a wide margin: on a 6-core
  * laptop 11 engines were 2.3x as fast as 4, while a 4-thread engine was slower than one thread at the same depth.
  * `maximum` leaves one logical core for the page, on phones too. `balanced` leaves two, with at most 8 engines (4 on
- * phones), so other apps stay responsive; on that laptop 8 engines took 14% longer than 11. The 94 MB build stays at 2
- * for memory in both.
+ * phones), so other apps stay responsive; on that laptop 8 engines took 14% longer than 11. Full: `fullPoolSize`.
  */
 export function reviewPoolSize(id: EngineId, mode: PoolMode): number {
   if (id === 'lite-mt') return 1;
   if (typeof navigator === 'undefined') return 1;
   const cores = navigator.hardwareConcurrency || 2;
+  if (id === 'full') return fullPoolSize(cores, mode);
   const small = Math.min(4, cores - 1);
-  if (id === 'full') return Math.max(1, Math.min(2, small));
   if (mode === 'maximum') return Math.max(1, Math.min(MAX_POOL, cores - 1));
   return Math.max(1, isPhoneOrTablet() ? small : Math.max(small, Math.min(8, cores - 2)));
 }
@@ -52,7 +75,10 @@ export function reviewLimits(id: EngineId, depth: number): { nodes?: number; max
   return { nodes: NODE_LIMIT[depth] ?? 1_000_000, maxMs: depth > 16 ? 20_000 : 10_000 };
 }
 
-/** An engine for a review. Lite needs little hash for such short searches, which keeps a big pool small. */
+/**
+ * An engine for a review. Searches capped by node count need little hash, which keeps a big pool small: 16 MB instead
+ * of Full's default 128 saves 130 MB per Full engine.
+ */
 export function createReviewEngine(id: EngineId): Promise<CreatedEngine> {
-  return createEngine(id, id === 'lite' ? 16 : undefined);
+  return createEngine(id, id === 'lite-mt' ? undefined : 16);
 }

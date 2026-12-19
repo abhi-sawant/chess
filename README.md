@@ -120,7 +120,7 @@ Open **Games → Review** on any game. Stockfish 19 analyses every position on y
 |---|---|---|
 | Stockfish 19 Lite | 1.7 MB | Default. Single thread, loads instantly. |
 | Stockfish 19 Lite (multi-thread) | 1.6 MB | For the live engine; slower than Lite for reviews. Falls back to Lite if your browser can't run threads. |
-| Stockfish 19 Full NNUE | ~94 MB | Strongest. Downloaded only when you choose it, then cached in the browser. |
+| Stockfish 19 Full NNUE | ~94 MB | Strongest. Downloaded only when you choose it, then cached in the browser. Each copy needs about 350 MB of memory, so reviews run as many side by side as your memory and cores allow (up to 8; 2 in Firefox and Safari, which don't report memory, and on phones). |
 
 **Three review methods.** A game is analysed by the engine once, and that analysis is scored all three ways. Every
 review saves all three scores (and syncs them), and the review summary shows each in its own tab. The default method,

@@ -48,6 +48,17 @@ describe('review speed', () => {
     expect(knownSpeed('lite', 16, 'maximum')).toEqual({ ms: 300, source: 'measured' });
   });
 
+  it('scales a Full speed saved with the old pool of 2 to the pool used now', () => {
+    vi.stubGlobal('navigator', { hardwareConcurrency: 12, deviceMemory: 16, userAgent: 'Windows', maxTouchPoints: 0 });
+    localStorage.setItem('chess-stats:review-speed', JSON.stringify({ 'full:16': { ms: 1000, n: 500 } }));
+    const guess = knownSpeed('full', 16, 'balanced'); // 4 engines now
+    expect(guess?.source).toBe('rough');
+    expect(guess!.ms).toBeCloseTo(1000 / 2 ** 0.4);
+    // a run with the new pool starts afresh instead of averaging with the old one
+    recordSpeed('full', 16, 'balanced', 200, 100_000);
+    expect(knownSpeed('full', 16, 'balanced')).toEqual({ ms: 500, source: 'measured' });
+  });
+
   it('words durations, as a range when only roughly known', () => {
     expect(reviewDuration(20, 'measured')).toBe('under a minute');
     expect(reviewDuration(600, 'measured')).toBe('about 10 minutes');
@@ -57,8 +68,8 @@ describe('review speed', () => {
 });
 
 describe('review engine settings', () => {
-  const device = (hardwareConcurrency: number, userAgent = 'Windows') =>
-    vi.stubGlobal('navigator', { hardwareConcurrency, userAgent, maxTouchPoints: 0 });
+  const device = (hardwareConcurrency: number, userAgent = 'Windows', deviceMemory?: number) =>
+    vi.stubGlobal('navigator', { hardwareConcurrency, userAgent, maxTouchPoints: 0, deviceMemory });
 
   it('sizes the pool to the device', () => {
     device(12);
@@ -91,6 +102,28 @@ describe('review engine settings', () => {
     expect(hasPoolModes('lite')).toBe(false);
     device(1);
     expect(max()).toBe(1);
+  });
+
+  it('sizes the Full pool by memory and physical cores', () => {
+    const full = () => [reviewPoolSize('full', 'maximum'), reviewPoolSize('full', 'balanced')];
+    device(12); // no memory figure (Firefox, Safari): as before
+    expect(full()).toEqual([2, 2]);
+    expect(hasPoolModes('full')).toBe(false);
+    device(12, 'Windows', 16);
+    expect(full()).toEqual([6, 4]);
+    expect(hasPoolModes('full')).toBe(true);
+    device(32, 'Windows', 32);
+    expect(full()).toEqual([8, 4]);
+    device(12, 'Windows', 8); // a quarter of 8 GB holds 5 engines
+    expect(full()).toEqual([5, 4]);
+    device(12, 'Windows', 4);
+    expect(full()).toEqual([2, 2]);
+    device(8, 'Windows', 2);
+    expect(full()).toEqual([1, 1]);
+    device(4, 'Windows', 16);
+    expect(full()).toEqual([2, 2]);
+    device(8, 'Linux; Android 16', 12); // phones kill tabs far below their memory
+    expect(full()).toEqual([2, 2]);
   });
 
   it('limits nodes except for the multi-thread build', () => {

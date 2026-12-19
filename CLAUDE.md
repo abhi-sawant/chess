@@ -161,12 +161,17 @@ details appear above the list only after a pick.
   internal chain. `parse.ts` parses UCI output.
 - `createEngine.ts` falls back from `lite-mt` to `lite` if threads can't start.
 - `reviewEngine.ts` holds how reviews run engines: `reviewPoolSize(id, mode)` (mode `maximum`, the default: logical
-  cores minus 1, up to 16, phones too; `balanced`: cores minus 2, up to 8, phones 4; Full 2 and `lite-mt` 1 in both),
-  `reviewLimits` (node limit per depth plus a time safety net) and `createReviewEngine` (16 MB hash for Lite).
+  cores minus 1, up to 16, phones too; `balanced`: cores minus 2, up to 8, phones 4; `lite-mt` 1 in both),
+  `reviewLimits` (node limit per depth plus a time safety net) and `createReviewEngine` (16 MB hash for Lite and Full).
+  Full's pool (`fullPoolSize`) follows memory: a quarter of `navigator.deviceMemory` at a measured ~350 MB per engine,
+  capped at half the logical cores (its big network stops scaling at the physical cores) and 8. Without
+  `deviceMemory` (Firefox, Safari) or on a phone it stays at 2: a tab that runs out of memory is killed, review and all.
   Measured: many single-thread engines beat one multi-thread engine by a wide margin, which is slower than one thread
   at the same depth. The limits were checked against a much deeper search; re-check accuracy before lowering them.
 - `speed.ts` learns the wall time per position from bulk runs (browsers don't expose the CPU model). An unknown device
-  gets a two-second test of the whole pool, shown as a range. Never go back to hardcoded seconds per position.
+  gets a two-second test of the whole pool, shown as a range. Each speed saves the pool size it was measured with
+  (`pool`; absent means 2 for Full); a different pool now makes it a rough, scaled estimate until a run replaces it.
+  Never go back to hardcoded seconds per position.
 - `fetchEngine.ts` downloads and caches the full wasm in Cache Storage.
 - Multi-thread requires COOP/COEP headers. `vite.config.ts` sets them for dev and preview. Any production host must
   send them too.
