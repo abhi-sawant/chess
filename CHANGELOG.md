@@ -7,6 +7,19 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
 
+## 2.7.1 — 2026-12-19
+
+Faster reviews with the Full NNUE engine.
+
+### Changed
+- **Full NNUE reviews run more engines at once.** Reviews used to run two Full engines side by side. Now they run as
+  many as your computer's memory and cores allow, up to 8. On a 6-core, 16 GB desktop that is 6, and reviews finish
+  about 2.4 times as fast. Each Full engine also uses less memory, about 320 MB instead of 450 MB.
+- Firefox and Safari don't report how much memory a device has, so they keep two Full engines, as do phones and
+  tablets, which close tabs that use too much memory.
+- Review time estimates for Full measured with two engines are rescaled to the new number until your next bulk review
+  measures it again.
+
 ## 2.7.0 — 2026-12-18
 
 Three ways to score a review: Lichess's own formulas (now the default), a Chess.com-style method and the original one.
