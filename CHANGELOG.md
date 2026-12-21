@@ -7,6 +7,35 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
 
+## 2.8.0 — 2026-12-21
+
+A new Insights page that explains why your results are what they are.
+
+### Added
+- **Insights** (in the sidebar, after Openings). It uses the same filters as the Overview, and the filters carry over
+  between the two pages. Results are read as a score (a draw counts half) and compared with what your rating gaps
+  predicted, so you see where you do better or worse than expected. Groups with fewer than 10 games are dimmed and
+  never treated as a pattern.
+- **What stands out** opens the page: up to five plain sentences about the biggest differences in your games, such as
+  tilt after two losses, long sittings, a colour, a time of day, an opening, time trouble or your weakest phase. A
+  sentence is only shown when the difference is large and the sample big enough that it is unlikely to be chance.
+- **Results tab**: performance rating per site and time control, score against stronger and weaker opponents, upsets,
+  streaks and sittings, when you play (a week-by-hour heatmap), game length, how your games end, your repertoire with
+  each colour and the opponents you meet most.
+- **Play quality tab**, from your reviewed games: accuracy and mistakes per phase next to your opponents', accuracy
+  over time, how often you win a winning position and save a lost one, games you threw away (each opens the review at
+  the move), and the winning chances your openings leave you with after move 10 and 15.
+- **Time tab**, from the clock times in Chess.com and Lichess games: how often you and your opponents get into time
+  trouble and what it costs, your score when ahead or behind on the clock at move 20, how much clock you have left
+  by move, your mistakes under time pressure and games you lost on time in a better position.
+
+### Changed
+- Chess.com reports ratings after each game, so Insights works out the rating before it from your previous game in
+  the same time control.
+- After updating, the app rebuilds its game summaries once in the background to add the clock data, and builds a
+  summary of each review for Insights. Both stay in this browser; nothing new is synced or backed up.
+- Saved review scores now fill in steadily during a long bulk review instead of waiting for it to end.
+
 ## 2.7.1 — 2026-12-19
 
 Faster reviews with the Full NNUE engine.
