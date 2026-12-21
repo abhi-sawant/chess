@@ -4,6 +4,7 @@ import { addGames } from '../db/gameFacts';
 import { ChessDB, type Game } from '../db/schema';
 import type { PuzzleAttempt } from '../puzzles/types';
 import { SCORES_VERSION, type StoredReview } from '../review/types';
+import { schedule } from '../openings/drill';
 import { ApiError, type PullResult, type PushResult, type SyncApi, type WireItem } from './api';
 import { decode, encode } from './codec';
 import { loadSyncState, resetSyncState, runSync } from './engine';
@@ -223,6 +224,31 @@ describe('runSync', () => {
     await sync(b, server);
     await sync(a, server);
     expect((await a.annotations.get('g1'))?.updatedAt).toBe('2026-01-04');
+  });
+
+  it('syncs practised opening lines; the latest practice wins', async () => {
+    const server = new FakeServer();
+    const a = device();
+    const b = device();
+    const line = {
+      slug: 'italian-game',
+      name: 'Italian Game',
+      sans: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4'],
+      side: 'white' as const,
+    };
+    const first = schedule(undefined, line, 0, new Date('2026-12-01T10:00:00Z'));
+    await a.openingDrills.put(first);
+    await sync(a, server);
+    await sync(b, server);
+    expect(await b.openingDrills.get(first.id)).toEqual(first);
+    // practised on both: b's later run with mistakes wins over a's earlier clean one
+    await a.openingDrills.put(schedule(first, line, 0, new Date('2026-12-02T10:00:00Z')));
+    await b.openingDrills.put(schedule(first, line, 3, new Date('2026-12-03T10:00:00Z')));
+    await sync(a, server);
+    await sync(b, server);
+    await sync(a, server);
+    expect((await a.openingDrills.get(first.id))?.reps).toBe(0);
+    expect((await b.openingDrills.get(first.id))?.reps).toBe(0);
   });
 
   it('merges usernames from both devices and re-derives games', async () => {

@@ -3,7 +3,7 @@
 export const API_BASE: string =
   (import.meta.env?.VITE_API_BASE as string | undefined)?.replace(/\/$/, '') || 'https://api.chess.slowatcoding.com';
 
-export type SyncKind = 'setting' | 'game' | 'review' | 'annotation' | 'puzzleRun' | 'puzzleAttempt';
+export type SyncKind = 'setting' | 'game' | 'review' | 'annotation' | 'puzzleRun' | 'puzzleAttempt' | 'openingDrill';
 
 /** An item as the server stores it: data is base64 of gzip-compressed JSON, null for a delete. */
 export interface WireItem {

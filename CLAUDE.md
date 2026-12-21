@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 A local-first chess stats app (React 19 + Vite 8 + TypeScript 7, Tailwind CSS v4 + shadcn/ui, path routing via `BrowserRouter`). Games, settings, engine
-reviews, annotations, Chess.com sync state and puzzle progress live in IndexedDB via Dexie. Game review runs Stockfish
+reviews, annotations, Chess.com sync state, puzzle progress and opening practice live in IndexedDB via Dexie. Game review runs Stockfish
 19 WASM in Web Workers in the browser. An **optional** account syncs data through a small PHP backend in `backend/`;
 the app must keep working fully offline and signed out, and analysis never moves to the server.
 
@@ -18,7 +18,7 @@ Network calls the app makes:
 - **Same-origin static files**: the on-demand Full NNUE engine download, the puzzle shards, and the service worker's
   precache of the app shell and Lite engines.
 - **Account sync** (`VITE_API_BASE`, production `https://api.chess.slowatcoding.com`): only when signed in. Sends the
-  email (sign-in), then the user's games, reviews, annotations, usernames and puzzle progress as gzip blobs, with a
+  email (sign-in), then the user's games, reviews, annotations, usernames, puzzle progress and opening practice as gzip blobs, with a
   Bearer token. Nothing is sent while signed out.
 
 **Keep this file current.** Whenever a change adds, changes or removes a feature, module, command, data table,
@@ -82,7 +82,7 @@ developed on Node 26).
 ## Architecture
 
 **Data layer: `src/db/schema.ts`.** A single Dexie DB `chess-stats` with tables `games`, `gameFacts`, `imports`, `settings`,
-`reviews`, `reviewFacts`, `annotations`, `puzzleAttempts`, `puzzleRuns`, `chesscomMonths`, `chesscomStats`, `lichessSync` and `syncMeta`. To change the
+`reviews`, `reviewFacts`, `annotations`, `openingDrills`, `puzzleAttempts`, `puzzleRuns`, `chesscomMonths`, `chesscomStats`, `lichessSync` and `syncMeta`. To change the
 schema, add a new `this.version(n)` block that restates all stores. Never edit older versions. `gameFacts` is a derived, local-only table with one slim row
 per game (`db/gameFacts.ts`: the fields the stats read, plus `reviewed` 0/1, the lowercased search text `q` and the move
 count `plies`; no PGN or moves). The Games list, its search, the To review queue and the sidebar counts all run over
@@ -108,9 +108,9 @@ Small UI preferences are in `localStorage`, not Dexie. Each module owns its key,
 - `account` (sync sign-in token, email, user id) in `sync/account.ts`.
 
 **Backup: `src/backup.ts` (used by `views/Settings.tsx`).** Export/restore is newline-delimited JSON (`.jsonl`),
-`version: 3`: a header line (usernames, puzzle rating) then one `{"t": kind, "v": record}` line per game, review,
-annotation, puzzle run and attempt. It is written and read a page at a time (Blobs per page, a streamed reader), so a 50k
-library never becomes one giant string. Restore also accepts the old single-object `version: 1` and `2` files. It does
+`version: 4`: a header line (usernames, puzzle rating) then one `{"t": kind, "v": record}` line per game, review,
+annotation, puzzle run and attempt, and practised opening line (`drill`, added in 4; merged by line on restore). It is written and read a page at a time (Blobs per page, a streamed reader), so a 50k
+library never becomes one giant string. Restore also accepts `version: 3` and the old single-object `version: 1` and `2` files. It does
 not include Chess.com/Lichess sync state or account sync state (restored rows are picked up by the next account sync
 like any other write). If you add user data that should survive a restore, extend both export and restore and bump
 the version.
@@ -324,8 +324,16 @@ everywhere), `bookPositions` (by EPD, so a transposition still finds the book). 
 by `_`) extended along the main line as locked `game` nodes, with a line's name as the node's comment where it starts, and
 opens at `?ply=`. Moving a piece adds a variation, judged by the engine. The panel tabs are Book (continuations here,
 picking one not in the tree navigates to that line), Variations, Traps (lines named "Trap"/"Mate"/"Shilling") and
-Explorer. **Tactics** links to `/puzzles/train/opening:<puzzleTag>` when the puzzle meta has that family. Nothing about
-it is stored. Common mistakes, popularity order, longer lines and a practice mode are in `future-enhancements.md`.
+Explorer. **Tactics** links to `/puzzles/train/opening:<puzzleTag>` when the puzzle meta has that family. Studying stores
+nothing; practice does.
+- **Practice** (`?practice=1`, `openings/Practice.tsx` + pure `openings/drill.ts`): the user plays one side of the line
+  (`m` extended to the end of the book) from the start, the app replies after `REPLY_MS`; a wrong move is flashed and
+  taken back, counted once per move (`tryMove`, `showMove`), and after two the piece to move is marked. The study screen
+  never shows the hidden line here: no move list, eval bar or engine. A finished run grades the line by mistakes and
+  `schedule`s it, a light SM-2 card (`OpeningDrill` in table `openingDrills`, schema v16, id `drillId` = `slug|sans`),
+  synced (kind `openingDrill`, newest `updatedAt` wins) and backed up. Due lines are listed on the trainer page and as a
+  count on the course header (`drillHref` opens one in practice).
+- Common mistakes, popularity order and longer lines are in `future-enhancements.md`.
 
 **Shared tree board: `review/useTreeBoard.ts` + `review/ui/TreeBoard.tsx`.** The analysis board and the opening trainer
 share one hook (position evals, judged moves, live engine, arrows, autoplay, move sounds, keyboard) and its components
@@ -383,7 +391,7 @@ A tree may start from any FEN: the root's `ply` is then odd when Black is to mov
   load shows `Loading.tsx`: `LoadingBoard` (an empty pulsing board with a label, after 200 ms if a puzzle is already up;
   a "still downloading" label after 5 s), `SolveSkeleton`, and a **Try again** action on failure.
 
-**Account sync: `src/sync/`.** Optional backup/sync of games, reviews, annotations, usernames and puzzle progress.
+**Account sync: `src/sync/`.** Optional backup/sync of games, reviews, annotations, usernames, puzzle progress and opening practice.
 - `api.ts` is the HTTP client (`API_BASE` from `VITE_API_BASE`; `.env.development` points at `http://localhost:8080`,
   `.env.production` at the live API). Its `SyncApi` interface is what the engine needs, so tests use an in-memory fake.
 - `engine.ts` `runSync` pulls changes since a cursor, applies them, then pushes local changes. Change detection is a

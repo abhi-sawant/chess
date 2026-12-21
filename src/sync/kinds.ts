@@ -1,6 +1,6 @@
 // How each kind of local data maps to sync items: its key, its change stamp, its wire form, and what wins
 // when both this browser and the server changed it since the last sync.
-import type { Annotation, ChessDB, Game, SettingsRow, UsernameEntry } from '../db/schema';
+import type { Annotation, ChessDB, Game, OpeningDrill, SettingsRow, UsernameEntry } from '../db/schema';
 import { deleteGames, deleteReviews, putGames, putReviews } from '../db/gameFacts';
 import { deriveMine } from '../import/normalizeGame';
 import { rederiveGames } from '../import/rederive';
@@ -134,6 +134,37 @@ function annotationAdapter(db: ChessDB): Adapter<Annotation> {
       await chunked(keys, (part) => db.annotations.bulkDelete(part));
     },
     resolve: (local, remote) => ((remote as Annotation).updatedAt >= local.updatedAt ? 'remote' : 'local'),
+  };
+}
+
+/** Opening trainer practice progress, one card per line; the most recent practice wins. */
+function drillAdapter(db: ChessDB): Adapter<OpeningDrill> {
+  return {
+    kind: 'openingDrill',
+    async stamps() {
+      const m = new Map<string, string>();
+      await db.openingDrills.orderBy('updatedAt').eachKey((k, c) => {
+        m.set(c.primaryKey, k as string);
+      });
+      return m;
+    },
+    async get(keys) {
+      return byKey(keys, await db.openingDrills.bulkGet(keys));
+    },
+    stampOf: (d) => d.updatedAt,
+    async toWire(d) {
+      return d;
+    },
+    async put(values) {
+      await chunked(
+        values.map((v) => v.wire as OpeningDrill),
+        (part) => db.openingDrills.bulkPut(part),
+      );
+    },
+    async remove(keys) {
+      await chunked(keys, (part) => db.openingDrills.bulkDelete(part));
+    },
+    resolve: (local, remote) => ((remote as OpeningDrill).updatedAt >= local.updatedAt ? 'remote' : 'local'),
   };
 }
 
@@ -292,5 +323,6 @@ export function makeAdapters(db: ChessDB): Adapter[] {
     annotationAdapter(db),
     runAdapter(db),
     attemptAdapter(db),
+    drillAdapter(db),
   ] as Adapter[];
 }

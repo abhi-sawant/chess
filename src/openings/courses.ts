@@ -155,6 +155,28 @@ export function buildBook(course: Pick<CourseInfo, 'lines'>): BookNode {
   return root;
 }
 
+const books = new WeakMap<CourseInfo, BookNode>();
+
+/** `buildBook`, built once per course. */
+export function bookOf(course: CourseInfo): BookNode {
+  let b = books.get(course);
+  if (!b) books.set(course, (b = buildBook(course)));
+  return b;
+}
+
+/** `m` from an address (SAN joined by `_`), if it is a legal move order, extended along the main line; otherwise the
+ * course's main line from the start. */
+export function bookLine(book: BookNode, m: string): string[] {
+  const prefix = m ? m.split('_') : [];
+  try {
+    const c = new Chess();
+    for (const san of prefix) c.move(san);
+  } catch {
+    return mainLine(book);
+  }
+  return mainLine(book, prefix);
+}
+
 /** The node reached by `sans` from the root, if the book holds that move order. */
 export function nodeAt(book: BookNode, sans: readonly string[]): BookNode | undefined {
   let at: BookNode | undefined = book;

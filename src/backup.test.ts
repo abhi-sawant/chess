@@ -4,6 +4,7 @@ import { buildBackup, restoreBackup } from './backup';
 import { addGames, clearGames, clearReviews, putReviews } from './db/gameFacts';
 import { db, type Game } from './db/schema';
 import type { StoredReview } from './review/types';
+import { schedule } from './openings/drill';
 
 const game = (i: number): Game => ({
   id: `g${String(i).padStart(3, '0')}`,
@@ -27,6 +28,22 @@ describe('streaming backup', () => {
     await clearGames(db);
     await clearReviews(db);
     await db.annotations.clear();
+    await db.openingDrills.clear();
+  });
+
+  it('round-trips practised opening lines', async () => {
+    const line = {
+      slug: 'italian-game',
+      name: 'Italian Game',
+      sans: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4'],
+      side: 'white' as const,
+    };
+    const drill = schedule(undefined, line, 0, new Date('2026-12-01T10:00:00Z'));
+    await db.openingDrills.put(drill);
+    const blob = await buildBackup();
+    await db.openingDrills.clear();
+    await restoreBackup(new File([blob], 'b.jsonl'));
+    expect(await db.openingDrills.get(drill.id)).toEqual(drill);
   });
 
   it('round-trips games, reviews and annotations across page boundaries', async () => {

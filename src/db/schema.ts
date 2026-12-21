@@ -92,6 +92,31 @@ export interface Annotation {
   updatedAt: string;
 }
 
+/**
+ * Practice progress of one opening line in the trainer (`openings/drill.ts`): a spaced-repetition card. Synced and
+ * backed up; `updatedAt` is the sync stamp.
+ */
+export interface OpeningDrill {
+  /** `<course slug>|<SAN moves joined by spaces>` (`drillId`) */
+  id: string;
+  slug: string;
+  /** the line's name when it was practised, for lists */
+  name: string;
+  sans: string[];
+  /** the side the user played */
+  side: 'white' | 'black';
+  /** clean runs in a row */
+  reps: number;
+  /** days until the next review */
+  interval: number;
+  ease: number;
+  lapses: number;
+  /** ISO time the line is due again */
+  due: string;
+  lastAt: string;
+  updatedAt: string;
+}
+
 /** One Chess.com monthly archive fetched by the username sync. */
 export interface ChesscomMonth {
   id: string; // "<username lowercased>/<yyyy>/<mm>"
@@ -158,6 +183,7 @@ export class ChessDB extends Dexie {
   reviews!: Table<StoredReview, string>;
   reviewFacts!: Table<ReviewFact, string>;
   annotations!: Table<Annotation, string>;
+  openingDrills!: Table<OpeningDrill, string>;
   puzzleAttempts!: Table<PuzzleAttempt, number>;
   puzzleRuns!: Table<PuzzleRun, number>;
   chesscomMonths!: Table<ChesscomMonth, string>;
@@ -396,6 +422,24 @@ export class ChessDB extends Dexie {
       reviews: 'gameId, createdAt, version, scored',
       reviewFacts: 'gameId, createdAt, v',
       annotations: 'gameId, updatedAt',
+      puzzleAttempts: '++id, puzzleId, at, mode, *themes, runId',
+      puzzleRuns: '++id, mode, at',
+      chesscomMonths: 'id, username',
+      chesscomStats: 'username',
+      syncMeta: 'id',
+      lichessSync: 'username',
+    });
+    // openingDrills: practice progress of opening lines (openings/drill.ts); due for the review list, updatedAt for sync
+    this.version(16).stores({
+      games: 'id',
+      gameFacts:
+        'id, playedAt, [platform+playedAt], [timeClass+playedAt], [myResult+playedAt], [timeClass+myResult+playedAt], [reviewed+playedAt], [reviewed+myResult+playedAt], [myResult+opening.family]',
+      imports: '++id, at',
+      settings: 'key',
+      reviews: 'gameId, createdAt, version, scored',
+      reviewFacts: 'gameId, createdAt, v',
+      annotations: 'gameId, updatedAt',
+      openingDrills: 'id, due, slug, updatedAt',
       puzzleAttempts: '++id, puzzleId, at, mode, *themes, runId',
       puzzleRuns: '++id, mode, at',
       chesscomMonths: 'id, username',

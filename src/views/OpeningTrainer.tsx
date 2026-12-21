@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { Link, useSearchParams } from 'react-router-dom';
+import { db } from '../db/schema';
+import { dueLabel } from '../openings/drill';
 import { useGameFacts } from '../db/useGameFacts';
 import { courseFamily, formatSans, type CourseInfo, type OpeningLine } from '../openings/courses';
-import { lineHref, useCourses } from '../openings/useCourses';
+import { drillHref, lineHref, useCourses } from '../openings/useCourses';
 import Icon from '../ui/Icon';
 import { Badge } from '@/components/ui/badge';
 import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
@@ -32,6 +35,18 @@ export default function OpeningTrainer() {
   const group: Group = GROUPS.find((g) => g.k === params.get('group'))?.k ?? 'all';
   const mine = params.get('mine') === '1';
   const [q, setQ] = useState('');
+  const [now] = useState(() => new Date());
+  /** practised lines: how many, the ones due (oldest first) and, when none is, the next one */
+  const drills = useLiveQuery(async () => {
+    const at = new Date().toISOString();
+    const [total, due, next] = await Promise.all([
+      db.openingDrills.count(),
+      db.openingDrills.where('due').belowOrEqual(at).limit(30).toArray(),
+      db.openingDrills.where('due').above(at).first(),
+    ]);
+    return { total, due, next };
+  });
+  const familyOfSlug = new Map((courses ?? []).map((c) => [c.slug, c.family]));
 
   const played = useMemo(() => {
     const m = new Map<string, number>();
@@ -109,6 +124,41 @@ export default function OpeningTrainer() {
         </div>
       ) : (
         <div className="grid gap-4">
+          {!!drills?.total && !needle && (
+            <Card flush>
+              <CardHeader>
+                <CardTitle>Practice</CardTitle>
+                <p>
+                  {drills.total} {drills.total === 1 ? 'line' : 'lines'} practised
+                  {drills.due.length
+                    ? ` · ${drills.due.length}${drills.due.length === 30 ? '+' : ''} due for review`
+                    : drills.next
+                      ? ` · next review ${dueLabel(drills.next, now)}`
+                      : ''}
+                </p>
+              </CardHeader>
+              {drills.due.length > 0 && (
+                <ul className="divide-y divide-border">
+                  {drills.due.map((d) => (
+                    <li key={d.id}>
+                      <Link
+                        to={drillHref(d)}
+                        className="flex flex-wrap items-baseline gap-x-2 px-4 py-2 text-sm text-foreground no-underline hover:bg-muted"
+                      >
+                        <span className="font-medium">{d.name}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {familyOfSlug.get(d.slug) && !d.name.startsWith(familyOfSlug.get(d.slug)!)
+                            ? `${familyOfSlug.get(d.slug)} · `
+                            : ''}
+                          as {d.side === 'white' ? 'White' : 'Black'} · {Math.ceil(d.sans.length / 2)} moves
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          )}
           {lines.length > 0 && (
             <Card flush>
               <CardHeader>

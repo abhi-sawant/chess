@@ -1,20 +1,21 @@
 import Dexie, { type Table } from 'dexie';
 import { putGames, putReviews } from './db/gameFacts';
-import { db, getUsernames, type Annotation, type Game, type UsernameEntry } from './db/schema';
+import { db, getUsernames, type Annotation, type Game, type OpeningDrill, type UsernameEntry } from './db/schema';
 import { puzzleStore } from './puzzles/store';
 import type { Glicko, PuzzleAttempt, PuzzleRun } from './puzzles/types';
 import type { StoredReview } from './review/types';
 
 /**
- * Backup file, version 3: newline-delimited JSON, one record per line, so a library of 50k games and its reviews is
+ * Backup file, version 4: newline-delimited JSON, one record per line, so a library of 50k games and its reviews is
  * written and read a page at a time instead of as one giant string (which can exceed the browser's string limit).
  * Line 1 is the header; every other line is `{"t": <kind>, "v": <record>}`.
- * Versions 1 and 2 were a single JSON object (games, usernames, puzzle progress); restore still reads them.
+ * Version 4 added the opening trainer's practised lines (`drill`). Versions 1 and 2 were a single JSON object (games,
+ * usernames, puzzle progress); restore still reads them and version 3.
  */
 const MAGIC = 'chess-stats-backup';
-const VERSION = 3;
+const VERSION = 4;
 
-type Tag = 'game' | 'review' | 'annotation' | 'attempt' | 'run';
+type Tag = 'game' | 'review' | 'annotation' | 'attempt' | 'run' | 'drill';
 interface Header {
   format: typeof MAGIC;
   version: number;
@@ -64,6 +65,7 @@ export async function buildBackup(): Promise<Blob> {
   await eachPage(db.annotations, REVIEW_PAGE, (r) => add('annotation', r));
   add('run', await db.puzzleRuns.toArray());
   add('attempt', await db.puzzleAttempts.toArray());
+  await eachPage(db.openingDrills, GAME_PAGE, (r) => add('drill', r));
   return new Blob(parts, { type: 'application/x-ndjson' });
 }
 
@@ -86,6 +88,7 @@ async function restoreStream(file: File): Promise<RestoreResult> {
   const annotations: Annotation[] = [];
   const attempts: PuzzleAttempt[] = [];
   const runs: PuzzleRun[] = [];
+  const drills: OpeningDrill[] = [];
   let header: Header | undefined;
 
   const flushGames = async () => {
@@ -125,6 +128,10 @@ async function restoreStream(file: File): Promise<RestoreResult> {
       case 'run':
         runs.push(rec.v as PuzzleRun);
         break;
+      case 'drill':
+        drills.push(rec.v as OpeningDrill);
+        if (drills.length >= GAME_PAGE) await db.openingDrills.bulkPut(drills.splice(0));
+        break;
     }
   };
 
@@ -146,6 +153,8 @@ async function restoreStream(file: File): Promise<RestoreResult> {
   await flushGames();
   await flushReviews();
   if (annotations.length) await db.annotations.bulkPut(annotations);
+  // practised lines merge by line, like games
+  if (drills.length) await db.openingDrills.bulkPut(drills);
   await restoreMeta(header.usernames, header.puzzleRating, attempts, runs);
   out.puzzleResults = attempts.length;
   return out;

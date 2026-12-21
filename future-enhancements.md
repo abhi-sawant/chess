@@ -6,8 +6,8 @@ when it ships.
 ## Opening trainer
 
 The first version (browse every opening family, step through its named lines, explore variations judged by the
-engine, named traps, links to the opening's puzzles) is built from the CC0 `lichess-org/chess-openings` lines only.
-Set aside:
+engine, named traps, links to the opening's puzzles, practice of a line with spaced repetition) is built from the CC0
+`lichess-org/chess-openings` lines only. Set aside:
 
 - **Common mistakes and pitfalls per position.** No ready dataset exists. Plan: a one-time build script
   (`npm run opening-data`, cached in `.cache/`, output committed so the app stays offline) that asks the lichess
@@ -23,9 +23,8 @@ Set aside:
   are played, so the main line comes first (the first version uses a heuristic).
 - **Longer lines.** The dataset's lines are short (median 9 plies). Extend each line with the masters' most played
   moves up to about ply 20–24, or until the games run out.
-- **Practice mode.** Play your side while the app answers from the book; quiz deviations, with spaced repetition.
-  Needs a Dexie table (`openingProgress`, new schema version), a sync adapter (`sync/kinds.ts` and
-  `backend/src/Sync.php`) and a backup version bump.
+- **Practice all lines of an opening.** Practice drills one line. A mode where the app picks its replies among all the
+  book moves (and the user may answer with any book move) would cover a whole repertoire in one run.
 - **Personal tie-ins.** "Where you left book" in your own games of that opening, and your reviewed opening mistakes for
   the family.
 - **Written notes** (plans and typical ideas) for the 20–30 most played openings, written for this app.

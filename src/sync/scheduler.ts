@@ -37,7 +37,7 @@ export const FIRST_SYNC_MIN_ITEMS = 300;
 
 const AFTER_CHANGE_MS = 15_000;
 const PERIOD_MS = 5 * 60_000;
-const WATCHED = /\/(games|reviews|annotations|settings|puzzleAttempts|puzzleRuns)\//;
+const WATCHED = /\/(games|reviews|annotations|settings|puzzleAttempts|puzzleRuns|openingDrills)\//;
 /** Which sync kind each watched table feeds. */
 const KIND_OF: Record<string, SyncKind> = {
   games: 'game',
@@ -46,6 +46,7 @@ const KIND_OF: Record<string, SyncKind> = {
   settings: 'setting',
   puzzleAttempts: 'puzzleAttempt',
   puzzleRuns: 'puzzleRun',
+  openingDrills: 'openingDrill',
 };
 /**
  * Kinds written locally since the last successful run. Only these are diffed for the push (diffing 50k game keys

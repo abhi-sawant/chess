@@ -254,6 +254,12 @@ faces the side that chooses the opening.
 - **Traps** lists the lines named after a known trap (Noah's Ark, the Lasker Trap and others), where they exist.
 - **Explorer** is the opening explorer of the game review.
 
+**Practice** tests you on the line you are looking at. You play your side from the first move (switch between White
+and Black at the top) and the app plays the other. A move that isn't the line's is taken back and counted; after two
+tries the piece to move is highlighted, and **Show move** gives the answer. When you finish, the line is scheduled for
+review: a clean run pushes the next review further out (1 day, 3 days, then longer), and a run with mistakes brings it
+back sooner. Lines due for review are listed at the top of the trainer page and counted on the opening's page.
+
 Move a piece at any point to try your own move. As on the analysis board, every move is evaluated and judged. When a
 move leaves the book, the trainer says so and offers a way back. **Tactics** opens puzzles from games in that
 opening, and **Learn** on the Openings page opens the trainer for the opening you picked. Nothing is downloaded: the
@@ -308,7 +314,7 @@ Puzzles load in small batches as you play, and the ones you have fetched are cac
 - **Engine and licenses**: Stockfish GPLv3 notice, source links, and piece set and puzzle credits.
 - **Your data**:
   - **Export backup** downloads a `.jsonl` file with your usernames, games, engine reviews, annotations, puzzle rating,
-    puzzle history and runs. It is written in pages, so even a very large library exports.
+    puzzle history and runs, and your practised opening lines. It is written in pages, so even a very large library exports.
   - **Restore from backup** imports such a file (older `.json` backups still work).
   - **Delete all games**, **Delete all reviews** (keeps games and annotations) and **Reset puzzle progress**.
 
@@ -320,8 +326,8 @@ Puzzles load in small batches as you play, and the ones you have fetched are cac
 **Settings → Account and sync.** Enter your email, type the 6-digit code you receive, and you are signed in. There are
 no passwords.
 
-- **What syncs**: games, engine reviews, board annotations, your usernames and puzzle progress (rating, history,
-  Storm/Streak/Rush runs). Theme and review preferences stay per browser.
+- **What syncs**: games, engine reviews, board annotations, your usernames, puzzle progress (rating, history,
+  Storm/Streak/Rush runs) and opening practice. Theme and review preferences stay per browser.
 - **When**: automatically a few seconds after changes, when the app opens, every few minutes and when you come back
   online, plus a **Sync now** button. A cloud icon at the foot of the sidebar (at the top on small screens) shows the state.
 - **Signing in on a new browser** downloads your whole cloud copy. When there is a lot of it, a dialog shows what is
@@ -354,7 +360,7 @@ Without an account, your games never leave the browser. The only network request
 | `lichess.org` | You start a Lichess sync | Your Lichess username and API token |
 | `explorer.lichess.ovh`, `tablebase.lichess.ovh` | Only if you turn on the explorer / tablebase in Settings | The board position (FEN), plus your Lichess token if you set one |
 | The app's own site | Loading the app, the engines (Full NNUE only when you choose it) and puzzles | Nothing |
-| `api.chess.slowatcoding.com` | Only if you sign in to an account | Your email to sign in; then your games, reviews, annotations, usernames and puzzle progress |
+| `api.chess.slowatcoding.com` | Only if you sign in to an account | Your email to sign in; then your games, reviews, annotations, usernames, puzzle progress and opening practice |
 
 Fonts are self-hosted, and there is no telemetry or analytics.
 

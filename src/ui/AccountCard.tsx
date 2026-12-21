@@ -14,6 +14,7 @@ const KIND_LABEL: Record<string, [string, string]> = {
   annotation: ['annotated game', 'annotated games'],
   puzzleAttempt: ['puzzle result', 'puzzle results'],
   puzzleRun: ['puzzle run', 'puzzle runs'],
+  openingDrill: ['practised opening line', 'practised opening lines'],
 };
 
 /** Settings card: optional account for backing up and syncing data across browsers. */

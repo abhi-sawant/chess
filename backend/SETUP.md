@@ -513,7 +513,7 @@ Authenticated endpoints need `Authorization: Bearer <token>`.
 | `DELETE /sync/data` | yes | | `{ok:true}`: deletes the cloud copy, starts a new epoch |
 | `DELETE /account` | yes | | `{ok:true}`: deletes the account, its data and sessions |
 
-- `kind` is one of `game`, `review`, `annotation`, `setting`, `puzzleAttempt`, `puzzleRun`. `key` identifies the item
+- `kind` is one of `game`, `review`, `annotation`, `setting`, `puzzleAttempt`, `puzzleRun`, `openingDrill`. `key` identifies the item
   within its kind (≤190 chars). `stamp` is the app's change marker (≤64 chars). `data` is base64 of gzip-compressed
   JSON, `null` when `deleted` is true.
 - Every stored change gets the next number in the user's sequence. `cursor` is the last number the client has seen;

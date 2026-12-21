@@ -1,17 +1,17 @@
-import { Chess } from 'chess.js';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import type { Shape } from '../db/schema';
+import { db, type Shape } from '../db/schema';
 import { loadPrefs } from '../engine/prefs';
 import { openingAt } from '../openings/detectOpening';
 import {
   bookPositions,
-  buildBook,
+  bookLine,
+  bookOf,
   courseFamily,
   epdOf,
   formatSans,
   hasTrap,
-  mainLine,
   nameAhead,
   namedAt,
   nodeAt,
@@ -22,7 +22,8 @@ import {
   type OpeningLine,
 } from '../openings/courses';
 import { familyOf } from '../openings/detectOpening';
-import { lineHref, useCourses } from '../openings/useCourses';
+import Practice from '../openings/Practice';
+import { drillHref, lineHref, useCourses } from '../openings/useCourses';
 import { usePuzzleMeta } from '../puzzles/ui/hooks';
 import { addMove, fromMoves, gameNodeId, type MoveTree } from '../review/tree';
 import { useUiPrefs } from '../review/uiPrefs';
@@ -73,7 +74,24 @@ export default function OpeningCourse() {
       </Card>
     );
   const m = params.get('m') ?? '';
+  if (params.get('practice') === '1') return <PracticeLine key={`${slug}|${m}`} course={course} moves={m} />;
   return <CourseBoard key={`${slug}|${m}`} course={course} moves={m} ply={Number(params.get('ply')) || 0} />;
+}
+
+/** ?practice=1: the line of `m` (extended to the end of the book) in practice mode. */
+function PracticeLine({ course, moves }: { course: CourseInfo; moves: string }) {
+  const navigate = useNavigate();
+  const book = bookOf(course);
+  const [line] = useState(() => bookLine(book, moves));
+  const name = namedAt(book, line)?.name ?? course.family;
+  return (
+    <Practice
+      course={course}
+      sans={line}
+      name={name}
+      onExit={() => void navigate(lineHref(course, { sans: line }), { replace: true })}
+    />
+  );
 }
 
 /** The book line as a tree of locked moves, each named where a new named line is reached. */
@@ -91,18 +109,6 @@ function courseTree(book: BookNode, sans: string[]): MoveTree {
     tree.nodes[id] = { ...tree.nodes[id], comment: line.variation || line.name };
   });
   return tree;
-}
-
-/** `m` from the address, if it is a legal move order; otherwise the course's main line from the start. */
-function bookLine(book: BookNode, m: string): string[] {
-  const prefix = m ? m.split('_') : [];
-  try {
-    const c = new Chess();
-    for (const san of prefix) c.move(san);
-  } catch {
-    return mainLine(book);
-  }
-  return mainLine(book, prefix);
 }
 
 /** Every named line in book order: the main line first, then each branch. */
@@ -132,7 +138,7 @@ function CourseBoard({ course, moves, ply }: { course: CourseInfo; moves: string
   const [prefs] = useState(loadPrefs);
   const [ui, setUi] = useUiPrefs();
   const meta = usePuzzleMeta();
-  const book = useMemo(() => buildBook(course), [course]);
+  const book = bookOf(course);
   const positions = useMemo(() => bookPositions(book), [book]);
   const ordered = useMemo(() => linesInOrder(book), [book]);
   const [line] = useState(() => bookLine(book, moves));
@@ -199,6 +205,15 @@ function CourseBoard({ course, moves, ply }: { course: CourseInfo; moves: string
     void navigate(lineHref(course, { sans: to }));
   };
 
+  const due = useLiveQuery(async () => {
+    const now = new Date().toISOString();
+    const list = await db.openingDrills
+      .where('slug')
+      .equals(course.slug)
+      .filter((d) => d.due <= now)
+      .toArray();
+    return list.length ? { count: list.length, first: list[0] } : null;
+  }, [course.slug]);
   const tag = puzzleTag(course.family);
   const hasPuzzles = !!meta?.families.some((i) => meta.openings[i] === tag);
   const needle = filter.trim().toLowerCase();
@@ -214,31 +229,49 @@ function CourseBoard({ course, moves, ply }: { course: CourseInfo; moves: string
     <>
       <div className={TREE_GRID}>
         <header className={TREE_HEADER}>
-          <Button asChild variant="outline" size="icon" aria-label="All openings" title="All openings">
-            <Link to="/openings/learn">
-              <Icon name="back" />
-            </Link>
+          <div className="flex w-full min-w-0 items-center gap-2">
+            <Button asChild variant="outline" size="icon" aria-label="All openings" title="All openings">
+              <Link to="/openings/learn">
+                <Icon name="back" />
+              </Link>
+            </Button>
+            <h1 className={TREE_TITLE}>{course.family}</h1>
+          </div>
+          <Button
+            variant="outline"
+            title="Play this line from memory; finished lines come back for review"
+            onClick={() => void navigate(`${lineHref(course, { sans: line })}&practice=1`)}
+          >
+            <Icon name="target" />
+            Practice
           </Button>
-          <h1 className={TREE_TITLE}>{course.family}</h1>
-          {hasPuzzles && (
-            <Button asChild variant="outline" title="Puzzles from games in this opening">
-              <Link to={`/puzzles/train/opening:${tag}`}>
-                <Icon name="puzzle" />
-                Tactics
+          {due && (
+            <Button
+              asChild
+              variant="outline"
+              aria-label={`${due.count} ${due.count === 1 ? 'line' : 'lines'} of this opening due for review`}
+              title={`${due.count} ${due.count === 1 ? 'line' : 'lines'} of this opening due for review`}
+            >
+              <Link to={drillHref(due.first)}>
+                <Icon name="calendar" />
+                {due.count}
               </Link>
             </Button>
           )}
-          <Button
-            variant="outline"
-            size="icon"
-            className="max-sm:hidden"
-            onClick={() => b.setHelp(true)}
-            aria-label="Keyboard shortcuts"
-            title="Keyboard shortcuts (?)"
-          >
-            <Icon name="keyboard" />
-          </Button>
-          <p className="w-full truncate text-xs text-muted-foreground" title={status}>
+          {hasPuzzles && (
+            <Button
+              asChild
+              variant="outline"
+              size="icon"
+              aria-label="Tactics: puzzles from games in this opening"
+              title="Tactics: puzzles from games in this opening"
+            >
+              <Link to={`/puzzles/train/opening:${tag}`}>
+                <Icon name="puzzle" />
+              </Link>
+            </Button>
+          )}
+          <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={status}>
             {status}
           </p>
         </header>

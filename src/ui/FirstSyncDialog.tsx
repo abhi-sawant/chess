@@ -13,6 +13,7 @@ const KINDS: { kind: SyncKind; icon: IconName; one: string; many: string }[] = [
   { kind: 'review', icon: 'review', one: 'review', many: 'reviews' },
   { kind: 'annotation', icon: 'file', one: 'annotated game', many: 'annotated games' },
   { kind: 'puzzleAttempt', icon: 'puzzle', one: 'puzzle result', many: 'puzzle results' },
+  { kind: 'openingDrill', icon: 'book', one: 'practised opening line', many: 'practised opening lines' },
 ];
 
 /**

@@ -8,7 +8,7 @@ declare(strict_types=1);
  */
 final class Sync
 {
-    public const KINDS = ['game', 'review', 'annotation', 'setting', 'puzzleAttempt', 'puzzleRun'];
+    public const KINDS = ['game', 'review', 'annotation', 'setting', 'puzzleAttempt', 'puzzleRun', 'openingDrill'];
     private const PULL_BYTES = 4 * 1024 * 1024;
 
     public static function pull(array $user): array
