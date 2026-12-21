@@ -1,5 +1,6 @@
 import Dexie from 'dexie';
 import type { StoredReview } from '../review/types';
+import { clockFact, type ClockFact } from './clockFacts';
 import type { ChessDB, Game } from './schema';
 
 /**
@@ -25,7 +26,15 @@ export interface GameFact {
   q?: string;
   /** Moves in the game, for bulk-review time estimates. */
   plies?: number;
+  /** Both sides' clock summary, when the PGN has clock comments and a base time (db/clockFacts.ts). */
+  clk?: ClockFact;
 }
+
+/**
+ * Bump when `toFact` starts writing a new field: `refreshFacts` then rewrites every stored fact from its game, once,
+ * in the background (1: `clk`).
+ */
+export const FACTS_VERSION = 1;
 
 export function toFact(g: Game, reviewed: 0 | 1 = 0): GameFact {
   return {
@@ -44,6 +53,7 @@ export function toFact(g: Game, reviewed: 0 | 1 = 0): GameFact {
     reviewed,
     q: `${g.white ?? ''} ${g.black ?? ''} ${g.opening?.name ?? ''}`.toLowerCase(),
     plies: g.moves?.length ?? 0,
+    clk: clockFact(g),
   };
 }
 
@@ -156,4 +166,33 @@ export function ensureFacts(db: ChessDB): Promise<void> {
     }
   })();
   return healing;
+}
+
+/**
+ * Rewrites every fact from its game when they were written by an older `toFact` (the `factsVersion` setting is below
+ * FACTS_VERSION), a page of games per transaction, keeping each fact's `reviewed` flag. Idempotent: an interrupted
+ * pass simply starts again. Runs in the scores worker. Returns how many facts were rewritten.
+ */
+export async function refreshFacts(db: ChessDB, signal?: AbortSignal): Promise<number> {
+  const row = await db.settings.get('factsVersion');
+  if (row?.key === 'factsVersion' && row.value >= FACTS_VERSION) return 0;
+  let last: string | undefined;
+  let done = 0;
+  for (;;) {
+    if (signal?.aborted) return done;
+    const n = await db.transaction('rw', db.games, db.gameFacts, async () => {
+      const page = await (last === undefined ? db.games.orderBy('id') : db.games.where('id').above(last))
+        .limit(CHUNK)
+        .toArray();
+      if (!page.length) return 0;
+      const old = await db.gameFacts.bulkGet(page.map((g) => g.id));
+      await db.gameFacts.bulkPut(page.map((g, i) => toFact(g, old[i]?.reviewed ?? 0)));
+      last = page[page.length - 1].id;
+      return page.length;
+    });
+    if (!n) break;
+    done += n;
+  }
+  await db.settings.put({ key: 'factsVersion', value: FACTS_VERSION });
+  return done;
 }

@@ -136,7 +136,9 @@ export type SettingsRow =
   | { key: 'usernames'; value: UsernameEntry[] }
   | { key: 'puzzleRating'; value: Glicko }
   | { key: 'syncState'; value: SyncState }
-  | { key: 'bulkQueue'; value: SavedBulkQueue };
+  | { key: 'bulkQueue'; value: SavedBulkQueue }
+  /** the FACTS_VERSION the stored game facts were written with (db/gameFacts.ts `refreshFacts`) */
+  | { key: 'factsVersion'; value: number };
 
 /** What is left of an interrupted bulk review (review/bulkReview.ts), so it can be resumed after a reload. */
 export interface SavedBulkQueue {

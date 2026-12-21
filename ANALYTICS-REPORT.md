@@ -121,5 +121,5 @@ If you want the most insight for the least work, in this order:
    post-game, so expectations use estimated pre-game ratings (`preGameRatings`).
 2. **Review facts** (done): a derived `reviewFacts` table filled in the background from stored reviews, and the review-based
    stats on Insights: 3.1, 3.2, 3.3, 3.4, 3.6, 3.7, 3.10, 3.11.
-3. **Clock facts**: clock fields on `gameFacts`, and 2.1, 2.2, 2.3, 3.5.
+3. **Clock facts** (done): clock fields on `gameFacts`, and 2.1, 2.2, 2.3, 3.5.
 4. **Written insights**: 5.2, the biggest findings as sentences at the top of Insights.

@@ -1,4 +1,6 @@
+import { troubleAt } from '../db/clockFacts';
 import type { ChessDB, Game } from '../db/schema';
+import { parseClocks, parseTimeControl } from './clocks';
 import { judgeAllMethods, type ReviewGame } from './buildReview';
 import { REVIEW_METHODS } from './methods';
 import { phaseOf } from './phases';
@@ -13,7 +15,7 @@ import { moverPct, whiteWinOfPly } from './winProbability';
  */
 
 /** Bump when the fields or how they are worked out change: every fact is then built again from its review. */
-export const REVIEW_FACTS_VERSION = 1;
+export const REVIEW_FACTS_VERSION = 2;
 
 /** Win% (mover's view, lichess's scale) from which a position counts as winning: about +4 pawns. */
 export const WINNING = 80;
@@ -36,6 +38,10 @@ export interface SideFacts {
   movesByPhase: PerPhase<number>;
   /** ply of this side's first mistake, miss or blunder */
   firstError?: number;
+  /** moves made in time trouble (`troubleAt` or less on the clock before the move), and the errors among them;
+   * undefined without clock comments */
+  movesLow?: number;
+  errLow?: number;
 }
 
 export interface ThrowFact {
@@ -53,6 +59,8 @@ export interface ReviewFact {
   v: number;
   /** undefined if the review's plies don't replay against the moves (nothing else can be read then) */
   m?: Record<ReviewMethod, { w: SideFacts; b: SideFacts }>;
+  /** White's win% in the final position */
+  endWin?: number;
   /** White's win% after move 10 and 15 (ply 20 and 30), when the game got that far */
   win20?: number;
   win30?: number;
@@ -78,6 +86,7 @@ export function buildReviewFact(
   } catch {
     return base;
   }
+  const low = lowClockPlies(game);
   const m = {} as NonNullable<ReviewFact['m']>;
   for (const method of REVIEW_METHODS) {
     const { judged: moves, summary } = judged.byMethod[method];
@@ -105,6 +114,14 @@ export function buildReviewFact(
           f.errByPhase[ph]++;
           f.firstError ??= mv.ply;
         }
+        if (low) {
+          f.movesLow ??= 0;
+          f.errLow ??= 0;
+          if (low.has(mv.ply)) {
+            f.movesLow++;
+            if (ERR.has(mv.cls)) f.errLow++;
+          }
+        }
       }
       return f;
     };
@@ -113,12 +130,29 @@ export function buildReviewFact(
   return { ...base, m, ...evalFacts(judged.plies) };
 }
 
+/** Plies played with `troubleAt` or less on the mover's clock before the move; undefined without clocks. */
+function lowClockPlies(game: { pgn?: string; timeControl?: string; moves: string[] }): Set<number> | undefined {
+  if (!game.pgn || !game.timeControl) return undefined;
+  const { base } = parseTimeControl(game.timeControl);
+  if (!base) return undefined;
+  const data = parseClocks(game.pgn, game.timeControl, game.moves.length);
+  if (!data) return undefined;
+  const limit = troubleAt(base);
+  const out = new Set<number>();
+  for (let i = 0; i < data.clocks.length; i++) {
+    const before = i >= 2 ? data.clocks[i - 2] : base;
+    if (before !== undefined && before <= limit) out.add(i + 1);
+  }
+  return out;
+}
+
 /** The method-independent part: how the evaluation went, from White's win% after each ply. */
 export function evalFacts(
   plies: PlyAnalysis[],
-): Pick<ReviewFact, 'win20' | 'win30' | 'wWinning' | 'bWinning' | 'wThrow' | 'bThrow'> {
+): Pick<ReviewFact, 'endWin' | 'win20' | 'win30' | 'wWinning' | 'bWinning' | 'wThrow' | 'bThrow'> {
   const ww = plies.map(whiteWinOfPly);
   const out: ReturnType<typeof evalFacts> = {};
+  if (ww.length) out.endWin = Math.round(ww[ww.length - 1] * 10) / 10;
   if (ww.length > 20) out.win20 = Math.round(ww[20] * 10) / 10;
   if (ww.length > 30) out.win30 = Math.round(ww[30] * 10) / 10;
   for (const color of ['w', 'b'] as const) {

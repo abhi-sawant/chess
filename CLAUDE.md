@@ -92,7 +92,7 @@ index (every extra index is paid on each insert). **Every write to `games` must 
 transaction (a Dexie hook can't, implicit transactions only cover the written table). `ensureFacts` rebuilds the
 facts if the row counts ever differ. `reviews.version` is indexed so outdated reviews are found without loading them.
 Never load every review or every full game (`toArray()` on `games` or `reviews`); page by key, or use the facts. `settings` rows are keyed:
-`usernames`, `puzzleRating` and `syncState`. `reviews.createdAt` and `annotations.updatedAt` are indexed because sync
+`usernames`, `puzzleRating`, `syncState`, `bulkQueue` and `factsVersion`. `reviews.createdAt` and `annotations.updatedAt` are indexed because sync
 uses them as change stamps. `reviews.scored` is indexed too (schema v14), so the reviews still missing their saved
 scores are found without loading them (v13 indexed a `method` field that v14 dropped). Views read data reactively with `useLiveQuery` (see `src/useGames.ts`).
 
@@ -155,11 +155,19 @@ and PGN ratings are pre-game already. Expectations sum across pools; performance
 `performanceByPool` gives one per site and time control. `MIN_GAMES` (10) is the floor below which a group is dimmed
 and never ranked. Shared UI: `ui/ScoreBars.tsx` (score bar + expectation tick + difference), `ui/WeekHeatmap.tsx`,
 `ui/Kpi.tsx`, formats in `ui/format.ts`. The page is a shell with tabs (`?tab=`, a `ButtonGroup` of links) over
-`views/insights/ResultsTab.tsx` (the facts) and `QualityTab.tsx` (the reviews).
+`views/insights/ResultsTab.tsx` (the facts), `QualityTab.tsx` (the reviews) and `TimeTab.tsx` (the clocks,
+`stats/timeInsights.ts`).
+- **Clock facts: `db/clockFacts.ts`.** `toFact` stores `GameFact.clk` (base, increment and per side: clock at the end,
+  the lowest, the ply it first fell into time trouble, the clock after moves 10/20/30/40), parsed from `%clk` with
+  `review/clocks.ts`. Time trouble is `troubleAt(base)`: a tenth of the base, at least 10 s. Clock stats use shares of
+  the base so time controls can be mixed. When `toFact` gains a field, bump `FACTS_VERSION` in `db/gameFacts.ts`:
+  `refreshFacts` (first in `scores.worker.ts`) rewrites every fact once, a page of games per transaction, keeping
+  `reviewed`, and records it in the `factsVersion` settings row.
 - **Review facts: `review/reviewFacts.ts`, table `reviewFacts` (schema v15).** One slim, derived, local-only row per
   review (never synced or backed up): per method and per side (both kept, so a username change needs no rebuild) the
-  accuracy, phase accuracy, ACPL, error counts, errors and moves per phase and the first error; and, on lichess's win%
-  scale, White's win% after move 10 and 15, when each side first stood winning (`WINNING`, 80%) and its biggest
+  accuracy, phase accuracy, ACPL, error counts, errors and moves per phase, the first error and the moves and errors
+  made in time trouble (from the PGN's clocks); and, on lichess's win%
+  scale, White's win% at the end and after move 10 and 15, when each side first stood winning (`WINNING`, 80%) and its biggest
   give-away after that. `buildReviewFact` replays the game once for all methods (`judgeAllMethods` in
   `buildReview.ts`, which `reviewScores` uses too). `fillReviewFacts` runs in `scores.worker.ts` after the scores
   filler (same triggers): `reviewFactsWork` compares the `createdAt` and `v` indexes of `reviews` and `reviewFacts`

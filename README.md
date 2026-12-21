@@ -137,6 +137,14 @@ reviewed games in view, so review more games (in bulk from **Games**) for sharpe
 - **Thrown games**: games you stood winning in but didn't win, each opening at the move that gave it away.
 - **Where your openings leave you**: your winning chances by the engine after move 10 and 15, per opening.
 
+**Time** (the third tab) reads the clock times stored in Chess.com and Lichess games. Time trouble means a tenth of
+your starting time or less (at least 10 seconds).
+- How often you and your opponents get into time trouble, and your score when only you, only they, both or neither did.
+- Your score when you are ahead, level or behind on the clock at move 20.
+- How much of your clock is left after move 10, 20, 30 and 40, next to your opponents'.
+- From reviewed games: your error rate in time trouble against the rest, and games you lost on time in a better
+  position.
+
 ## Game review
 
 Open **Games → Review** on any game. Stockfish 19 analyses every position on your device.

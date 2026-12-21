@@ -83,6 +83,24 @@ describe('review facts', () => {
     }
   });
 
+  it('count the moves and errors made in time trouble', () => {
+    const r = reviewed(3);
+    // White has 5 s left from its 5th move on (under 10 s of a 60 s game), Black always 50 s
+    const clk = (ply: number) => (ply % 2 === 0 ? 50 : ply >= 9 ? 5 : 55);
+    const pgn = r.moves.map((m, i) => `${m} {[%clk 0:00:${String(clk(i + 1)).padStart(2, '0')}]}`).join(' ');
+    const g = { ...game('a', r.moves), pgn, timeControl: '60' };
+    const f = buildReviewFact(g, review('a', r.plies));
+    const full = buildReview(g, r.plies, 'lichess');
+    const white = full.moves.filter((x) => x.color === 'w');
+    // the clock before White's move is the one after its previous move: under 10 s from its 6th move (ply 11)
+    const low = white.filter((x) => x.ply >= 11);
+    expect(f.m!.lichess.w.movesLow).toBe(low.length);
+    expect(f.m!.lichess.w.errLow).toBe(low.filter((x) => ['mistake', 'miss', 'blunder'].includes(x.cls)).length);
+    expect(f.m!.lichess.b.movesLow).toBe(0);
+    expect(buildReviewFact(game('a', r.moves), review('a', r.plies)).m!.lichess.w.movesLow).toBeUndefined();
+    expect(f.endWin).toBeDefined();
+  });
+
   it('have no method part when the plies do not replay', () => {
     const r = reviewed(3);
     const f = buildReviewFact(game('a', ['e4', 'Ke7', 'Qh5', 'Kf6']), review('a', r.plies));

@@ -12,10 +12,12 @@ import { games_ } from '../ui/format';
 import { StatsFilterControls } from '../ui/StatsFilters';
 import QualityTab from './insights/QualityTab';
 import ResultsTab from './insights/ResultsTab';
+import TimeTab from './insights/TimeTab';
 
 const TABS = [
   ['results', 'Results'],
   ['quality', 'Play quality'],
+  ['time', 'Time'],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -88,6 +90,8 @@ export default function Insights() {
         </Card>
       ) : tab === 'quality' ? (
         <QualityTab games={games} />
+      ) : tab === 'time' ? (
+        <TimeTab games={games} />
       ) : (
         <ResultsTab games={games} />
       )}
