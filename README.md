@@ -31,6 +31,7 @@ developers who want to host their own copy.
 - [Insights](#insights)
 - [Game review](#game-review)
 - [Bulk review](#bulk-review)
+- [Opening trainer](#opening-trainer)
 - [Analysis board](#analysis-board)
 - [Puzzles](#puzzles)
 - [Settings and backups](#settings-and-backups)
@@ -239,6 +240,24 @@ its progress shows in the sidebar (at the top on small screens). Games that alre
 them. The browser warns you before you close the tab mid-run, and an interrupted run can be resumed. The screen stays
 on during a bulk review while the tab is showing. On a phone, switching to another app can pause the run until you
 come back.
+
+## Opening trainer
+
+**Opening trainer** in the sidebar has every opening, not only the ones you play: 141 families and their 3,865 named
+lines from the lichess opening database. Find one by name (a variation name like "Najdorf" works too), by first move,
+or among the ones you have played. Each opening opens on the board with its main line already in the move list:
+press next (or the right arrow) to step through it, with the name of each variation shown where it starts. The board
+faces the side that chooses the opening.
+
+- **Book** lists the named moves from the position on the board and where they lead. Pick one to follow that line.
+- **Variations** lists all of the opening's named lines.
+- **Traps** lists the lines named after a known trap (Noah's Ark, the Lasker Trap and others), where they exist.
+- **Explorer** is the opening explorer of the game review.
+
+Move a piece at any point to try your own move. As on the analysis board, every move is evaluated and judged. When a
+move leaves the book, the trainer says so and offers a way back. **Tactics** opens puzzles from games in that
+opening, and **Learn** on the Openings page opens the trainer for the opening you picked. Nothing is downloaded: the
+lines ship with the app and work offline.
 
 ## Analysis board
 

@@ -5,6 +5,8 @@ import Games from './views/Games';
 import Openings from './views/Openings';
 import Insights from './views/Insights';
 import Analysis from './views/Analysis';
+import OpeningCourse from './views/OpeningCourse';
+import OpeningTrainer from './views/OpeningTrainer';
 import Review from './views/Review';
 import ImportView from './views/Import';
 import Settings from './views/Settings';
@@ -34,6 +36,7 @@ const TITLES: Record<string, string> = {
   '/openings': 'Openings',
   '/insights': 'Insights',
   '/analysis': 'Analysis board',
+  '/openings/learn': 'Opening trainer',
   '/import': 'Import',
   '/settings': 'Settings',
   '/puzzles': 'Puzzles',
@@ -109,7 +112,9 @@ export default function App() {
           ? 'Training'
           : loc.pathname.startsWith('/puzzles/p/')
             ? 'Puzzle'
-            : ''));
+            : loc.pathname.startsWith('/openings/learn/')
+              ? 'Opening trainer'
+              : ''));
   const n = (v: number) => (
     <span className="ml-auto text-xs font-medium text-muted-foreground">{v.toLocaleString()}</span>
   );
@@ -187,7 +192,7 @@ export default function App() {
             extra={gameCount !== undefined ? n(gameCount) : null}
             active={loc.pathname === '/games' && !loc.search.includes('review=todo')}
           />
-          <NavItem to="/openings" icon="openings" label="Openings" extra={openingCount ? n(openingCount) : null} />
+          <NavItem to="/openings" end icon="openings" label="Openings" extra={openingCount ? n(openingCount) : null} />
           <NavItem to="/insights" icon="insights" label="Insights" />
           <NavItem
             to="/games?review=todo"
@@ -212,6 +217,7 @@ export default function App() {
             active={inPuzzles}
             extra={puzzleRating?.games ? n(Math.round(puzzleRating.rating)) : null}
           />
+          <NavItem to="/openings/learn" icon="book" label="Opening trainer" />
           <NavItem to="/analysis" icon="analysis" label="Analysis board" />
         </nav>
         <div className={NAV_GROUP}>Data</div>
@@ -302,6 +308,8 @@ export default function App() {
           <Route path="/game/:id/review" element={<Review />} />
           <Route path="/analysis" element={<Analysis />} />
           <Route path="/openings" element={<Openings />} />
+          <Route path="/openings/learn" element={<OpeningTrainer />} />
+          <Route path="/openings/learn/:slug" element={<OpeningCourse />} />
           <Route path="/insights" element={<Insights />} />
           <Route path="/import" element={<ImportView />} />
           <Route path="/settings" element={<Settings />} />

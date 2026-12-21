@@ -13,6 +13,8 @@ import { Badge } from '@/components/ui/badge';
 import { EmptyState, PageHeader } from '@/components/page-header';
 import { cn } from '@/lib/utils';
 import Icon from '../ui/Icon';
+import { courseFamily, slugify } from '../openings/courses';
+import { UNCLASSIFIED } from '../openings/detectOpening';
 import { PLATFORM_LABEL } from '../ui/reviewQueue';
 
 const int = (n: number) => n.toLocaleString();
@@ -261,6 +263,14 @@ export default function Openings() {
                   <span className="eco">{selRow.eco || '—'}</span>
                   <h2 className="inline">{sel}</h2>
                 </div>
+                {sel && sel !== UNCLASSIFIED.family && (
+                  <Button asChild variant="outline" size="sm" title="Study this opening's lines in the trainer">
+                    <Link to={`/openings/learn/${slugify(courseFamily(sel))}`}>
+                      <Icon name="book" />
+                      Learn
+                    </Link>
+                  </Button>
+                )}
                 <button className="only-narrow" onClick={() => setParams({}, { replace: true })}>
                   <Icon name="chevron" size="sm" className="rot-back" />
                   All openings

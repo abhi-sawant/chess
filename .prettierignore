@@ -2,6 +2,7 @@
 public
 package-lock.json
 src/openings/openings.json
+src/openings/lines.json
 games-data.json
 
 # Local tooling state

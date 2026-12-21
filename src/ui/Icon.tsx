@@ -2,6 +2,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  BookOpen,
   Calendar,
   ChartColumn,
   ChartLine,
@@ -108,6 +109,7 @@ const ICONS = {
   insights: ChartNoAxesCombined,
   scale: Scale,
   swords: Swords,
+  book: BookOpen,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

@@ -27,7 +27,8 @@ matches the code, fix or remove the rule rather than leaving it stale. Update `R
 user-visible.
 
 `PRODUCT.md` (audience, positioning) and `DESIGN.md` (visual system, tokens, shell layout) are the product and design
-references. Keep UI changes consistent with them.
+references. `future-enhancements.md` lists work that is planned but set aside: add an entry when something is deferred,
+and remove it when it ships. Keep UI changes consistent with them.
 
 ## Commands
 
@@ -41,7 +42,7 @@ npm run preview          # serve dist/ with the COOP/COEP headers
 npm test                 # vitest run; includes a full import of games-data.json (~100 s)
 npx vitest run src/review/review.test.ts          # one file
 npx vitest run -t "winPct"                         # tests matching a name
-npm run openings         # regenerate src/openings/openings.json from lichess-org/chess-openings (network)
+npm run openings         # regenerate src/openings/openings.json and lines.json from lichess-org/chess-openings (network)
 npm run engines          # re-copy node_modules/stockfish/bin -> public/engines (runs before dev/build too)
 npm run puzzles          # download the lichess puzzle DB (~280 MB, cached in .cache/) -> public/puzzles shards (network)
 npm run puzzles -- --limit 50000   # quick partial build for development
@@ -312,6 +313,25 @@ Other review modules:
   Move sounds are synthesized with WebAudio (`ui/useSounds.ts`), so there are no audio files.
 - Analysis code depends on the `Analyser` interface, so tests use a fake engine instead of Stockfish.
 
+**Opening trainer: `views/OpeningTrainer.tsx` (`/openings/learn`) + `views/OpeningCourse.tsx` (`/openings/learn/:slug`).**
+Every opening family, not only the user's, from `src/openings/lines.json`: all named lines of the CC0
+lichess-org/chess-openings dataset as `[eco, name, SAN moves]`, written by `npm run openings` next to `openings.json` and
+loaded as a separate chunk (`loadCourses`, `openings/useCourses.ts`). `openings/courses.ts` is pure and tested: courses
+per family (`courseFamily` joins the dataset's "X, with Y" families to X, so a game's `familyOf` finds its course),
+`sideOf` (the side that chooses it, from the name first), `buildBook` (the lines as a move tree, children ordered by how
+many named lines follow them, replayed per course on open, never all at once), `mainLine` (a prefix then the first child
+everywhere), `bookPositions` (by EPD, so a transposition still finds the book). The course page loads `?m=` (SAN joined
+by `_`) extended along the main line as locked `game` nodes, with a line's name as the node's comment where it starts, and
+opens at `?ply=`. Moving a piece adds a variation, judged by the engine. The panel tabs are Book (continuations here,
+picking one not in the tree navigates to that line), Variations, Traps (lines named "Trap"/"Mate"/"Shilling") and
+Explorer. **Tactics** links to `/puzzles/train/opening:<puzzleTag>` when the puzzle meta has that family. Nothing about
+it is stored. Common mistakes, popularity order, longer lines and a practice mode are in `future-enhancements.md`.
+
+**Shared tree board: `review/useTreeBoard.ts` + `review/ui/TreeBoard.tsx`.** The analysis board and the opening trainer
+share one hook (position evals, judged moves, live engine, arrows, autoplay, move sounds, keyboard) and its components
+(`TreeBoard` the board card's content, `TreeMoves` the move list with variation editing, `TreeEvalBar`); the grid classes
+are in `ui/treeLayout.ts`. Change behaviour there, not in one page.
+
 **Analysis board: `views/Analysis.tsx` (`/analysis`).** A free board with the review page's board, controls and move list,
 but no game and nothing in Dexie. Two engines run: `useLiveEngine` searches the position on the board (eval bar, arrows),
 and `usePositionEvals` evaluates every position of the tree once at the review depth (`PositionQueue` in `analysis.ts`,
@@ -482,7 +502,7 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
 - Never add `container-type` to a wrapper that holds `position: fixed` UI (search results, modals, menus): it makes
   the wrapper their containing block.
 
-**Shell: `src/App.tsx`.** Holds the sidebar (global search `ui/Search.tsx`, the nav: Overview, Games, Openings, Insights, To review; Train: Puzzles, Analysis board;
+**Shell: `src/App.tsx`.** Holds the sidebar (global search `ui/Search.tsx`, the nav: Overview, Games, Openings, Insights, To review; Train: Puzzles, Opening trainer, Analysis board;
 Data: Import, Settings; then bulk-review status, privacy card, theme toggle, sync status and version) and all routes. There is
 **no top bar on desktop**: the page's own `PageHeader` row is the first thing in the content column. At 960px and below
 the sidebar is a drawer and a slim bar shows the menu button, the page title, the status indicators and a search button.
