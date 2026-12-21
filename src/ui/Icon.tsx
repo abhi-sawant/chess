@@ -5,6 +5,7 @@ import {
   Calendar,
   ChartColumn,
   ChartLine,
+  ChartNoAxesCombined,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -32,12 +33,14 @@ import {
   Puzzle,
   RotateCcw,
   Search,
+  Scale,
   Settings,
   SkipBack,
   SkipForward,
   SlidersVertical,
   SquareCheckBig,
   Sun,
+  Swords,
   Target,
   ThumbsDown,
   ThumbsUp,
@@ -102,6 +105,9 @@ const ICONS = {
   cloud: Cloud,
   cloudoff: CloudOff,
   database: Database,
+  insights: ChartNoAxesCombined,
+  scale: Scale,
+  swords: Swords,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

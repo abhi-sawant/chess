@@ -3,6 +3,7 @@ import { Link, Route, Routes, useLocation } from 'react-router-dom';
 import Dashboard from './views/Dashboard';
 import Games from './views/Games';
 import Openings from './views/Openings';
+import Insights from './views/Insights';
 import Analysis from './views/Analysis';
 import Review from './views/Review';
 import ImportView from './views/Import';
@@ -31,6 +32,7 @@ const TITLES: Record<string, string> = {
   '/': 'Overview',
   '/games': 'Games',
   '/openings': 'Openings',
+  '/insights': 'Insights',
   '/analysis': 'Analysis board',
   '/import': 'Import',
   '/settings': 'Settings',
@@ -186,6 +188,7 @@ export default function App() {
             active={loc.pathname === '/games' && !loc.search.includes('review=todo')}
           />
           <NavItem to="/openings" icon="openings" label="Openings" extra={openingCount ? n(openingCount) : null} />
+          <NavItem to="/insights" icon="insights" label="Insights" />
           <NavItem
             to="/games?review=todo"
             icon="review"
@@ -299,6 +302,7 @@ export default function App() {
           <Route path="/game/:id/review" element={<Review />} />
           <Route path="/analysis" element={<Analysis />} />
           <Route path="/openings" element={<Openings />} />
+          <Route path="/insights" element={<Insights />} />
           <Route path="/import" element={<ImportView />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/puzzles" element={<PuzzleDashboard />} />

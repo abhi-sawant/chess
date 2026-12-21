@@ -1,0 +1,181 @@
+import { describe, expect, it } from 'vitest';
+import type { GameFact } from '../db/gameFacts';
+import {
+  byLength,
+  byRatingGap,
+  expectedScore,
+  opponents,
+  overall,
+  performanceByPool,
+  performanceRating,
+  preGameRatings,
+  repertoire,
+  scoreRow,
+  sessions,
+  sessionStats,
+  streaks,
+  upsets,
+} from './insights';
+
+let n = 0;
+function g(over: Partial<GameFact> = {}): GameFact {
+  n++;
+  return {
+    id: `g${n}`,
+    platform: 'chesscom',
+    playedAt: new Date(Date.UTC(2026, 0, 1, 12, n)).toISOString(),
+    timeClass: 'blitz',
+    termination: 'resignation',
+    myColor: 'white',
+    myResult: 'win',
+    myRating: 1500,
+    oppRating: 1500,
+    opponent: 'opp',
+    opening: { eco: 'C50', name: 'Italian Game', family: 'Italian Game' },
+    plies: 60,
+    ...over,
+  };
+}
+const at = (min: number) => new Date(Date.UTC(2026, 0, 1, 12, 0) + min * 60_000).toISOString();
+
+describe('expectation', () => {
+  it('is half against an equal opponent and about 0.64 at +100', () => {
+    expect(expectedScore(1500, 1500)).toBe(0.5);
+    expect(expectedScore(1600, 1500)).toBeCloseTo(0.64, 2);
+  });
+
+  it('scores draws as half and compares with the expectation', () => {
+    const r = scoreRow('x', 'x', [
+      g({ myResult: 'win' }),
+      g({ myResult: 'draw' }),
+      g({ myResult: 'loss' }),
+      g({ myResult: 'win', myRating: undefined }),
+    ]);
+    expect(r.pct).toBe(62.5);
+    expect(r.ratedGames).toBe(3);
+    expect(r.expPct).toBe(50);
+    expect(r.diff).toBe(0);
+    expect(overall([g(), g({ myResult: 'loss' }), g()]).pointsVsExpected).toBe(0.5);
+  });
+});
+
+describe('performance rating', () => {
+  it('equals the opponents rating at 50% and rises with the score', () => {
+    expect(performanceRating([g({ myResult: 'win' }), g({ myResult: 'loss' })])).toBe(1500);
+    const p = performanceRating([g(), g(), g({ myResult: 'loss' })])!;
+    expect(p).toBeGreaterThan(1600);
+    expect(p).toBeLessThan(1650);
+  });
+
+  it('is capped at 800 above the opponents for a perfect score', () => {
+    expect(performanceRating([g(), g()])).toBe(2300);
+  });
+
+  it('is split by site and time control', () => {
+    const pools = performanceByPool([g(), g({ platform: 'lichess' }), g({ timeClass: 'rapid' }), g()]);
+    expect(pools.map((p) => `${p.platform} ${p.timeClass} ${p.games}`)).toEqual([
+      'chesscom blitz 2',
+      'lichess blitz 1',
+      'chesscom rapid 1',
+    ]);
+  });
+});
+
+describe('rating gap and upsets', () => {
+  it('puts games in the right gap bucket', () => {
+    const rows = byRatingGap([g({ oppRating: 1750 }), g({ oppRating: 1300 }), g({ oppRating: 1510 })]);
+    expect(rows.find((r) => r.key === '200')!.games).toBe(1);
+    expect(rows.find((r) => r.key === '-200')!.games).toBe(1);
+    expect(rows.find((r) => r.key === '0')!.games).toBe(1);
+  });
+
+  it('lists the biggest upsets first', () => {
+    const u = upsets([
+      g({ oppRating: 1600 }),
+      g({ oppRating: 1800 }),
+      g({ myResult: 'loss', oppRating: 1200 }),
+      g({ myResult: 'loss', oppRating: 1700 }),
+    ]);
+    expect(u.wins.map((x) => x.gap)).toEqual([300, 100]);
+    expect(u.losses.map((x) => x.gap)).toEqual([-300]);
+  });
+});
+
+describe('streaks', () => {
+  it('finds the longest runs and the current one', () => {
+    const s = streaks(
+      ['win', 'win', 'win', 'draw', 'loss', 'loss', 'win', 'draw', 'draw'].map((r, i) =>
+        g({ myResult: r as GameFact['myResult'], playedAt: at(i) }),
+      ),
+    );
+    expect(s.longestWin).toBe(3);
+    expect(s.longestLoss).toBe(2);
+    expect(s.longestUnbeaten).toBe(4);
+    expect(s.current).toEqual({ result: 'draw', length: 2 });
+  });
+});
+
+describe('sessions', () => {
+  it('splits on long gaps and skips daily games', () => {
+    const ss = sessions([
+      g({ playedAt: at(0) }),
+      g({ playedAt: at(10) }),
+      g({ playedAt: at(20), timeClass: 'daily' }),
+      g({ playedAt: at(30) }),
+      g({ playedAt: at(200) }),
+    ]);
+    expect(ss.map((s) => s.length)).toEqual([3, 1]);
+  });
+
+  it('scores the game after a loss and after two losses', () => {
+    const results = ['loss', 'loss', 'win', 'loss', 'draw'] as const;
+    const st = sessionStats(results.map((r, i) => g({ myResult: r, playedAt: at(i * 10) })));
+    expect(st.sessions).toBe(1);
+    const after = Object.fromEntries(st.after.map((r) => [r.key, r]));
+    expect(after.loss.games).toBe(3); // loss, win, draw follow a loss
+    expect(after.loss.pct).toBe(50);
+    expect(after.loss2.games).toBe(1);
+    expect(after.loss2.wins).toBe(1);
+    expect(after.win.games).toBe(1);
+    expect(st.byIndex[4].games).toBe(1);
+  });
+});
+
+describe('groups', () => {
+  it('buckets game length in full moves', () => {
+    const rows = byLength([g({ plies: 30 }), g({ plies: 39 }), g({ plies: 130 })]);
+    expect(rows.map((r) => r.games)).toEqual([1, 1, 0, 0, 1]);
+  });
+
+  it('builds a repertoire per colour and keeps repeat opponents', () => {
+    const games = [
+      g(),
+      g(),
+      g(),
+      g({ myColor: 'black', opening: { eco: 'B20', name: 'Sicilian Defense', family: 'Sicilian Defense' } }),
+      g({ opponent: 'Other' }),
+    ];
+    expect(repertoire(games, 'white').map((r) => [r.label, r.games])).toEqual([['Italian Game', 4]]);
+    expect(repertoire(games, 'black')).toEqual([]);
+    expect(opponents(games).map((r) => [r.label, r.games])).toEqual([['opp', 4]]);
+  });
+});
+
+describe('pre-game ratings', () => {
+  it('takes Chess.com ratings back to before the game and keeps Lichess ones', () => {
+    const out = preGameRatings([
+      g({ playedAt: at(0), myRating: 1500, oppRating: 1490 }),
+      g({ playedAt: at(1), myRating: 1508, oppRating: 1600 }),
+      g({ playedAt: at(2), myRating: 1500, oppRating: 1400, myResult: 'loss' }),
+      g({ playedAt: at(3), myRating: 1800, oppRating: 1800, platform: 'lichess' }),
+      g({ playedAt: at(4), myRating: 1700, oppRating: 1700 }),
+    ]);
+    expect(out.map((x) => [x.myRating, x.oppRating])).toEqual([
+      [undefined, undefined], // first game of the pool
+      [1500, 1608],
+      [1508, 1392],
+      [1800, 1800],
+      [undefined, undefined], // a jump of 200 in one game
+    ]);
+  });
+});

@@ -28,6 +28,7 @@ developers who want to host their own copy.
 - [Getting started](#getting-started)
 - [Importing games](#importing-games)
 - [Overview, Games and Openings](#overview-games-and-openings)
+- [Insights](#insights)
 - [Game review](#game-review)
 - [Bulk review](#bulk-review)
 - [Analysis board](#analysis-board)
@@ -109,6 +110,24 @@ You can filter by platform, time control, colour and date range.
 **Openings**: an opening tree of families and variations with your results in each.
 
 **Search** (`Ctrl K` / `⌘ K`) in the sidebar (a search button at the top on small screens) jumps to an opponent's games or to an opening.
+
+## Insights
+
+**Insights** goes past win rates to show why your results are what they are. It uses the same filters as the Overview
+(they carry over between the two pages). Results are read as a **score** (a draw counts half) and compared with the
+score your rating gaps predicted, so a +5 means you did 5 percentage points better than expected against those
+opponents. Chess.com reports ratings after each game, so the app works out the ratings before it from your previous
+game. Groups with fewer than 10 games are dimmed and never treated as a pattern.
+
+- **Score, against expectation, performance rating** (per site and time control) and your streaks.
+- **Against stronger and weaker opponents**: your score by rating gap, next to the expected score.
+- **Sessions and tilt**: your score in the game after a win, a loss or two losses in a row, and by game number in a
+  sitting.
+- **Upsets**: your best wins and toughest losses by rating gap, one click from their review.
+- **When you play**: a weekday and hour heatmap, and your score by time of day and weekday.
+- **Game length** and **how games end** per time control (on time, resignation).
+- **Repertoire** as White and as Black: score and score against expectation per opening family.
+- **Opponents you meet most**, with head-to-head records.
 
 ## Game review
 

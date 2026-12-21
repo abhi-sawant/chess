@@ -1,4 +1,4 @@
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ButtonGroup } from '@/components/ui/button-group';
 import { Tile } from '@/components/ui/tile';
 import { Chess } from 'chess.js';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -7,7 +7,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { Card, CardHeader } from '@/components/ui/card';
-import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
 import { EmptyState, PageHeader } from '@/components/page-header';
 import { useUsernames } from '../useGames';
 import type { GameFact } from '../db/gameFacts';
@@ -22,7 +21,6 @@ import {
   summary,
   timeClassesByCount,
   topOpenings,
-  type Filters,
 } from '../stats';
 import { db, type Platform, type TimeClass } from '../db/schema';
 import { MonthChart, RatingChart, SplitChart, type RatingLine } from '../charts/Charts';
@@ -32,6 +30,8 @@ import { formatAccuracy } from '../review/methods';
 import { CLS_STYLE } from '../review/clsStyle';
 import { CLS_LABEL, type Cls } from '../review/types';
 import ChesscomRatings from '../ui/ChesscomRatings';
+import { StatsFilterControls } from '../ui/StatsFilters';
+import { useStatsFilters } from '../ui/filterStore';
 import Icon from '../ui/Icon';
 import MiniBoard from '../ui/MiniBoard';
 import { PLATFORM_LABEL, QUEUE_DAYS, reviewQueue, shortDate } from '../ui/reviewQueue';
@@ -39,12 +39,6 @@ import { PLATFORM_LABEL, QUEUE_DAYS, reviewQueue, shortDate } from '../ui/review
 const int = (n: number) => n.toLocaleString();
 const signed = (n: number) => (n > 0 ? `+${int(n)}` : n < 0 ? `−${int(-n)}` : '0');
 const pct = (n: number) => `${n.toFixed(1)}%`;
-const RANGES = [
-  ['all', 'All time'],
-  ['30', 'Last 30 days'],
-  ['90', 'Last 3 months'],
-  ['365', 'Last 12 months'],
-] as const;
 const ERR: Cls[] = ['blunder', 'mistake', 'miss', 'inaccuracy'];
 const PLURAL: Partial<Record<Cls, string>> = {
   blunder: 'blunders',
@@ -62,10 +56,6 @@ const DELTA = 'inline-flex items-center gap-1 rounded-full bg-hero-line px-2.5 p
 const STAT_ROW = 'flex justify-between border-t border-hero-line pt-2.25';
 const KPI_LABEL = 'block text-xs font-medium text-muted-foreground';
 const games_ = (n: number) => `${int(n)} game${n === 1 ? '' : 's'}`;
-
-function daysAgo(n: number) {
-  return new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
-}
 
 /** The most recently played reviewed game, with its worst move; otherwise the newest loss waiting for review. */
 function ContinueCard({ mine, queue }: { mine: GameFact[]; queue: GameFact[] }) {
@@ -217,8 +207,7 @@ export default function Dashboard() {
   const all = useGameFacts();
   const nav = useNavigate();
   const usernames = useUsernames();
-  const [f, setF] = useState<Filters>({});
-  const [range, setRange] = useState('all');
+  const { f, reset } = useStatsFilters();
   const [ratingClass, setRatingClass] = useState<TimeClass | ''>('');
 
   const mine = useMemo(() => applyFilters(all ?? [], {}), [all]);
@@ -296,14 +285,6 @@ export default function Dashboard() {
     );
   }
 
-  const platforms = [...new Set(mine.map((g) => g.platform))] as Platform[];
-  const allClasses = timeClassesByCount(mine);
-  const set = (k: keyof Filters, v: string) => setF((p) => ({ ...p, [k]: v || undefined }));
-  const pickRange = (v: string) => {
-    setRange(v);
-    setF((p) => ({ ...p, from: v === 'all' ? undefined : daysAgo(+v), to: undefined }));
-  };
-  const filtered = !!(f.platform || f.timeClass || f.color || range !== 'all');
   const lossTime = games.filter((g) => g.myResult === 'loss' && g.termination === 'timeout').length;
   const { first, last } = summary(games);
   const span = first && last ? { first, last } : undefined;
@@ -321,69 +302,7 @@ export default function Dashboard() {
           )
         }
       >
-        <ButtonGroup aria-label="Time control">
-          <ButtonGroupItem active={!f.timeClass} onClick={() => set('timeClass', '')}>
-            All time controls
-          </ButtonGroupItem>
-          {allClasses.map((c) => (
-            <ButtonGroupItem
-              key={c}
-              active={f.timeClass === c}
-              className="capitalize"
-              onClick={() => set('timeClass', c)}
-            >
-              {c}
-            </ButtonGroupItem>
-          ))}
-        </ButtonGroup>
-        {platforms.length > 1 && (
-          <Select value={f.platform ?? 'all'} onValueChange={(v) => set('platform', v === 'all' ? '' : v)}>
-            <SelectTrigger aria-label="Platform">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All sites</SelectItem>
-              {platforms.map((p) => (
-                <SelectItem key={p} value={p}>
-                  {PLATFORM_LABEL[p]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-        <Select value={f.color ?? 'all'} onValueChange={(v) => set('color', v === 'all' ? '' : v)}>
-          <SelectTrigger aria-label="Colour">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Both colours</SelectItem>
-            <SelectItem value="white">As White</SelectItem>
-            <SelectItem value="black">As Black</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select value={range} onValueChange={pickRange}>
-          <SelectTrigger aria-label="Date range">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {RANGES.map(([v, l]) => (
-              <SelectItem key={v} value={v}>
-                {l}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {filtered && (
-          <Button
-            variant="link"
-            onClick={() => {
-              setF({});
-              setRange('all');
-            }}
-          >
-            Reset
-          </Button>
-        )}
+        <StatsFilterControls mine={mine} />
       </PageHeader>
 
       {games.length === 0 ? (
@@ -391,13 +310,7 @@ export default function Dashboard() {
           <EmptyState
             title="No games match these filters"
             actions={
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setF({});
-                  setRange('all');
-                }}
-              >
+              <Button variant="outline" onClick={reset}>
                 Reset filters
               </Button>
             }

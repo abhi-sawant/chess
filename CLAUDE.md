@@ -59,6 +59,11 @@ Tests run in the `node` environment (`src/**/*.test.ts` only, no component tests
 fixture), so run vitest from the repo root. Other tests inject fakes (a fake `Analyser` engine, a fake `fetch` for the
 Chess.com client, injectable deps for the bulk-review runner) instead of real Stockfish or network.
 
+`demo-data.json` (repo root) is the reusable test dataset: 2,423 real Chess.com games (the `games-data.json` shape) with
+the user as `testuser` and every opponent replaced by a stable `player_xxxxxxxx` alias (name, `@id`, uuid, PGN tags and
+Termination). When you need real games to test with (importing, stats, the UI, the review flow), use this file. Don't
+generate games, and don't edit or regenerate it. Import it with username `testuser`.
+
 Formatting and linting: run `npm run format` and `npm run lint` before finishing a change: `deploy.yml`
 runs `format:check` and `lint` before the tests, and a failure stops the web deploy.
 - Prettier (`.prettierrc.json`): 120 columns, single quotes. `.prettierignore` skips Markdown, `public/` and
@@ -136,7 +141,20 @@ text (`runImport` in `importer.ts`) or `{ chesscom: username, full? }` (sync). T
 **Stats: `src/stats/index.ts`.** Pure functions over `GameFact[]` (a `Game` also fits): filters, summary, rating series, monthly, splits,
 endings, opening tree.
 Ratings from Chess.com, Lichess and PGN are different pools: never merge them into one series. `ratingByPlatform`
-gives one series per site, and the Overview rating card draws one line per site. They are consumed by `views/Dashboard`, `Games` and `Openings`. Charts are hand-rolled d3 in
+gives one series per site, and the Overview rating card draws one line per site. They are consumed by `views/Dashboard`, `Games` and `Openings`.
+The Overview and Insights pages share their filters (`ui/StatsFilters.tsx` controls, `ui/filterStore.ts` a module
+store, so a filter carries over between the two pages and resets on reload).
+
+**Insights: `views/Insights.tsx` (`/insights`) + `src/stats/insights.ts`.** Pure functions over `GameFact[]`, like the
+stats. Results are a score (draw = half) compared with the Elo expectation of each game (`scoreRow`: `pct`, `expPct`,
+`diff` in percentage points over the rated games). Chess.com facts hold ratings from *after* the game (checked on
+`demo-data.json`: the change matches that game's result), so the page first runs `preGameRatings` over all your games
+(before filtering): your rating before a Chess.com game is your previous game's in the same time control, the
+opponent's moves back by the same change, and the first game of a pool (or a jump over 100) counts as unrated. Lichess
+and PGN ratings are pre-game already. Expectations sum across pools; performance ratings don't, so
+`performanceByPool` gives one per site and time control. `MIN_GAMES` (10) is the floor below which a group is dimmed
+and never ranked. Shared UI: `ui/ScoreBars.tsx` (score bar + expectation tick + difference), `ui/WeekHeatmap.tsx`,
+`ui/Kpi.tsx`, formats in `ui/format.ts`. Charts are hand-rolled d3 in
 `src/charts/`. `ui/reviewQueue.ts` defines the "To review" queue: unreviewed losses from the 30 days before the newest
 game. It feeds the sidebar badge, the Dashboard card and `Games?review=todo`. The Games table is paginated by `DataTable`'s shadcn footer (`components/ui/data-table-pagination.tsx`, sizes 5-100, default 25, remembered in `localStorage` key `chess-stats:page-size` by `ui/pageSize.ts`) and reads one page at a
 time from IndexedDB through `src/gamesQuery.ts`, never the whole library (plan for ~100k games). Every filter (time
@@ -441,7 +459,7 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
 - Never add `container-type` to a wrapper that holds `position: fixed` UI (search results, modals, menus): it makes
   the wrapper their containing block.
 
-**Shell: `src/App.tsx`.** Holds the sidebar (global search `ui/Search.tsx`, the nav: Overview, Games, Openings, To review; Train: Puzzles, Analysis board;
+**Shell: `src/App.tsx`.** Holds the sidebar (global search `ui/Search.tsx`, the nav: Overview, Games, Openings, Insights, To review; Train: Puzzles, Analysis board;
 Data: Import, Settings; then bulk-review status, privacy card, theme toggle, sync status and version) and all routes. There is
 **no top bar on desktop**: the page's own `PageHeader` row is the first thing in the content column. At 960px and below
 the sidebar is a drawer and a slim bar shows the menu button, the page title, the status indicators and a search button.
