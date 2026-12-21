@@ -129,6 +129,14 @@ game. Groups with fewer than 10 games are dimmed and never treated as a pattern.
 - **Repertoire** as White and as Black: score and score against expectation per opening family.
 - **Opponents you meet most**, with head-to-head records.
 
+**Play quality** (the second tab) reads your engine reviews, judged by your default review method. It covers the
+reviewed games in view, so review more games (in bulk from **Games**) for sharper numbers.
+- **Accuracy**, blunders per game, and how often you won a winning position (about +4 or better) or saved a lost one.
+- **By phase**: accuracy and errors per 10 moves in the opening, middlegame and endgame, with your weakest phase.
+- **Accuracy over time**, yours and your opponents', and accuracy in wins, draws and losses.
+- **Thrown games**: games you stood winning in but didn't win, each opening at the move that gave it away.
+- **Where your openings leave you**: your winning chances by the engine after move 10 and 15, per opening.
+
 ## Game review
 
 Open **Games → Review** on any game. Stockfish 19 analyses every position on your device.

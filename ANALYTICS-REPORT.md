@@ -119,7 +119,7 @@ If you want the most insight for the least work, in this order:
 
 1. **Insights page from the game facts** (done): 1.1–1.9, 1.12 in part, 5.1, 5.3. Chess.com ratings turned out to be
    post-game, so expectations use estimated pre-game ratings (`preGameRatings`).
-2. **Review facts**: a derived `reviewFacts` table filled in the background from stored reviews, and the review-based
+2. **Review facts** (done): a derived `reviewFacts` table filled in the background from stored reviews, and the review-based
    stats on Insights: 3.1, 3.2, 3.3, 3.4, 3.6, 3.7, 3.10, 3.11.
 3. **Clock facts**: clock fields on `gameFacts`, and 2.1, 2.2, 2.3, 3.5.
 4. **Written insights**: 5.2, the biggest findings as sentences at the top of Insights.

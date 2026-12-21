@@ -81,7 +81,7 @@ developed on Node 26).
 ## Architecture
 
 **Data layer: `src/db/schema.ts`.** A single Dexie DB `chess-stats` with tables `games`, `gameFacts`, `imports`, `settings`,
-`reviews`, `annotations`, `puzzleAttempts`, `puzzleRuns`, `chesscomMonths`, `chesscomStats`, `lichessSync` and `syncMeta`. To change the
+`reviews`, `reviewFacts`, `annotations`, `puzzleAttempts`, `puzzleRuns`, `chesscomMonths`, `chesscomStats`, `lichessSync` and `syncMeta`. To change the
 schema, add a new `this.version(n)` block that restates all stores. Never edit older versions. `gameFacts` is a derived, local-only table with one slim row
 per game (`db/gameFacts.ts`: the fields the stats read, plus `reviewed` 0/1, the lowercased search text `q` and the move
 count `plies`; no PGN or moves). The Games list, its search, the To review queue and the sidebar counts all run over
@@ -154,7 +154,18 @@ opponent's moves back by the same change, and the first game of a pool (or a jum
 and PGN ratings are pre-game already. Expectations sum across pools; performance ratings don't, so
 `performanceByPool` gives one per site and time control. `MIN_GAMES` (10) is the floor below which a group is dimmed
 and never ranked. Shared UI: `ui/ScoreBars.tsx` (score bar + expectation tick + difference), `ui/WeekHeatmap.tsx`,
-`ui/Kpi.tsx`, formats in `ui/format.ts`. Charts are hand-rolled d3 in
+`ui/Kpi.tsx`, formats in `ui/format.ts`. The page is a shell with tabs (`?tab=`, a `ButtonGroup` of links) over
+`views/insights/ResultsTab.tsx` (the facts) and `QualityTab.tsx` (the reviews).
+- **Review facts: `review/reviewFacts.ts`, table `reviewFacts` (schema v15).** One slim, derived, local-only row per
+  review (never synced or backed up): per method and per side (both kept, so a username change needs no rebuild) the
+  accuracy, phase accuracy, ACPL, error counts, errors and moves per phase and the first error; and, on lichess's win%
+  scale, White's win% after move 10 and 15, when each side first stood winning (`WINNING`, 80%) and its biggest
+  give-away after that. `buildReviewFact` replays the game once for all methods (`judgeAllMethods` in
+  `buildReview.ts`, which `reviewScores` uses too). `fillReviewFacts` runs in `scores.worker.ts` after the scores
+  filler (same triggers): `reviewFactsWork` compares the `createdAt` and `v` indexes of `reviews` and `reviewFacts`
+  (keys only) to find stale facts and orphans. Bump `REVIEW_FACTS_VERSION` when a fact's fields change. The page reads
+  them through `db/useReviewFacts.ts` (a shared store like `useGameFacts`) and `stats/reviewInsights.ts`, with the
+  default review method. Charts over time use `charts/TrendChart.tsx`. Charts are hand-rolled d3 in
 `src/charts/`. `ui/reviewQueue.ts` defines the "To review" queue: unreviewed losses from the 30 days before the newest
 game. It feeds the sidebar badge, the Dashboard card and `Games?review=todo`. The Games table is paginated by `DataTable`'s shadcn footer (`components/ui/data-table-pagination.tsx`, sizes 5-100, default 25, remembered in `localStorage` key `chess-stats:page-size` by `ui/pageSize.ts`) and reads one page at a
 time from IndexedDB through `src/gamesQuery.ts`, never the whole library (plan for ~100k games). Every filter (time

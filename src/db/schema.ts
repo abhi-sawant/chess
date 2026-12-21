@@ -4,6 +4,7 @@ import { toFact, type GameFact } from './gameFacts';
 import type { PoolMode } from '../engine/reviewEngine';
 import type { MoveTree } from '../review/tree';
 import type { StoredReview } from '../review/types';
+import type { ReviewFact } from '../review/reviewFacts';
 import type { Glicko, PuzzleAttempt, PuzzleRun } from '../puzzles/types';
 
 export type Platform = 'chesscom' | 'lichess' | 'other';
@@ -153,6 +154,7 @@ export class ChessDB extends Dexie {
   imports!: Table<ImportLog, number>;
   settings!: Table<SettingsRow, string>;
   reviews!: Table<StoredReview, string>;
+  reviewFacts!: Table<ReviewFact, string>;
   annotations!: Table<Annotation, string>;
   puzzleAttempts!: Table<PuzzleAttempt, number>;
   puzzleRuns!: Table<PuzzleRun, number>;
@@ -374,6 +376,23 @@ export class ChessDB extends Dexie {
       imports: '++id, at',
       settings: 'key',
       reviews: 'gameId, createdAt, version, scored',
+      annotations: 'gameId, updatedAt',
+      puzzleAttempts: '++id, puzzleId, at, mode, *themes, runId',
+      puzzleRuns: '++id, mode, at',
+      chesscomMonths: 'id, username',
+      chesscomStats: 'username',
+      syncMeta: 'id',
+      lichessSync: 'username',
+    });
+    // reviewFacts: the derived, local-only stats of each review (review/reviewFacts.ts), found stale by these indexes
+    this.version(15).stores({
+      games: 'id',
+      gameFacts:
+        'id, playedAt, [platform+playedAt], [timeClass+playedAt], [myResult+playedAt], [timeClass+myResult+playedAt], [reviewed+playedAt], [reviewed+myResult+playedAt], [myResult+opening.family]',
+      imports: '++id, at',
+      settings: 'key',
+      reviews: 'gameId, createdAt, version, scored',
+      reviewFacts: 'gameId, createdAt, v',
       annotations: 'gameId, updatedAt',
       puzzleAttempts: '++id, puzzleId, at, mode, *themes, runId',
       puzzleRuns: '++id, mode, at',

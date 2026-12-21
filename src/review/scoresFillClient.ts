@@ -7,8 +7,9 @@ const WATCHED = /\/reviews\//;
 let started = false;
 
 /**
- * Keeps every saved review scored by all three methods: on start, and after reviews change, a worker scores the
- * ones without scores (reviews saved by an older version, or synced from a device running one). Singleton.
+ * Keeps every saved review scored by all three methods, and its review fact built: on start, and after reviews
+ * change, a worker scores the ones without scores (reviews saved by an older version, or synced from a device running
+ * one), then builds the missing review facts (review/reviewFacts.ts). Singleton.
  */
 export function startScoresFill() {
   if (started || typeof Worker === 'undefined') return;
@@ -45,8 +46,10 @@ export function startScoresFill() {
     };
     worker.postMessage('fill');
   };
+  // at most one pass per wait: a bulk review writes a review every few seconds, and a timer reset on each write would
+  // hold the pass back (and the Insights page's review facts) until the whole run ends
   const schedule = (ms: number) => {
-    if (timer) clearTimeout(timer);
+    if (timer) return;
     timer = setTimeout(run, ms);
   };
 

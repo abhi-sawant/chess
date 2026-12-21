@@ -1,7 +1,7 @@
 import { Chess, type Move } from 'chess.js';
 import type { Game } from '../db/schema';
 import { DEFAULT_REVIEW_METHOD, REVIEW_METHODS, SCORERS } from './methods';
-import type { JudgedMove, MoveInput } from './methods/types';
+import type { JudgedMove, MethodSummary, MoveInput } from './methods/types';
 import { uciToSan } from './moves';
 import {
   CLS_ORDER,
@@ -141,38 +141,54 @@ export function buildReview(game: ReviewGame, plies: PlyAnalysis[], method: Revi
 }
 
 /**
+ * Every method's judgement of every move, and its summary, replaying the game once. Throws if the plies don't replay
+ * against the moves.
+ */
+export function judgeAllMethods(
+  game: ReviewGame,
+  plies: PlyAnalysis[],
+): { plies: PlyAnalysis[]; byMethod: Record<ReviewMethod, { judged: JudgedMove[]; summary: MethodSummary }> } {
+  const n = Math.min(game.moves.length, plies.length - 1);
+  const chess = new Chess();
+  const inputs: MoveInput[] = [];
+  for (let i = 1; i <= n; i++) {
+    const legalMoves = chess.moves().length;
+    const m: Move = chess.move(game.moves[i - 1]);
+    const color = i % 2 === 1 ? 'w' : 'b';
+    inputs.push({
+      ply: i,
+      color,
+      san: m.san,
+      uci: m.from + m.to + (m.promotion ?? ''),
+      legalMoves,
+      isBook: i <= game.opening.plies,
+      before: plies[i - 1],
+      after: plies[i],
+      rating: chesscomRating(game, color),
+      bookPlies: game.opening.plies,
+    });
+  }
+  const slice = plies.slice(0, n + 1);
+  const byMethod = {} as Record<ReviewMethod, { judged: JudgedMove[]; summary: MethodSummary }>;
+  for (const method of REVIEW_METHODS) {
+    const scorer = SCORERS[method];
+    const judged: JudgedMove[] = [];
+    inputs.forEach((input, i) => judged.push({ ...input, ...scorer.judge(input, judged[i - 1]) }));
+    byMethod[method] = { judged, summary: scorer.summarize(judged, slice, game.opening.plies) };
+  }
+  return { plies: slice, byMethod };
+}
+
+/**
  * Both sides' accuracy by every method, or undefined if the plies don't replay against the moves. Only judges and
  * summarizes (no explanations), replaying the game once for all methods.
  */
 export function reviewScores(game: ReviewGame, plies: PlyAnalysis[]): StoredReview['scores'] {
   try {
-    const n = Math.min(game.moves.length, plies.length - 1);
-    const chess = new Chess();
-    const inputs: MoveInput[] = [];
-    for (let i = 1; i <= n; i++) {
-      const legalMoves = chess.moves().length;
-      const m: Move = chess.move(game.moves[i - 1]);
-      const color = i % 2 === 1 ? 'w' : 'b';
-      inputs.push({
-        ply: i,
-        color,
-        san: m.san,
-        uci: m.from + m.to + (m.promotion ?? ''),
-        legalMoves,
-        isBook: i <= game.opening.plies,
-        before: plies[i - 1],
-        after: plies[i],
-        rating: chesscomRating(game, color),
-        bookPlies: game.opening.plies,
-      });
-    }
-    const slice = plies.slice(0, n + 1);
+    const { byMethod } = judgeAllMethods(game, plies);
     const out: Partial<Record<ReviewMethod, SideAccuracy>> = {};
     for (const method of REVIEW_METHODS) {
-      const scorer = SCORERS[method];
-      const judged: JudgedMove[] = [];
-      inputs.forEach((input, i) => judged.push({ ...input, ...scorer.judge(input, judged[i - 1]) }));
-      const { accuracy } = scorer.summarize(judged, slice, game.opening.plies);
+      const { accuracy } = byMethod[method].summary;
       out[method] = { white: accuracy.w, black: accuracy.b };
     }
     return out;
