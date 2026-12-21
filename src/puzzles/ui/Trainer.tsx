@@ -2,6 +2,7 @@ import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
 import { Chip } from '@/components/ui/chip';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tile } from '@/components/ui/tile';
+import { Chess } from 'chess.js';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -17,6 +18,7 @@ import Board, { type BoardArrow } from '../../review/Board';
 import StepControls from '../../review/ui/StepControls';
 import { useLiveEngine } from '../../review/useLiveEngine';
 import { formatScore } from '../../review/winProbability';
+import { soundForSan, useSounds } from '../../review/ui/useSounds';
 import Icon from '../../ui/Icon';
 import { requestPuzzle } from '../client';
 import { provisional } from '../glicko';
@@ -36,8 +38,6 @@ const EMPTY_FEN = '8/8/8/8/8/8/8/8 w - - 0 1';
 /** A puzzle fetched ahead is still used if the target rating moved less than this since. */
 const AHEAD_TOLERANCE = 100;
 const MINE_FAILED = { text: "Couldn't read the puzzles from your games.", retry: true };
-/** How long a solved puzzle stays up before the next one. */
-const ADVANCE_MS = 1200;
 const AUTOPLAY_MS = 1000;
 
 /** A puzzle of this session, with where it was left, so Previous and Next puzzle can return to it. */
@@ -86,10 +86,11 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
   const [view, setView] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [flipped, setFlipped] = useState(false);
-  /** just solved: the next puzzle comes up by itself, unless the user starts looking around */
-  const [advancing, setAdvancing] = useState(false);
+  /** after the puzzle: moves played off the solution line. `base` is the line index they branch from. */
+  const [explore, setExplore] = useState<{ base: number; moves: LineMove[] }>();
   const [engineOn, setEngineOn] = useState(false);
   const [vote, setVote] = useState<1 | -1>();
+  const playSound = useSounds(prefs.sounds);
   const [flash, showFlash] = useFlash();
 
   const seen = useRef<Set<string> | null>(null);
@@ -205,7 +206,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
     setView(visit?.view ?? null);
     setPlaying(false);
     setFlipped(false);
-    setAdvancing(false);
+    setExplore(undefined);
     setEngineOn(false);
     setVote(visit?.vote);
   }, [visit]);
@@ -232,7 +233,6 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
       setHint(0);
       if (r === 'wrong') void record(s.puzzle, false, hinted);
       if (r === 'solved') {
-        setAdvancing(true);
         void record(s.puzzle, !s.failed && !hinted, hinted);
       }
     },
@@ -250,7 +250,12 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
   /** solved on the board, perhaps after a mistake or with a hint, rather than by viewing the solution */
   const played = finished && last === 'solved';
   const linePuzzle = st?.puzzle;
-  const line = useMemo(() => (linePuzzle ? solutionFens(linePuzzle) : []), [linePuzzle]);
+  const solution = useMemo(() => (linePuzzle ? solutionFens(linePuzzle) : []), [linePuzzle]);
+  // the solution line, or once finished the line up to a branch the user explores plus that branch
+  const line = useMemo(
+    () => (explore ? [...solution.slice(0, explore.base + 1), ...explore.moves] : solution),
+    [solution, explore],
+  );
   // stepping reaches the moves played so far; the whole line once finished
   const lastIdx = st ? (finished ? line.length : st.ply) - 1 : 0;
   const at = view === null ? lastIdx : Math.min(view, lastIdx);
@@ -270,28 +275,14 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
       };
   });
 
-  // Auto-next once solved. An effect event, so the new rating does not restart the wait.
-  const advance = useEffectEvent(() => void next());
-  const autoAdvance = advancing && prefs.autoAdvance && !fixed;
-  useEffect(() => {
-    if (!autoAdvance) return;
-    const h = window.setTimeout(() => {
-      setAdvancing(false);
-      advance();
-    }, ADVANCE_MS);
-    return () => window.clearTimeout(h);
-  }, [autoAdvance]);
-
   // ---- stepping
   const go = useCallback((i: number) => setView(i >= lastIdx ? null : Math.max(0, i)), [lastIdx]);
   const step = (i: number) => {
-    setAdvancing(false);
     setPlaying(false);
     go(i);
   };
   const toggleAutoplay = () => {
     if (lastIdx < 1) return;
-    setAdvancing(false);
     if (!playing && at >= lastIdx) go(0);
     setPlaying(!playing);
   };
@@ -310,6 +301,29 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
     showFlash(uci);
     solver.retry();
   };
+  /** Move on the board once the puzzle is over: from the position shown, off the line if it differs. */
+  const doExplore = (uci: string) => {
+    if (!finished) return;
+    const from = line[at]?.fen;
+    if (!from) return;
+    const c = new Chess(from);
+    let m;
+    try {
+      m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci.length > 4 ? uci[4] : undefined });
+    } catch {
+      return;
+    }
+    playSound(soundForSan(m.san));
+    setPlaying(false);
+    if (line[at + 1]?.uci === uci) {
+      setView(at + 1 >= lastIdx ? null : at + 1);
+      return;
+    }
+    const kept = [...line.slice(0, at + 1), { fen: c.fen(), uci, san: m.san }];
+    const base = Math.min(explore?.base ?? at, at);
+    setExplore({ base, moves: kept.slice(base + 1) });
+    setView(null);
+  };
   const doHint = () => {
     setHinted(true);
     setHint((h) => Math.min(2, h + 1));
@@ -324,10 +338,12 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
   };
 
   // ---- board
-  const viewing = view !== null ? line[at] : undefined;
+  const viewing = view !== null || explore ? line[at] : undefined;
   const boardFen = viewing ? viewing.fen : solver.fen;
   const lastUci = viewing ? viewing.uci : st?.last;
   const canPlay = st?.status === 'play' && !st.pending && !viewing;
+  /** the puzzle is over: any legal move can be tried */
+  const canExplore = finished && Boolean(boardFen) && boardFen !== EMPTY_FEN;
   const live = useLiveEngine(engineOn && finished, engineOn && finished ? boardFen : null, 2, loadPrefs().engine);
   const arrows: BoardArrow[] = [];
   const marks: { square: string; color: string }[] = [];
@@ -337,7 +353,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
   if (flash && !viewing)
     marks.push({ square: flash.slice(0, 2), color: RED }, { square: flash.slice(2, 4), color: RED });
   const top = live.fen === boardFen ? live.lines[0] : undefined;
-  const upcoming = finished ? line[at + 1]?.uci : undefined;
+  const upcoming = finished && !(explore && at > explore.base) ? line[at + 1]?.uci : undefined;
   if (engineOn && top) arrows.push(...engineArrows(boardFen, live.lines, { max: 1 }));
   else if (upcoming) arrows.push({ from: upcoming.slice(0, 2), to: upcoming.slice(2, 4), color: ARROW.best });
 
@@ -418,8 +434,8 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
             fen={puzzle ? boardFen : EMPTY_FEN}
             orientation={(solverSide === 'w') !== flipped ? 'white' : 'black'}
             lastMove={lastUci ? { from: lastUci.slice(0, 2), to: lastUci.slice(2, 4) } : undefined}
-            onMove={canPlay ? doPlay : undefined}
-            movable={solverSide}
+            onMove={canPlay ? doPlay : canExplore ? doExplore : undefined}
+            movable={canExplore ? 'both' : solverSide}
             marks={marks}
             arrows={arrows}
           />
@@ -490,10 +506,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                 <Button
                   variant="outline"
                   className={engineOn ? 'border-primary bg-accent text-primary' : undefined}
-                  onClick={() => {
-                    setAdvancing(false);
-                    setEngineOn((v) => !v);
-                  }}
+                  onClick={() => setEngineOn((v) => !v)}
                 >
                   <Icon name="cpu" />
                   {engineOn ? 'Hide engine' : 'Engine'}
@@ -567,22 +580,38 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
               </div>
             </>
           )}
-          {finished && line.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-0.5 border-t border-border pt-2.5 text-sm">
-              {line.map((m, i) => (
-                <button
-                  key={i}
-                  className={cn(
-                    'inline cursor-pointer rounded-sm border border-transparent bg-transparent px-1 py-0 font-medium hover:border-primary hover:bg-card',
-                    i === at && 'border-primary bg-card',
-                    i === 0 && 'text-muted-foreground',
-                  )}
-                  onClick={() => step(i)}
-                >
-                  {moveNumber(puzzle!.fen, i)}
-                  {m.san}
-                </button>
-              ))}
+          {finished && line.length > 0 && puzzle && (
+            <div className="mt-3 border-t border-border pt-2.5 text-sm">
+              <MoveRow
+                fen={puzzle.fen}
+                moves={solution}
+                from={0}
+                at={explore && at > explore.base ? -1 : at}
+                onPick={step}
+              />
+              {explore && (
+                <div className="mt-2 flex items-start gap-2 border-t border-border pt-2">
+                  <span className="shrink-0 pt-px text-xs text-muted-foreground">Your line</span>
+                  <MoveRow fen={puzzle.fen} moves={explore.moves} from={explore.base + 1} at={at} onPick={step} />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="ml-auto shrink-0"
+                    onClick={() => {
+                      const back = explore.base;
+                      setExplore(undefined);
+                      setView(back >= solution.length - 1 ? null : back);
+                    }}
+                  >
+                    Reset
+                  </Button>
+                </div>
+              )}
+              {!explore && (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Pick a move, then play on the board to explore from there.
+                </p>
+              )}
             </div>
           )}
         </Card>
@@ -674,17 +703,6 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
             )}
             <div className="setting">
               <div>
-                <b>Jump to next puzzle</b>
-                <small>Right after you solve one</small>
-              </div>
-              <Checkbox
-                checked={prefs.autoAdvance}
-                onCheckedChange={(v) => setPrefs({ autoAdvance: v === true })}
-                aria-label="Jump to next puzzle"
-              />
-            </div>
-            <div className="setting">
-              <div>
                 <b>Sounds</b>
               </div>
               <Checkbox
@@ -700,14 +718,53 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
   );
 }
 
+type LineMove = { fen: string; uci: string; san: string };
+
+/** A run of line moves; `from` is the index in the whole line of the first one. */
+function MoveRow({
+  fen,
+  moves,
+  from,
+  at,
+  onPick,
+}: {
+  fen: string;
+  moves: LineMove[];
+  from: number;
+  at: number;
+  onPick: (i: number) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-0.5">
+      {moves.map((m, j) => {
+        const i = from + j;
+        return (
+          <button
+            key={i}
+            className={cn(
+              'inline cursor-pointer rounded-sm border border-transparent bg-transparent px-1 py-0 font-medium hover:border-primary hover:bg-card',
+              i === at && 'border-primary bg-card',
+              i === 0 && 'text-muted-foreground',
+            )}
+            onClick={() => onPick(i)}
+          >
+            {moveNumber(fen, i, j === 0)}
+            {m.san}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /** "1. " / "1... " prefix for the i-th move of the line, or "" mid-move-pair. */
-function moveNumber(fen: string, i: number): string {
+function moveNumber(fen: string, i: number, first = false): string {
   const [, turn, , , , full] = fen.split(' ');
   const startPly = (Number(full) - 1) * 2 + (turn === 'b' ? 1 : 0);
   const ply = startPly + i;
   const n = Math.floor(ply / 2) + 1;
   if (ply % 2 === 0) return `${n}. `;
-  return i === 0 ? `${n}… ` : '';
+  return i === 0 || first ? `${n}… ` : '';
 }
 
 function PuzzleInfo({

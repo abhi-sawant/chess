@@ -7,6 +7,19 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
 
+## 2.9.1 — 2026-12-21
+
+Explore a puzzle after you solve it.
+
+### Changed
+
+- A solved puzzle now stays on screen instead of jumping to the next one. Press **Next puzzle** when you are ready.
+- The "Jump to next puzzle" setting is gone.
+
+### Added
+
+- After a puzzle, move on the board to try your own ideas. Click any move of the line and play on from there. Your moves show on a "Your line" row, and **Reset** returns to the solution.
+
 ## 2.9.0 — 2026-12-21
 
 An opening trainer for every opening, not only the ones you play.

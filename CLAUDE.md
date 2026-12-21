@@ -377,8 +377,10 @@ A tree may start from any FEN: the root's `ply` is then odd when Black is to mov
   `myPuzzles.ts` `useMyPuzzles(on)` is the shared store (reloads coalesced to 3 s); pass `false` where they aren't shown.
 - `Trainer` fetches the next puzzle while the current one is solved, and again if the rating moves over 100 from it.
   A wrong move flashes red, plays the sound and is taken back at once (`solver.retry`; the runs move on instead). A
-  puzzle solved on the board goes to the next one after `ADVANCE_MS` (`prefs.autoAdvance`, on by default; not for the
-  daily or a replay), unless the user steps back or opens the engine first. **View solution** keeps the board at the
+  solved puzzle stays up (never auto-advances): the board then accepts any legal move (`doExplore`). A move off the
+  line makes `explore` (`base` = line index it branches from, plus its moves); `line` is then the solution up to
+  `base` plus those moves, so stepping, the engine and the move list work on it. Stepping back to any move and playing
+  on branches from there; **Reset** drops the branch. Explore state is not kept in `Visit`. **View solution** keeps the board at the
   position to solve and draws the next move of the line as an arrow. `view` (null = follow the puzzle) is the move
   looked at; before the end it only reaches moves already played. Previous/Next puzzle walk `past`/`future`, lists of
   `Visit` snapshots for this page view only, so a puzzle reopens as it was left and is never recorded twice.
