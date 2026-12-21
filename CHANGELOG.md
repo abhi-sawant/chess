@@ -7,6 +7,38 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
 
+## 2.9.0 — 2026-12-21
+
+An opening trainer for every opening, not only the ones you play.
+
+### Added
+- **Opening trainer** (in the sidebar, under Train). All 141 opening families and their 3,865 named lines from the
+  lichess opening database. Find one by name (variation names like "Najdorf" work too), by first move, or among the
+  ones you have played. The lines ship with the app, so the trainer works offline.
+- Each opening opens on the board with its main line already in the move list. Step through it with the next button
+  or the arrow keys; the name of each variation shows where it starts, and the board faces the side that chooses the
+  opening.
+- **Book** lists the named moves from the position on the board and where they lead; pick one to follow that line.
+  **Variations** lists all of the opening's lines, **Traps** the lines named after a known trap (Noah's Ark, the
+  Lasker Trap and others), and **Explorer** is the game review's opening explorer.
+- Move a piece at any point to try your own move: every move is evaluated and judged, as on the analysis board. When a
+  move leaves the book, the trainer says so and offers a way back, or links to the opening it transposed into.
+- **Practice** tests you on a line from memory. You play your side, the app plays the other; a wrong move is taken
+  back and counted, and after two tries the piece to move is highlighted. A finished line is scheduled for review:
+  clean runs push the next review further out, mistakes bring it back sooner. Lines due for review are listed at the
+  top of the trainer and counted on the opening's page.
+- **Tactics** on an opening opens puzzles from games in that opening, and **Learn** on the Openings page opens the
+  trainer for the opening you picked.
+
+### Changed
+- Practised opening lines are included in backups (backup files are now version 4; older backups still restore) and
+  sync with your account.
+
+### Backend
+- The sync API accepts the new `openingDrill` item kind (practised opening lines). No database change and no new
+  config. Deploy the backend together with the web app: an older API rejects the new kind, and sync stops until the API
+  is updated. See `backend/SETUP.md` section 10.
+
 ## 2.8.0 — 2026-12-21
 
 A new Insights page that explains why your results are what they are.
