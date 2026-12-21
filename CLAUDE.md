@@ -157,6 +157,10 @@ and never ranked. Shared UI: `ui/ScoreBars.tsx` (score bar + expectation tick + 
 `ui/Kpi.tsx`, formats in `ui/format.ts`. The page is a shell with tabs (`?tab=`, a `ButtonGroup` of links) over
 `views/insights/ResultsTab.tsx` (the facts), `QualityTab.tsx` (the reviews) and `TimeTab.tsx` (the clocks,
 `stats/timeInsights.ts`).
+- **Findings: `stats/findings.ts`** (shown by `views/insights/Findings.tsx` at the top of the Results tab). Each
+  candidate sentence compares a group with the rest, or with the Elo expectation, and is kept only when the difference
+  is at least 5 points, about 95% sure (z 1.96) and both sides have `FINDING_MIN` (20) games; ranked by `weight`, top 5.
+  Add a finding there with a test, never as a one-off sentence in a tab.
 - **Clock facts: `db/clockFacts.ts`.** `toFact` stores `GameFact.clk` (base, increment and per side: clock at the end,
   the lowest, the ply it first fell into time trouble, the clock after moves 10/20/30/40), parsed from `%clk` with
   `review/clocks.ts`. Time trouble is `troubleAt(base)`: a tenth of the base, at least 10 s. Clock stats use shares of

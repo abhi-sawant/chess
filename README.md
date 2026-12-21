@@ -119,6 +119,11 @@ score your rating gaps predicted, so a +5 means you did 5 percentage points bett
 opponents. Chess.com reports ratings after each game, so the app works out the ratings before it from your previous
 game. Groups with fewer than 10 games are dimmed and never treated as a pattern.
 
+**What stands out** opens the page: up to five plain sentences about the biggest differences in your games (a colour,
+a time of day, tilt after losses, long sittings, openings, time trouble, your weakest phase, converting winning
+positions). A sentence is only shown when the difference is large and the sample big enough that it is unlikely to be
+chance.
+
 - **Score, against expectation, performance rating** (per site and time control) and your streaks.
 - **Against stronger and weaker opponents**: your score by rating gap, next to the expected score.
 - **Sessions and tilt**: your score in the game after a win, a loss or two losses in a row, and by game number in a

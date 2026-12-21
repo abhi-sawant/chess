@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Card } from '@/components/ui/card';
 import type { GameFact } from '../../db/gameFacts';
+import Findings from './Findings';
 import { Head, SubHead } from '../../ui/InsightParts';
 import { cn } from '@/lib/utils';
 import {
@@ -134,6 +135,7 @@ export default function ResultsTab({ games }: { games: GameFact[] }) {
   const cur = s.streaks.current;
   return (
     <>
+      <Findings games={games} />
       <div className="grid grid-cols-4 gap-5 max-[844px]:grid-cols-2 min-[961px]:max-[1124px]:grid-cols-2 max-sm:gap-3">
         <Kpi
           icon="trophy"
