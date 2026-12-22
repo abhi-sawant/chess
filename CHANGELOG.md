@@ -7,6 +7,8 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
 
+## 2.10.0 — 2026-12-22
+
 The opening trainer shows the mistakes club players really make.
 
 ### Added
