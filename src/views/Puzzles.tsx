@@ -30,7 +30,7 @@ function Head({ title, sub }: { title?: string; sub?: string }) {
   );
 }
 
-/** /puzzles: rated training. */
+/** /puzzles/train: rated training. */
 export default function Puzzles() {
   return (
     <>

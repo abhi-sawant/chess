@@ -5,7 +5,8 @@
 A private home for all your chess games. Import games from Chess.com, Lichess or any PGN, then:
 - see where you win and lose,
 - review games with Stockfish 19,
-- train on 5.6 million lichess puzzles.
+- learn and practise any opening,
+- train on 6.2 million lichess puzzles.
 
 Everything runs and is stored in your browser. No account is needed and there are no analytics. If you want a backup
 that survives clearing site data, an optional account syncs your library between browsers.
@@ -15,7 +16,7 @@ that survives clearing site data, an optional account syncs your library between
 - **Free deep review.** Lichess's accuracy formulas or Chess.com-style classifications (your choice), eval graph, best
   lines, a coach and "learn from your mistakes". No paywall and no daily limit.
 - **Honest openings.** Openings are named from the actual positions, so transpositions are caught.
-- **Works offline.** Install it as an app; games, stats and reviews work with no connection.
+- **Works offline.** Install it as an app; games, stats, reviews and the opening trainer work with no connection.
 
 Part 1 of this file is for players. [Part 2](#part-2-hosting-your-own-copy) is for
 developers who want to host their own copy.
@@ -56,28 +57,30 @@ developers who want to host their own copy.
 ## Getting started
 
 1. Open **[chess.slowatcoding.com](https://chess.slowatcoding.com)**. There is nothing to install and no sign-up.
-2. Open **Settings** and add your username(s) for each platform. Stats only count games where one of your usernames
-   played.
-3. Open **Import**. Sync your Chess.com or Lichess account, or paste/drop PGN or Chess.com JSON.
-4. Browse **Overview**, **Games** and **Openings**, and open any game's **Review**.
-5. Try **Puzzles**, or **To review** in the sidebar for your recent unreviewed losses.
+2. Open **Import**. Sync your Chess.com or Lichess account, or paste/drop PGN or Chess.com JSON.
+3. A sync adds your username for you. If you pasted or dropped games, add your username(s) in **Settings**: stats only
+   count games where one of your usernames played.
+4. Browse **Overview**, **Games**, **Openings** and **Insights**, and open any game's **Review**.
+5. Try **Puzzles** or the **Opening trainer**, or **To review** in the sidebar for your recent unreviewed losses.
 
 ## Importing games
 
 The Import page has three ways in.
 
 **Sync from Chess.com.** Enter a username. The app downloads every public game and your current ratings from the
-Chess.com Published-Data API. Only the username is sent. Later syncs fetch only the months that can have new games. A
-full resync is available too. Cancelling keeps the games already imported. Synced ratings appear on the Overview.
+Chess.com Published-Data API. Only the username is sent. Later syncs fetch only the months that can have new games;
+**re-download all** fetches everything again. Games are imported once the download finishes, so cancelling during the
+download adds none of them. Synced ratings appear on the Overview.
 
 **Sync from Lichess.** Enter a username. The app downloads your public games from the Lichess API. Lichess only allows
 the game export with a personal API token (no scopes needed; create one at lichess.org/account/oauth/token and paste it
 on the Import page), so the username and the token are sent to lichess.org. Later syncs fetch only games newer than the last
-one. A full resync and cancelling work as for Chess.com.
+one. **re-download all** and cancelling work as for Chess.com.
 
 **Paste or drop a file.** One box auto-detects:
 1. Single or multi-game **PGN** from any site (for Lichess, export your games as PGN).
-2. One **Chess.com month**: `{"games":[...]}`, the shape the API returns for a monthly archive.
+2. One **Chess.com month**: `{"games":[...]}`, the shape the API returns for a monthly archive, or just its list of
+   games.
 3. A **Chess.com bulk export**: an object of months keyed by archive URL.
 
 Import details:
@@ -86,12 +89,15 @@ Import details:
   bare PGN of the same game count as one game.
 - **Openings** are detected from the moves by position (the lichess CC0 opening set), not read from site metadata.
   The site's own label is kept only for comparison.
-- **Recent imports** lists each import with counts of added, duplicate, failed and unmatched games.
+- Variants, games from a custom position, and games with no moves or no result are not imported and count as failed.
+- When added games match none of your usernames, the summary says how many and suggests names to add.
+- **Recent imports** lists your last 10 imports with counts of added, duplicate and failed games.
 
 ## Overview, Games and Openings
 
 **Overview** (the Dashboard):
-- A hero rating card with the rating history per time control.
+- A rating card with your rating history, one time control at a time and one line per site.
+- Your last review with its accuracies and biggest mistake, or your latest loss to review.
 - Win/draw/loss summary and KPIs.
 - Win rate by colour and opponent.
 - How games end (checkmate, resignation, timeout, ...).
@@ -103,12 +109,13 @@ Import details:
 You can filter by platform, time control, colour and date range.
 
 **Games**:
-- A searchable, filterable table, by opponent or opening, time control, result and review status.
+- A table you can search by opponent or opening, and filter by review status, time control, result and platform.
 - Select games to review them in bulk.
-- **To review** in the sidebar is a shortcut to your unreviewed losses from the last 30 days. Its badge shows how many
-  there are.
+- **To review** in the sidebar is a shortcut to your unreviewed losses from the 30 days before your newest game. Its
+  badge shows how many there are.
 
-**Openings**: an opening tree of families and variations with your results in each.
+**Openings**: an opening tree of families and variations with your results in each, by colour and time control. Pick one
+to see its moves and your games in it.
 
 **Search** (`Ctrl K` / `⌘ K`) in the sidebar (a search button at the top on small screens) jumps to an opponent's games or to an opening.
 
@@ -153,7 +160,8 @@ your starting time or less (at least 10 seconds).
 
 ## Game review
 
-Open **Games → Review** on any game. Stockfish 19 analyses every position on your device.
+Open **Games → Review** on any game and press **Analyse game**. Stockfish 19 analyses every position on your device.
+**Go to the moves** opens the board without a review.
 
 **Engines** (pick one in the review or bulk-review dialog, depth 12–20):
 
@@ -166,12 +174,12 @@ Open **Games → Review** on any game. Stockfish 19 analyses every position on y
 **Three review methods.** A game is analysed by the engine once, and that analysis is scored all three ways. Every
 review saves all three scores (and syncs them), and the review summary shows each in its own tab. The default method,
 set in Settings, is the tab a review opens with, the accuracy the Games list and Overview show, and how puzzles from
-your games and the analysis board judge moves.
+your games, the analysis board and the opening trainer judge moves.
 
 | Method | What it copies |
 |---|---|
 | **Lichess** (default) | Lichess's published formulas, exactly: win-chance accuracy with its windowed game average, inaccuracy / mistake / blunder by lost winning chances, average centipawn loss and per-phase accuracy. Shown as a whole number, as on lichess. |
-| **Chess.com style** | Chess.com's classifications (brilliant, great, best, excellent, good, book, inaccuracy, mistake, miss, blunder) by its published expected-points bands, scaled by the player's rating, and an accuracy fitted to Chess.com's own numbers on real games. Brilliant (a piece left for the taking), Great, Miss and the book are fitted to Chess.com's own labels on 320 games: about 60% of moves get exactly Chess.com's label and 85% are within one step, as close as public copies get. Chess.com keeps its formula secret, so this is a close estimate. |
+| **Chess.com style** | Chess.com's classifications (brilliant, great, best, excellent, good, book, inaccuracy, mistake, miss, blunder) by its published expected-points bands, scaled by the player's rating (in Chess.com games), and an accuracy fitted to Chess.com's own numbers on real games. Brilliant (a piece left for the taking), Great, Miss and the book are fitted to Chess.com's own labels on 320 games: about 60% of moves get exactly Chess.com's label and 85% are within one step, as close as public copies get. Chess.com keeps its formula secret, so this is a close estimate. |
 | **Original** | This app's first method, kept so older reviews still read the same. |
 
 The numbers can still differ from the sites' own by a few points: Lichess and Chess.com analyse with their own
@@ -189,7 +197,7 @@ the board on the left, the move list on the right. The back button (or your brow
 - Accuracy per side, ACPL, per-phase accuracy (opening, middlegame, endgame) and an estimated game rating (not for
   Lichess, which shows none).
 - An eval graph and a move-time chart from the game's clock data.
-- Under every inaccuracy, mistake, miss and blunder in the move list: the best move and up to five moves of its line.
+- Under every inaccuracy, mistake, miss and blunder in the move list: the best line, up to five moves for each side.
   Click a move to step through the line, or hover for a preview.
 - **Key moments** (button under the board): what went wrong or right at each turning point, the full best line with
   "Play line", the engine's continuation after the move played, and the top 3 alternatives.
@@ -206,7 +214,8 @@ the board on the left, the move list on the right. The back button (or your brow
 - Your variations, comments and drawings are saved per game.
 - Optional opening explorer with three sources: your own games, Masters and the Lichess database.
 - Optional endgame tablebase for 7 pieces or fewer, in the Explorer tab.
-- **Share**: annotated PGN with classifications, evals, clocks and your variations.
+- **Share**: annotated PGN with classifications, evals, clocks and your variations, the position's FEN, and links to the
+  position on lichess and to the original game.
 
 **Keyboard shortcuts** (press `?` on the review page):
 
@@ -229,11 +238,15 @@ outdated rather than deleted.
 ## Bulk review
 
 Select games on the Games page and choose **Review selected**. The header checkbox selects the games on the current
-page; **Review all** takes every game the filters match. You can pick the engine, the depth and the
+page; **Review all** (**Review these** when a filter is on) takes every game the filters match. You can pick the engine, the depth and the
 speed. The dialog estimates how long the run will take. On a phone, tap a game's card to open it.
 
 - **Maximum** (the default) uses all processor cores but one, on phones too. Other apps may feel slower meanwhile.
 - **Balanced** takes longer but leaves room for other apps: up to 8 engines, up to 4 on phones.
+
+These numbers are for the Lite engine, and Maximum stops at 16 engines. The Full engine is limited by memory too (see the
+engine table). The speed you pick also applies when you review a single game, and is only offered when it would make a
+difference.
 
 Games are analysed in the background with a pool of engines. The run keeps going while you move around the app, and
 its progress shows in the sidebar (at the top on small screens). Games that already have an up-to-date review are skipped unless you ask to re-run
@@ -277,8 +290,9 @@ lines ship with the app and work offline.
 **Analysis board** in the sidebar is an empty board to try moves on, with no game needed. Play for both sides: the
 evaluation bar and the best-move arrow follow the position, and every move appears in the list with its evaluation and
 classification, with the better line under each error. Go back and play something else to start a variation; right-click a
-move to comment on it, promote it or delete it. The board controls and shortcuts are the ones of the game review. The
-moves are kept in this browser until you press **New**.
+move to comment on it, promote it or delete it. The board controls and shortcuts are the ones of the game review, without
+Key moments and Learn from your mistakes. The moves are kept in this browser until you press **New** or start from a
+position you set up.
 
 **Set up** creates any position without playing to it: drag pieces from the trays onto the board, around on it, or off it
 to remove them. You can also click a piece and then the squares to put it on, right-click a square to empty it, or paste a
@@ -287,22 +301,27 @@ from here** goes on to the moves.
 
 ## Puzzles
 
-A lichess-style trainer over the [lichess open puzzle database](https://database.lichess.org/#puzzles) (CC0, ~5.6M
+A lichess-style trainer over the [lichess open puzzle database](https://database.lichess.org/#puzzles) (CC0, ~6.2M
 puzzles).
 
-- **Rated training**, with a Glicko-2 puzzle rating and a difficulty setting. A wrong move is taken back at once so you
-  can try again, a solved puzzle leads straight to the next (you can turn that off), and **Previous puzzle** goes back.
+- **Rated training**, with a Glicko-2 puzzle rating. You can set the difficulty (up to 600 points below or above your
+  rating) and the side you play, or train unrated. A wrong move is taken back at once so you can try again, and
+  **Previous puzzle** goes back.
+- A solved puzzle stays on the board: play your own moves from any point of the line, or turn on the engine. **Reset**
+  returns to the solution and **Next puzzle** goes on.
+- **Hint** marks the piece, then the move. A puzzle solved with a hint or the solution doesn't count as solved.
 - **View solution** shows the line and an arrow for the next move; step through it with the buttons under the board.
 - **Themes** in categories, with your success rate on each.
 - **Puzzles by opening**.
-- **Puzzle Storm**: 3 minutes.
-- **Puzzle Streak**: one mistake ends it.
+- **Puzzle Storm**: 3 minutes. Combos add time and a mistake costs 10 seconds.
+- **Puzzle Streak**: no clock, one mistake ends it, and you can skip one puzzle.
 - **Puzzle Rush**: 3 min, 5 min or Survival, with three strikes.
 - **Daily puzzle**.
-- **From my games**: puzzles made from mistakes in your reviewed games.
-- **Dashboard**: rating history, performance, strongest and weakest themes, and full history.
+- **My games**: puzzles made from the mistakes, misses and blunders in your 300 newest reviewed games.
+- **Dashboard**: rating history, performance, and strongest and weakest themes. **History** lists every puzzle you tried.
 
-Puzzles load in small batches as you play, and the ones you have fetched are cached for offline use.
+Puzzles load in batches as you play, and fetched batches are cached. Without a connection you train on the batches you
+already have; puzzles from your own games always work offline.
 
 ## Settings and backups
 
@@ -312,7 +331,8 @@ Puzzles load in small batches as you play, and the ones you have fetched are cac
   when the device is low on space.
 - **Game review**:
   - the default review method (Lichess, Chess.com style or Original): the tab a review opens with, the accuracy the
-    Games list and Overview show, and how puzzles from your games and the analysis board judge moves,
+    Games list and Overview show, and how puzzles from your games, the analysis board and the opening trainer judge
+    moves,
   - move sounds,
   - best-move arrows,
   - classification badges,
@@ -322,8 +342,9 @@ Puzzles load in small batches as you play, and the ones you have fetched are cac
 - **Your data**:
   - **Export backup** downloads a `.jsonl` file with your usernames, games, engine reviews, annotations, puzzle rating,
     puzzle history and runs, and your practised opening lines. It is written in pages, so even a very large library exports.
-  - **Restore from backup** imports such a file (older `.json` backups still work).
-  - **Delete all games**, **Delete all reviews** (keeps games and annotations) and **Reset puzzle progress**.
+  - **Restore from backup** imports such a file (older `.json` backups still work). Games, reviews, annotations and
+    opening lines are merged with what is here; usernames and puzzle progress in the file replace yours.
+  - **Delete all games** (with their reviews, annotations and the import history), **Delete all reviews** (keeps games and annotations) and **Reset puzzle progress**.
 
 > Browser storage is lost if you clear site data or switch browsers, so keep a backup (or sign in to sync). Backup
 > files do **not** include the Chess.com and Lichess sync state: the next sync re-fetches all months.
@@ -338,12 +359,13 @@ no passwords.
 - **When**: automatically a few seconds after changes, when the app opens, every few minutes and when you come back
   online, plus a **Sync now** button. A cloud icon at the foot of the sidebar (at the top on small screens) shows the state.
 - **Signing in on a new browser** downloads your whole cloud copy. When there is a lot of it, a dialog shows what is
-  coming (games, reviews, annotations, puzzle results), the download size and an estimated time, then live progress
+  coming (games, reviews, annotations, puzzle results, practised opening lines), the download size and an estimated time, then live progress
   with the time left. You can keep using the app meanwhile: **Continue in background** hides it, and the sync indicator shows
   the percentage until it finishes. An interrupted download resumes where it stopped.
 - **Signing in on a browser that already has games** merges both libraries. Deleting games while signed in deletes
   them everywhere; **Sign out** keeps everything in that browser.
-- **Delete cloud copy** and **Delete account** remove your data from the server.
+- **Delete cloud copy** and **Delete account** remove your data from the server and sign this browser out. Sign out your
+  other browsers before deleting the cloud copy, or they will upload theirs again.
 - Analysis still runs only on your device. The server stores compressed data and never analyses it.
 
 ## Install and offline
@@ -352,8 +374,8 @@ Chess Stats is a Progressive Web App. In Chrome, Edge and other Chromium browser
 or in Settings, or the install icon in the address bar. On iPhone and iPad, tap Share, then **Add to Home Screen** in
 Safari. The installed app opens in its own window, with shortcuts to To review, Puzzles and Import.
 
-The app and the Lite engines (about 5 MB) are saved on your first visit. After that, games, stats, openings and reviews
-work with no connection. Puzzles you have played and the Full engine, once downloaded, are cached too. When a new
+The app and the Lite engines (about 7.5 MB) are saved on your first visit. After that, games, stats, openings, the opening
+trainer and reviews work with no connection. The Full engine and the puzzle batches, once downloaded, are cached too. When a new
 version is out, a prompt offers to reload; it never reloads on its own, so a bulk review is not interrupted. Installing
 also asks the browser to keep the app's storage persistent, so your games are not cleared under storage pressure.
 
@@ -365,7 +387,7 @@ Without an account, your games never leave the browser. The only network request
 |---|---|---|
 | `api.chess.com` | You start a Chess.com sync | Your Chess.com username |
 | `lichess.org` | You start a Lichess sync | Your Lichess username and API token |
-| `explorer.lichess.ovh`, `tablebase.lichess.ovh` | Only if you turn on the explorer / tablebase in Settings | The board position (FEN), plus your Lichess token if you set one |
+| `explorer.lichess.ovh`, `tablebase.lichess.ovh` | Only if you turn on the explorer / tablebase, in Settings or in the Explorer tab | The board position (FEN); the explorer also gets your Lichess token if you set one |
 | The app's own site | Loading the app, the engines (Full NNUE only when you choose it) and puzzles | Nothing |
 | `api.chess.slowatcoding.com` | Only if you sign in to an account | Your email to sign in; then your games, reviews, annotations, usernames, puzzle progress and opening practice |
 
@@ -393,7 +415,7 @@ Requires Node.js. The puzzle build needs a Node version with built-in zstd (the 
 ```
 npm install                        # also copies the Stockfish builds into public/engines/
 npm run opening-data               # optional: rebuild the opening pitfalls (needs a Lichess API token; hours)
-npm run puzzles                    # optional: downloads ~280 MB (cached in .cache/), writes public/puzzles/
+npm run puzzles                    # optional: downloads ~310 MB (cached in .cache/), writes public/puzzles/ (~360 MB)
 npm run build                      # type-check and build -> dist/
 npm run preview                    # optional: serve dist/ locally with the right headers to check it
 ```
@@ -424,7 +446,7 @@ Upload `dist/` and make sure the host does the following:
 - **Puzzles on another host**: that host must send CORS and `Cross-Origin-Resource-Policy: cross-origin` headers,
   because the app runs with COEP `require-corp`.
 
-**Apache / LiteSpeed (e.g. cPanel)**: `public/.htaccess` is copied into `dist/` and does all of the above, plus an
+**Apache / LiteSpeed (e.g. cPanel)**: `public/.htaccess` is copied into `dist/` and does the first three, plus an
 HTTPS redirect.
 
 ## The sync backend (optional)
@@ -446,8 +468,8 @@ The repo's GitHub Actions deploy and release from `master`. To use them for your
   database schema changed, the backend upload waits until you import the migration and run Deploy by hand. Set these
   repository secrets: `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD`, `FTP_WEB_DIR` and `FTP_API_DIR` (the two target
   folders as the FTP account sees them, ending in `/`).
-- **Release** (`.github/workflows/release.yml`): when a push to `master` carries a new `package.json` version with a
-  matching section in `CHANGELOG.md`, it tags `vX.Y.Z` and publishes a GitHub Release with the web zip, the backend
+- **Release** (`.github/workflows/release.yml`): when a push to `master` changes the `VERSION` file (it must match
+  `package.json` and `package-lock.json`) and `CHANGELOG.md` has a section for that version, it tags `vX.Y.Z` and publishes a GitHub Release with the web zip, the backend
   zip (when the API changed) and checksums. Release zips are also a way to host without building yourself.
 - In Claude Code, `/release X.Y.Z` prepares a release: it bumps the version, writes the CHANGELOG entry, runs the
   tests and builds a local dry run in `releases/vX.Y.Z/`. Review it, commit and push to publish.

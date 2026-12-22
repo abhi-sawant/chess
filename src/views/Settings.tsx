@@ -84,7 +84,7 @@ export default function Settings() {
   async function clearAll() {
     const msg = account
       ? "Delete all games, reviews and annotations from this browser AND from your account's cloud copy? Export a backup first if you want to keep them."
-      : 'Delete all games and import history from this browser? Export a backup first if you want to keep them.';
+      : 'Delete all games, reviews, annotations and import history from this browser? Export a backup first if you want to keep them.';
     if (!window.confirm(msg)) return;
     await clearGames(db);
     await db.imports.clear();

@@ -9,21 +9,32 @@ export const PUZZLE_BASE: string =
 const CACHE = 'puzzles-v1';
 const MAX_SHARDS = 16;
 
+const META_URL = `${PUZZLE_BASE}meta.json`;
+
 let metaP: Promise<PuzzleMeta | null> | null = null;
 
-/** null when the database is not installed. */
+const openCache = async (): Promise<Cache | undefined> =>
+  typeof caches !== 'undefined' ? caches.open(CACHE).catch(() => undefined) : undefined;
+
+/** The network's meta.json, or the copy saved last time when it can't be reached (offline, server error). */
+async function readMeta(): Promise<PuzzleMeta | null> {
+  const cache = await openCache();
+  const res = await fetch(META_URL, { cache: 'no-cache' }).catch(() => undefined);
+  if (!res || res.status >= 500) {
+    const saved = await cache?.match(META_URL);
+    return saved ? ((await saved.json()) as PuzzleMeta) : null;
+  }
+  if (!res.ok) return null;
+  const text = await res.text();
+  if (!text.startsWith('{')) return null; // SPA fallback page
+  const meta = JSON.parse(text) as PuzzleMeta;
+  await cache?.put(META_URL, new Response(text)).catch(() => undefined);
+  return meta;
+}
+
+/** null when the database is not installed (or offline with nothing saved). */
 export function loadMeta(): Promise<PuzzleMeta | null> {
-  metaP ??= (async () => {
-    try {
-      const res = await fetch(`${PUZZLE_BASE}meta.json`, { cache: 'no-cache' });
-      if (!res.ok) return null;
-      const text = await res.text();
-      if (!text.startsWith('{')) return null; // SPA fallback page
-      return JSON.parse(text) as PuzzleMeta;
-    } catch {
-      return null;
-    }
-  })();
+  metaP ??= readMeta().catch(() => null);
   const p = metaP;
   void p.then((m) => {
     if (!m && metaP === p) metaP = null;
@@ -41,11 +52,21 @@ async function gunzipText(buf: ArrayBuffer): Promise<string> {
   return new Response(stream).text();
 }
 
+const shardKey = (file: string, meta: PuzzleMeta) => `${PUZZLE_BASE}${file}?v=${meta.builtAt}`;
+
+/** `meta` with only the shards saved on this device: what can still be played without a connection. */
+export async function savedMeta(meta: PuzzleMeta): Promise<PuzzleMeta> {
+  const cache = await openCache();
+  const saved = new Set((await cache?.keys())?.map((r) => r.url));
+  const here = (file: string) => saved.has(new URL(shardKey(file, meta), self.location.href).href);
+  return { ...meta, shards: meta.shards.filter((s) => here(s.file)) };
+}
+
 async function fetchShard(file: string, meta: PuzzleMeta): Promise<Puzzle[]> {
   const url = `${PUZZLE_BASE}${file}`;
-  const key = `${url}?v=${meta.builtAt}`;
+  const key = shardKey(file, meta);
   let res: Response | undefined;
-  const cache = typeof caches !== 'undefined' ? await caches.open(CACHE).catch(() => undefined) : undefined;
+  const cache = await openCache();
   res = await cache?.match(key);
   if (!res) {
     const net = await fetch(url);

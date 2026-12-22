@@ -40,13 +40,13 @@ const TITLES: Record<string, string> = {
   '/import': 'Import',
   '/settings': 'Settings',
   '/puzzles': 'Puzzles',
+  '/puzzles/train': 'Training',
   '/puzzles/themes': 'Themes',
   '/puzzles/openings': 'Openings',
   '/puzzles/storm': 'Storm',
   '/puzzles/streak': 'Streak',
   '/puzzles/rush': 'Rush',
   '/puzzles/daily': 'Daily puzzle',
-  '/puzzles/dashboard': 'Dashboard',
   '/puzzles/history': 'History',
 };
 

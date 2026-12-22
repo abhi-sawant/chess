@@ -115,7 +115,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
   );
   const next = useCallback(async () => {
     if (fixed) {
-      void navigate('/puzzles');
+      void navigate('/puzzles/train');
       return;
     }
     const leaveFor = (v: Visit) => {

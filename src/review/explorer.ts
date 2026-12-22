@@ -34,7 +34,7 @@ async function getJson<T>(url: string, token: string | undefined, signal?: Abort
       referrerPolicy: 'no-referrer',
     }).then(async (r) => {
       if (r.status === 401 || r.status === 403)
-        throw new ExplorerAuthError('Lichess asked for a personal API token. Add one in Settings.');
+        throw new ExplorerAuthError('Lichess asked for a personal API token. Add one on the Import page.');
       if (r.status === 429) throw new Error('Lichess rate limit reached. Wait a minute and try again.');
       if (!r.ok) throw new Error(`Lichess returned ${r.status}`);
       return (await r.json()) as T;

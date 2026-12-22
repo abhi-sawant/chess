@@ -37,8 +37,8 @@ talks to this server. The server is only a backup and sync point for people who 
 - **Signing in.** The user types an email address. The server emails a 6-digit code (valid 10 minutes). The user types
   the code and gets a sign-in token, which the browser keeps. No passwords exist, so there is nothing to reset or leak.
   Accounts are created automatically on the first sign-in.
-- **What syncs.** Games, engine reviews, board annotations (variations, comments, arrows), your usernames, and puzzle
-  progress (rating, attempts, Storm/Streak/Rush runs). Each item is compressed by the browser and stored as-is. The
+- **What syncs.** Games, engine reviews, board annotations (variations, comments, arrows), your usernames, puzzle
+  progress (rating, attempts, Storm/Streak/Rush runs) and practised opening lines. Each item is compressed by the browser and stored as-is. The
   server never reads or changes your games.
 - **What does not.** Engine analysis is never done on the server. Display preferences (theme, sounds) and the Chess.com
   import state stay per browser.
@@ -415,7 +415,7 @@ sent. It never touches the puzzle shards, `config/config.php` or `storage/`.
 If a push changes `backend/database/`, the backend upload stops on purpose: import that release's
 `database/migrate-X.Y.Z.sql` in phpMyAdmin (4.5), then run **Deploy** by hand with target `backend`.
 
-Releases: pushing a new version (`package.json` plus a `CHANGELOG.md` section) to `master` also publishes a GitHub
+Releases: pushing a new `VERSION` (matching `package.json`, with a `CHANGELOG.md` section) to `master` also publishes a GitHub
 Release with the web zip and, when the API changed, a backend zip, for manual deployment.
 
 ---

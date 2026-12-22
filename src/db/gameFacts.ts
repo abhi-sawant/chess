@@ -97,10 +97,16 @@ export async function deleteGames(db: ChessDB, ids: string[]): Promise<void> {
   });
 }
 
+/**
+ * Also forgets which Chess.com months and Lichess games were already downloaded: with the games gone, the next sync has
+ * to fetch them all again.
+ */
 export async function clearGames(db: ChessDB): Promise<void> {
-  await db.transaction('rw', db.games, db.gameFacts, async () => {
+  await db.transaction('rw', db.games, db.gameFacts, db.chesscomMonths, db.lichessSync, async () => {
     await db.games.clear();
     await db.gameFacts.clear();
+    await db.chesscomMonths.clear();
+    await db.lichessSync.clear();
   });
 }
 

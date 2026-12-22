@@ -10,8 +10,8 @@ reviews, annotations, Chess.com sync state, puzzle progress and opening practice
 the app must keep working fully offline and signed out, and analysis never moves to the server.
 
 Network calls the app makes:
-- **lichess opening explorer and tablebase**: opt-in in Settings. They send the position FEN only, plus the user's
-  optional Lichess API token as a Bearer header when one is set.
+- **lichess opening explorer and tablebase**: opt-in, in Settings or in place in the Explorer tab. They send the position
+  FEN only; the explorer also sends the user's optional Lichess API token as a Bearer header (the tablebase never does).
 - **Chess.com sync**: started by the user. Sends the username only, to `api.chess.com`.
 - **Lichess sync**: started by the user. Sends the username and the user's Lichess API token (required: the game export
   404s anonymously) to `lichess.org/api/games/user/...`.
@@ -46,7 +46,7 @@ npm run openings         # regenerate src/openings/openings.json and lines.json 
 npm run opening-data     # rebuild src/openings/opening-data.json: move popularity + common mistakes (network, Lichess token, hours; resumable)
 npm run opening-data -- --only italian-game   # just some openings (trial; overwrites the file with those only)
 npm run engines          # re-copy node_modules/stockfish/bin -> public/engines (runs before dev/build too)
-npm run puzzles          # download the lichess puzzle DB (~280 MB, cached in .cache/) -> public/puzzles shards (network)
+npm run puzzles          # download the lichess puzzle DB (~310 MB, cached in .cache/) -> public/puzzles shards (network)
 npm run puzzles -- --limit 50000   # quick partial build for development
 npm run icons            # regenerate PWA icons in public/ from public/favicon.svg (pwa-assets.config.ts)
 
@@ -92,7 +92,7 @@ count `plies`; no PGN or moves). The Games list, its search, the To review queue
 index (every extra index is paid on each insert). **Every write to `games` must go through
 `addGames` / `putGames` / `deleteGames` / `clearGames`, and every write to `reviews` through `putReviews` /
 `deleteReviews` / `clearReviews`, all in `db/gameFacts.ts`**: they update the facts (including `reviewed`) in the same
-transaction (a Dexie hook can't, implicit transactions only cover the written table). `ensureFacts` rebuilds the
+transaction (`clearGames` also clears `chesscomMonths` and `lichessSync`, so the next site sync starts over; a Dexie hook can't, implicit transactions only cover the written table). `ensureFacts` rebuilds the
 facts if the row counts ever differ. `reviews.version` is indexed so outdated reviews are found without loading them.
 Never load every review or every full game (`toArray()` on `games` or `reviews`); page by key, or use the facts. `settings` rows are keyed:
 `usernames`, `puzzleRating`, `syncState`, `bulkQueue` and `factsVersion`. `reviews.createdAt` and `annotations.updatedAt` are indexed because sync
@@ -103,7 +103,7 @@ Small UI preferences are in `localStorage`, not Dexie. Each module owns its key,
 - `theme` in `theme.ts`. The inline script in `index.html` reads this key before first paint, so the two must stay in sync.
 - `review-prefs` (engine, depth, pool mode, default review method) in `engine/prefs.ts`.
 - `review-speed` (measured review speed per engine, depth and pool mode) in `engine/speed.ts`.
-- `review-ui` (sounds, arrows, badges, explorer, tablebase, Lichess token) in `review/uiPrefs.ts`.
+- `review-ui` (sounds, arrows, badges, eval bar, live engine arrows, compact move list, autoplay speed, explorer, tablebase, Lichess token) in `review/uiPrefs.ts`.
 - `puzzles` in `puzzles/prefs.ts`.
 - `page-size` (rows per page) in `ui/pageSize.ts`.
 - `analysis` (the analysis board: move tree, position, drawings) in `review/analysis.ts`.
@@ -112,15 +112,16 @@ Small UI preferences are in `localStorage`, not Dexie. Each module owns its key,
 **Backup: `src/backup.ts` (used by `views/Settings.tsx`).** Export/restore is newline-delimited JSON (`.jsonl`),
 `version: 4`: a header line (usernames, puzzle rating) then one `{"t": kind, "v": record}` line per game, review,
 annotation, puzzle run and attempt, and practised opening line (`drill`, added in 4; merged by line on restore). It is written and read a page at a time (Blobs per page, a streamed reader), so a 50k
-library never becomes one giant string. Restore also accepts `version: 3` and the old single-object `version: 1` and `2` files. It does
+library never becomes one giant string. Restore also accepts `version: 3` and the old single-object `version: 1` and `2` files. Restore
+merges games, reviews, annotations and drills by key, but replaces the usernames and the puzzle progress when the file has them. It does
 not include Chess.com/Lichess sync state or account sync state (restored rows are picked up by the next account sync
 like any other write). If you add user data that should survive a restore, extend both export and restore and bump
 the version.
 
 **Import pipeline: `src/import/`.** `views/Import.tsx` posts work to `import.worker.ts`. The worker takes either raw
-text (`runImport` in `importer.ts`) or `{ chesscom: username, full? }` (sync). Then:
+text (`runImport` in `importer.ts`), `{ chesscom: username, full? }` or `{ lichess: username, token, full? }` (syncs). Then:
 - `detect.ts` `extract()` auto-detects the input. It accepts PGN (one game or many), one Chess.com month
-  `{"games":[...]}`, or an object of months keyed by archive URL (the `games-data.json` shape).
+  (`{"games":[...]}` or a bare array of its games), or an object of months keyed by archive URL (the `games-data.json` shape).
 - `normalizeGame.ts` turns PGN (+ optional Chess.com API object) into a `Game`. It throws `SkipGame` for rejects.
 - `Game.id` is a fingerprint (`fingerprint.ts`) of players, start time and moves. So the API form and the bare PGN of the
   same game dedupe to one id.
@@ -144,7 +145,7 @@ text (`runImport` in `importer.ts`) or `{ chesscom: username, full? }` (sync). T
 **Stats: `src/stats/index.ts`.** Pure functions over `GameFact[]` (a `Game` also fits): filters, summary, rating series, monthly, splits,
 endings, opening tree.
 Ratings from Chess.com, Lichess and PGN are different pools: never merge them into one series. `ratingByPlatform`
-gives one series per site, and the Overview rating card draws one line per site. They are consumed by `views/Dashboard`, `Games` and `Openings`.
+gives one series per site, and the Overview rating card draws one line per site. They are consumed by `views/Dashboard`, `Openings` and `Insights` (the Games list uses `gamesQuery.ts`).
 The Overview and Insights pages share their filters (`ui/StatsFilters.tsx` controls, `ui/filterStore.ts` a module
 store, so a filter carries over between the two pages and resets on reload).
 
@@ -161,8 +162,10 @@ and never ranked. Shared UI: `ui/ScoreBars.tsx` (score bar + expectation tick + 
 `views/insights/ResultsTab.tsx` (the facts), `QualityTab.tsx` (the reviews) and `TimeTab.tsx` (the clocks,
 `stats/timeInsights.ts`).
 - **Findings: `stats/findings.ts`** (shown by `views/insights/Findings.tsx` at the top of the Results tab). Each
-  candidate sentence compares a group with the rest, or with the Elo expectation, and is kept only when the difference
-  is at least 5 points, about 95% sure (z 1.96) and both sides have `FINDING_MIN` (20) games; ranked by `weight`, top 5.
+  score finding compares a group with the rest, or with the Elo expectation, and is kept only when the difference
+  is at least 5 points, about 95% sure (z 1.96) and both sides have `FINDING_MIN` (20) games. The others (losses on
+  time, weakest phase, converting and saving games, clock use, errors in time trouble) have their own fixed thresholds
+  there instead of a z-test. All are ranked by `weight`, top 5.
   Add a finding there with a test, never as a one-off sentence in a tab.
 - **Clock facts: `db/clockFacts.ts`.** `toFact` stores `GameFact.clk` (base, increment and per side: clock at the end,
   the lowest, the ply it first fell into time trouble, the clock after moves 10/20/30/40), parsed from `%clk` with
@@ -242,8 +245,8 @@ controls change height. The flow:
    starts with `ucinewgame`. Bulk review uses the same pieces.
 2. The result is stored as a `StoredReview` in `db.reviews`.
 3. `buildReview(game, plies, method)` derives the rest from it with one of the review methods (below): per-move
-   classification, accuracy, phases and their accuracy, ACPL, then the estimated rating (`rating.ts`, per method; none
-   for lichess) and explanations (`explain.ts`).
+   classification, accuracy, phases and their accuracy, and ACPL. `SummaryPanel` adds the estimated rating (`rating.ts`,
+   per method; none for lichess) and `MoveCard` the explanations (`explain.ts`).
 
 **Review methods: `src/review/methods/`.** One stored analysis (MultiPV 3) is scored by any of three methods
 (`ReviewMethod`, `REVIEW_METHODS`, `METHOD_INFO`, `SCORERS` in `index.ts`). Each is a `ReviewScorer` (`types.ts`):
@@ -270,9 +273,9 @@ accuracy per method, from `reviewScores`, which replays the game once) and `scor
 with the review. The review page's summary has a `MethodPicker` (compact) that switches the tab it is shown with (view
 only, writes nothing), opening at the default from `review-prefs`. That default (Settings, `MethodSetting.tsx`) also
 picks the accuracy the Games list and the Dashboard show and how puzzles from games (`fromGames.ts`; the worker gets it
-in the `mine` request) and the analysis board (`judgeTree`) judge; nothing is ever converted from one method to another.
+in the `mine` request), the analysis board and the opening trainer (`judgeTree`) judge; nothing is ever converted from one method to another.
 Reviews saved before scores (one `accuracy`, by `method`, absent meaning `custom`) are read through `savedAccuracy`
-and filled in by `scoresFill.ts`: `startScoresFill` (from `main.tsx`) runs `scores.worker.ts` on start and 10 s after
+and filled in by `fillScores` (`scoresFill.ts`): `startScoresFill` (`scoresFillClient.ts`, started from `main.tsx`) runs `scores.worker.ts` on start and 10 s after
 reviews change, which scores the reviews the `scored` index lacks, in small transactions that skip any review changed
 meanwhile or whose game isn't stored yet, and keeps `createdAt` (every device derives the same numbers, so nothing is
 uploaded again). `myPuzzles.ts` rebuilds when the default method has changed since its last load.
@@ -291,7 +294,7 @@ Other review modules:
   games with a pool of engines. An idle engine takes positions from a game already started before opening the next one,
   so no long game runs alone at the end. Progress and time left (`bulkTimeLeft`) count positions, not games. It is started from `BulkReviewDialog.tsx` (Games page selection;
   it takes ids and counts from the facts, never full games, and warns when the reviews may not fit in browser
-  storage), and its progress, time left and a "Resume review" chip show in `ui/BulkReviewStatus.tsx` in the sidebar (`compact` in the
+  storage), and its progress, time left and a "Resume · N left" button show in `ui/BulkReviewStatus.tsx` in the sidebar (`compact` in the
   top bar at 960px and below).
   `enqueue` asks `deps.upToDate(ids)` (facts' `reviewed` flag minus the `version` index) once instead of reading each
   review. The queue is taken in place (never copy a 50k-id array per game) and is saved to `settings` key `bulkQueue`
@@ -302,7 +305,7 @@ Other review modules:
   the live engine is off. In user variations it also runs for the best-move arrow (`ui.arrows`), with 2 lines, because
   telling an only move from a best move needs the second one.
 - `arrows.ts` is the only place that decides engine arrow colours (`ARROW`, also used by the puzzle `Trainer`): green
-  best move, blue only good move (`isOnlyGoodMove` in `classify.ts`, shared with the Great badge) or only legal move,
+  best move, blue only good move (`isOnlyGoodMove` in `classify.ts`, shared with the Original method's Great badge; Chess.com style has its own rule) or only legal move,
   grey alternatives within 10 win% (thinner when worse, as on lichess), red threats. An arrow on a game move is the
   move that was missed; in a variation it is the move to play next.
 - `explorer.ts` is the lichess explorer/tablebase client plus a "mine" explorer built from the user's own games.
@@ -331,7 +334,8 @@ nothing; practice does.
 - **Practice** (`?practice=1`, `openings/Practice.tsx` + pure `openings/drill.ts`): the user plays one side of the line
   (`m` extended to the end of the book) from the start, the app replies after `REPLY_MS`; a wrong move is flashed and
   taken back, counted once per move (`tryMove`, `showMove`), and after two the piece to move is marked. The study screen
-  never shows the hidden line here: no move list, eval bar or engine. A finished run grades the line by mistakes and
+  never shows the hidden line here: no move list, eval bar or engine. It starts on the side the line was last
+  practised from, else the course's. A finished run grades the line by mistakes and
   `schedule`s it, a light SM-2 card (`OpeningDrill` in table `openingDrills`, schema v16, id `drillId` = `slug|sans`),
   synced (kind `openingDrill`, newest `updatedAt` wins) and backed up. Due lines are listed on the trainer page and as a
   count on the course header (`drillHref` opens one in practice).
@@ -363,13 +367,14 @@ on it whenever `checkSetup` accepts it: never send the engine an unchecked posit
 A tree may start from any FEN: the root's `ply` is then odd when Black is to move, so colour and move number always come from
 `ply`, never from a list index.
 
-**Puzzles: `src/puzzles/`.** A lichess-style trainer over the CC0 lichess puzzle database (all ~5.6M puzzles).
+**Puzzles: `src/puzzles/`.** A lichess-style trainer over the CC0 lichess puzzle database (all ~6.2M puzzles).
 - `scripts/build-puzzles.ts` streams the `.zst` dump into `public/puzzles/` (generated, gitignored). It writes gzip TSV
   shards per 50-point rating band (`BAND`), each chunk holding at most 20k shuffled puzzles. It also writes
   `meta.json`, with the theme/opening dictionaries and per-shard counts. The row format is shared with the app in
   `codec.ts`. The script is not run by dev or build. Without `meta.json`, the puzzle pages show a "not installed" state.
 - `source.ts` fetches shards (`DecompressionStream`, an LRU plus Cache Storage `puzzles-v1`). The base URL is
-  `VITE_PUZZLES_BASE`, defaulting to `<BASE_URL>puzzles/`. A cross-origin host must send CORS and
+  `VITE_PUZZLES_BASE`, defaulting to `<BASE_URL>puzzles/`. `meta.json` is cached with
+  them and used only when the network fails; the worker then picks from the shards already on the device (`savedMeta`). A cross-origin host must send CORS and
   `Cross-Origin-Resource-Policy` headers, because the app runs with COEP `require-corp`.
 - `picker.ts` picks shards near the target rating, weighted by the angle's counts (`mix`, a theme key, or
   `opening:<family>`). It then picks an unseen puzzle near the target.
@@ -381,8 +386,8 @@ A tree may start from any FEN: the root's `ply` is then odd when Black is to mov
   `requestById`, `requestMine`). Only chosen puzzles are posted back, never a shard (20k puzzles). Don't call
   `loadShard`, `pickPuzzle` or `puzzlesFromGame` from the page. `client.ts` runs two instances, so building `mine`
   never delays finding a puzzle.
-- `fromGames.ts` turns reviewed mistakes into puzzles (`mine`, newest 300 reviewed games). It rules moves out from the
-  stored evals (`moveWins`) before touching chess.js; never call `buildReview` per game here (it froze the page for 15 s).
+- `fromGames.ts` turns reviewed mistakes into puzzles (`mine`, newest 300 reviewed games). It replays the game once and rules most moves
+  out from the stored evals before working out legal moves; never call `buildReview` per game here (it froze the page for 15 s).
   A test keeps it equal to `buildReview`'s mistakes. The worker caches per game, so one new review costs one game.
   `myPuzzles.ts` `useMyPuzzles(on)` is the shared store (reloads coalesced to 3 s); pass `false` where they aren't shown.
 - `Trainer` fetches the next puzzle while the current one is solved, and again if the rating moves over 100 from it.
@@ -397,6 +402,8 @@ A tree may start from any FEN: the root's `ply` is then odd when Black is to mov
 - `store.ts` `PuzzleStore` is the persistence seam the puzzle UI uses (Dexie now; meant to be swapped for an API
   backend later). Rating lives in `settings` under `puzzleRating`. `backup.ts` currently reads and writes
   the puzzle tables directly.
+- Routes: `/puzzles` is the dashboard, `/puzzles/train[/:angle]` the trainer (`mine` is the user's own games) and
+  `/puzzles/p/:id` one puzzle.
 - Views: `views/Puzzles.tsx` (train, single, daily, runs; every puzzle page is titled "Puzzles" and `PuzzleNav` tabs in the
   page header switch between them), `PuzzleThemes.tsx` (themes, openings) and
   `PuzzleDashboard.tsx` (+ history). Shared UI is in `puzzles/ui/` (`Trainer`, `RunView`, hooks). Every puzzle
@@ -408,13 +415,15 @@ A tree may start from any FEN: the root's `ply` is then odd when Black is to mov
   `.env.production` at the live API). Its `SyncApi` interface is what the engine needs, so tests use an in-memory fake.
 - `engine.ts` `runSync` pulls changes since a cursor, applies them, then pushes local changes. Change detection is a
   diff of each item's stamp against `db.syncMeta` (the last stamp both sides agreed on), so app code needs no write
-  hooks: any write to a synced table is picked up. The diff is limited to the `kinds` the scheduler saw written since
+  hooks: any write to a synced table (`WATCHED` in `scheduler.ts`) is picked up. The diff is limited to the `kinds` the scheduler saw written since
   the last successful run (everything after a reset or at start), so an idle run reads no game keys. Items are
   compressed and decompressed 16 at a time. A `syncMeta` key with no local row is pushed as a delete.
-  `syncState` holds `{userId, epoch, cursor}`; a different user or a server epoch change clears `syncMeta` and merges.
+  `syncState` holds `{userId, epoch, cursor, lastSyncedAt}`; a different user or a server epoch change clears `syncMeta` and merges.
 - `kinds.ts` has one adapter per kind (key, stamp, wire form, conflict rule). Games upload without `my*`/`importId`
   and are re-derived with local usernames on arrival. Puzzle attempts reference runs by `mode|at` on the wire, not by
-  local auto-ids. Adding a synced table means adding an adapter here (order matters) and a kind in `backend/src/Sync.php`.
+  local auto-ids. Adding a synced table means adding an adapter here (order matters), the kind to
+  `SyncKind` in `api.ts` and to `backend/src/Sync.php`, the table to `WATCHED` and `KIND_OF` in `scheduler.ts` (without them
+  its writes never trigger a sync), and its label in `AccountCard.tsx` and `FirstSyncDialog.tsx`.
 - `codec.ts` gzip + base64 via `CompressionStream`. `scheduler.ts` is a singleton started from `main.tsx`: it syncs
   15 s after writes (`Dexie.on('storagemutated')`, which also records the dirty kinds), on start, every 5 min while visible and on `online`, and holds the
   account actions (sign in/out, wipe, delete). A 401 signs the browser out and keeps local data.
@@ -423,16 +432,16 @@ A tree may start from any FEN: the root's `ply` is then odd when Black is to mov
 - First download: before a browser's first completed sync for an account, the scheduler reads `/me` (counts and stored
   bytes). With at least `FIRST_SYNC_MIN_ITEMS` items it sets `status.firstSync`, which `ui/FirstSyncDialog.tsx` (mounted
   in `App.tsx`) shows: counts, download size, an up-front estimate and live progress. `eta.ts` holds the pure size/time
-  maths; progress is by base64 chars pulled (`SyncProgress.chars`), not item count. Hiding the dialog turns the top-bar
-  indicator into a percentage pill that reopens it.
+  maths; progress is by base64 chars pulled (`SyncProgress.chars`), not item count. Hiding the dialog turns the sync
+  indicator (`SyncStatus`) into a percentage pill that reopens it.
 - `sync.test.ts` covers the protocol with `fake-indexeddb` and two `ChessDB` instances as two devices.
 
 **Backend: `backend/`.** Plain PHP 8.1+ and MySQL for MilesWeb shared hosting (cPanel), no Composer. `public/index.php`
 is the front controller and the only web-exposed folder; `src/` holds `Auth` (emailed 6-digit codes, hashed with
 `app_secret`; random Bearer tokens stored as SHA-256), `Sync` (opaque gzip items per `(user, kind, key)` numbered by a
-per-user `seq`; tombstones; `epoch` bumps on wipe), `Mailer` (own SMTP client, or `log` driver writing
-`storage/mail.log` locally), `RateLimit`, `Http` (CORS allow-list and `Cross-Origin-Resource-Policy`, needed because
-the app runs with COEP). Config is `backend/config/config.php` (gitignored; template `config.example.php`), schema in
+per-user `seq`; tombstones; `epoch` bumps on wipe), `Account` (`/me`, delete account), `Db`, `Mailer` (own SMTP client, PHP's
+`mail()`, or the `log` driver writing `storage/mail.log` locally), `RateLimit`, `Http` (CORS allow-list and `Cross-Origin-Resource-Policy`, needed because
+the app runs with COEP). `tools/cleanup.php` is the daily cron job. Config is `backend/config/config.php` (gitignored; template `config.example.php`), schema in
 `backend/database/schema.sql`. `backend/SETUP.md` is the step-by-step setup guide for XAMPP and MilesWeb; keep it in
 step with config, endpoints and schema changes. `public/.htaccess` (frontend) sends COOP/COEP on Apache hosts.
 
@@ -446,19 +455,21 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
   reload prompt (never auto-reload: it would kill a bulk review). `ui/InstallCard.tsx` is the Settings card; the
   sidebar shows **Install app** only when the browser offers a prompt. Persistent storage is requested on install or
   when running standalone, and from the Settings card, never on a plain page load (Firefox would prompt).
-- The service worker is off in `npm run dev`; test PWA behaviour with `npm run build` + `npm run preview`.
-- `theme-color` follows the theme: `index.html`'s inline script and `theme.ts` `applyTheme` both set it from `--bg`.
+- The service worker is off in `npm run dev`; test PWA behaviour with `npm run build` + `npm run preview`
+  ("chess-stats-preview" in launch.json).
+- `theme-color` follows the theme: `index.html`'s inline script and `theme.ts` `applyTheme` both set it to hardcoded copies
+  of `--bg` (also in the `<meta>` tag and the manifest in `vite.config.ts`): change them all when `--bg` changes.
 - Icons are generated from `public/favicon.svg` (the 3x3 checker logo) and committed.
 
 **Releases and deployment: `.github/workflows/` + `.claude/skills/release/`.**
 - Version: the `VERSION` file at the root (`X.Y.Z` plus a newline) must equal `"version"` in `package.json` and
-  `package-lock.json`; one version for app and API. Tags are `vX.Y.Z`. `vite.config.ts` inlines it as `__APP_VERSION__` (declared in `src/env.d.ts`), shown in the sidebar privacy card.
+  `package-lock.json`; one version for app and API. Tags are `vX.Y.Z`. `vite.config.ts` inlines the one in `package.json` as `__APP_VERSION__` (declared in `src/env.d.ts`), shown at the foot of the sidebar.
   `CHANGELOG.md` has a `## X.Y.Z — YYYY-MM-DD` section per release; keep that heading shape, the workflow parses it.
 - `/release X.Y.Z` (the skill) bumps with `npm version --no-git-tag-version` (and writes `VERSION`), writes the CHANGELOG section, runs
   tests, PHP lint and (if the local API is up) the smoke test, and builds a gitignored `releases/vX.Y.Z/` dry run. It
   never commits, tags or pushes. Its backend zip is built from `git ls-files`, so the local `config.php` and
   `mail.log` can never be included.
-- `release.yml`: runs only on a push to `master` that changes `VERSION`, not on every push. It fails if `VERSION`
+- `release.yml`: runs only on a push to `master` that changes `VERSION`, not on every push (or by hand, on `master`). It fails if `VERSION`
   differs from `package.json` / `package-lock.json`. If that version has no tag and has a CHANGELOG section, it builds
   the web zip and (if `backend/` changed since the last tag) the backend zip, and creates the GitHub Release. Without a
   section it only warns.
@@ -470,7 +481,7 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
 - `backend-test.yml` (reusable, called by both): PHP 8.1 lint plus `tools/smoke-test.php` against MySQL 8.
 - New build inputs for the web app need adding to the `paths` lists in `deploy.yml`.
 
-**Styling: Tailwind v4 + shadcn/ui.** What is left in the legacy `styles.css`: tables (incl. the phone card layout), the global `button`/`input`/`select` element rules (a few raw controls still rely on them), the puzzle pages' board layout (`.review`, `.boardcol`, `.sidecol`), the eval bar and chart UI. The review page is utilities. Move a piece to utilities when you touch it, and delete its rules. `src/index.css` is the entry stylesheet (imported by `main.tsx`).
+**Styling: Tailwind v4 + shadcn/ui.** What is left in the legacy `styles.css`: tables (incl. the phone card layout), the global `button`/`input`/`select` element rules (a few raw controls still rely on them), the puzzle pages' board layout (`.review`, `.boardcol`, `.sidecol`), the eval bar and chart UI, pieces of the Overview and Openings pages (`.timeline`, `.eco`, `.wdlbar`, `.prog`, `.mini`, ...), `.setting` rows, `.bulkbar` and the `.ico` sizes. The review page is utilities. Move a piece to utilities when you touch it, and delete its rules. `src/index.css` is the entry stylesheet (imported by `main.tsx`).
 - Layer order is `theme, base, legacy, components, utilities`. The old `styles.css` is imported into the `legacy` layer:
   above Tailwind's Preflight, below utilities, so a utility or a shadcn component always beats an old global rule
   (`button`, `input`, ...). A small "Preflight compat" block in `index.css` restores browser defaults the old sheet relied
@@ -485,35 +496,35 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
   template-literal class names (`' active'` -> `'active'`). Use `cn()` for conditional classes in new code.
   `src/components/ui/**` is exempt from the `only-export-components` lint rule.
 - Primitives in use: `Button` (variants `default`, `outline` = the plain button, `danger`, `link`, `ghost`; wrap a
-  router `Link` with `asChild`), `Input`, `Textarea`, `NativeSelect` (a styled native `<select>`, kept native on purpose:
-  phones get their own picker, and empty-string option values work) and `Checkbox` (Radix, `checked` can be
-  `'indeterminate'`). Legacy rules that target a button by context (`.controls button`, ...) lose to
-  the Button utilities, so size those with classes on the Button instead. Left raw on purpose: buttons with legacy
-  widget classes (`chip`, `seg`, `tabs`, `pg`, `nav`, `iconbtn`), selects inside `.chip`, radios and file inputs.
+  router `Link` with `asChild`), `Input`, `Textarea` and `Checkbox` (Radix, `checked` can be
+  `'indeterminate'`). Legacy rules that target a button by context (`.setting button`) lose to
+  the Button utilities, so size those with classes on the Button instead. Left raw on purpose: inline move, row and piece
+  buttons styled with utilities (move lists, book rows, the piece trays), radios and file inputs. `Label`, `Separator`,
+  `Switch`, `Toggle` and `Tooltip` are installed in `components/ui/` but nothing uses them yet.
 - Layout: `Card` (`flush` for edge-to-edge tables) + `CardHeader`, `PageHeader` and `EmptyState` (`components/page-header.tsx`)
-  replace the old `.card`, `.cardhead`, `.pagehead` and `.empty` classes. `PageHeader` is one row per page: `title`, the page's
+  replace the old `.card`, `.cardhead`, `.pagehead` and `.empty` classes. `PageHeader` is one row per page (the board pages have their own header beside the board: review, analysis, opening course and practice, the last three with `TREE_HEADER` from `ui/treeLayout.ts`): `title`, the page's
   controls as `children`, a short `note`, and `end` (right-aligned action or count). Put filters there, never in a second row
   under it, and don't add a sentence that only describes the page. Its h1 is screen-reader-only at 960px and below. Muted text is `text-muted-foreground` with
   `text-sm` for explanatory sentences and `text-xs` for short meta lines (the old 13px `.muted` is off the Tailwind
   scale); flex rows are `flex flex-wrap items-center gap-2.5`. Legacy rules still win nothing over a utility, so when a
-  legacy class carries a size or gap the element needs (`.controls`), don't add a competing utility.
-- Also in use: `ButtonGroup` + `ButtonGroupItem` (a joined row of choices; `active` marks the current one, `aria-pressed`; `asChild` wraps a `Link`, as in `PuzzleNav`). Use it whenever exactly one option of a set is selected at a time (time control, colour, puzzle sub-pages); `Chip` is for independent toggles and links that aren't a single-choice set, `Tabs` / `TabsList` / `TabsTrigger` (no `TabsContent`: the panel is rendered by the page) and `Badge` (variants
-  `win`, `loss`, `draw`, `tag`). A legacy class that sets a background, border, shadow or padding on a `Card` (`hero`,
-  `retry`, `pz-status`) loses to the Card's own utilities, so restate those as utilities on the Card.
+  legacy class carries a size or gap the element needs (`.setting`), don't add a competing utility.
+- Also in use: `ButtonGroup` + `ButtonGroupItem` (a joined row of choices; `active` marks the current one, `aria-pressed`; `asChild` wraps a `Link`, as in `PuzzleNav`). Use it whenever exactly one option of a set is selected at a time (time control, colour, puzzle sub-pages); `Chip` is for independent toggles and links that aren't a single-choice set, `Tabs` / `TabsList` / `TabsTrigger` / `TabsContent` (`ExplorerPanel` uses the strip alone, as a source picker) and `Badge` (variants
+  `win`, `loss`, `draw`, `tag`). A legacy class that sets a background, border, shadow or padding on a `Card` (`hero`)
+  loses to the Card's own utilities, so restate those as utilities on the Card.
 - Dropdowns: use shadcn `Select` / `SelectTrigger` / `SelectValue` / `SelectContent` / `SelectItem` directly at the call site. Don't add wrapper components around it (no `ChipSelect`, `SimpleSelect`). Radix rejects `''` as an item value, so use a sentinel such as `'all'` for "no filter" and map it in `onValueChange`.
-- Also: `Chip` / `chipClass` (filter pills; `on` fills the active one, `asChild` wraps a `Link`; a router `NavLink` uses `chipClass(isActive)`), `Tile` (icon square; sizes `md`/`lg`/`xl`, tones `muted`/`soft`/`solid`/`danger`/`ok`). The `.chips`, `.chip`, `.pg`, `.pager`, `.tile` (except the sidebar's), `.iconbtn` link and `.syncstat` rules are gone. Icon-only buttons are `Button size="icon"`.
+- Also: `Chip` / `chipClass` (filter pills; `on` fills the active one, `asChild` wraps a `Link`), `Tile` (icon square; sizes `md`/`lg`/`xl`, tones `muted`/`soft`/`solid`/`danger`/`ok`). The `.chips`, `.chip`, `.pg`, `.pager`, `.tile`, `.iconbtn` link and `.syncstat` rules are gone. Icon-only buttons are `Button size="icon"`.
 - `DataTable` (`components/ui/data-table.tsx`, shadcn `Table` + TanStack Table v9 through its `legacy` v8-style `useLegacyTable`) renders the Games list: the caller passes one already-fetched page and its columns (`views/gamesColumns.tsx`), pagination and filtering stay in `gamesQuery.ts` (`manual*`), and row selection is controlled by the caller. Column `meta: { className, label }` goes on both header and body cells; cell functions are called, not mounted (`renderCell`), so they must not use hooks. The Games phone card is utilities only: the table keeps the legacy `cards` class (hides the header, turns rows into blocks), `rowClassName` sets the row's `max-sm:` grid, and each column's `meta.className` places its cell with `max-sm:col-start-*` / `row-start-*` (no `c-*` classes). On phones the review button is hidden and a link stretched over the row (`absolute inset-0`) opens the game; the checkbox cell sits above it (`z-10`). The `.pick` rules are gone.
 - Loading: `Skeleton` (placeholder in the shape of the content) and `Spinner` (inside a busy, disabled button). Use `motion-safe:` on any looping animation.
 - Overlays: `Dialog` (the bulk-review and first-sync dialogs; Radix gives focus trap, Escape and outside click) and
-  `Popover` (the top-bar bulk-review status). Content is portalled to `body`, so legacy selectors scoped to a parent
+  `Popover` (bulk-review status, search results, board options). Content is portalled to `body`, so legacy selectors scoped to a parent
   (`.parent .popup ...`) can't reach it: style it with classes on the content.
 - Icons: `lucide-react`. `ui/Icon.tsx` maps the app's semantic icon names (`overview`, `chevron`, `cloud`, ... they are
   data in the nav, puzzle modes and sync kinds) to Lucide glyphs; add a new name there. The `.ico` classes in
   `styles.css` still size and stroke them until the call sites move to `size-*` utilities.
 
 **Responsive layout: `src/styles.css` (legacy) and Tailwind.** Test every page at 375x710 (phone), 768 (tablet) and 1280+ (desktop).
-- Breakpoints: 960 (sidebar becomes a drawer), 1180 (two-column grids stack; `.hide-md` columns hide), 760 (puzzle
-  boards go single-column), 640 (phone). The review page has its own: two columns at 860–960 and from 1080, stacked
+- Breakpoints: 960 (sidebar becomes a drawer; `.hide-sm` columns hide), 1180 (two-column grids stack), 760 (puzzle
+  boards go single-column), 640 (phone). The review page, analysis board and opening course have their own: two columns at 860–960 and from 1080, stacked
   otherwise (`review-wide` / `review-stacked`), so the board never shrinks to make room for the panel.
 - Wide tables become cards on phones with `<table className="cards">`: the header hides and each row is a grid.
   Place cells with `c-main` (title), `c-end` (top right), `c-meta` (muted line), `c-full`, `c-act` (full-width action),
@@ -523,11 +534,11 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
   the wrapper their containing block.
 
 **Shell: `src/App.tsx`.** Holds the sidebar (global search `ui/Search.tsx`, the nav: Overview, Games, Openings, Insights, To review; Train: Puzzles, Opening trainer, Analysis board;
-Data: Import, Settings; then bulk-review status, privacy card, theme toggle, sync status and version) and all routes. There is
+Data: Import, Settings, and **Install app** when offered; then bulk-review status, privacy card, theme toggle, sync status and version) and all routes. There is
 **no top bar on desktop**: the page's own `PageHeader` row is the first thing in the content column. At 960px and below
 the sidebar is a drawer and a slim bar shows the menu button, the page title, the status indicators and a search button.
 `ui/useNarrow.ts` decides which place mounts Search and the indicators, so there is only ever one of each.
-New pages need a route there and a `TITLES` entry for the slim bar and `document.title`; unknown paths fall through
+New pages need a route there and a `TITLES` entry (or, for a path with a parameter, a case in `title`) for the slim bar and `document.title`; unknown paths fall through
 to `views/NotFound.tsx`. Routes are real paths, so navigate with `<Link>`/`useNavigate`, never `location.hash` or
 `#/...` hrefs. `main.tsx` sets the router `basename` from `BASE_URL` and rewrites legacy `/#/...` URLs. Production hosts
 need an SPA fallback to `index.html` and `no-cache` on `index.html`, `sw.js` and `manifest.webmanifest`;

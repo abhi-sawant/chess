@@ -6,7 +6,7 @@ Approved reference mock: `.impeccable/mocks/v2/board.tpl.html` (light and dark b
 
 ## Shell
 All of it is Tailwind utilities in `src/App.tsx` and `src/ui/Search.tsx`.
-- **Floating sidebar** (236 px): a sticky card with a gap around it. It holds the brand (3×3 checker logo), global search (`Ctrl K`, matches opponents and openings), the main nav (Overview, Games, Openings, Insights, To review), the **Train** (Puzzles, Analysis board) and **Data** groups, and at the bottom the bulk-review status, a small green **Private by design** card that links to the backup section, and a row with the theme toggle, sync status and version.
+- **Floating sidebar** (236 px): a sticky card with a gap around it. It holds the brand (3×3 checker logo), global search (`Ctrl K`, matches opponents and openings), the main nav (Overview, Games, Openings, Insights, To review), the **Train** (Puzzles, Opening trainer, Analysis board) and **Data** groups, and at the bottom the bulk-review status, a small green **Private by design** card that links to the backup section, and a row with the theme toggle, sync status and version.
   - Nav items have a `Tile`. The active item's tile fills with the accent colour. Counts are muted; the unreviewed-loss count is a red pill.
   - At ≤960 px the sidebar becomes an off-canvas drawer: the menu button (`aria-expanded`) opens it, and the scrim, Escape or a route change closes it.
 - **No top bar on desktop.** Content starts at the first row of the page. At ≤960 px a slim bar holds the menu button, page title, status indicators and a search button.
@@ -54,7 +54,7 @@ is `text-sm`, short meta lines are `text-xs`. See CLAUDE.md "Styling" for the la
   - Result is shown as `Badge variant="win|loss|draw"` and side as a `.side` swatch.
   - Openings get an `.eco` badge. Win rate is shown as `.prog` or `.wdlbar`.
 - **Buttons:** `Button` (default variant) for the single main action, `variant="outline"` for secondary actions, `variant="danger"` for destructive ones, `variant="link"` for inline links; `asChild` around a `Link` for navigation buttons.
-- **Forms:** `Input`, `Textarea`, `NativeSelect`, `Checkbox`. Overlays: `Dialog`, `Popover`.
+- **Forms:** `Input`, `Textarea`, `Select`, `Checkbox`. Overlays: `Dialog`, `Popover`.
 - **Icons:** `lucide-react`, mapped by name in `src/ui/Icon.tsx`. Don't use emoji or Unicode glyphs for controls.
 - **KPI tiles:** a `Card` with a `Tile`, a label, a value and a muted subline (see the Overview and Puzzle dashboard).
 

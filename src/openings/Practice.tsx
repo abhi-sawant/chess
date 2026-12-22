@@ -41,18 +41,21 @@ export default function Practice({
   course,
   sans,
   name,
+  startSide,
   onExit,
 }: {
   course: CourseInfo;
   sans: string[];
   name: string;
+  /** the side to play first; it can be switched */
+  startSide: 'white' | 'black';
   onExit: () => void;
 }) {
   const [ui] = useUiPrefs();
   const play = useSounds(ui.sounds);
   const id = drillId(course.slug, sans);
   const card = useLiveQuery(() => db.openingDrills.get(id), [id]);
-  const [side, setSide] = useState<'white' | 'black'>(() => course.side);
+  const [side, setSide] = useState<'white' | 'black'>(startSide);
   const [p, setP] = useState(() => startPractice(sans, side));
   const [flash, showFlash] = useFlash();
   /** the card saved by the run that just ended */

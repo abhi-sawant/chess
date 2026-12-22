@@ -5,7 +5,7 @@ import type { EngineId } from '../engine/engines';
 import { DEPTHS, loadPrefs, savePrefs, type ReviewPrefs } from '../engine/prefs';
 import { hasPoolModes } from '../engine/reviewEngine';
 import { knownSpeed, reviewDuration, testSpeed } from '../engine/speed';
-import { bulkReview, bulkTimeLeft, useBulkReview } from './bulkReview';
+import { bulkReview, bulkTimeLeft, upToDateIds, useBulkReview } from './bulkReview';
 import EnginePicker from './EnginePicker';
 import { canKeepScreenOn } from './wakeLock';
 import { Button } from '@/components/ui/button';
@@ -19,7 +19,7 @@ const GB = 1024 ** 3;
 const BYTES_PER_POS = 800;
 
 interface Counts {
-  /** games that already have a review (current or outdated) */
+  /** games that already have an up-to-date review (an outdated one is run again, like the runner does) */
   already: number;
   /** positions to analyse with and without re-running the reviewed ones */
   posTodo: number;
@@ -31,6 +31,7 @@ interface Counts {
 
 /** Counts from the slim facts rows (reviewed flag and move count), so a 50k selection never loads a game. */
 async function countsFor(ids: string[]): Promise<Counts> {
+  const upToDate = await upToDateIds(ids);
   let already = 0;
   let posTodo = 0;
   let posAll = 0;
@@ -39,7 +40,7 @@ async function countsFor(ids: string[]): Promise<Counts> {
       if (!f) continue;
       const n = (f.plies ?? 40) + 1;
       posAll += n;
-      if (f.reviewed) already++;
+      if (upToDate.has(f.id)) already++;
       else posTodo += n;
     }
   }
@@ -217,7 +218,7 @@ export default function BulkReviewDialog({ ids, onClose, onQueued }: Props) {
           {!counts ? (
             'Counting…'
           ) : todoCount === 0 ? (
-            'Every one of these games already has a review.'
+            'Every one of these games already has an up-to-date review.'
           ) : (
             <>
               {todoCount.toLocaleString()} game{todoCount === 1 ? '' : 's'}, {positions.toLocaleString()} positions ·{' '}

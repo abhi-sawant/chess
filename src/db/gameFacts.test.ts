@@ -110,6 +110,18 @@ describe('reviewed flag on the facts', () => {
     expect(await flags()).toEqual([1, 1]);
   });
 
+  it('forgets the site sync history with the games, so the next sync fetches them again', async () => {
+    await addGames(db, [game(0)]);
+    const at = '2026-01-02T00:00:00.000Z';
+    await db.chesscomMonths.put({ id: 'me/2026/01', username: 'me', month: '2026/01', fetchedAt: at, games: 1 });
+    await db.lichessSync.put({ username: 'me', since: 1, fetchedAt: at, games: 1 });
+    await clearGames(db);
+    expect(await db.games.count()).toBe(0);
+    expect(await db.gameFacts.count()).toBe(0);
+    expect(await db.chesscomMonths.count()).toBe(0);
+    expect(await db.lichessSync.count()).toBe(0);
+  });
+
   it('stores search text and move count', async () => {
     expect(toFact(game(3))).toMatchObject({ q: "me opp3 king's pawn game", plies: 2, reviewed: 0 });
   });

@@ -5,7 +5,7 @@ import { rng32, type PuzzleMeta } from './codec';
 import { dailyPuzzle } from './daily';
 import { buildMyPuzzles, type MineCache } from './fromGames';
 import { pickPuzzle, type ChooseOpts } from './picker';
-import { findPuzzle, loadMeta, loadShard } from './source';
+import { findPuzzle, loadMeta, loadShard, savedMeta } from './source';
 import type { ReviewMethod } from '../review/types';
 import type { Puzzle } from './types';
 
@@ -27,10 +27,22 @@ async function meta(): Promise<PuzzleMeta> {
   return m;
 }
 
+/** The next puzzle; when a shard can't be downloaded, one from the shards already on this device. */
+async function pick(opts: PickRequest): Promise<Puzzle | undefined> {
+  const m = await meta();
+  try {
+    return await pickPuzzle(m, loadShard, { ...opts, rand });
+  } catch (err) {
+    const p = await pickPuzzle(await savedMeta(m), loadShard, { ...opts, rand });
+    if (!p) throw err;
+    return p;
+  }
+}
+
 async function run(r: PuzzleCall): Promise<Puzzle | Puzzle[] | undefined> {
   switch (r.op) {
     case 'pick':
-      return pickPuzzle(await meta(), loadShard, { ...r.opts, rand });
+      return pick(r.opts);
     case 'daily':
       return dailyPuzzle(await meta(), loadShard, r.day);
     case 'find':

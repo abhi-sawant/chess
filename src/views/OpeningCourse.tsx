@@ -25,6 +25,7 @@ import {
 import { familyOf } from '../openings/detectOpening';
 import PitfallsPanel, { PitfallNote } from '../openings/PitfallsPanel';
 import { coursePitfalls, pitfallsAt, pitfallUcis, playedPitfall, sharesAt, type Pitfall } from '../openings/pitfalls';
+import { drillId } from '../openings/drill';
 import Practice from '../openings/Practice';
 import { drillHref, lineHref, useCourses } from '../openings/useCourses';
 import { usePuzzleMeta } from '../puzzles/ui/hooks';
@@ -92,11 +93,18 @@ function PracticeLine({ course, moves }: { course: CourseInfo; moves: string }) 
   const book = bookOf(course);
   const [line] = useState(() => bookLine(book, moves));
   const name = namedAt(book, line)?.name ?? course.family;
+  // a line practised before opens on the side it was practised from (null: never practised)
+  const card = useLiveQuery(
+    async () => (await db.openingDrills.get(drillId(course.slug, line))) ?? null,
+    [course.slug, line],
+  );
+  if (card === undefined) return null;
   return (
     <Practice
       course={course}
       sans={line}
       name={name}
+      startSide={card?.side ?? course.side}
       onExit={() => void navigate(lineHref(course, { sans: line }), { replace: true })}
     />
   );

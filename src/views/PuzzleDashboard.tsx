@@ -271,7 +271,7 @@ export function PuzzleHistory() {
             className="max-sm:p-4"
             actions={
               <Button asChild>
-                <Link to="/puzzles">Solve a puzzle</Link>
+                <Link to="/puzzles/train">Solve a puzzle</Link>
               </Button>
             }
           />

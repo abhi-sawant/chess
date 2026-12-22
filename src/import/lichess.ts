@@ -91,7 +91,10 @@ async function open(url: string, o: StreamOpts): Promise<Response> {
     }
     if (res.ok) return res;
     if (res.status === 401)
-      throw new LichessError('Lichess rejected the API token. Check it in Settings, or create a new one.', 'auth');
+      throw new LichessError(
+        'Lichess rejected the API token. Check it on the Import page, or create a new one.',
+        'auth',
+      );
     // With a valid token a 404 means the account doesn't exist (or is closed).
     if (res.status === 404)
       throw new LichessError('No Lichess player with that username, or the account is closed.', 'not-found');

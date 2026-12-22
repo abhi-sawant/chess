@@ -7,15 +7,22 @@ import { Card } from '@/components/ui/card';
 import Icon from '../../ui/Icon';
 
 export function NotInstalled() {
+  const offline = !navigator.onLine;
   return (
     <Card className="px-4 py-14 text-center">
       <Tile size="lg" className="mx-auto mb-2.5">
         <Icon name="database" />
       </Tile>
-      <h2 className="text-lg">Puzzle database not installed</h2>
+      <h2 className="text-lg">{offline ? 'You are offline' : 'Puzzle database not installed'}</h2>
       <p className="mx-auto max-w-130 text-sm text-muted-foreground">
-        The puzzles come from the open lichess puzzle database (about 5.6 million puzzles). Build it once with{' '}
-        <code>npm run puzzles</code> and reload this page. Puzzles from your own reviewed games work without it.
+        {offline ? (
+          'No puzzles are saved on this device yet. Connect to the internet and reload this page. Puzzles from your own reviewed games work offline.'
+        ) : (
+          <>
+            The puzzles come from the open lichess puzzle database (about 6.2 million puzzles). Build it once with{' '}
+            <code>npm run puzzles</code> and reload this page. Puzzles from your own reviewed games work without it.
+          </>
+        )}
       </p>
       <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2.5">
         <Button asChild variant="outline">
@@ -43,7 +50,7 @@ const LINKS: [string, string][] = [
 function tabOf(pathname: string): string {
   if (LINKS.some(([to]) => to === pathname)) return pathname;
   if (pathname.startsWith('/puzzles/train/opening:')) return '/puzzles/openings';
-  if (pathname === '/puzzles/train/mix') return '/puzzles';
+  if (pathname === '/puzzles/train/mix') return '/puzzles/train';
   return pathname.startsWith('/puzzles/train/') ? '/puzzles/themes' : '';
 }
 
