@@ -15,6 +15,7 @@ import {
   nameAhead,
   namedAt,
   nodeAt,
+  openingData,
   puzzleTag,
   slugify,
   type BookNode,
@@ -22,12 +23,15 @@ import {
   type OpeningLine,
 } from '../openings/courses';
 import { familyOf } from '../openings/detectOpening';
+import PitfallsPanel, { PitfallNote } from '../openings/PitfallsPanel';
+import { coursePitfalls, pitfallsAt, pitfallUcis, playedPitfall, sharesAt, type Pitfall } from '../openings/pitfalls';
 import Practice from '../openings/Practice';
 import { drillHref, lineHref, useCourses } from '../openings/useCourses';
 import { usePuzzleMeta } from '../puzzles/ui/hooks';
-import { addMove, fromMoves, gameNodeId, type MoveTree } from '../review/tree';
+import { addLine, addMove, fromMoves, gameNodeId, type MoveTree, type TreeNode } from '../review/tree';
 import { useUiPrefs } from '../review/uiPrefs';
 import { useTreeBoard } from '../review/useTreeBoard';
+import { ClsDot } from '../review/ui/MoveCard';
 import ExplorerPanel from '../review/ui/ExplorerPanel';
 import ShortcutHelp from '../review/ui/ShortcutHelp';
 import TreeBoard, { TreeMoves } from '../review/ui/TreeBoard';
@@ -44,7 +48,8 @@ import { cn } from '@/lib/utils';
 /**
  * /openings/learn/:slug?m=<SAN moves joined by _>&ply=N — one opening family in the trainer. The book line (`m`,
  * extended along the course's main line) is loaded as the locked line of the move list; moving a piece explores a
- * variation, judged by the engine like on the analysis board. `ply` is the position it opens at.
+ * variation, judged by the engine like on the analysis board. `ply` is the position it opens at; `pit` is a common
+ * mistake made there, opened with its refutation.
  */
 export default function OpeningCourse() {
   const { slug = '' } = useParams();
@@ -75,7 +80,10 @@ export default function OpeningCourse() {
     );
   const m = params.get('m') ?? '';
   if (params.get('practice') === '1') return <PracticeLine key={`${slug}|${m}`} course={course} moves={m} />;
-  return <CourseBoard key={`${slug}|${m}`} course={course} moves={m} ply={Number(params.get('ply')) || 0} />;
+  const pit = params.get('pit') ?? '';
+  return (
+    <CourseBoard key={`${slug}|${m}|${pit}`} course={course} moves={m} ply={Number(params.get('ply')) || 0} pit={pit} />
+  );
 }
 
 /** ?practice=1: the line of `m` (extended to the end of the book) in practice mode. */
@@ -122,7 +130,7 @@ function linesInOrder(book: BookNode): { line: OpeningLine; depth: number }[] {
   return out;
 }
 
-type Tab = 'book' | 'lines' | 'traps' | 'explorer';
+type Tab = 'book' | 'lines' | 'pitfalls' | 'explorer';
 
 interface CourseState {
   tree: MoveTree;
@@ -133,7 +141,17 @@ interface CourseState {
 const ROW =
   'flex w-full cursor-pointer items-baseline gap-2 rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted';
 
-function CourseBoard({ course, moves, ply }: { course: CourseInfo; moves: string; ply: number }) {
+/** The page's first state: the line at `ply`, or on the mistake `pit` made there with its refutation added. */
+function openAt(book: BookNode, line: string[], ply: number, pit: string): CourseState {
+  const tree = courseTree(book, line);
+  const nodeId = gameNodeId(Math.min(Math.max(ply, 0), line.length));
+  const p = pit && pitfallsAt(openingData(), epdOf(tree.nodes[nodeId].fen)).find((x) => x.san === pit);
+  if (!p) return { tree, nodeId, shapes: {} };
+  const r = addLine(tree, nodeId, pitfallUcis(p));
+  return { tree: r.tree, nodeId: r.ids[0] ?? nodeId, shapes: {} };
+}
+
+function CourseBoard({ course, moves, ply, pit }: { course: CourseInfo; moves: string; ply: number; pit: string }) {
   const navigate = useNavigate();
   const [prefs] = useState(loadPrefs);
   const [ui, setUi] = useUiPrefs();
@@ -142,15 +160,11 @@ function CourseBoard({ course, moves, ply }: { course: CourseInfo; moves: string
   const positions = useMemo(() => bookPositions(book), [book]);
   const ordered = useMemo(() => linesInOrder(book), [book]);
   const [line] = useState(() => bookLine(book, moves));
-  const [state, setState] = useState<CourseState>(() => ({
-    tree: courseTree(book, line),
-    nodeId: gameNodeId(Math.min(Math.max(ply, 0), line.length)),
-    shapes: {},
-  }));
+  const [state, setState] = useState<CourseState>(() => openAt(book, line, ply, pit));
   const { tree, nodeId, shapes } = state;
   const node = tree.nodes[nodeId];
   const [orientation, setOrientation] = useState<'white' | 'black'>(course.side);
-  const [tab, setTab] = useState<Tab>('book');
+  const [tab, setTab] = useState<Tab>(pit ? 'pitfalls' : 'book');
   const [filter, setFilter] = useState('');
 
   const select = useCallback((id: string) => setState((s) => (s.tree.nodes[id] ? { ...s, nodeId: id } : s)), []);
@@ -163,6 +177,29 @@ function CourseBoard({ course, moves, ply }: { course: CourseInfo; moves: string
 
   const b = useTreeBoard({ tree, nodeId, select, onMove: onBoardMove, onFlip: flip, prefs, ui });
   const sans = useMemo(() => b.path.slice(1).map((id) => tree.nodes[id].san), [b.path, tree]);
+
+  // ----- common mistakes: of the opening, at this position, and the moves of the line that lead to one
+  const data = openingData();
+  const pitfalls = useMemo(() => coursePitfalls(data, positions, course.root.length), [data, positions, course]);
+  const pitsHere = useMemo(() => pitfallsAt(data, epdOf(node.fen)), [data, node.fen]);
+  /** the mistake just played, kept while its refutation is stepped through */
+  const made = useMemo(() => {
+    const r = playedPitfall(
+      data,
+      b.path.slice(0, -1).map((id) => epdOf(tree.nodes[id].fen)),
+      sans,
+    );
+    return r && { p: r.p, from: tree.nodes[b.path[r.at]] };
+  }, [data, b.path, sans, tree]);
+  const shares = useMemo(() => sharesAt(data, epdOf(node.fen)), [data, node.fen]);
+  const marks = useMemo(() => {
+    const out = new Map<string, string>();
+    for (const n of Object.values(tree.nodes)) {
+      const share = pitfallsAt(data, epdOf(n.fen)).reduce((s, p) => s + p.share, 0);
+      if (share) out.set(n.id, `${share}% of club players go wrong on the next move`);
+    }
+    return out;
+  }, [data, tree]);
 
   // ----- where the position stands in the book (by position, so another move order still finds it)
   const bookPath = positions.get(epdOf(node.fen));
@@ -221,9 +258,38 @@ function CourseBoard({ course, moves, ply }: { course: CourseInfo; moves: string
   const tabs: { k: Tab; label: string }[] = [
     { k: 'book', label: 'Book' },
     { k: 'lines', label: 'Variations' },
-    ...(course.traps.length ? [{ k: 'traps' as const, label: 'Traps' }] : []),
+    ...(course.traps.length || pitfalls.length || pitsHere.length
+      ? [{ k: 'pitfalls' as const, label: 'Pitfalls' }]
+      : []),
     { k: 'explorer', label: 'Explorer' },
   ];
+
+  const note = (p: Pitfall, from: TreeNode) => (
+    <PitfallNote
+      key={`${from.id}${p.san}`}
+      p={p}
+      fen={from.fen}
+      ply={from.ply}
+      orientation={orientation}
+      onPlay={(ucis, i) =>
+        setState((s) => {
+          const r = addLine(s.tree, from.id, ucis);
+          return { ...s, tree: r.tree, nodeId: r.ids[i] ?? s.nodeId };
+        })
+      }
+    />
+  );
+  const hereNotes = (made || pitsHere.length > 0) && (
+    <div className="grid gap-1.5">
+      {made && note(made.p, made.from)}
+      {pitsHere.length > 0 && (
+        <>
+          {made && <h2 className="px-2 pt-1 text-xs font-semibold text-muted-foreground">On the next move</h2>}
+          {pitsHere.map((p) => note(p, node))}
+        </>
+      )}
+    </div>
+  );
 
   return (
     <>
@@ -322,7 +388,7 @@ function CourseBoard({ course, moves, ply }: { course: CourseInfo; moves: string
               )}
             </div>
           )}
-          <TreeMoves<CourseState> b={b} ui={ui} orientation={orientation} update={setState} />
+          <TreeMoves<CourseState> b={b} ui={ui} orientation={orientation} update={setState} marks={marks} />
           <Tabs
             value={tab}
             onValueChange={(v) => setTab(v as Tab)}
@@ -341,6 +407,17 @@ function CourseBoard({ course, moves, ply }: { course: CourseInfo; moves: string
               ))}
             </TabsList>
             <TabsContent value="book" className="mt-2 h-56 flex-none overflow-y-auto">
+              {pitsHere.length > 0 && (
+                <button className={cn(ROW, 'text-warn')} onClick={() => setTab('pitfalls')}>
+                  <span className="self-center">
+                    <Icon name="warn" size="sm" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    Common {pitsHere.length === 1 ? 'mistake' : 'mistakes'} here:{' '}
+                    {pitsHere.map((p) => `${formatSans([p.san], node.ply)} (${p.share}%)`).join(', ')}
+                  </span>
+                </button>
+              )}
               {!here ? (
                 <p className="px-2 py-3 text-sm text-muted-foreground">No book moves: this position is out of book.</p>
               ) : here.children.length === 0 ? (
@@ -352,6 +429,7 @@ function CourseBoard({ course, moves, ply }: { course: CourseInfo; moves: string
                 <ul>
                   {here.children.map((c) => {
                     const ahead = nameAhead(c);
+                    const wrong = pitsHere.find((p) => p.san === c.san);
                     const next = node.children[0] && tree.nodes[node.children[0]].uci === c.uci;
                     return (
                       <li key={c.uci}>
@@ -365,7 +443,9 @@ function CourseBoard({ course, moves, ply }: { course: CourseInfo; moves: string
                               <Icon name="flame" size="sm" />
                             </span>
                           )}
+                          {wrong && <ClsDot cls={wrong.cls} small />}
                           <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                            {shares.has(c.san) && `${shares.get(c.san)}% · `}
                             {c.size} {c.size === 1 ? 'line' : 'lines'}
                           </span>
                         </button>
@@ -401,25 +481,8 @@ function CourseBoard({ course, moves, ply }: { course: CourseInfo; moves: string
                   ))}
               </ul>
             </TabsContent>
-            <TabsContent value="traps" className="mt-2 h-56 flex-none overflow-y-auto">
-              <p className="px-2 pb-1 text-xs text-muted-foreground">
-                Named traps: lines where a natural-looking move loses. Step through them to see the punishment.
-              </p>
-              <ul>
-                {course.traps.map((l) => (
-                  <li key={l.name + l.sans.join()}>
-                    <Link to={lineHref(course, l)} className={cn(ROW, 'no-underline')}>
-                      <span className="text-warn">
-                        <Icon name="flame" size="sm" />
-                      </span>
-                      <span className="min-w-0 flex-1 truncate">{l.variation}</span>
-                      <span className="shrink-0 text-xs text-muted-foreground">
-                        {Math.ceil(l.sans.length / 2)} moves
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
+            <TabsContent value="pitfalls" className="mt-2 h-56 flex-none overflow-y-auto">
+              <PitfallsPanel course={course} pitfalls={pitfalls} here={hereNotes} />
             </TabsContent>
             <TabsContent value="explorer" className="mt-2 h-56 flex-none overflow-y-auto">
               <ExplorerPanel

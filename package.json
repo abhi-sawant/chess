@@ -13,6 +13,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "openings": "tsx scripts/build-openings.ts",
+    "opening-data": "tsx scripts/build-opening-data.ts",
     "puzzles": "tsx scripts/build-puzzles.ts",
     "icons": "pwa-assets-generator",
     "lint": "eslint . --max-warnings 0",

@@ -9,6 +9,7 @@ import { GLYPH } from '../pgnExport';
 import { gameNodeId, lineInTree, ROOT, type MoveTree, type TreeNode } from '../tree';
 import { CLS_LABEL, ERROR_CLS, type GameReview, type MoveReview } from '../types';
 import { formatScore } from '../winProbability';
+import Icon from '../../ui/Icon';
 import LineView from './LineView';
 import { ClsDot } from './MoveCard';
 
@@ -21,6 +22,8 @@ interface Props {
    * first move everywhere, and any move can be promoted or deleted.
    */
   analysis?: ReadonlyMap<string, MoveReview>;
+  /** moves that get a warning sign, by node id, with its explanation */
+  marks?: ReadonlyMap<string, string>;
   clocks: ClockData | null;
   compact: boolean;
   /** show the engine's better line under each inaccuracy, mistake, miss and blunder */
@@ -53,6 +56,7 @@ export default function MoveList({
   current,
   review,
   analysis,
+  marks,
   clocks,
   compact,
   bestLines,
@@ -117,6 +121,7 @@ export default function MoveList({
     const m = judged(n);
     const active = n.id === current;
     const glyph = m ? GLYPH[m.cls] : undefined;
+    const mark = marks?.get(n.id);
     const spent = clocks?.spent[n.ply - 1];
     return (
       <button
@@ -141,6 +146,11 @@ export default function MoveList({
           {n.san}
           {glyph ?? ''}
         </span>
+        {mark && (
+          <span role="img" aria-label={mark} title={mark} className="inline-flex shrink-0 self-center text-warn">
+            <Icon name="warn" size="sm" />
+          </span>
+        )}
         {!main && !compact && analysis && m && <span className={cn(DIM, 'ml-0.5')}>{formatScore(m.scoreAfter)}</span>}
         {main && !compact && (m || spent !== undefined) && (
           <span className={cn(DIM, 'ml-auto flex gap-2', !analysis && 'max-[420px]:hidden')}>

@@ -249,9 +249,12 @@ or among the ones you have played. Each opening opens on the board with its main
 press next (or the right arrow) to step through it, with the name of each variation shown where it starts. The board
 faces the side that chooses the opening.
 
-- **Book** lists the named moves from the position on the board and where they lead. Pick one to follow that line.
+- **Book** lists the named moves from the position on the board, how often club players choose each one and where they
+  lead. The most played move comes first. Pick one to follow that line.
 - **Variations** lists all of the opening's named lines.
-- **Traps** lists the lines named after a known trap (Noah's Ark, the Lasker Trap and others), where they exist.
+- **Pitfalls** lists the mistakes club players really make in this opening, the most played first. Pick one to see it on
+  the board with the moves that punish it. At a position where many go wrong, it also says how often, what is best and
+  how those players scored. Lines named after a known trap (Noah's Ark, the Lasker Trap and others) are listed below.
 - **Explorer** is the opening explorer of the game review.
 
 **Practice** tests you on the line you are looking at. You play your side from the first move (switch between White
@@ -259,6 +262,10 @@ and Black at the top) and the app plays the other. A move that isn't the line's 
 tries the piece to move is highlighted, and **Show move** gives the answer. When you finish, the line is scheduled for
 review: a clean run pushes the next review further out (1 day, 3 days, then longer), and a run with mistakes brings it
 back sooner. Lines due for review are listed at the top of the trainer page and counted on the opening's page.
+
+A warning sign in the move list marks a position where a mistake is common on the next move. The numbers come from
+Lichess blitz, rapid and classical games of players rated about 1200 to 1800; a move counts as a pitfall when at least
+5% of them play it and Stockfish shows it to be a mistake or a blunder.
 
 Move a piece at any point to try your own move. As on the analysis board, every move is evaluated and judged. When a
 move leaves the book, the trainer says so and offers a way back. **Tactics** opens puzzles from games in that
@@ -385,6 +392,7 @@ Requires Node.js. The puzzle build needs a Node version with built-in zstd (the 
 
 ```
 npm install                        # also copies the Stockfish builds into public/engines/
+npm run opening-data               # optional: rebuild the opening pitfalls (needs a Lichess API token; hours)
 npm run puzzles                    # optional: downloads ~280 MB (cached in .cache/), writes public/puzzles/
 npm run build                      # type-check and build -> dist/
 npm run preview                    # optional: serve dist/ locally with the right headers to check it
@@ -463,6 +471,7 @@ The puzzle shards are not deployed by the workflow. Build them once with `npm ru
 - **Openings** come from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0).
 - **Board pieces** are the [Fresca set](https://github.com/lichess-org/lila/tree/master/public/piece/fresca) by
   sadsnake1, unmodified, under CC BY-NC-SA 4.0: non-commercial use only. Keep `public/pieces/fresca/LICENSE.txt`.
+- **Common opening mistakes and move popularity** come from the lichess.org opening explorer, judged with Stockfish.
 - **Puzzles** come from the [lichess.org open puzzle database](https://database.lichess.org/#puzzles) (CC0).
 - **Opening explorer and tablebase** are provided by lichess.org (opt-in).
 - **Font**: Onest, self-hosted via `@fontsource-variable/onest`.

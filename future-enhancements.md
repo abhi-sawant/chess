@@ -6,23 +6,12 @@ when it ships.
 ## Opening trainer
 
 The first version (browse every opening family, step through its named lines, explore variations judged by the
-engine, named traps, links to the opening's puzzles, practice of a line with spaced repetition) is built from the CC0
-`lichess-org/chess-openings` lines only. Set aside:
+engine, named traps, links to the opening's puzzles, practice of a line with spaced repetition) was built from the CC0
+`lichess-org/chess-openings` lines; common mistakes and move popularity came later (`npm run opening-data`). Set aside:
 
-- **Common mistakes and pitfalls per position.** No ready dataset exists. Plan: a one-time build script
-  (`npm run opening-data`, cached in `.cache/`, output committed so the app stays offline) that asks the lichess
-  opening explorer (CC0 game data) how often each move is played at club level (about 1200–1800) and by masters,
-  evaluates the popular moves with Stockfish in Node, and keeps the moves played often (at least 5% and N games) that
-  the `lichess` review method judges an inaccuracy, mistake or blunder, with the refutation line and how players
-  scored after it. A popular blunder with a big refutation is labelled a **Trap**. UI: a Pitfalls panel ("22% of club
-  players play 5…Nf6? here, which loses to 6.Bxf7+"), markers in the move list, one click to load the refutation as a
-  variation, for both sides.
-  - Needs a Lichess personal API token (no scopes; the explorer only requires being signed in), read from an
-    environment variable by the script, never committed.
-- **Order variations by popularity.** The same script would rank each position's book continuations by how often they
-  are played, so the main line comes first (the first version uses a heuristic).
-- **Longer lines.** The dataset's lines are short (median 9 plies). Extend each line with the masters' most played
-  moves up to about ply 20–24, or until the games run out.
+- **Longer lines.** The dataset's lines are short (median 9 plies). Extend each line with the most played
+  moves up to about ply 20–24, or until the games run out. Masters games would suit this best, but check the terms for
+  reusing the explorer's masters data first.
 - **Practice all lines of an opening.** Practice drills one line. A mode where the app picks its replies among all the
   book moves (and the user may answer with any book move) would cover a whole repertoire in one run.
 - **Personal tie-ins.** "Where you left book" in your own games of that opening, and your reviewed opening mistakes for

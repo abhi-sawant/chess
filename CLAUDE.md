@@ -43,6 +43,8 @@ npm test                 # vitest run; includes a full import of games-data.json
 npx vitest run src/review/review.test.ts          # one file
 npx vitest run -t "winPct"                         # tests matching a name
 npm run openings         # regenerate src/openings/openings.json and lines.json from lichess-org/chess-openings (network)
+npm run opening-data     # rebuild src/openings/opening-data.json: move popularity + common mistakes (network, Lichess token, hours; resumable)
+npm run opening-data -- --only italian-game   # just some openings (trial; overwrites the file with those only)
 npm run engines          # re-copy node_modules/stockfish/bin -> public/engines (runs before dev/build too)
 npm run puzzles          # download the lichess puzzle DB (~280 MB, cached in .cache/) -> public/puzzles shards (network)
 npm run puzzles -- --limit 50000   # quick partial build for development
@@ -318,13 +320,13 @@ Every opening family, not only the user's, from `src/openings/lines.json`: all n
 lichess-org/chess-openings dataset as `[eco, name, SAN moves]`, written by `npm run openings` next to `openings.json` and
 loaded as a separate chunk (`loadCourses`, `openings/useCourses.ts`). `openings/courses.ts` is pure and tested: courses
 per family (`courseFamily` joins the dataset's "X, with Y" families to X, so a game's `familyOf` finds its course),
-`sideOf` (the side that chooses it, from the name first), `buildBook` (the lines as a move tree, children ordered by how
-many named lines follow them, replayed per course on open, never all at once), `mainLine` (a prefix then the first child
+`sideOf` (the side that chooses it, from the name first), `buildBook` (the lines as a move tree, children ordered by
+popularity among club players, a common mistake last, then by how many named lines follow them, replayed per course on open, never all at once), `mainLine` (a prefix then the first child
 everywhere), `bookPositions` (by EPD, so a transposition still finds the book). The course page loads `?m=` (SAN joined
 by `_`) extended along the main line as locked `game` nodes, with a line's name as the node's comment where it starts, and
 opens at `?ply=`. Moving a piece adds a variation, judged by the engine. The panel tabs are Book (continuations here,
-picking one not in the tree navigates to that line), Variations, Traps (lines named "Trap"/"Mate"/"Shilling") and
-Explorer. **Tactics** links to `/puzzles/train/opening:<puzzleTag>` when the puzzle meta has that family. Studying stores
+picking one not in the tree navigates to that line), Variations, Pitfalls (below, plus the lines named
+"Trap"/"Mate"/"Shilling") and Explorer. **Tactics** links to `/puzzles/train/opening:<puzzleTag>` when the puzzle meta has that family. Studying stores
 nothing; practice does.
 - **Practice** (`?practice=1`, `openings/Practice.tsx` + pure `openings/drill.ts`): the user plays one side of the line
   (`m` extended to the end of the book) from the start, the app replies after `REPLY_MS`; a wrong move is flashed and
@@ -333,7 +335,15 @@ nothing; practice does.
   `schedule`s it, a light SM-2 card (`OpeningDrill` in table `openingDrills`, schema v16, id `drillId` = `slug|sans`),
   synced (kind `openingDrill`, newest `updatedAt` wins) and backed up. Due lines are listed on the trainer page and as a
   count on the course header (`drillHref` opens one in practice).
-- Common mistakes, popularity order and longer lines are in `future-enhancements.md`.
+- **Pitfalls and popularity**: `openings/opening-data.json` (generated and committed, loaded with the lines by
+  `loadCourses`, read through `openingData()`), by EPD: the share of each book move and the popular mistakes. The rules
+  are in `openings/pitfalls.ts` (pure, tested), shared with `scripts/build-opening-data.ts`: a move with at least 5% and
+  100 of the 1200-1800 games at the position that `lichessJudgement` calls a mistake or a blunder at 2M nodes. The
+  script reads the token from `LICHESS_TOKEN` or `.cache/lichess-token.txt` (never commit or print it), asks the
+  explorer one position at a time and caches everything in `.cache/opening-data/`, so it resumes. No masters data: its
+  reuse terms are unclear. UI: `openings/PitfallsPanel.tsx`; `?pit=<SAN>` opens the mistake with its refutation;
+  `MoveList` `marks` draws the warning signs. Practice never shows them.
+- Longer lines, practising all lines and personal tie-ins are in `future-enhancements.md`.
 
 **Shared tree board: `review/useTreeBoard.ts` + `review/ui/TreeBoard.tsx`.** The analysis board and the opening trainer
 share one hook (position evals, judged moves, live engine, arrows, autoplay, move sounds, keyboard) and its components

@@ -107,12 +107,14 @@ export function TreeMoves<S extends TreeAt>({
   ui,
   orientation,
   update,
+  marks,
 }: {
   b: TreeBoardState;
   ui: UiPrefs;
   orientation: 'white' | 'black';
   /** change the page's tree state */
   update: (fn: (s: S) => S) => void;
+  marks?: ReadonlyMap<string, string>;
 }) {
   return (
     <MoveList
@@ -120,6 +122,7 @@ export function TreeMoves<S extends TreeAt>({
       current={b.node.id}
       review={null}
       analysis={b.moves}
+      marks={marks}
       clocks={null}
       compact={ui.compactMoves}
       bestLines

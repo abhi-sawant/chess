@@ -1,10 +1,12 @@
 import { Chess } from 'chess.js';
 import { familyOf } from './detectOpening';
+import { sharesAt, type OpeningData } from './pitfalls';
 
 /**
  * The opening trainer's courses: one per opening family, built from every named line of the CC0 lichess-org
  * chess-openings dataset (`lines.json`, written by `npm run openings`). A course's lines form a move tree (`BookNode`);
- * its main line follows, at each position, the move with the most named lines behind it.
+ * its main line follows, at each position, the move club players choose most (`opening-data.json`, `npm run
+ * opening-data`), or the one with the most named lines behind it where there are too few games.
  */
 
 export type LineRow = [eco: string, name: string, sans: string];
@@ -122,14 +124,24 @@ export function sideOf(family: string, root: readonly string[]): 'white' | 'blac
 
 let loaded: Promise<CourseInfo[]> | undefined;
 
-/** All courses; the line data is a separate chunk, loaded on first use. */
+let data: OpeningData = { played: {}, pitfalls: {} };
+/** Move popularity and common mistakes; filled once `loadCourses` resolves. */
+export const openingData = () => data;
+
+/** All courses; the line and move data are separate chunks, loaded on first use. */
 export function loadCourses(): Promise<CourseInfo[]> {
-  loaded ??= import('./lines.json').then((m) => buildCourses(m.default as unknown as LineRow[]));
+  loaded ??= Promise.all([import('./lines.json'), import('./opening-data.json')]).then(([lines, moves]) => {
+    data = moves.default as unknown as OpeningData;
+    return buildCourses(lines.default as unknown as LineRow[]);
+  });
   return loaded;
 }
 
-/** A course's lines as a move tree from the starting position. Lines are replayed once here (chess.js). */
-export function buildBook(course: Pick<CourseInfo, 'lines'>): BookNode {
+/**
+ * A course's lines as a move tree from the starting position. Lines are replayed once here (chess.js). With `played`,
+ * continuations are ordered by popularity (a common mistake after the sound moves), then by named lines.
+ */
+export function buildBook(course: Pick<CourseInfo, 'lines'>, played?: OpeningData): BookNode {
   const chess = new Chess();
   const root: BookNode = { san: '', uci: '', epd: epdOf(chess.fen()), children: [], size: 0 };
   for (const line of course.lines) {
@@ -148,7 +160,14 @@ export function buildBook(course: Pick<CourseInfo, 'lines'>): BookNode {
   }
   const count = (n: BookNode): number => {
     n.size = (n.line ? 1 : 0) + n.children.reduce((s, c) => s + count(c), 0);
-    n.children.sort((a, b) => b.size - a.size);
+    const shares = played && n.children.length > 1 ? sharesAt(played, n.epd) : undefined;
+    const bad = new Set(played?.pitfalls[n.epd]?.map((r) => r[0]));
+    n.children.sort(
+      (a, b) =>
+        Number(bad.has(a.san)) - Number(bad.has(b.san)) ||
+        (shares?.get(b.san) ?? 0) - (shares?.get(a.san) ?? 0) ||
+        b.size - a.size,
+    );
     return n.size;
   };
   count(root);
@@ -160,7 +179,7 @@ const books = new WeakMap<CourseInfo, BookNode>();
 /** `buildBook`, built once per course. */
 export function bookOf(course: CourseInfo): BookNode {
   let b = books.get(course);
-  if (!b) books.set(course, (b = buildBook(course)));
+  if (!b) books.set(course, (b = buildBook(course, data)));
   return b;
 }
 
@@ -198,7 +217,7 @@ export function bookPositions(book: BookNode): Map<string, string[]> {
   return out;
 }
 
-/** `prefix`, then the move with the most named lines behind it at each position, to the end of the book. */
+/** `prefix`, then the first continuation (`buildBook`'s order) at each position, to the end of the book. */
 export function mainLine(book: BookNode, prefix: readonly string[] = []): string[] {
   const at = nodeAt(book, prefix);
   if (!at) return [...prefix];

@@ -7,6 +7,19 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
 
+The opening trainer shows the mistakes club players really make.
+
+### Added
+
+- **Pitfalls** in the opening trainer: the common mistakes of each opening, how often they are played, and the moves that
+  punish them. Pick one to see it on the board. Named traps moved to the same tab.
+- A warning sign in the move list where many players go wrong on the next move.
+- **Book** shows how often club players choose each move.
+
+### Changed
+
+- Book moves are ordered by how often they are played, so an opening's main line is now the most played one.
+
 ## 2.9.1 — 2026-12-21
 
 Explore a puzzle after you solve it.
