@@ -2,11 +2,13 @@ import Dexie from 'dexie';
 import type { PartialDate } from '../import/dates';
 import { gameLink } from '../import/gameLink';
 import { repaired } from '../import/gameTags';
+import type { PuzzleCard } from '../puzzles/types';
+import type { ReviewFact } from '../review/reviewFacts';
 import type { StoredReview } from '../review/types';
 import { foldText } from '../searchText';
 import { clockFact, type ClockFact } from './clockFacts';
 import { accountOf, endedAt, endingOf, isRated, ratingAfter } from './ratingFacts';
-import type { ChessDB, Game } from './schema';
+import type { Annotation, ChessDB, Game } from './schema';
 
 /**
  * The few fields of a game that the Dashboard, Openings and the Games list read. One small row per game in
@@ -102,11 +104,20 @@ async function writeFacts(db: ChessDB, games: Game[]) {
     games.map((g) => g.id),
   );
   await db.gameFacts.bulkPut(games.map((g) => toFact(g, have.has(g.id) ? 1 : 0)));
+  // a deleted game that is back (undo, a file, another device) is no longer kept out of the site syncs
+  await db.deletedGames.bulkDelete(games.map((g) => g.id));
+  await db.deletedGames
+    .where('link')
+    .anyOf(games.flatMap((g) => gameLink(g.url) ?? []))
+    .delete();
   // A tab still open after an update (pwa.ts) runs the older `toFact`: have `refreshFacts` write these again.
   const row = await db.settings.get('factsVersion');
   if (row?.key === 'factsVersion' && row.value > FACTS_VERSION)
     await db.settings.put({ key: 'factsVersion', value: FACTS_VERSION });
 }
+
+/** What a write to `games` touches: a transaction around one needs them all. */
+export const gameTables = (db: ChessDB) => [db.games, db.gameFacts, db.reviews, db.settings, db.deletedGames];
 
 /**
  * Every write to `games` goes through these helpers so `gameFacts` is updated in the same transaction.
@@ -115,7 +126,7 @@ async function writeFacts(db: ChessDB, games: Game[]) {
  */
 export async function addGames(db: ChessDB, input: Game[]): Promise<void> {
   const games = input.map(repaired);
-  await db.transaction('rw', db.games, db.gameFacts, db.reviews, db.settings, async () => {
+  await db.transaction('rw', gameTables(db), async () => {
     await db.games.bulkAdd(games);
     await writeFacts(db, games);
   });
@@ -123,14 +134,17 @@ export async function addGames(db: ChessDB, input: Game[]): Promise<void> {
 
 export async function putGames(db: ChessDB, input: Game[]): Promise<void> {
   const games = input.map(repaired);
-  await db.transaction('rw', db.games, db.gameFacts, db.reviews, db.settings, async () => {
+  await db.transaction('rw', gameTables(db), async () => {
     await db.games.bulkPut(games);
     await writeFacts(db, games);
   });
 }
 
+/** Also notes the games in `deletedGames`. To delete what belongs to them too, use `removeGames`. */
 export async function deleteGames(db: ChessDB, ids: string[]): Promise<void> {
-  await db.transaction('rw', db.games, db.gameFacts, async () => {
+  await db.transaction('rw', db.games, db.gameFacts, db.deletedGames, async () => {
+    const facts = await db.gameFacts.bulkGet(ids);
+    await db.deletedGames.bulkPut(facts.flatMap((f) => (f ? { id: f.id, link: f.link } : [])));
     await db.games.bulkDelete(ids);
     await db.gameFacts.bulkDelete(ids);
   });
@@ -141,12 +155,96 @@ export async function deleteGames(db: ChessDB, ids: string[]): Promise<void> {
  * to fetch them all again.
  */
 export async function clearGames(db: ChessDB): Promise<void> {
-  await db.transaction('rw', db.games, db.gameFacts, db.chesscomMonths, db.lichessSync, async () => {
+  const tables = [db.games, db.gameFacts, db.chesscomMonths, db.lichessSync, db.deletedGames];
+  await db.transaction('rw', tables, async () => {
     await db.games.clear();
     await db.gameFacts.clear();
     await db.chesscomMonths.clear();
     await db.lichessSync.clear();
+    await db.deletedGames.clear();
   });
+}
+
+/** Deleted games with all that went with them, to put them back. */
+export interface RemovedGames {
+  games: Game[];
+  reviews: StoredReview[];
+  reviewFacts: ReviewFact[];
+  annotations: Annotation[];
+  puzzleCards: PuzzleCard[];
+}
+
+/** Above this many games or reviews, what is deleted is not held in memory for an undo. */
+const UNDO_GAMES = 5000;
+const UNDO_REVIEWS = 500;
+export const canUndo = (n: { games: number; reviews: number }) => n.games <= UNDO_GAMES && n.reviews <= UNDO_REVIEWS;
+
+/** How much goes with these games. */
+export async function countRemoved(db: ChessDB, ids: string[]) {
+  const [reviews, annotations] = await Promise.all([
+    db.reviews.where('gameId').anyOf(ids).count(),
+    db.annotations.where('gameId').anyOf(ids).count(),
+  ]);
+  return { games: ids.length, reviews, annotations };
+}
+
+/** The puzzles on repeat that were made from games: their ids are `g-<game id>-<ply>` (puzzles/fromGames.ts). */
+const ownCards = (db: ChessDB) => db.puzzleCards.where('id').startsWith('g-');
+
+async function cardsOf(db: ChessDB, ids: string[]): Promise<PuzzleCard[]> {
+  const games = new Set(ids);
+  const cards = await ownCards(db).toArray();
+  return cards.filter((c) => games.has(/^g-(.+)-\d+$/.exec(c.id)?.[1] ?? ''));
+}
+
+/**
+ * Deletes games with their reviews, annotations and puzzles on repeat. The account sync deletes them on the server and the other devices,
+ * as it does with every row that is gone. Returns what `restoreGames` needs, or undefined when it is too much to hold.
+ */
+export async function removeGames(db: ChessDB, ids: string[]): Promise<RemovedGames | undefined> {
+  const tables = [db.games, db.gameFacts, db.reviews, db.reviewFacts, db.annotations, db.puzzleCards, db.deletedGames];
+  return db.transaction('rw', tables, async () => {
+    const there = <T>(rows: (T | undefined)[]) => rows.filter((r) => r !== undefined);
+    const puzzleCards = await cardsOf(db, ids);
+    const kept = canUndo(await countRemoved(db, ids)) && {
+      games: there(await db.games.bulkGet(ids)),
+      reviews: there(await db.reviews.bulkGet(ids)),
+      reviewFacts: there(await db.reviewFacts.bulkGet(ids)),
+      annotations: there(await db.annotations.bulkGet(ids)),
+      puzzleCards,
+    };
+    await deleteReviews(db, ids);
+    await db.reviewFacts.bulkDelete(ids);
+    await db.annotations.bulkDelete(ids);
+    await db.puzzleCards.bulkDelete(puzzleCards.map((c) => c.id));
+    await deleteGames(db, ids);
+    return kept || undefined;
+  });
+}
+
+/** Puts back what `removeGames` deleted. */
+export async function restoreGames(db: ChessDB, r: RemovedGames): Promise<void> {
+  await db.transaction('rw', [...gameTables(db), db.reviewFacts, db.annotations, db.puzzleCards], async () => {
+    await putGames(db, r.games);
+    await putReviews(db, r.reviews);
+    await db.reviewFacts.bulkPut(r.reviewFacts);
+    await db.annotations.bulkPut(r.annotations);
+    await db.puzzleCards.bulkPut(r.puzzleCards);
+  });
+}
+
+/** The games an import added that are still here. Not indexed: it reads every game, a page at a time. */
+export async function gamesOfImport(db: ChessDB, importId: number): Promise<string[]> {
+  const ids: string[] = [];
+  let last: string | undefined;
+  for (;;) {
+    const page = await (last === undefined ? db.games.orderBy('id') : db.games.where('id').above(last))
+      .limit(CHUNK)
+      .toArray();
+    if (!page.length) return ids;
+    for (const g of page) if (g.importId === importId) ids.push(g.id);
+    last = page[page.length - 1].id;
+  }
 }
 
 /**
@@ -192,9 +290,11 @@ export async function deleteLibrary(db: ChessDB): Promise<void> {
     db.gameFacts,
     db.chesscomMonths,
     db.lichessSync,
+    db.deletedGames,
     db.reviews,
     db.reviewFacts,
     db.annotations,
+    db.puzzleCards,
     db.imports,
     db.settings,
   ];
@@ -203,6 +303,7 @@ export async function deleteLibrary(db: ChessDB): Promise<void> {
     await db.reviews.clear();
     await db.reviewFacts.clear();
     await db.annotations.clear();
+    await ownCards(db).delete();
     await db.imports.clear();
     await db.settings.delete('bulkQueue');
   });

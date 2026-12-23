@@ -9,6 +9,9 @@ import {
   joinClocks,
   lostOnTimeBetter,
   pressureErrors,
+  quickMoves,
+  thinkPending,
+  thinkStats,
   timeSummary,
   troubleScores,
 } from './timeInsights';
@@ -76,6 +79,42 @@ describe('time insights', () => {
     const use = clockUse(cs);
     expect(use.map((u) => u.move)).toEqual([10, 20]);
     expect(use[1].me).toBe(50);
+  });
+
+  it('compares quick moves with slower ones within a time control', () => {
+    const r = (timeClass: GameFact['timeClass'], moves: number[], errs: number[]): MyReview =>
+      ({
+        game: g({}, {}, { timeClass }),
+        color: 'w',
+        me: { movesByThink: moves, errByThink: errs },
+        opp: {},
+        fact: {},
+      }) as unknown as MyReview;
+    // bullet: 20% errors, quick or not; rapid: 5%, quick or not
+    const same = Array.from({ length: 40 }, (_, i) => [
+      r('bullet', [20, 5, 0, 0], [i % 2 ? 3 : 5, 1, 0, 0]),
+      r('rapid', [5, 10, 10, 0], [i % 4 ? 0 : 1, i % 2, i % 2, 0]),
+    ]).flat();
+    const even = quickMoves(same)!;
+    // all moves together would say quick moves are worse (17% against 8%)
+    expect(thinkStats(same).map((t) => [t.label, t.moves, t.per10])).toEqual([
+      ['Under 3 s', 1000, 1.7],
+      ['3–10 s', 600, 1],
+      ['10–30 s', 400, 0.5],
+      ['30 s or more', 0, undefined],
+    ]);
+    expect(even.mixed).toBe(true);
+    expect(Math.abs(even.delta)).toBeLessThan(0.01);
+    const worse = quickMoves(
+      Array.from({ length: 40 }, (_, i) => r('rapid', [10, 10, 10, 0], [i % 2 ? 2 : 1, i % 2, 0, 0])),
+    )!;
+    expect(worse).toMatchObject({ games: 40, quick: 15, slow: 2.5, mixed: false });
+    expect(worse.z).toBeGreaterThan(5);
+    // facts of an older version are not "no reviews"; reviews without clock times never get thinking times
+    const old = (me: object) => ({ ...same[0], me }) as unknown as MyReview;
+    expect(thinkPending([...same, old({ movesLow: 0 }), old({})])).toBe(1);
+    // too few quick moves
+    expect(quickMoves([r('rapid', [10, 200, 0, 0], [5, 0, 0, 0])])).toBeUndefined();
   });
 
   it('rates errors in time trouble and finds time losses in better positions', () => {

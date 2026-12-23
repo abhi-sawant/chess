@@ -6,6 +6,8 @@ const TITLES: Record<string, string> = {
   '/openings': 'Openings',
   '/insights': 'Insights',
   '/analysis': 'Analysis board',
+  '/play': 'Play it out',
+  '/endgames': 'Endgames',
   '/openings/learn': 'Opening trainer',
   '/import': 'Import',
   '/settings': 'Settings',
@@ -17,6 +19,7 @@ const TITLES: Record<string, string> = {
   '/puzzles/streak': 'Streak',
   '/puzzles/rush': 'Rush',
   '/puzzles/daily': 'Daily puzzle',
+  '/puzzles/review': 'Puzzle review',
   '/puzzles/history': 'History',
 };
 

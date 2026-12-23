@@ -9,6 +9,7 @@ const KIND_LABEL: [SyncKind, string, string][] = [
   ['annotation', 'annotated game', 'annotated games'],
   ['puzzleAttempt', 'puzzle result', 'puzzle results'],
   ['puzzleRun', 'puzzle run', 'puzzle runs'],
+  ['puzzleCard', 'puzzle on repeat', 'puzzles on repeat'],
   ['openingDrill', 'practised opening line', 'practised opening lines'],
 ];
 

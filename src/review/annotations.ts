@@ -26,10 +26,15 @@ export function sameNotes(a: Notes, b: Notes): boolean {
   return JSON.stringify([written(a.tree), drawn(a.shapes)]) === JSON.stringify([written(b.tree), drawn(b.shapes)]);
 }
 
-/** Is there anything to save? Only a real difference from what is stored is written, so opening a game never does. */
-export function noteChange(gameId: string, saved: Notes, now: Notes, at: string): NoteChange | null {
+/**
+ * Is there anything to save? Only a real difference from what is stored is written, so opening a game never does.
+ * `fromPgn`: the game's PGN brings notes of its own, shown while there is no saved row. Removing them all then has to be
+ * saved as an empty row, or they would be back the next time.
+ */
+export function noteChange(gameId: string, saved: Notes, now: Notes, at: string, fromPgn = false): NoteChange | null {
   if (sameNotes(saved, now)) return null;
-  if (hasNotes(now)) return { type: 'put', row: { gameId, tree: now.tree, shapes: now.shapes, updatedAt: at } };
+  if (fromPgn || hasNotes(now))
+    return { type: 'put', row: { gameId, tree: now.tree, shapes: now.shapes, updatedAt: at } };
   return hasNotes(saved) ? { type: 'delete' } : null;
 }
 
@@ -50,6 +55,8 @@ export class NotesSaver {
     /** `updatedAt` of the stored row, '' without one */
     private stamp: string,
     private readonly write: (change: NoteChange) => void,
+    /** see `noteChange` */
+    private readonly fromPgn = false,
   ) {
     this.now = saved;
   }
@@ -69,7 +76,7 @@ export class NotesSaver {
     clearTimeout(this.timer);
     this.timer = undefined;
     const at = new Date().toISOString();
-    const change = noteChange(this.gameId, this.saved, this.now, at);
+    const change = noteChange(this.gameId, this.saved, this.now, at, this.fromPgn);
     if (!change) return;
     this.saved = this.now;
     this.stamp = at;

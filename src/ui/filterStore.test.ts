@@ -6,6 +6,7 @@ import {
   readStatsUrl,
   toFilters,
   writeStatsUrl,
+  previousName,
   type StatsFilterState,
 } from './filterStore';
 
@@ -43,6 +44,11 @@ describe('stats filters in the URL', () => {
     );
     expect(filterNames({ range: 'custom', from: '2026-01-05' })).toMatch(/^from .*2026/);
     expect(filterNames(NO_STATS_FILTER)).toBe('');
+  });
+
+  it('names the period before', () => {
+    expect(previousName('90', { from: '2026-01-01', to: '2026-03-31' })).toBe('the previous 3 months');
+    expect(previousName('custom', { from: '2026-01-01', to: '2026-01-10' })).toBe('the 10 days before');
   });
 
   it('counts a relative range back from today', () => {

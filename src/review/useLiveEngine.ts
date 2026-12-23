@@ -62,7 +62,7 @@ function onVisibility(fn: () => void): () => void {
   document.addEventListener('visibilitychange', fn);
   return () => document.removeEventListener('visibilitychange', fn);
 }
-const usePageVisible = () => useSyncExternalStore(onVisibility, () => document.visibilityState !== 'hidden');
+export const usePageVisible = () => useSyncExternalStore(onVisibility, () => document.visibilityState !== 'hidden');
 
 /**
  * One long-lived Stockfish worker for the review page. While `enabled`, it searches the given FEN and streams lines;

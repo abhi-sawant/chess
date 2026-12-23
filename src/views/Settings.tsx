@@ -18,10 +18,12 @@ import Icon from '../ui/Icon';
 import { count_, games_ } from '../ui/format';
 import AccountCard from '../ui/AccountCard';
 import InstallCard from '../ui/InstallCard';
+import NewGamesCard from '../ui/NewGamesCard';
 import DeleteGamesDialog from '../ui/DeleteGamesDialog';
 import RestoreDialog from '../ui/RestoreDialog';
 import UsernamesCard from '../ui/UsernamesCard';
 import { useAccount } from '../sync/account';
+import { PUZZLE_KINDS } from '../sync/choices';
 import { forgetSynced } from '../sync/engine';
 import { downloadsDone, getSyncStatus, signOut } from '../sync/scheduler';
 import { returnedToPlace } from '../ui/scrollMemory';
@@ -87,7 +89,7 @@ export default function Settings() {
       return;
     }
     const ask =
-      'Delete all games, reviews, annotations and import history from this browser? Export a backup first if you want to keep them.';
+      'Delete all games, reviews, annotations, puzzles made from your games and import history from this browser? Export a backup first if you want to keep them.';
     if (window.confirm(working() ? `${ask} The running review or import will be stopped.` : ask)) void clearAll('here');
   }
   async function clearAll(where: 'everywhere' | 'here') {
@@ -110,7 +112,7 @@ export default function Settings() {
       setMsg('Deleting…');
       await stopLibraryWork();
       // only here: without this, signing in again would take it for a delete and repeat it everywhere
-      if (where === 'here') await forgetSynced(db, ['game', 'review', 'annotation']);
+      if (where === 'here') await forgetSynced(db, ['game', 'review', 'annotation', 'puzzleCard']);
       await deleteLibrary(db);
       setMsg('All games deleted.');
     } catch (e) {
@@ -140,7 +142,7 @@ export default function Settings() {
       )
     )
       return;
-    if (!account) await forgetSynced(db, ['puzzleRun', 'puzzleAttempt', 'setting:puzzleRating']);
+    if (!account) await forgetSynced(db, PUZZLE_KINDS);
     await puzzleStore.clear();
     setMsg('Puzzle progress reset.');
   }
@@ -161,6 +163,8 @@ export default function Settings() {
       <div className="flex flex-col gap-4 min-[1181px]:grid min-[1181px]:grid-cols-2 min-[1181px]:items-start">
         <div className={COLUMN}>
           <UsernamesCard />
+
+          <NewGamesCard />
 
           <AccountCard />
 
@@ -300,9 +304,9 @@ export default function Settings() {
                 classification badges on the board
               </label>
               <p className="mt-1.5 text-sm text-muted-foreground">
-                Optional online lookups. Both are off until you turn them on and send only the board position (FEN) to
-                lichess.org, never your games or usernames. If the explorer asks for a Lichess API token, add it in the
-                Lichess sync card on the Import page.
+                Optional online lookups. Both are off until you turn them on. They send the board position (FEN) to
+                lichess.org, and the explorer also which ratings and speeds to count; never your games or usernames. If
+                the explorer asks for a Lichess API token, add it in the Lichess sync card on the Import page.
               </p>
               <label className="flex flex-nowrap items-start gap-2.5">
                 <Checkbox checked={ui.explorer} onCheckedChange={(v) => setUi({ explorer: v === true })} /> Opening

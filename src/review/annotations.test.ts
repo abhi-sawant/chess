@@ -35,6 +35,15 @@ describe('is there anything to save?', () => {
   });
 });
 
+it('a game whose PGN has notes keeps an empty row once they are all removed, so they don’t come back', () => {
+  // nothing until there is an edit
+  expect(noteChange('g', commented(), commented(), AT, true)).toBeNull();
+  expect(noteChange('g', commented(), bare(), AT, true)).toEqual({
+    type: 'put',
+    row: { gameId: 'g', ...bare(), updatedAt: AT },
+  });
+});
+
 describe('NotesSaver', () => {
   let written: NoteChange[];
   const saver = (saved: Notes, stamp = '') => new NotesSaver('g', saved, stamp, (c) => written.push(c));

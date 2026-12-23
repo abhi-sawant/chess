@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { dayLabel, isRealDate } from '../import/dates';
+import { gamesHref, statsGames } from '../gamesFilter';
+import type { GamesFilter } from '../gamesQuery';
 import type { Filters } from '../stats';
+import { periodDays } from '../stats/compare';
 import { localDay } from '../stats/dates';
 import { PLATFORM_LABEL } from './reviewQueue';
 
@@ -104,6 +107,13 @@ export function toFilters({ range, from, to, ...rest }: StatsFilterState, now = 
   return { ...rest, from: localDay(now - Number(range) * 86_400_000) };
 }
 
+/** The name of the period before the one in view (`previousPeriod`), to follow "from" or "in". */
+export function previousName(range: Range, before: { from: string; to: string }): string {
+  if (range !== 'custom') return `the previous ${RANGES.find(([r]) => r === range)![1].replace('Last ', '')}`;
+  const n = periodDays(before);
+  return n === 1 ? 'the day before' : `the ${n.toLocaleString()} days before`;
+}
+
 let carried = NO_STATS_FILTER;
 const subs = new Set<() => void>();
 function carry(next: StatsFilterState) {
@@ -140,6 +150,12 @@ export function useStatsFilters() {
       setParams((p) => writeStatsUrl(p, NO_STATS_FILTER), { replace: true });
     },
   };
+}
+
+/** Links to the Games list for numbers counted over the page's filters, with what else the number was made with. */
+export function useGamesHref(): (more?: Partial<GamesFilter>) => string {
+  const { f } = useStatsFilters();
+  return (more) => gamesHref({ ...statsGames(f), ...more });
 }
 
 /** Keeps the URL and the carried filters in step; for the one component that shows the controls. */

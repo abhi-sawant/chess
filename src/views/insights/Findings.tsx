@@ -8,6 +8,7 @@ import { findings, type Finding } from '../../stats/findings';
 import type { InsightGame } from '../../stats/insights';
 import { joinReviews } from '../../stats/reviewInsights';
 import { joinClocks } from '../../stats/timeInsights';
+import { useGamesHref } from '../../ui/filterStore';
 import Icon from '../../ui/Icon';
 import { Head } from '../../ui/InsightParts';
 
@@ -31,6 +32,32 @@ const TAB_LABEL: Record<Finding['tab'], string> = {
   time: 'Clock',
 };
 
+function Action({ label, to }: { label?: string; to?: string }) {
+  if (!to) return null;
+  const className = 'text-xs whitespace-nowrap';
+  if (!to.startsWith('#'))
+    return (
+      <Link to={to} className={className}>
+        {label}
+      </Link>
+    );
+  // further down this page: a router link would drop the filters from the address
+  return (
+    <a
+      href={to}
+      className={className}
+      onClick={(e) => {
+        e.preventDefault();
+        const el = document.getElementById(to.slice(1));
+        el?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        el?.focus({ preventScroll: true });
+      }}
+    >
+      {label}
+    </a>
+  );
+}
+
 /** The strongest findings over the filtered games, as sentences, at the top of the Results tab. */
 export default function Findings({ games }: { games: InsightGame[] }) {
   const facts = useReviewFacts();
@@ -39,6 +66,13 @@ export default function Findings({ games }: { games: InsightGame[] }) {
     () => findings(games, facts ? joinReviews(games, facts, method) : [], joinClocks(games)),
     [games, facts, method],
   );
+  const gamesOf = useGamesHref();
+  const actionOf = (f: Finding) =>
+    f.action
+      ? { label: f.action.label, to: 'to' in f.action ? f.action.to : gamesOf(f.action.games) }
+      : f.tab !== 'results'
+        ? { label: `See ${TAB_LABEL[f.tab]}`, to: TAB_LINK[f.tab] }
+        : undefined;
   if (!list.length) return null;
   return (
     <Card>
@@ -56,12 +90,7 @@ export default function Findings({ games }: { games: InsightGame[] }) {
               <Icon name={TONE[f.tone].icon} className="size-4" />
             </span>
             <span className="min-w-0 flex-1 text-sm leading-6">
-              {f.text}{' '}
-              {f.tab !== 'results' && (
-                <Link to={TAB_LINK[f.tab]} className="text-xs whitespace-nowrap">
-                  See {TAB_LABEL[f.tab]}
-                </Link>
-              )}
+              {f.text} <Action {...actionOf(f)} />
             </span>
           </li>
         ))}

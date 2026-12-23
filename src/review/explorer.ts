@@ -1,5 +1,6 @@
 import Dexie from 'dexie';
 import { db, type Game } from '../db/schema';
+import type { ExplorerGroup } from './explorerGroups';
 
 export interface ExplorerMove {
   uci: string;
@@ -54,18 +55,19 @@ async function getJson<T>(url: string, token: string | undefined, signal?: Abort
   return p;
 }
 
-/** Only the position (FEN) is sent. */
+/** The position (FEN) is sent, and for the Lichess games which ratings and speeds to count (`group`). */
 export function fetchLichessExplorer(
   source: 'masters' | 'lichess',
   fen: string,
+  group: ExplorerGroup,
   token?: string,
   signal?: AbortSignal,
 ): Promise<ExplorerResult> {
   const q = new URLSearchParams({ fen, moves: '12', topGames: '0', recentGames: '0' });
   if (source === 'lichess') {
     q.set('variant', 'standard');
-    q.set('speeds', 'blitz,rapid,classical');
-    q.set('ratings', '1600,1800,2000,2200,2500');
+    q.set('speeds', group.speeds);
+    q.set('ratings', group.ratings);
   }
   return getJson<ExplorerResult>(`https://explorer.lichess.ovh/${source}?${q}`, token, signal);
 }

@@ -1,17 +1,22 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { PuzzleCard } from '../puzzles/types';
 import type { StoredReview } from '../review/types';
 import {
   addGames,
+  canUndo,
   clearGames,
   clearReviews,
   deleteGames,
   deleteLibrary,
   deleteReviews,
   ensureFacts,
+  gamesOfImport,
   putGames,
   putReviews,
   refreshFacts,
+  removeGames,
+  restoreGames,
   toFact,
 } from './gameFacts';
 import { db, type Game } from './schema';
@@ -130,11 +135,35 @@ describe('reviewed flag on the facts', () => {
     await db.annotations.put({ gameId: 'g0', tree: {} as never, shapes: {}, updatedAt: 'x' });
     await db.settings.put({ key: 'bulkQueue', value: { ids: ['g0'], engine: 'lite', depth: 16, savedAt: 'x' } });
     await db.settings.put({ key: 'usernames', value: [{ platform: 'lichess', name: 'me' }] });
+    await db.puzzleCards.bulkPut([{ id: 'g-g0-12' }, { id: 'abc' }] as PuzzleCard[]);
     await deleteLibrary(db);
+    expect(await db.puzzleCards.toCollection().primaryKeys()).toEqual(['abc']);
+    await db.puzzleCards.clear();
     const left = [db.games, db.gameFacts, db.reviews, db.reviewFacts, db.annotations, db.imports];
     expect(await Promise.all(left.map((t) => t.count()))).toEqual([0, 0, 0, 0, 0, 0]);
     expect(await db.settings.get('bulkQueue')).toBeUndefined();
     expect(await db.settings.get('usernames')).toBeDefined();
+  });
+
+  it('deletes games with all that belongs to them, and puts them back', async () => {
+    await addGames(db, [game(0, { importId: 7 }), game(1, { importId: 7 }), game(2)]);
+    await putReviews(db, [review('g0'), review('g2')]);
+    await db.annotations.put({ gameId: 'g1', tree: {} as never, shapes: {}, updatedAt: 'x' });
+    await db.puzzleCards.bulkPut([{ id: 'g-g1-12' }, { id: 'g-g2-12' }, { id: 'abc' }] as PuzzleCard[]);
+    const tables = [db.games, db.gameFacts, db.reviews, db.annotations, db.puzzleCards];
+    const all = () => Promise.all(tables.map((t) => t.toArray()));
+    const before = await all();
+    const ids = await gamesOfImport(db, 7);
+    expect(ids).toEqual(['g0', 'g1']);
+    const removed = await removeGames(db, ids);
+    expect(await Promise.all(tables.map((t) => t.count()))).toEqual([1, 1, 1, 0, 2]);
+    expect(await db.deletedGames.count()).toBe(2);
+    await restoreGames(db, removed!);
+    expect(await all()).toEqual(before);
+    expect(await db.deletedGames.count()).toBe(0);
+    expect(canUndo({ games: 6000, reviews: 0 })).toBe(false);
+    await db.annotations.clear();
+    await db.reviews.clear();
   });
 
   it('stores search text and move count', async () => {

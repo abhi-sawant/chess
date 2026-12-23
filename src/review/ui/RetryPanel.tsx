@@ -1,5 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import type { ReactNode } from 'react';
 import Icon from '../../ui/Icon';
 import { retryTally, type RetryResult } from '../retry';
 import type { MoveReview } from '../types';
@@ -39,11 +40,14 @@ export function RetryDone({
   results,
   onMissed,
   onClose,
+  next,
   className,
 }: Pick<RetryState, 'list' | 'results'> & {
   /** retry the ones that were not solved alone */
   onMissed: (missed: MoveReview[]) => void;
   onClose: () => void;
+  /** the button to the next game to review, if there is one */
+  next?: ReactNode;
   className?: string;
 }) {
   const t = retryTally(list, results);
@@ -74,6 +78,7 @@ export function RetryDone({
             <Icon name="retry" /> Retry missed ones ({t.missed.length})
           </Button>
         )}
+        {next}
         <Button variant="outline" onClick={onClose}>
           Close
         </Button>

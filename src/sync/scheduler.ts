@@ -92,9 +92,10 @@ const KIND_OF: Record<string, SyncKind> = {
   settings: 'setting',
   puzzleAttempts: 'puzzleAttempt',
   puzzleRuns: 'puzzleRun',
+  puzzleCards: 'puzzleCard',
   openingDrills: 'openingDrill',
 };
-const WATCHED = /\/(games|reviews|annotations|settings|puzzleAttempts|puzzleRuns|openingDrills)\//;
+const WATCHED = /\/(games|reviews|annotations|settings|puzzleAttempts|puzzleRuns|puzzleCards|openingDrills)\//;
 
 type Timer = ReturnType<typeof setTimeout>;
 

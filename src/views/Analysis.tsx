@@ -1,39 +1,60 @@
 import { DEFAULT_POSITION } from 'chess.js';
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { loadPrefs } from '../engine/prefs';
 import { openingAt } from '../openings/detectOpening';
 import {
   addedSince,
+  analysisPgn,
   changedElsewhere,
   emptyAnalysis,
+  hasMoves,
   hasWork,
+  KEPT_KEY,
   loadAnalysis,
+  loadKept,
   loadSetup,
+  openPosition,
   saveAnalysis,
+  saveKept,
   saveSetup,
   type SavedAnalysis,
 } from '../review/analysis';
+import { linkedFen } from '../review/analysisLink';
+import { playHref, turnOf } from '../play/play';
 import { pvToSan } from '../review/lines';
+import { readPaste } from '../review/pgnImport';
 import { checkSetup, setupFromFen, setupToFen, withPieces, type Setup } from '../review/setup';
-import { addMove, ROOT } from '../review/tree';
+import { addLine, addMove, ROOT } from '../review/tree';
 import { useUiPrefs } from '../review/uiPrefs';
 import { useTreeBoard } from '../review/useTreeBoard';
 import { formatScore } from '../review/winProbability';
 import BoardEditor from '../review/ui/BoardEditor';
 import ExplorerPanel from '../review/ui/ExplorerPanel';
+import PgnPanel from '../review/ui/PgnPanel';
 import PositionPanel from '../review/ui/PositionPanel';
 import ShortMenu from '../review/ui/ShortMenu';
 import ShortcutHelp from '../review/ui/ShortcutHelp';
 import TablebasePanel from '../review/ui/TablebasePanel';
 import UndoBar from '../review/ui/UndoBar';
 import TreeBoard, { TreeEvalBar, TreeMoves } from '../review/ui/TreeBoard';
-import { TREE_BOARD_CARD, TREE_GRID, TREE_HEADER, TREE_PANEL_CARD, TREE_TITLE } from '../review/ui/treeLayout';
+import {
+  TREE_BOARD_CARD,
+  TREE_GRID,
+  TREE_HEADER,
+  TREE_HEADLINE,
+  TREE_PANEL_CARD,
+  TREE_TITLE,
+} from '../review/ui/treeLayout';
 import Icon from '../ui/Icon';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
-/** A free board: play moves for both sides, and every move is evaluated and judged like in a game review. */
+/**
+ * A free board: play moves for both sides, and every move is evaluated and judged like in a game review.
+ * `?fen=` (`review/analysisLink.ts`) opens a position, seen from `side`, with the moves of `line`; what was on the board is kept aside.
+ */
 export default function Analysis() {
   const [prefs] = useState(loadPrefs);
   const [ui, setUi] = useUiPrefs();
@@ -85,7 +106,7 @@ export default function Analysis() {
   }, []);
 
   const select = useCallback((id: string) => setState((s) => (s.tree.nodes[id] ? { ...s, nodeId: id } : s)), []);
-  const [explorer, setExplorer] = useState(false);
+  const [tab, setTab] = useState<'explorer' | 'pgn' | ''>('');
   const flip = () => setOrientation((o) => (o === 'white' ? 'black' : 'white'));
 
   const onBoardMove = (uci: string) =>
@@ -110,6 +131,72 @@ export default function Analysis() {
     onlyFlip: !!setup,
   });
   const { path, liveTop, stored, score } = b;
+
+  // ----- a position from another page
+  const [params, setParams] = useSearchParams();
+  const link = params.get('fen');
+  const [linkError, setLinkError] = useState('');
+  /** the analyses links replaced, newest first: still there after the Undo has gone */
+  const [kept, setKept] = useState(loadKept);
+  const setAside = (list: SavedAnalysis[]) => setKept(saveKept(list));
+  useEffect(() => {
+    const other = (e: StorageEvent) => e.key === KEPT_KEY && setKept(loadKept());
+    window.addEventListener('storage', other);
+    return () => window.removeEventListener('storage', other);
+  }, []);
+  const openLink = useEffectEvent((param: string) => {
+    // once only: a reload shows what was done here since
+    setParams({}, { replace: true });
+    const s = setupFromFen(linkedFen(param));
+    const found = s && checkSetup(s);
+    if (!found?.fen) {
+      setLinkError(`This position can’t be opened. ${found?.error ?? 'The link has no valid FEN.'}`);
+      return;
+    }
+    setLinkError('');
+    b.setAutoplay(false);
+    const aside: SavedAnalysis[] = [];
+    // a position being set up is work too, once it is a possible one
+    if (checked?.fen && checked.fen !== node.fen) aside.push(emptyAnalysis(checked.fen));
+    openSetup(null);
+    setOrientation(params.get('side') === 'black' ? 'black' : 'white');
+    const next = openPosition(state, found.fen);
+    if (!next.found) {
+      keep('Position opened');
+      if (hasMoves(state)) aside.push(state);
+    }
+    if (aside.length) setAside([...aside, ...kept]);
+    // the moves played there, by a page that plays a position out
+    const line = params.get('line')?.split('_');
+    const added = line && addLine(next.state.tree, next.state.nodeId, line);
+    setState(added ? { ...next.state, tree: added.tree } : next.state);
+  });
+  useEffect(() => {
+    if (link !== null) openLink(link);
+  }, [link]);
+  const openKept = () => {
+    const [first, ...rest] = kept;
+    if (!first) return;
+    b.setAutoplay(false);
+    setUndo(null);
+    // to the end, so that pressing it again goes through all of them
+    setAside(hasMoves(state) ? [...rest, state] : rest);
+    setState(first);
+  };
+
+  const openPaste = (text: string): string => {
+    const { tree: read, shapes: drawn, tags, moves, cut } = readPaste(text);
+    b.setAutoplay(false);
+    keep('Analysis replaced');
+    setState({ tree: read, nodeId: ROOT, shapes: drawn, tags });
+    if (!moves) return 'Position opened.';
+    return [
+      `${moves} ${moves === 1 ? 'move' : 'moves'} opened.`,
+      cut && `${cut} ${cut === 1 ? 'variation ends' : 'variations end'} early, at a move that isn’t possible.`,
+    ]
+      .filter(Boolean)
+      .join(' ');
+  };
 
   const startFen = tree.nodes[ROOT].fen;
   const custom = startFen !== DEFAULT_POSITION;
@@ -141,8 +228,10 @@ export default function Analysis() {
     <>
       <div className={TREE_GRID}>
         <header className={TREE_HEADER}>
-          <ShortMenu />
-          <h1 className={TREE_TITLE}>Analysis board</h1>
+          <div className={TREE_HEADLINE}>
+            <ShortMenu />
+            <h1 className={TREE_TITLE}>Analysis board</h1>
+          </div>
           {!setup && (
             <>
               <Button
@@ -165,6 +254,14 @@ export default function Analysis() {
                 <Icon name="retry" />
                 New
               </Button>
+              {!b.ended && (
+                <Button asChild variant="outline" title="Play this position out against the engine">
+                  <Link to={playHref(node.fen, turnOf(node.fen))}>
+                    <Icon name="swords" />
+                    Play
+                  </Link>
+                </Button>
+              )}
               <Button
                 variant="outline"
                 size="icon"
@@ -215,6 +312,30 @@ export default function Analysis() {
           {b.engineError && (
             <p className="border-b border-border px-4 py-2.5 text-sm text-destructive">{b.engineError}</p>
           )}
+          {linkError && (
+            <p role="alert" className="border-b border-border px-4 py-2.5 text-sm text-destructive">
+              {linkError}
+            </p>
+          )}
+          {kept.length > 0 && !setup && (
+            <div className="flex items-center gap-2 border-b border-border px-4 py-1.5 text-sm text-muted-foreground">
+              <span className="min-w-0 flex-1">
+                {kept.length === 1 ? 'Your earlier analysis is kept.' : `${kept.length} earlier analyses are kept.`}
+              </span>
+              <Button variant="outline" size="sm" onClick={openKept}>
+                {kept.length === 1 ? 'Open it' : 'Open latest'}
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`Remove the ${kept.length === 1 ? 'earlier' : 'latest'} analysis`}
+                title={`Remove the ${kept.length === 1 ? 'earlier' : 'latest'} analysis`}
+                onClick={() => setAside(kept.slice(1))}
+              >
+                <Icon name="x" />
+              </Button>
+            </div>
+          )}
           {setup ? (
             <PositionPanel
               setup={setup}
@@ -248,7 +369,11 @@ export default function Analysis() {
             <>
               {empty ? (
                 <p className="m-auto px-6 py-10 text-center text-sm text-muted-foreground">
-                  Play a move on the board. Each move shows up here with its evaluation.
+                  Play a move on the board, or{' '}
+                  <Button variant="link" className="h-auto p-0" onClick={() => setTab('pgn')}>
+                    paste a game or position
+                  </Button>
+                  . Each move shows up here with its evaluation.
                 </p>
               ) : (
                 <TreeMoves<SavedAnalysis>
@@ -259,20 +384,31 @@ export default function Analysis() {
                   onBeforeDelete={() => keep('Moves deleted')}
                 />
               )}
-              <Tabs value={explorer ? 'explorer' : ''} className="shrink-0 gap-0 border-t border-border p-3">
+              <Tabs value={tab} className="shrink-0 gap-0 border-t border-border p-3">
                 <TabsList>
-                  {/* the only tab: a second click closes it again */}
-                  <TabsTrigger
-                    value="explorer"
-                    onClick={(e) => {
-                      setExplorer((v) => !v);
-                      // after a click the arrow keys go back to stepping through the moves
-                      if (e.detail > 0) e.currentTarget.blur();
-                    }}
-                  >
-                    Explorer
-                  </TabsTrigger>
+                  {(
+                    [
+                      ['explorer', 'Explorer'],
+                      ['pgn', 'PGN / FEN'],
+                    ] as const
+                  ).map(([k, label]) => (
+                    // a second click closes it again
+                    <TabsTrigger
+                      key={k}
+                      value={k}
+                      onClick={(e) => {
+                        setTab(tab === k ? '' : k);
+                        // after a click the arrow keys go back to stepping through the moves
+                        if (e.detail > 0) e.currentTarget.blur();
+                      }}
+                    >
+                      {label}
+                    </TabsTrigger>
+                  ))}
                 </TabsList>
+                <TabsContent value="pgn" className="mt-2 h-56 flex-none overflow-y-auto review-stacked:h-auto">
+                  <PgnPanel fen={node.fen} buildPgn={() => analysisPgn(state)} onLoad={openPaste} />
+                </TabsContent>
                 <TabsContent value="explorer" className="mt-2 h-56 flex-none overflow-y-auto">
                   <TablebasePanel
                     fen={node.fen}
@@ -302,6 +438,8 @@ export default function Analysis() {
           onUndo={() => {
             b.setAutoplay(false);
             setState(undo.before);
+            const rest = kept.filter((a) => a.tree !== undo.before.tree);
+            if (rest.length < kept.length) setAside(rest);
             // moves made since then would be lost: offer them back the same way
             setUndo(
               addedSince(undo.before, state)

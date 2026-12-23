@@ -5,7 +5,11 @@ import { NotesSaver, type NoteChange, type Notes } from './annotations';
 import { sameGame, type MoveTree } from './tree';
 
 function write(gameId: string, change: NoteChange) {
-  if (change.type === 'put') void db.annotations.put(change.row);
+  if (change.type === 'put')
+    // not for a game that was deleted meanwhile
+    void db.transaction('rw', db.games, db.annotations, async () => {
+      if (await db.games.where('id').equals(gameId).count()) await db.annotations.put(change.row);
+    });
   else void db.annotations.delete(gameId);
 }
 
@@ -33,12 +37,14 @@ function writeNow(gameId: string, change: NoteChange) {
 
 /**
  * The saved variations, comments and drawings of one game, loaded once and saved after each real edit (`NotesSaver`).
+ * `fromPgn` are the notes the game's PGN came with: they are shown while nothing is saved, and saved with the first edit.
  * Use it in a component keyed by the game. `tree` is null until they are loaded. `onReplace` runs when newer notes from
  * another device take the place of the ones shown.
  */
 export function useNotes(
   gameId: string,
   baseTree: MoveTree | null,
+  fromPgn: Notes | null,
   onReplace: (next: MoveTree, prev: MoveTree) => void,
 ) {
   const row = useLiveQuery(async () => (await db.annotations.get(gameId)) ?? null, [gameId]);
@@ -52,9 +58,15 @@ export function useNotes(
     if (!baseTree || row === undefined) return;
     const stored = row && sameGame(row.tree, baseTree) ? row : null;
     if (!saver.current) {
-      const loaded = stored ? { tree: stored.tree, shapes: stored.shapes ?? {} } : { tree: baseTree, shapes: {} };
-      saver.current = new NotesSaver(gameId, loaded, stored?.updatedAt ?? '', (c) =>
-        (closing.current ? writeNow : write)(gameId, c),
+      const loaded = stored
+        ? { tree: stored.tree, shapes: stored.shapes ?? {} }
+        : (fromPgn ?? { tree: baseTree, shapes: {} });
+      saver.current = new NotesSaver(
+        gameId,
+        loaded,
+        stored?.updatedAt ?? '',
+        (c) => (closing.current ? writeNow : write)(gameId, c),
+        !!fromPgn,
       );
       setNotes(loaded);
       return;
@@ -65,7 +77,7 @@ export function useNotes(
       setNotes(newer);
       replaced(newer.tree, shown);
     }
-  }, [gameId, baseTree, row]);
+  }, [gameId, baseTree, fromPgn, row]);
 
   useEffect(() => {
     if (!notes || !saver.current) return;

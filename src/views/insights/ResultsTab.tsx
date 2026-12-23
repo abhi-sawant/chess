@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
+import type { GamesFilter } from '../../gamesQuery';
 import { dayLabel } from '../../import/dates';
+import { change } from '../../stats/compare';
 import {
   byLength,
   byRatingGap,
@@ -11,18 +13,21 @@ import {
   opponents,
   overall,
   performanceByPool,
+  points,
   streaks,
   upsets,
   type InsightGame,
   type Upset,
 } from '../../stats/insights';
-import { useStatsFilters } from '../../ui/filterStore';
+import { previousName, useGamesHref, useStatsFilters } from '../../ui/filterStore';
 import { fmtDiff, fmtPct } from '../../ui/format';
+import { GamesLink, WdlLinks } from '../../ui/GamesLink';
 import { FewGamesNote, Head, SubHead } from '../../ui/InsightParts';
-import { Kpi, KpiGrid } from '../../ui/Kpi';
+import { Kpi, KpiChange, KpiGrid } from '../../ui/Kpi';
 import { PLATFORM_LABEL, poolLabel } from '../../ui/reviewQueue';
 import { ScoreBars, ScoreKey } from '../../ui/ScoreBars';
 import { ShowAll } from '../../ui/ShowAll';
+import type { Before } from './before';
 import Findings from './Findings';
 
 const int = (n: number) => n.toLocaleString();
@@ -70,7 +75,7 @@ function UpsetList({ items, won }: { items: Upset[]; won: boolean }) {
 }
 
 /** The Results tab: what the game facts say about your results, read against your opponents' ratings. */
-export default function ResultsTab({ games }: { games: InsightGame[] }) {
+export default function ResultsTab({ games, before }: { games: InsightGame[]; before?: Before }) {
   const s = useMemo(
     () => ({
       overall: overall(games),
@@ -89,7 +94,18 @@ export default function ResultsTab({ games }: { games: InsightGame[] }) {
   const main = s.pools.find((p) => p.games >= MIN_GAMES);
   const needsRated = s.pools.length ? `Needs ${MIN_GAMES} rated games` : 'No rated games';
   const cur = s.streaks.current;
-  const { filtered } = useStatsFilters();
+  const { filtered, state } = useStatsFilters();
+  const gamesOf = useGamesHref();
+  const scored = useMemo(() => {
+    const of = (gs: InsightGame[]) => gs.map((g) => points(g) * 100);
+    return before && change(of(games), of(before.games));
+  }, [games, before]);
+  /** a share of the games of one time control, opening them */
+  const ended = (pct: number, timeClass: InsightGame['timeClass'], more: Partial<GamesFilter>) => (
+    <GamesLink n={pct} to={gamesOf({ timeClass, ...more })}>
+      {fmtPct(pct)}
+    </GamesLink>
+  );
   return (
     <>
       <Findings games={games} />
@@ -98,7 +114,8 @@ export default function ResultsTab({ games }: { games: InsightGame[] }) {
           icon="trophy"
           label="Score"
           value={fmtPct(s.overall.score.pct)}
-          sub={`${int(s.overall.score.wins)}W · ${int(s.overall.score.draws)}D · ${int(s.overall.score.losses)}L`}
+          sub={<WdlLinks of={s.overall.score} hrefOf={(result) => gamesOf({ result })} />}
+          change={<KpiChange change={scored} from={before && previousName(state.range, before.period)} />}
         />
         <Kpi
           icon="scale"
@@ -229,12 +246,14 @@ export default function ResultsTab({ games }: { games: InsightGame[] }) {
               {s.endings.map((e) => (
                 <tr key={e.timeClass}>
                   <td className="left capitalize">{e.timeClass}</td>
-                  <td className="hide-sm">{int(e.games)}</td>
-                  <td className="hide-sm">{fmtPct(e.wonOnTime)}</td>
-                  <td>{fmtPct(e.lostOnTime)}</td>
-                  <td>{fmtPct(e.resigned)}</td>
-                  <td>{fmtPct(e.mated)}</td>
-                  <td>{fmtPct(e.draws)}</td>
+                  <td className="hide-sm">
+                    <GamesLink n={e.games} to={gamesOf({ timeClass: e.timeClass })} />
+                  </td>
+                  <td className="hide-sm">{ended(e.wonOnTime, e.timeClass, { result: 'win', ending: 'timeout' })}</td>
+                  <td>{ended(e.lostOnTime, e.timeClass, { result: 'loss', ending: 'timeout' })}</td>
+                  <td>{ended(e.resigned, e.timeClass, { result: 'loss', ending: 'resignation' })}</td>
+                  <td>{ended(e.mated, e.timeClass, { result: 'loss', ending: 'checkmate' })}</td>
+                  <td>{ended(e.draws, e.timeClass, { result: 'draw' })}</td>
                 </tr>
               ))}
             </tbody>
@@ -242,7 +261,7 @@ export default function ResultsTab({ games }: { games: InsightGame[] }) {
         </div>
       </Card>
 
-      <Card>
+      <Card id="upsets" tabIndex={-1} className="scroll-mt-16 outline-none">
         <Head title="Upsets" note="Biggest rating gaps you overcame, and the ones that went the other way" />
         <div className="grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-5 min-[1181px]:grid-cols-2">
           <div>
@@ -278,15 +297,23 @@ export default function ResultsTab({ games }: { games: InsightGame[] }) {
                 {s.opponents.slice(0, allOpponents ? undefined : OPPONENTS).map((o) => (
                   <tr key={o.key}>
                     <td className="left">
-                      <Link to={`/games?vs=${encodeURIComponent(o.label)}&site=${o.platform}`} className="link">
+                      <Link to={gamesOf({ opponent: o.label, platform: o.platform })} className="link">
                         {o.label}
                       </Link>{' '}
                       <span className="text-xs text-muted-foreground">{PLATFORM_LABEL[o.platform]}</span>
                     </td>
                     <td>{int(o.games)}</td>
-                    <td className="hide-sm">{int(o.wins)}</td>
-                    <td className="hide-sm">{int(o.draws)}</td>
-                    <td className="hide-sm">{int(o.losses)}</td>
+                    {(
+                      [
+                        ['win', o.wins],
+                        ['draw', o.draws],
+                        ['loss', o.losses],
+                      ] as const
+                    ).map(([result, n]) => (
+                      <td key={result} className="hide-sm">
+                        <GamesLink n={n} to={gamesOf({ opponent: o.label, platform: o.platform, result })} />
+                      </td>
+                    ))}
                     <td>{fmtPct(o.pct)}</td>
                     <td className="hide-sm">{dayLabel(o.last)}</td>
                   </tr>

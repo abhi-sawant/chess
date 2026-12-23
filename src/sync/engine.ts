@@ -93,7 +93,7 @@ export async function resetSyncState(db: ChessDB) {
  * Forgets what was synced for these kinds (or that one setting) only, before deleting them from this browser alone:
  * the next sync then downloads them again instead of deleting them everywhere.
  */
-export async function forgetSynced(db: ChessDB, kinds: (SyncKind | 'setting:puzzleRating')[]) {
+export async function forgetSynced(db: ChessDB, kinds: readonly (SyncKind | 'setting:puzzleRating')[]) {
   await db.transaction('rw', db.syncMeta, db.syncState, async () => {
     for (const k of kinds)
       await db.syncMeta
@@ -108,12 +108,14 @@ export async function forgetSynced(db: ChessDB, kinds: (SyncKind | 'setting:puzz
 
 /** What is stored here, by kind. `setting`: the usernames and the puzzle rating, when there are any. */
 export async function localItems(db: ChessDB): Promise<Partial<Record<SyncKind, number>>> {
-  const [game, review, annotation, puzzleRun, puzzleAttempt, openingDrill] = await Promise.all(
-    [db.games, db.reviews, db.annotations, db.puzzleRuns, db.puzzleAttempts, db.openingDrills].map((t) => t.count()),
+  const [game, review, annotation, puzzleRun, puzzleAttempt, puzzleCard, openingDrill] = await Promise.all(
+    [db.games, db.reviews, db.annotations, db.puzzleRuns, db.puzzleAttempts, db.puzzleCards, db.openingDrills].map(
+      (t) => t.count(),
+    ),
   );
   const [names, rating] = await db.settings.bulkGet(['usernames', 'puzzleRating']);
   const setting = (names?.key === 'usernames' && names.value.length ? 1 : 0) + (rating ? 1 : 0);
-  return { game, review, annotation, puzzleRun, puzzleAttempt, openingDrill, setting };
+  return { game, review, annotation, puzzleRun, puzzleAttempt, puzzleCard, openingDrill, setting };
 }
 
 const holdsItems = (kinds: Partial<Record<SyncKind, number>>) =>

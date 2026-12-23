@@ -105,25 +105,41 @@ const MAX_EASE = 2.8;
 /** the longest wait between two reviews, in days */
 const MAX_INTERVAL = 90;
 
-/**
- * The card after a run with `errors` mistakes. A run before the line is due is extra practice: it leaves the card's
- * schedule alone, unless it failed, which brings the review forward (once: a line already waiting for another try
- * isn't marked down again). A run with a mistake never lengthens the wait and ends the clean streak (`reps`).
- */
+/** What every review card has, for an opening line and for a puzzle (puzzles/cards.ts). */
+export type ReviewCard = Pick<OpeningDrill, 'reps' | 'interval' | 'ease' | 'lapses' | 'due' | 'lastAt' | 'updatedAt'>;
+
+/** The card after a run of the line with `errors` mistakes. */
 export function schedule(
   prev: OpeningDrill | undefined,
   line: Pick<OpeningDrill, 'slug' | 'name' | 'sans' | 'side'>,
   errors: number,
   now: Date,
 ): OpeningDrill {
-  const grade = gradeOf(errors, sideMoves(line.sans, line.side));
+  return {
+    ...prev,
+    id: drillId(line.slug, line.sans, line.side),
+    slug: line.slug,
+    name: line.name,
+    sans: [...line.sans],
+    side: line.side,
+    ...reviewCard(prev, gradeOf(errors, sideMoves(line.sans, line.side)), now),
+  };
+}
+
+/**
+ * The next review after one that went as `grade`. A run before the card is due is extra practice: it leaves the
+ * schedule alone, unless it failed, which brings the review forward (once: a card already waiting for another try
+ * isn't marked down again). A run with a mistake never lengthens the wait and ends the clean streak (`reps`).
+ */
+export function reviewCard(prev: ReviewCard | undefined, grade: Grade, now: Date): ReviewCard {
   const reps = prev?.reps ?? 0;
   const ease = prev?.ease ?? START_EASE;
   const interval = prev?.interval ?? 0;
   const at = now.toISOString();
+  const { lapses, due: waiting } = prev ?? { lapses: 0, due: '' };
   if (prev && !isDue(prev, now) && (grade !== 'again' || !interval))
-    return { ...prev, name: line.name, reps: errors ? 0 : reps, lastAt: at, updatedAt: at };
-  let card: Pick<OpeningDrill, 'reps' | 'interval' | 'ease' | 'lapses'>;
+    return { reps: grade === 'good' ? reps : 0, interval, ease, lapses, due: waiting, lastAt: at, updatedAt: at };
+  let card: Pick<ReviewCard, 'reps' | 'interval' | 'ease' | 'lapses'>;
   if (grade === 'good')
     card = {
       reps: reps + 1,
@@ -142,11 +158,6 @@ export function schedule(
     card = { reps: 0, interval: 0, ease: Math.max(MIN_EASE, ease - 0.2), lapses: (prev?.lapses ?? 0) + (prev ? 1 : 0) };
   const due = (card.interval ? dayStart(now, card.interval) : new Date(now.getTime() + AGAIN_MS)).toISOString();
   return {
-    id: drillId(line.slug, line.sans, line.side),
-    slug: line.slug,
-    name: line.name,
-    sans: [...line.sans],
-    side: line.side,
     ...card,
     // a failed run before the review never puts it off
     due: prev && !isDue(prev, now) && prev.due < due ? prev.due : due,
@@ -154,6 +165,17 @@ export function schedule(
     updatedAt: at,
   };
 }
+
+/** The line as if it were new, and due now. */
+export const resetDrill = (d: OpeningDrill, now: Date): OpeningDrill => ({
+  ...d,
+  reps: 0,
+  interval: 0,
+  ease: START_EASE,
+  lapses: 0,
+  due: now.toISOString(),
+  updatedAt: now.toISOString(),
+});
 
 export const isDue = (d: Pick<OpeningDrill, 'due'>, now: Date) => d.due <= now.toISOString();
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { prefChanged } from '../sync/prefEvents';
+import { RATING_CHOICES, SPEED_CHOICES, type RatingChoice, type SpeedChoice } from './explorerGroups';
 
 /** Review-page preferences (board, live engine arrows, opt-in network features). */
 export interface UiPrefs {
@@ -14,8 +15,11 @@ export interface UiPrefs {
   /** leave the evaluations and move times out of the move list */
   compactMoves: boolean;
   autoplayMs: number;
-  /** opt-in: lichess opening explorer (sends only the FEN) */
+  /** opt-in: lichess opening explorer (sends the FEN, and the rating and speed groups below) */
   explorer: boolean;
+  /** whose games of the Lichess database the explorer counts */
+  explorerRatings: RatingChoice;
+  explorerSpeeds: SpeedChoice;
   /** opt-in: lichess tablebase for ≤7 pieces (sends only the FEN) */
   tablebase: boolean;
   lichessToken: string;
@@ -31,13 +35,19 @@ export const DEFAULT_UI: UiPrefs = {
   compactMoves: false,
   autoplayMs: 1200,
   explorer: false,
+  explorerRatings: 'near',
+  explorerSpeeds: 'standard',
   tablebase: false,
   lichessToken: '',
 };
 
 export function loadUi(): UiPrefs {
   try {
-    return { ...DEFAULT_UI, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<UiPrefs>) };
+    const p = { ...DEFAULT_UI, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<UiPrefs>) };
+    // a backup of another version can bring a choice this one doesn't have
+    if (!RATING_CHOICES.includes(p.explorerRatings)) p.explorerRatings = DEFAULT_UI.explorerRatings;
+    if (!SPEED_CHOICES.includes(p.explorerSpeeds)) p.explorerSpeeds = DEFAULT_UI.explorerSpeeds;
+    return p;
   } catch {
     return { ...DEFAULT_UI };
   }

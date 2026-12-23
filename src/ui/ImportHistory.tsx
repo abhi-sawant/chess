@@ -1,8 +1,10 @@
 import { Fragment, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type ImportLog, type SkippedRow } from '../db/schema';
-import { useImport } from '../import/runner';
+import { importRunner, useImport } from '../import/runner';
+import { gamesOfImport } from '../db/gameFacts';
 import { count_ } from './format';
+import RemoveGamesDialog from './RemoveGamesDialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
 
@@ -52,8 +54,24 @@ export function LeftOut({ rows }: { rows: SkippedRow[] }) {
 export default function ImportHistory() {
   const { running } = useImport();
   const [open, setOpen] = useState<number | null>(null);
+  const [undo, setUndo] = useState<{ id: number; ids?: string[]; note?: string } | null>(null);
+  async function askUndo(h: ImportLog) {
+    const id = h.id!;
+    setUndo({ id });
+    const ids = await gamesOfImport(db, id);
+    // more games than it added: they carry the number of an import made in another browser (a restored backup)
+    const note =
+      ids.length > h.added
+        ? 'The games of this import can no longer be told apart. Select them on the Games page instead.'
+        : ids.length
+          ? undefined
+          : 'None of the games it added are here any more.';
+    // closed or asked for another one while it looked
+    setUndo((u) => (u?.id === id ? { id, ids: note ? undefined : ids, note } : u));
+  }
   const history = useLiveQuery(() => db.imports.orderBy('at').reverse().limit(10).toArray(), []);
   if (!history?.length) return null;
+  const undoing = undo?.ids && undo;
   return (
     <Card flush>
       <CardHeader>
@@ -79,8 +97,10 @@ export default function ImportHistory() {
               // the newest unfinished one can be the import that is running now
               const stopped = h.finished === false && !(running && i === 0);
               const leftOut = h.failed + (h.skipped ?? 0);
-              const more = h.rows.length > 0 || !!h.error || !!h.updated;
+              const canUndoIt = h.added > 0 && !h.undone && !(running && i === 0);
+              const more = canUndoIt || h.rows.length > 0 || !!h.error || !!h.updated;
               const shown = open === h.id;
+              const asked = undo && undo.id === h.id ? undo : undefined;
               return (
                 <Fragment key={h.id}>
                   <tr>
@@ -93,6 +113,7 @@ export default function ImportHistory() {
                     <td className="c-meta text-left" data-label="Type">
                       {KIND_LABEL[h.kind]}
                       {stopped && <span className="text-warn"> · Stopped early</span>}
+                      {h.undone && ' · Undone'}
                     </td>
                     <td className="c-stat" data-label="Added">
                       {h.added.toLocaleString()}
@@ -125,6 +146,22 @@ export default function ImportHistory() {
                             {count_(h.updated, 'game')} got clocks or ratings that were missing.
                           </p>
                         )}
+                        {canUndoIt && (
+                          <div className="mb-2 flex flex-wrap items-center gap-2.5 text-sm text-muted-foreground">
+                            <Button
+                              variant="danger"
+                              disabled={asked && !asked.ids && !asked.note}
+                              onClick={() => void askUndo(h)}
+                            >
+                              Undo this import
+                            </Button>
+                            <span role="status">
+                              {!asked
+                                ? `Deletes the ${count_(h.added, 'game')} it added.`
+                                : (asked.note ?? (asked.ids ? '' : 'Looking for its games…'))}
+                            </span>
+                          </div>
+                        )}
                         {h.rows.length > 0 && <LeftOut rows={h.rows} />}
                       </td>
                     </tr>
@@ -135,6 +172,17 @@ export default function ImportHistory() {
           </tbody>
         </table>
       </div>
+      {undoing && (
+        <RemoveGamesDialog
+          ids={undoing.ids!}
+          importId={undoing.id}
+          onClose={() => setUndo(null)}
+          onDeleted={() => {
+            // its result card would still say that the games were added
+            if (importRunner().getState().summary?.id === undoing.id) importRunner().dismiss();
+          }}
+        />
+      )}
     </Card>
   );
 }

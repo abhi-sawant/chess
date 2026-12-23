@@ -19,7 +19,7 @@ const LAST_DAY = '9999-12-31';
  * One end of the custom range. While it is typed in, a date field holds a half-written date (year 0002, or none at all):
  * that stays in the field, and only a full date, or the field as it is left, becomes the filter.
  */
-function DayInput({
+export function DayInput({
   label,
   value = '',
   onPick,

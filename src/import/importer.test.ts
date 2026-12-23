@@ -173,6 +173,17 @@ describe('a game that is already here', () => {
     expect((await db.games.toArray())[0].pgn).toContain('favourite');
   });
 
+  it('takes the PGN with comments when the stored one has none', async () => {
+    await runImport(pgn(1, '', '1. e4 {[%clk 0:09:59]} e5 2. Nf3 Nc6'), { source: 't' });
+    // without the clocks something would be lost
+    await runImport(pgn(1, '', '1. e4 {Mine} e5 2. Nf3 Nc6'), { source: 't' });
+    expect((await db.games.toArray())[0].pgn).not.toContain('Mine');
+    const noted = pgn(1, '', '1. e4 {[%clk 0:09:59] Mine} e5 2. Nf3 Nc6');
+    expect((await runImport(noted, { source: 't' })).updated).toBe(1);
+    expect((await db.games.toArray())[0].pgn).toContain('Mine');
+    expect((await runImport(noted, { source: 't' })).updated).toBeUndefined();
+  });
+
   it('keeps a PGN with variations or marked moves', async () => {
     for (const [n, moves] of ['1. e4 (1. d4 d5) e5 2. Nf3 Nc6', '1. e4 $1 e5 2. Nf3! Nc6'].entries()) {
       const noted = pgn(n, '', moves);

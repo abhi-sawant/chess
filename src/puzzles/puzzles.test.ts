@@ -32,6 +32,7 @@ import {
 import { readDays, saveDays } from './days';
 import { afterBreak, canPickStart, mergedRating, startAt, suggestedStart } from './rating';
 import { loadOpenPuzzle, saveOpenPuzzle } from './openPuzzle';
+import { askEngine, needsEngine } from './judge';
 import { fmtTime, Stopwatch } from './stopwatch';
 import { finishedState, giveUp, playMove, playReply, retry, solutionFens, startSolve } from './solve';
 import {
@@ -189,6 +190,76 @@ describe('glicko-2', () => {
   it('goes up on a solve and down on a fail', () => {
     expect(ratePuzzle(DEFAULT_GLICKO, { rating: 1500, rd: 80 }, true).rating).toBeGreaterThan(1500);
     expect(ratePuzzle(DEFAULT_GLICKO, { rating: 1500, rd: 80 }, false).rating).toBeLessThan(1500);
+  });
+});
+
+describe('one result on an unsettled rating', () => {
+  it('moves it 200 points at most, and still finds the level', () => {
+    const miss = ratePuzzle(DEFAULT_GLICKO, { rating: 900, rd: 80 }, false);
+    expect(miss.rating).toBeCloseTo(1300);
+    expect(miss.rd).toBeGreaterThan(110); // the next results go on moving it
+    expect(ratePuzzle(DEFAULT_GLICKO, { rating: 2100, rd: 80 }, true).rating).toBeCloseTo(1700);
+    // a settled rating moves by less anyway
+    const settled = { rating: 1500, rd: 60, vol: 0.09, games: 100 };
+    expect(ratePuzzle(settled, { rating: 1500, rd: 80 }, true).rating).toBeCloseTo(
+      glickoUpdate(settled, [{ rating: 1500, rd: 80, score: 1 }]).rating,
+    );
+    for (const level of [700, 2300]) {
+      const rand = rng32(7);
+      let p = DEFAULT_GLICKO;
+      let sum = 0;
+      for (let i = 0; i < 60; i++) {
+        p = ratePuzzle(p, { rating: p.rating, rd: 80 }, rand() < expectedScore(level, p.rating));
+        if (i >= 40) sum += p.rating / 20;
+      }
+      expect(Math.abs(sum - level)).toBeLessThan(100);
+    }
+  });
+});
+
+describe('own-game puzzles and good moves', () => {
+  // Black to move first; White then has the best move Qd1-d8 against other moves of the stored lines
+  const own = puzzle({
+    source: 'mine',
+    fen: '6k1/5ppp/8/8/8/8/5PPP/3Q2K1 b - - 0 1',
+    moves: ['h7h6', 'd1d8', 'g8h7', 'd8d5'],
+    judged: { win: 90, good: ['d1d7'], bad: ['d1d2'] },
+  });
+  const start = startSolve(own);
+
+  it('accepts a good move and says what was stronger', () => {
+    const { state, result } = playMove(start, 'd1d7');
+    expect(result).toBe('solved');
+    expect(state).toMatchObject({ failed: false, other: { ply: 1, uci: 'd1d7', good: true } });
+    expect(playMove(start, 'd1d8').result).toBe('correct');
+    expect(playMove(start, 'd1d2').result).toBe('wrong');
+  });
+
+  it('asks the engine only about moves the review has no line for', async () => {
+    expect(['d1d8', 'd1d7', 'd1d2', 'd1a8'].map((u) => needsEngine(start, u))).toEqual([false, false, false, false]);
+    expect(needsEngine(start, 'd1d3')).toBe(true);
+    // a puzzle from the database has one answer
+    expect(needsEngine(startSolve({ ...own, judged: undefined }), 'd1d3')).toBe(false);
+    const says = (cp: number) => askEngine(start, 'd1d3', () => Promise.resolve({ cp }));
+    const cpOf = (win: number) => Math.round(Math.log(win / (100 - win)) / 0.00368208);
+    expect(await says(cpOf(90))).toBe('best');
+    expect(await says(cpOf(86))).toBe('good');
+    expect(await says(cpOf(80))).toBe('bad');
+    expect(playMove(start, 'd1d3', 'good')).toMatchObject({ result: 'solved', state: { other: { good: true } } });
+    expect(playMove(start, 'd1d3', 'bad').result).toBe('wrong');
+  });
+
+  it('counts nothing when the engine gives no answer', async () => {
+    expect(await askEngine(start, 'd1d3', () => Promise.reject(new Error('stopped')))).toBe('unknown');
+    expect(await askEngine(start, 'd1d3', () => Promise.resolve(undefined))).toBe('unknown');
+    expect(playMove(start, 'd1d3', 'unknown')).toEqual({ state: start, result: 'unknown' });
+  });
+
+  it('remembers the first wrong move, also when the solution is shown', () => {
+    let s = retry(playMove(start, 'd1d2').state);
+    s = retry(playMove(s, 'd1d3', 'bad').state);
+    expect(s.wrong).toEqual({ ply: 1, uci: 'd1d2' });
+    expect(giveUp(s).wrong).toEqual({ ply: 1, uci: 'd1d2' });
   });
 });
 

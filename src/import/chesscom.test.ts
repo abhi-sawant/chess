@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { deleteGames } from '../db/gameFacts';
 import { db, getUsernames } from '../db/schema';
 import { archiveMonth, ChesscomError, monthClosedAt, monthsToFetch, normalizeUsername, CHESSCOM_API } from './chesscom';
 import { runChesscomSync } from './chesscomSync';
@@ -99,6 +100,28 @@ describe('runChesscomSync', () => {
     expect(r.upToDate).toBe(true);
     expect(f.calls.some((c) => c.includes('/games/2024'))).toBe(false);
     expect(await db.games.count()).toBe(3);
+  });
+
+  it('does not bring back a deleted game, unless every game is asked for again', async () => {
+    const opts = () => ({ fetch: fakeFetch(baseRoutes()).fn, sleep: noSleep });
+    await runChesscomSync('tester', opts());
+    const [a, b] = (await db.gameFacts.toArray()).filter((g) => g.playedAt.startsWith('2024-01'));
+    await deleteGames(db, [a.id, b.id]);
+    // one was stored from a file under another id: found by its link
+    await db.deletedGames.delete(a.id);
+    await db.deletedGames.put({ id: 'other', link: a.link });
+    await db.chesscomMonths.clear(); // as if the month were not over: it is fetched again
+    expect((await runChesscomSync('tester', opts())).summary?.added ?? 0).toBe(0);
+    expect(await db.games.count()).toBe(1);
+    expect((await runChesscomSync('tester', { ...opts(), full: true })).summary?.added).toBe(2);
+    expect(await db.deletedGames.get(b.id)).toBeUndefined();
+  });
+
+  it('leaves no line in the history for a sync that found nothing new', async () => {
+    await runChesscomSync('tester', { fetch: fakeFetch(baseRoutes()).fn, sleep: noSleep });
+    const again = { fetch: fakeFetch(baseRoutes()).fn, sleep: noSleep, full: true };
+    expect((await runChesscomSync('tester', again)).summary).toMatchObject({ added: 0, duplicates: 3 });
+    expect(await db.imports.count()).toBe(1);
   });
 
   it('retries a 429 and keeps what was fetched when a month fails', async () => {

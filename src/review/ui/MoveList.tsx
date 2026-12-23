@@ -23,6 +23,8 @@ interface Props {
    * first move everywhere, and any move can be promoted or deleted.
    */
   analysis?: ReadonlyMap<string, MoveReview>;
+  /** something to say right under a game move, by its ply; keep the same object between renders */
+  aside?: { ply: number; node: ReactNode };
   /** moves that get a warning sign, by node id, with its explanation */
   marks?: ReadonlyMap<string, string>;
   clocks: ClockData | null;
@@ -90,7 +92,7 @@ interface Better {
  */
 type Block = { key: string; ids: ReadonlySet<string> } & (
   | { kind: 'row'; no: number; w?: TreeNode; b?: TreeNode; more: boolean }
-  | { kind: 'note'; comment?: TreeNode; best?: Better; alts: string[] }
+  | { kind: 'note'; comment?: TreeNode; best?: Better; alts: string[]; aside?: ReactNode }
 );
 
 function MoveButton({
@@ -227,6 +229,7 @@ const BlockView = memo(function BlockView({ s, block, current }: { s: Shared; bl
   }
   return (
     <div className={cn(NOTE, 'grid gap-1.5')}>
+      {block.aside}
       {block.comment && (
         <div>
           <Comment n={block.comment} />
@@ -314,6 +317,7 @@ export default function MoveList({
   current,
   review,
   analysis,
+  aside,
   marks,
   clocks,
   compact,
@@ -396,6 +400,8 @@ export default function MoveList({
     const out: Block[] = [];
     type Row = { no: number; w?: TreeNode; b?: TreeNode };
     let row = undefined as Row | undefined;
+    const start = tree.nodes[ROOT];
+    if (start.comment) out.push({ kind: 'note', key: 'vstart', ids: new Set([ROOT]), comment: start, alts: [] });
     const flush = () => {
       if (!row) return;
       const { no, w, b } = row;
@@ -430,10 +436,11 @@ export default function MoveList({
         if (stored.whole) alts = alts.filter((a) => a !== stored.ids[0]);
         best = { ...found, ...stored, parentId };
       }
-      if (alts.length || n.comment || best) {
+      const extra = aside?.ply === n.ply ? aside.node : undefined;
+      if (alts.length || n.comment || best || extra) {
         flush();
         const ids = new Set([...subtree(tree, alts), ...(best?.whole ? best.ids : [])]);
-        out.push({ kind: 'note', key: `v${n.id}`, ids, comment: n.comment ? n : undefined, best, alts });
+        out.push({ kind: 'note', key: `v${n.id}`, ids, comment: n.comment ? n : undefined, best, alts, aside: extra });
       }
     }
     flush();
@@ -441,7 +448,7 @@ export default function MoveList({
     const after = (line.at(-1) ?? tree.nodes[ROOT]).children;
     if (after.length) out.push({ kind: 'note', key: 'vend', ids: new Set(subtree(tree, after)), alts: after });
     return out;
-  }, [tree, line, better, bestLines, hidden]);
+  }, [tree, line, better, bestLines, hidden, aside]);
 
   // the page passes new functions every time: the rows call the latest ones through this
   const latest = useRef({ onSelect, onLine, current });
@@ -471,7 +478,8 @@ export default function MoveList({
   /** what can be done with a move, in the menu and in the bar under the list */
   const actions = (id: string) => {
     const n = tree.nodes[id];
-    if (!n || id === ROOT) return [];
+    // the start position has no comment of the user's own, but a PGN can bring one
+    if (!n || (id === ROOT && !n.comment)) return [];
     const up = promoteTarget(tree, id);
     return [
       onComment && { text: n.comment ? 'Edit comment' : 'Add comment', run: () => setCommenting(id) },
@@ -492,7 +500,7 @@ export default function MoveList({
       {noted && (
         <CommentEditor
           key={noted.id}
-          label={`${moveNo(noted, true)} ${noted.san}`}
+          label={noted.id === ROOT ? 'the start position' : `${moveNo(noted, true)} ${noted.san}`}
           text={noted.comment ?? ''}
           onSave={(text) => onComment?.(noted.id, text)}
           onClose={() => setCommenting(null)}

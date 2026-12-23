@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import * as d3 from 'd3';
 import { dateTicks, monthBarTicks, monthName } from './ticks';
 import { bindTip, hideTip, showTip, useWidth } from './useWidth';
@@ -214,8 +214,11 @@ export function RatingChart({
   );
 }
 
-export function MonthChart({ data }: { data: MonthRow[] }) {
+/** Games per month. `onPick` opens a month's games: a click, a second tap once a finger has shown its numbers, or Enter. */
+export function MonthChart({ data, onPick }: { data: MonthRow[]; onPick?: (month: string) => void }) {
   const [ref, w] = useWidth<HTMLDivElement>();
+  const pick = useEffectEvent((month: string) => onPick?.(month));
+  const canPick = !!onPick;
   useEffect(() => {
     const el = ref.current;
     if (!el || !w || !data.length) return;
@@ -292,22 +295,79 @@ export function MonthChart({ data }: { data: MonthRow[] }) {
       .attr('y', m.t)
       .attr('height', h - m.t - m.b)
       .attr('fill', 'transparent');
-    return bindTip(
+    // the month a finger or the arrow keys have shown the numbers of
+    let shown = '';
+    if (canPick) {
+      bars
+        .style('cursor', (r) => (r.games ? 'pointer' : null))
+        .on('click', (ev: PointerEvent, r) => {
+          const again = shown === r.month;
+          shown = r.month;
+          if (r.games && (ev.pointerType === 'mouse' || again)) pick(r.month);
+        });
+    }
+    const tip = (r: MonthRow, px: number, py: number) =>
+      showTip(el, px, py, [
+        `${monthName(r.month)}: ${r.games} game${r.games === 1 ? '' : 's'}`,
+        `${r.wins} won · ${r.draws} drawn · ${r.losses} lost`,
+      ]);
+    const hide = () => {
+      shown = '';
+      hideTip(el);
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+      const i = data.findIndex((r) => r.month === shown);
+      const last = data.length - 1;
+      const to = {
+        ArrowLeft: i < 0 ? last : Math.max(0, i - 1),
+        ArrowRight: Math.min(last, i + 1),
+        Home: 0,
+        End: last,
+      }[ev.key];
+      if (to !== undefined) {
+        const r = data[to];
+        shown = r.month;
+        el.setAttribute('aria-valuenow', String(to));
+        el.setAttribute('aria-valuetext', `${monthName(r.month)}, ${r.games} game${r.games === 1 ? '' : 's'}`);
+        tip(r, x(r.month)! + x.bandwidth() / 2, y(r.games));
+      } else if (ev.key === 'Enter' && data[i]?.games) pick(shown);
+      else return;
+      ev.preventDefault();
+    };
+    if (canPick) {
+      el.addEventListener('keydown', onKey);
+      el.addEventListener('blur', hide);
+    }
+    const unbind = bindTip(
       el,
       bars,
       (ev, r) => {
         const [px, py] = d3.pointer(ev, el);
-        showTip(el, px, py, [
-          `${monthName(r.month)}: ${r.games} game${r.games === 1 ? '' : 's'}`,
-          `${r.wins} won · ${r.draws} drawn · ${r.losses} lost`,
-        ]);
+        tip(r, px, py);
       },
-      () => hideTip(el),
+      hide,
     );
-  }, [data, w, ref]);
+    return () => {
+      unbind();
+      el.removeEventListener('keydown', onKey);
+      el.removeEventListener('blur', hide);
+    };
+  }, [data, w, ref, canPick]);
   return (
     <>
-      <div className="chart" ref={ref} />
+      <div
+        className="chart rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        ref={ref}
+        {...(canPick && {
+          tabIndex: 0,
+          role: 'slider',
+          'aria-label': 'Month: arrow keys to choose, Enter to see its games',
+          'aria-valuemin': 0,
+          'aria-valuemax': data.length - 1,
+          'aria-valuenow': data.length - 1,
+        })}
+      />
       <ChartTable
         caption="Games per month"
         head={['Month', 'Won', 'Drawn', 'Lost']}

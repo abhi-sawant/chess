@@ -6,7 +6,8 @@ import type { OpeningDrill } from '../db/schema';
 export const drillId = (slug: string, sans: readonly string[], side: 'white' | 'black') =>
   `${slug}|${side}|${sans.join(' ')}`;
 
-/** Cards made before 3.0.0 had one id for both sides: `<slug>|<moves>`. */
+/** The id before 3.0.0, one for both sides: `<slug>|<moves>`. */
+export const oldDrillId = ({ slug, sans }: Pick<OpeningDrill, 'slug' | 'sans'>) => `${slug}|${sans.join(' ')}`;
 export const isOldDrillId = (id: string) => !/^[^|]*\|(white|black)\|/.test(id);
 
 /** The card under the id it has now, whatever app or backup file it comes from. */

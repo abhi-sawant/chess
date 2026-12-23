@@ -4,7 +4,7 @@ The visual system for Chess Stats. Mode: **Operate**. People use it to study the
 
 ## Shell
 All of it is Tailwind utilities in `src/App.tsx`, `src/ui/Sidebar.tsx` and `src/ui/Search.tsx`.
-- **Floating sidebar** (236 px): a sticky card with a gap around it. It holds the brand (3×3 checker logo), global search (`Ctrl K`, matches opponents and openings), the main nav (Overview, Games, Openings, Insights, To review), the **Train** (Puzzles, Opening trainer, Analysis board) and **Data** groups, and at the bottom the bulk-review status, a small green **Private by design** card that links to the backup section, and a row with the theme toggle, sync status and version.
+- **Floating sidebar** (236 px): a sticky card with a gap around it. It holds the brand (3×3 checker logo), global search (`Ctrl K`, matches opponents and openings), the main nav (Overview, Games, Openings, Insights, To review), the **Train** (Puzzles, Opening trainer, Endgames, Analysis board) and **Data** groups, and at the bottom the bulk-review status, a small green **Private by design** card that links to the backup section, and a row with the theme toggle, sync status and version.
   - Nav items have a `Tile`. The active item's tile fills with the accent colour. Counts are muted; the unreviewed-loss count is a red pill.
   - At ≤960 px the sidebar becomes an off-canvas drawer: the menu button (`aria-expanded`) opens it, and the scrim, Escape or any link in it closes it.
 - **No top bar on desktop.** Content starts at the first row of the page. At ≤960 px a slim bar holds the menu button, page title, status indicators and a search button.

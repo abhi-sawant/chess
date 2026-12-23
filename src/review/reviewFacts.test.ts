@@ -1,11 +1,19 @@
 import 'fake-indexeddb/auto';
 import { Chess } from 'chess.js';
 import { describe, expect, it } from 'vitest';
+import { thinkBucket } from '../db/clockFacts';
 import { deleteReviews, putGames, putReviews } from '../db/gameFacts';
 import { ChessDB, type Game } from '../db/schema';
 import { buildReview } from './buildReview';
 import { REVIEW_METHODS } from './methods';
-import { buildReviewFact, evalFacts, fillReviewFacts, REVIEW_FACTS_VERSION, reviewFactsWork } from './reviewFacts';
+import {
+  buildReviewFact,
+  evalFacts,
+  fillReviewFacts,
+  spoilFacts,
+  REVIEW_FACTS_VERSION,
+  reviewFactsWork,
+} from './reviewFacts';
 import type { PlyAnalysis, StoredReview } from './types';
 
 /** a short game with made-up evals */
@@ -101,6 +109,45 @@ describe('review facts', () => {
     expect(f.endWin).toBeDefined();
   });
 
+  it('count moves and errors by thinking time, without book moves and recaptures', () => {
+    expect([0, 2.9, 3, 9.9, 10, 29, 30, 500].map(thinkBucket)).toEqual([0, 0, 1, 1, 2, 2, 3, 3]);
+    // Scandinavian: 2...Qxd5 takes back at once; the pawn moves 1.e4 d5 are book
+    const moves = ['e4', 'd5', 'exd5', 'Qxd5', 'Nc3', 'Qa5', 'd4', 'Nf6'];
+    const chess = new Chess();
+    const plies = [plyOf(20)];
+    plies[0].fen = chess.fen();
+    // 3...Qa5 is given a big loss, so it is an error by every method
+    const cps = [20, 20, 30, 30, 30, 700, 700, 700];
+    moves.forEach((m, i) => {
+      chess.move(m);
+      plies.push({ fen: chess.fen(), lines: [{ multipv: 1, depth: 8, cp: cps[i], pv: ['a7a6'] }] });
+    });
+    // seconds spent on each ply
+    const spent = [1, 1, 5, 1, 12, 2, 40, 4];
+    const left = [600, 600];
+    const pgn = moves
+      .map((m, i) => {
+        left[i % 2] -= spent[i];
+        const s = left[i % 2];
+        return `${m} {[%clk 0:${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}]}`;
+      })
+      .join(' ');
+    const g = { ...game('t', moves), pgn, timeControl: '600' };
+    g.opening.plies = 2;
+    const { w, b } = buildReviewFact(g, review('t', plies)).m!.lichess;
+    // White: exd5 5 s, Nc3 12 s, d4 40 s
+    expect([w.movesByThink, w.errByThink]).toEqual([
+      [0, 1, 1, 1],
+      [0, 0, 0, 0],
+    ]);
+    // Black: Qa5 2 s (the error), Nf6 4 s; the recapture on d5 is left out
+    expect([b.movesByThink, b.errByThink]).toEqual([
+      [1, 1, 0, 0],
+      [1, 0, 0, 0],
+    ]);
+    expect(buildReviewFact(game('t', moves), review('t', plies)).m!.lichess.w.movesByThink).toBeUndefined();
+  });
+
   it('have no method part when the plies do not replay', () => {
     const r = reviewed(3);
     const f = buildReviewFact(game('a', ['e4', 'Ke7', 'Qh5', 'Kf6']), review('a', r.plies));
@@ -116,6 +163,14 @@ describe('review facts', () => {
     expect(e.wThrow?.loss).toBeGreaterThan(40);
     expect(e.bWinning).toBeUndefined();
     expect(e.win20).toBeUndefined();
+  });
+
+  it('find the endgame move that let a win or a draw slip', () => {
+    // the endgame starts at ply 2. White gives the win away at ply 5; Black loses a level game at ply 8
+    const cps = [500, -400, 480, 480, 480, 20, 20, 10, 600].map(plyOf);
+    expect(spoilFacts(cps, 2)).toEqual({ wSpoil: { ply: 5, goal: 'win' }, bSpoil: { ply: 8, goal: 'draw' } });
+    // a slip that leaves the win, and what happened before the endgame, don't count
+    expect(spoilFacts(cps.slice(0, 5), 2)).toEqual({});
   });
 });
 

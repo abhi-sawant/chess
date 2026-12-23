@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { useDueDrills } from '../openings/useDue';
-import { usePuzzleProfile } from '../puzzles/store';
+import { useCardCounts, usePuzzleProfile } from '../puzzles/store';
 import { promptInstall, usePwa } from '../pwa/pwa';
 import { useAccount } from '../sync/account';
 import { useGamesCount, useOpeningCount, useReviewQueueCount } from '../gamesQuery';
@@ -65,6 +65,7 @@ function Content({ narrow }: { narrow: boolean }) {
   const queueCount = useReviewQueueCount() ?? 0;
   const openingCount = useOpeningCount() ?? 0;
   const linesDue = useDueDrills()?.count ?? 0;
+  const puzzlesDue = useCardCounts()?.due ?? 0;
   const toReview = onGames && loc.search.includes('review=todo');
   const n = (v: number) => (
     <span className="ml-auto text-xs font-medium text-muted-foreground">{v.toLocaleString()}</span>
@@ -123,7 +124,23 @@ function Content({ narrow }: { narrow: boolean }) {
           to="/puzzles"
           icon="puzzle"
           label="Puzzles"
-          extra={puzzleRating?.games ? n(Math.round(puzzleRating.rating)) : null}
+          extra={
+            <>
+              {puzzleRating?.games ? n(Math.round(puzzleRating.rating)) : null}
+              {puzzlesDue > 0 && (
+                <span
+                  className={cn(
+                    'rounded-full bg-primary px-1.75 text-xs leading-4.5 font-bold text-primary-foreground',
+                    puzzleRating?.games ? '-ml-1' : 'ml-auto',
+                  )}
+                  title={`${puzzlesDue} missed ${puzzlesDue === 1 ? 'puzzle' : 'puzzles'} due for review`}
+                >
+                  {puzzlesDue}
+                  <span className="sr-only"> due for review</span>
+                </span>
+              )}
+            </>
+          }
         />
         <NavItem
           to="/openings/learn"
@@ -141,6 +158,7 @@ function Content({ narrow }: { narrow: boolean }) {
             ) : null
           }
         />
+        <NavItem to="/endgames" icon="endgame" label="Endgames" />
         <NavItem to="/analysis" icon="analysis" label="Analysis board" />
       </nav>
       <div className={NAV_GROUP} id="nav-data">

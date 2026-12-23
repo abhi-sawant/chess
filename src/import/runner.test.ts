@@ -40,6 +40,7 @@ const summary = (added: number): ImportSummary => ({
   unmatched: added,
   rows: [],
   known: [],
+  addedIds: Array.from({ length: added }, (_, i) => `g${i}`),
   suggestions: [{ platform: 'other', name: 'Me', count: added }],
 });
 
@@ -122,6 +123,83 @@ describe('import runner', () => {
     expect(await getUsernames()).toEqual([{ platform: 'other', name: 'Me' }]);
     expect((await db.games.get('g'))?.myResult).toBe('win');
     expect(runner.getState().summary).toMatchObject({ unmatched: 0, suggestions: [] });
+  });
+});
+
+describe('several accounts in one go', () => {
+  const jobs: WorkerIn[] = [
+    { chesscom: 'me', mine: true },
+    { lichess: 'me2', mine: true, token: 't' },
+  ];
+  const chesscom = (added: number): WorkerOut => ({
+    type: 'sync-done',
+    result: {
+      username: 'me',
+      archives: 1,
+      fetched: ['2024/03'],
+      upToDate: false,
+      statsOk: true,
+      summary: { ...summary(added), kind: 'chesscom-sync' },
+    },
+  });
+  const none: WorkerOut = { type: 'lichess-done', result: { username: 'me2', downloaded: 0, upToDate: true } };
+
+  it('runs them one after the other and gives one result', () => {
+    const { runner, workers } = setup();
+    runner.startAll(jobs, { note: 'Left out: x.' });
+    expect(workers).toHaveLength(1);
+    workers[0].say(chesscom(2));
+    expect(workers).toHaveLength(2);
+    expect(workers[1].jobs).toEqual([jobs[1]]);
+    workers[1].say({ type: 'lichess-progress', progress: { done: 5, added: 1 } });
+    expect(runner.getState()).toMatchObject({ task: 'all', running: true, progress: { share: 0.5, added: 3 } });
+    workers[1].say({
+      type: 'lichess-done',
+      result: { username: 'me2', downloaded: 1, upToDate: false, summary: { ...summary(1), kind: 'lichess-sync' } },
+    });
+    expect(runner.getState()).toMatchObject({
+      running: false,
+      outcome: 'ok',
+      message: '3 new games from 2 accounts. Left out: x.',
+      summary: { added: 3, addedIds: ['g0', 'g1', 'g0'] },
+    });
+  });
+
+  it('goes on after an account that fails, and says which one', () => {
+    const { runner, workers } = setup();
+    runner.startAll(jobs);
+    workers[0].say({ type: 'error', message: 'No such player.' });
+    workers[1].say(none);
+    expect(runner.getState()).toMatchObject({
+      outcome: 'failed',
+      message: 'No new games from 2 accounts. Chess.com (me): No such player.',
+    });
+  });
+
+  it('starts no further account once cancelled', () => {
+    const { runner, workers } = setup();
+    runner.startAll(jobs);
+    runner.cancel();
+    workers[0].say(chesscom(2));
+    expect(workers).toHaveLength(1);
+    expect(runner.getState()).toMatchObject({ running: false, outcome: 'cancelled' });
+  });
+
+  it('keeps quiet after a check nobody asked for, unless there is something to say', () => {
+    const { runner, workers } = setup();
+    const check = (...say: WorkerOut[]) => {
+      const from = workers.length;
+      runner.startAll(jobs, { auto: true });
+      say.forEach((m, i) => workers[from + i].say(m));
+      return runner.getState();
+    };
+    expect(check(chesscom(0), none)).toMatchObject({ running: false, seen: true, message: '' });
+    expect(check({ type: 'error', message: 'No connection', passing: true }, none)).toMatchObject({ message: '' });
+    expect(check(chesscom(0), { type: 'error', message: 'Bad token' })).toMatchObject({ outcome: 'failed' });
+    expect(check(chesscom(1), { type: 'error', message: 'No connection', passing: true })).toMatchObject({
+      seen: false,
+      summary: { added: 1 },
+    });
   });
 });
 

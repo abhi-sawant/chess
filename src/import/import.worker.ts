@@ -1,5 +1,5 @@
 import { extractFiles } from './detect';
-import { importError, onlyOne } from './importError';
+import { importError, isPassing, onlyOne } from './importError';
 import { runImport, type ImportSummary } from './importer';
 import { runChesscomSync, type SyncProgress, type SyncResult } from './chesscomSync';
 import { runLichessSync, type LichessProgress, type LichessSyncResult } from './lichessSync';
@@ -19,7 +19,8 @@ export type WorkerOut =
   | { type: 'sync-done'; result: SyncResult }
   | { type: 'lichess-progress'; progress: LichessProgress }
   | { type: 'lichess-done'; result: LichessSyncResult }
-  | { type: 'error'; message: string };
+  /** `passing`: the site could not be reached, or another tab is importing */
+  | { type: 'error'; message: string; passing?: boolean };
 
 const post = (m: WorkerOut) => (self as unknown as Worker).postMessage(m);
 
@@ -62,5 +63,7 @@ async function run(msg: WorkerIn): Promise<void> {
 }
 
 self.onmessage = (e: MessageEvent<WorkerIn>) => {
-  onlyOne(() => run(e.data)).catch((err: unknown) => post({ type: 'error', message: importError(err) }));
+  onlyOne(() => run(e.data)).catch((err: unknown) =>
+    post({ type: 'error', message: importError(err), passing: isPassing(err) }),
+  );
 };

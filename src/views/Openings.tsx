@@ -18,7 +18,8 @@ import { count_, games_ } from '../ui/format';
 import { courseFamily, courseHref } from '../openings/courses';
 import { familyOf, UNCLASSIFIED } from '../openings/family';
 import { mostlyAs, playedCourses, sortOpenings, type OpeningSort } from '../openings/playedSide';
-import { useStatsFilters } from '../ui/filterStore';
+import { useGamesHref, useStatsFilters } from '../ui/filterStore';
+import { GamesLink, WdlLinks } from '../ui/GamesLink';
 import { LoadingStats } from '../ui/LoadingStats';
 import { PLATFORM_LABEL } from '../ui/reviewQueue';
 import { StatsFilterControls } from '../ui/StatsFilters';
@@ -66,6 +67,7 @@ export default function Openings() {
   /** how many details were opened from the list in a row (history entries), on a single-column layout */
   const depth = (useLocation().state as { depth?: number } | null)?.depth ?? 0;
   const { f, filtered, reset } = useStatsFilters();
+  const gamesOf = useGamesHref();
   const [open, setOpen] = useState<string | null>(null); // expanded family
   // in the address, so that Back brings the order back; ?up=1 is lowest first
   const sort: OpeningSort = params.get('sort') === 'score' ? 'score' : 'games';
@@ -151,6 +153,8 @@ export default function Openings() {
   const [listed, setListed] = useState({ of: '', n: GAMES_PAGE });
   const gamesShown = listed.of === sel ? listed.n : GAMES_PAGE;
   const selRow: OpeningRow | undefined = family ?? tree.flatMap((t) => t.variations).find((v) => v.name === sel);
+  /** what the Games list needs to show the same games */
+  const selFilter = family ? { opening: sel } : { variation: sel };
   const exampleId = (selGames.find((g) => g.opening.name === sel) ?? selGames[0])?.id;
   // only this one game is loaded in full, for the opening's move list
   const example = useLiveQuery(async () => (exampleId ? await db.games.get(exampleId) : undefined), [exampleId]);
@@ -394,7 +398,9 @@ export default function Openings() {
               <div className="stat3 grid-cols-[auto_auto_auto] gap-2 min-[961px]:max-[60rem]:grid-cols-1 [&>div]:px-2.5">
                 <div>
                   <small className="text-xs text-muted-foreground">Games</small>
-                  <div className="big">{int(selRow.games)}</div>
+                  <div className="big">
+                    <GamesLink n={selRow.games} to={gamesOf(selFilter)} />
+                  </div>
                 </div>
                 <div>
                   <small className="text-xs text-muted-foreground" title="A draw counts half">
@@ -405,11 +411,16 @@ export default function Openings() {
                 <div>
                   <small className="text-xs text-muted-foreground">W · D · L</small>
                   <div className="mt-2 font-semibold whitespace-nowrap">
-                    {selRow.wins} · {selRow.draws} · {selRow.losses}
+                    <WdlLinks of={selRow} letters={false} hrefOf={(result) => gamesOf({ ...selFilter, result })} />
                   </div>
                 </div>
               </div>
-              <p className="mb-1.5 text-sm text-muted-foreground">Newest first</p>
+              <div className="mb-1.5 flex items-baseline justify-between gap-2.5">
+                <p className="text-sm text-muted-foreground">Newest first</p>
+                <Link to={gamesOf(selFilter)} className="link">
+                  See all in Games
+                </Link>
+              </div>
               <div className="tw max-h-105 overflow-y-auto min-[1181px]:max-h-none min-[1181px]:min-h-0 min-[1181px]:[&_th]:sticky min-[1181px]:[&_th]:top-0 min-[1181px]:[&_th]:z-1 min-[1181px]:[&_th]:bg-card">
                 <table className="cards">
                   <thead>

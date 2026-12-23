@@ -184,8 +184,8 @@ describe('endings and openings', () => {
   it('count draws by how they came about', () => {
     const rows = endings([g({ myResult: 'draw', termination: 'repetition' }), g(), g({ myResult: 'loss' })]);
     expect(rows).toEqual([
-      { ending: 'Resignation', won: 1, lost: 1, drawn: 0 },
-      { ending: 'Repetition', won: 0, lost: 0, drawn: 1 },
+      { key: 'resignation', ending: 'Resignation', won: 1, lost: 1, drawn: 0 },
+      { key: 'repetition', ending: 'Repetition', won: 0, lost: 0, drawn: 1 },
     ]);
   });
 

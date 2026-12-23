@@ -64,10 +64,17 @@ export function glickoUpdate(p: Glicko, results: GlickoResult[], tau = 0.75): Gl
   };
 }
 
-/** Rating change for one puzzle. `weight` below 1 takes only that part of it. */
+/** The most one puzzle can move the rating: a new, uncertain one could otherwise lose over 1000 points on one miss. */
+const MAX_STEP = 200;
+
+/**
+ * Rating change for one puzzle. `weight` below 1 takes only that part of it. A change over `MAX_STEP` is cut down the
+ * same way, the certainty with it, so the next puzzles go on moving the rating as far as they need to.
+ */
 export function ratePuzzle(p: Glicko, puzzle: { rating: number; rd: number }, solved: boolean, weight = 1): Glicko {
   const after = glickoUpdate(p, [{ rating: puzzle.rating, rd: Math.max(puzzle.rd, 50), score: solved ? 1 : 0 }]);
-  const part = (from: number, to: number) => from + (to - from) * weight;
+  const share = weight * Math.min(1, MAX_STEP / Math.abs(after.rating - p.rating));
+  const part = (from: number, to: number) => from + (to - from) * share;
   return {
     rating: part(p.rating, after.rating),
     rd: part(p.rd, after.rd),

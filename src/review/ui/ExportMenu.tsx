@@ -1,18 +1,21 @@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 
 interface Props {
   fen: string;
   /** address that opens the page at this position again */
-  link: string;
+  link?: string;
+  /** address of this position on the analysis board; absent there */
+  analysis?: string;
   buildPgn: () => string;
   fileName: string;
   gameUrl?: string;
 }
 
 /** Copy FEN / PGN, download annotated PGN, open position on lichess (plain link, nothing is posted). */
-export default function ExportMenu({ fen, link, buildPgn, fileName, gameUrl }: Props) {
+export default function ExportMenu({ fen, link, analysis, buildPgn, fileName, gameUrl }: Props) {
   const [msg, setMsg] = useState('');
   const flash = (s: string) => {
     setMsg(s);
@@ -41,15 +44,22 @@ export default function ExportMenu({ fen, link, buildPgn, fileName, gameUrl }: P
         <Button variant="outline" onClick={() => void copy(fen, 'FEN')}>
           Copy FEN
         </Button>
-        <Button variant="outline" onClick={() => void copy(link, 'Link')}>
-          Copy link to this position
-        </Button>
+        {link && (
+          <Button variant="outline" onClick={() => void copy(link, 'Link')}>
+            Copy link to this position
+          </Button>
+        )}
         <Button variant="outline" onClick={() => void copy(buildPgn(), 'PGN')}>
-          Copy annotated PGN
+          {link ? 'Copy annotated PGN' : 'Copy PGN'}
         </Button>
         <Button variant="outline" onClick={download}>
           Download PGN
         </Button>
+        {analysis && (
+          <Button asChild variant="outline">
+            <Link to={analysis}>Open in analysis board</Link>
+          </Button>
+        )}
         <Button asChild variant="outline">
           <a href={`https://lichess.org/analysis/standard/${fen.replace(/ /g, '_')}`} target="_blank" rel="noreferrer">
             Open position on lichess ↗

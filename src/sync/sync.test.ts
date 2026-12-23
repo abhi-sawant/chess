@@ -1,13 +1,15 @@
 import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 import { afterEach, describe, expect, it } from 'vitest';
-import { addGames, deleteGames } from '../db/gameFacts';
+import { addGames, deleteGames, removeGames, restoreGames } from '../db/gameFacts';
 import { ChessDB, type Game, type OpeningDrill } from '../db/schema';
 import { addSolve, closeOpenRuns, saveRun } from '../puzzles/store';
-import type { PuzzleAttempt, PuzzleRun } from '../puzzles/types';
+import type { PuzzleAttempt, PuzzleCard, PuzzleRun } from '../puzzles/types';
 import { SCORES_VERSION, type StoredReview } from '../review/types';
 import { schedule } from '../openings/drill';
+import { removeLine, resetLine } from '../openings/drillStore';
 import { decode, encode } from './codec';
+import { PUZZLE_KINDS } from './choices';
 import { countUnsynced, forgetSynced, loadSyncState, mergeQuestion, resetSyncState, runSync } from './engine';
 import { FakeServer } from './fakeServer';
 import { makePref, type SyncedPref } from './prefs';
@@ -203,6 +205,32 @@ describe('runSync', () => {
     expect((await b.openingDrills.get(first.id))?.reps).toBe(0);
   });
 
+  it('syncs the puzzles on repeat; the latest review wins', async () => {
+    const server = new FakeServer();
+    const a = device();
+    const b = device();
+    const card = (interval: number, updatedAt: string) => ({
+      id: '00008',
+      rating: 1500,
+      reps: 1,
+      interval,
+      ease: 2.5,
+      lapses: 0,
+      due: '2026-12-04T00:00:00.000Z',
+      lastAt: updatedAt,
+      updatedAt,
+    });
+    await a.puzzleCards.put(card(1, '2026-12-01T10:00:00.000Z'));
+    await sync(a, server);
+    await sync(b, server);
+    expect(await b.puzzleCards.toArray()).toEqual(await a.puzzleCards.toArray());
+    await a.puzzleCards.put(card(3, '2026-12-02T10:00:00.000Z'));
+    await b.puzzleCards.put(card(0, '2026-12-03T10:00:00.000Z'));
+    for (const d of [a, b, a]) await sync(d, server);
+    expect((await a.puzzleCards.get('00008'))?.interval).toBe(0);
+    expect((await b.puzzleCards.get('00008'))?.interval).toBe(0);
+  });
+
   describe('practised lines of an older app, one card for both sides', () => {
     const line = {
       slug: 'italian-game',
@@ -280,6 +308,45 @@ describe('runSync', () => {
       const b = device();
       await sync(b, server);
       expect(await b.openingDrills.toArray()).toEqual(await a.openingDrills.toArray());
+    });
+
+    it('a removed line is gone everywhere, also with the older app’s copy in the cloud', async () => {
+      const server = new FakeServer();
+      const [a, b] = [device(), device()];
+      await pushOld(server, old);
+      await sync(a, server);
+      await sync(b, server);
+      const undo = await removeLine(card, a);
+      await undo();
+      expect(await ids(a)).toEqual([card.id]);
+      await sync(a, server);
+      await sync(b, server);
+      expect(await ids(b)).toEqual([card.id]);
+
+      await removeLine((await a.openingDrills.get(card.id))!, a);
+      await sync(a, server);
+      await sync(b, server);
+      expect(await ids(b)).toEqual([]);
+      const c = device();
+      await sync(c, server);
+      expect(await ids(c)).toEqual([]);
+    });
+
+    it('a reset line starts over on every device', async () => {
+      const server = new FakeServer();
+      const [a, b] = [device(), device()];
+      await a.openingDrills.put(card);
+      await sync(a, server);
+      await sync(b, server);
+      const undo = await resetLine(card, a);
+      await sync(a, server);
+      await sync(b, server);
+      expect(await b.openingDrills.get(card.id)).toMatchObject({ reps: 0, interval: 0, lapses: 0 });
+      await new Promise((r) => setTimeout(r, 5));
+      await undo();
+      await sync(a, server);
+      await sync(b, server);
+      expect(await b.openingDrills.get(card.id)).toMatchObject({ reps: 1, interval: 1, due: card.due });
     });
 
     it('the sides stay apart', async () => {
@@ -702,6 +769,43 @@ describe('deleting', () => {
     expect(await sync(a, server)).toMatchObject({ pushed: 0 });
     expect(await a.games.count()).toBe(1);
     expect(server.live(1, 'game')).toHaveLength(1);
+  });
+
+  it('deleted games go from the other device with all that belongs to them, and come back after an undo', async () => {
+    const server = new FakeServer();
+    const [a, b] = [device(), device()];
+    await addGames(a, [game('g1'), game('g2')]);
+    await a.reviews.bulkPut([review('g1', '2026-02-01T00:00:00Z'), review('g2', '2026-02-01T00:00:00Z')]);
+    await a.annotations.put({ gameId: 'g1', tree: {} as never, shapes: {}, updatedAt: '2026-02-01T00:00:00Z' });
+    await a.puzzleCards.put({ id: 'g-g1-12', due: '2026-02-01', updatedAt: '2026-01-01' } as PuzzleCard);
+    await sync(a, server);
+    await sync(b, server);
+    const counts = () =>
+      Promise.all([b.games, b.gameFacts, b.reviews, b.annotations, b.puzzleCards].map((t) => t.count()));
+    expect(await counts()).toEqual([2, 2, 2, 1, 1]);
+    const removed = await removeGames(a, ['g1']);
+    await sync(a, server);
+    await sync(b, server);
+    expect(await counts()).toEqual([1, 1, 1, 0, 0]);
+    // a site sync there leaves the game out too
+    expect(await b.deletedGames.toCollection().primaryKeys()).toEqual(['g1']);
+    await restoreGames(a, removed!);
+    await sync(a, server);
+    await sync(b, server);
+    expect(await counts()).toEqual([2, 2, 2, 1, 1]);
+    expect(await b.deletedGames.count()).toBe(0);
+  });
+
+  it('puzzles reset while signed out come back too, those on repeat included', async () => {
+    const server = new FakeServer();
+    const a = device();
+    await a.puzzleCards.put({ id: 'abc', due: '2026-02-01', updatedAt: '2026-01-01' } as PuzzleCard);
+    await sync(a, server);
+    await forgetSynced(a, PUZZLE_KINDS);
+    await a.puzzleCards.clear();
+    await sync(a, server);
+    expect(await a.puzzleCards.count()).toBe(1);
+    expect(server.live(1, 'puzzleCard')).toHaveLength(1);
   });
 });
 

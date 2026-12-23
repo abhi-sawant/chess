@@ -10,6 +10,12 @@ export function importError(e: unknown): string {
   return (e as Error).message || 'The import stopped with an error.';
 }
 
+class BusyError extends Error {}
+
+/** Nothing to do about it but to try again later: no connection, or another tab is importing. */
+export const isPassing = (e: unknown) =>
+  e instanceof BusyError || (e instanceof Error && 'kind' in e && e.kind === 'network');
+
 const LOCK = 'chess-stats:import';
 
 /** Runs one import at a time over all tabs: the page itself starts only one (runner.ts). */
@@ -28,7 +34,7 @@ export async function onlyOne<T>(run: () => Promise<T>, waitMs = 3000): Promise<
     });
   } catch (e) {
     if (started) throw e;
-    throw new Error('Another tab is importing games. Wait until it has finished.', { cause: e });
+    throw new BusyError('Another tab is importing games. Wait until it has finished.', { cause: e });
   } finally {
     clearTimeout(timer);
   }

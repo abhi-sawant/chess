@@ -27,6 +27,11 @@ export interface ClockFact {
   b: SideClock;
 }
 
+/** Thinking time in seconds below which a move belongs to each group; the last group has no limit. */
+export const THINK_LIMITS = [3, 10, 30] as const;
+/** The group (0-3) of a move that took `spent` seconds. */
+export const thinkBucket = (spent: number) => THINK_LIMITS.filter((l) => spent >= l).length;
+
 /** Seconds left under which a player is in time trouble: a tenth of the starting time, and never under 10 s. */
 export const troubleAt = (base: number) => Math.max(10, base / 10);
 

@@ -11,9 +11,10 @@ the app must keep working fully offline and signed out, and analysis never moves
 
 Network calls the app makes:
 - **lichess opening explorer and tablebase**: opt-in, in Settings or in place in the Explorer tab. They send the position
-  FEN only; the explorer also sends the user's optional Lichess API token as a Bearer header (the tablebase never does).
-- **Chess.com sync**: started by the user. Sends the username only, to `api.chess.com`.
-- **Lichess sync**: started by the user. Sends the username and the user's Lichess API token (required: the game export
+  FEN; the explorer also sends which rating bands and speeds to count (Lichess games; by default the bands around the
+  user's own rating) and the user's optional Lichess API token as a Bearer header (the tablebase never does).
+- **Chess.com sync**: started by the user, or by the opt-in "Check for new games when the app opens" (Settings, off by default). Sends the username only, to `api.chess.com`.
+- **Lichess sync**: started the same two ways. Sends the username and the user's Lichess API token (required: the game export
   404s anonymously) to `lichess.org/api/games/user/...`, in two requests (correspondence games have their own).
 - **Same-origin static files**: the on-demand Full NNUE engine download, the puzzle shards, and the service worker's
   precache of the app shell and Lite engines.
@@ -84,7 +85,7 @@ runs `format:check` and `lint` before the tests, and a failure stops the web dep
 ## Architecture
 
 **Data layer: `src/db/schema.ts`.** A single Dexie DB `chess-stats` with tables `games`, `gameFacts`, `imports`, `settings`,
-`reviews`, `reviewFacts`, `annotations`, `openingDrills`, `puzzleAttempts`, `puzzleRuns`, `puzzleDays`, `chesscomMonths`, `chesscomStats`, `lichessSync`, `syncMeta` and `syncState`. To change the
+`reviews`, `reviewFacts`, `annotations`, `openingDrills`, `puzzleAttempts`, `puzzleRuns`, `puzzleCards`, `puzzleDays`, `chesscomMonths`, `chesscomStats`, `lichessSync`, `deletedGames`, `syncMeta` and `syncState`. To change the
 schema, add a new `this.version(n)` block that restates all stores. Never edit older versions. `gameFacts` is a derived, local-only table with one slim row
 per game (`db/gameFacts.ts`: the fields the stats read, plus `reviewed` 0/1, the folded search text `q` and the move
 count `plies`; no PGN or moves). The Games list, its search, the To review queue and the sidebar counts all run over
@@ -92,7 +93,11 @@ count `plies`; no PGN or moves). The Games list, its search, the To review queue
 index (every extra index is paid on each insert). **Every write to `games` must go through
 `addGames` / `putGames` / `deleteGames` / `clearGames`, and every write to `reviews` through `putReviews` /
 `deleteReviews` / `clearReviews`, all in `db/gameFacts.ts`**: they update the facts (including `reviewed`) in the same
-transaction (`clearGames` also clears `chesscomMonths` and `lichessSync`, so the next site sync starts over; a Dexie hook can't, implicit transactions only cover the written table). `addGames` / `putGames` also repair impossible dates (`import/dates.ts`; schema v17 repaired the stored ones). `deleteLibrary` is "Delete all games": everything in one transaction, after Settings stopped the bulk review and the imports. `ensureFacts` rebuilds the
+transaction (`clearGames` also clears `chesscomMonths`, `lichessSync` and `deletedGames`, so the next site sync starts over; a Dexie hook can't, implicit transactions only cover the written table). `addGames` / `putGames` also repair impossible dates (`import/dates.ts`; schema v17 repaired the stored ones). `deleteLibrary` is "Delete all games": everything in one transaction (puzzles on repeat made from games too, so `forgetSynced` gets `puzzleCard` as well), after Settings stopped the bulk review and the imports. **To delete some games use `removeGames`**: also their reviews, annotations and puzzles on repeat,
+and it returns what `restoreGames` needs to undo it (not above `canUndo`). `deleteGames` notes every game in `deletedGames` (local, schema v20), which a site
+sync skips (`openImport` `skipDeleted`; a full download or a file brings them back, and any `putGames` / `addGames` clears the note). A transaction around
+`addGames` / `putGames` needs all of `gameTables(db)`. The UI goes through `ui/RemoveGamesDialog.tsx` and `deleteForUser` (`ui/removedGames.ts`), whose Undo bar
+(`ui/UndoRemoved.tsx`) is in `App.tsx` and stays until the games are back; it also takes them out of a running or paused bulk review (`drop`). **Undo this import** (`ui/ImportHistory.tsx`) finds the games by `importId` (`gamesOfImport`, a scan). `ensureFacts` rebuilds the
 facts if the row counts ever differ. `reviews.version` is indexed so outdated reviews are found without loading them.
 Never load every review or every full game (`toArray()` on `games` or `reviews`); page by key, or use the facts. `settings` rows are keyed:
 `usernames`, `puzzleRating`, `bulkQueue` and `factsVersion`. `reviews.createdAt` and `annotations.updatedAt` are indexed because sync
@@ -103,13 +108,15 @@ Small UI preferences are in `localStorage`, not Dexie. Each module owns its key,
 - `theme` in `theme.ts`. The inline script in `index.html` reads this key before first paint, so the two must stay in sync. Open tabs follow a change made in another.
 - `review-prefs` (engine, depth, pool mode, default review method) in `engine/prefs.ts`.
 - `review-speed` (measured review speed per engine, depth and pool mode) in `engine/speed.ts`.
-- `review-ui` (sounds, arrows, badges, eval bar, live engine arrows, compact move list, autoplay speed, explorer, tablebase, Lichess token) in `review/uiPrefs.ts`.
+- `review-ui` (sounds, arrows, badges, eval bar, live engine arrows, compact move list, autoplay speed, explorer with its rating and speed choice, tablebase, Lichess token) in `review/uiPrefs.ts`.
 - `puzzles` in `puzzles/prefs.ts`.
 - `puzzle-open` (the training puzzle on the board, per angle, until it counts) in `puzzles/openPuzzle.ts`.
 - `page-size` (rows per page) in `ui/pageSize.ts`.
 - `backup` (last export, reminder dismissed) in `ui/backupReminder.ts`.
-- `analysis` (the analysis board: move tree, drawings) and `analysis-at` (the position looked at) in `review/analysis.ts`; `analysis-setup` is the position being set up, as a FEN. The moves are
+- `play` (engine strength, endgame results) in `play/store.ts`.
+- `analysis` (the analysis board: move tree, drawings) and `analysis-at` (the position looked at) in `review/analysis.ts`; `analysis-setup` is the position being set up, as a FEN; `analysis-kept` holds the analyses links replaced (newest first, at most 5). The moves are
   written only when they or the drawings change, and another tab's save is taken over (`changedElsewhere`).
+- `new-games` (check on opening, review after a sync, last check) in `import/newGames.ts`; of one browser only, so in neither the backup nor the sync.
 - `account` (sync sign-in token, email, user id) and `sync-notice` (why sync stopped by itself) in `sync/account.ts`.
   `sync/signInDraft.ts` keeps the sign-in step in `sessionStorage` (`sign-in`), `ui/scrollMemory.ts` the scroll positions (`scroll`).
 
@@ -117,21 +124,27 @@ Small UI preferences are in `localStorage`, not Dexie. Each module owns its key,
 (`ui/backupReminder.ts`), which also records the export; `needsBackup` there decides when Overview shows `ui/BackupCard.tsx` (signed out only).
 Export/restore is newline-delimited JSON (`.jsonl`),
 `version: 5`: a header line (usernames, puzzle rating, record counts, `prefs`) then one `{"t": kind, "v": record}` line per game, review,
-annotation, puzzle run and attempt, and practised opening line (`drill`). It is written and read a page at a time (Blobs per page, a streamed reader), so a 50k
+annotation, puzzle run and attempt, practised opening line (`drill`) and missed puzzle on repeat (`card`). It is written and read a page at a time (Blobs per page, a streamed reader), so a 50k
 library never becomes one giant string. Restore also accepts `version: 3` and `4` and the old single-object `version: 1` and `2` files.
 **Restore only merges**: it goes through the sync adapters (`sync/kinds.ts`: same keys, stamps and `resolve`), adds what is
 missing and keeps the newer copy, so it can never delete or age a record here or, after the next sync, in the cloud. Usernames
 are merged and all games re-matched at the end. `inspectBackup` counts a file's records for `ui/RestoreDialog.tsx`, which asks
 first; unreadable lines are skipped and reported, and the header's counts tell what a cut file lacks. The backup does
 not include Chess.com/Lichess sync state or account sync state (restored rows are picked up by the next account sync
-like any other write). `backupPrefs.ts` lists the `localStorage` keys in `prefs` (preferences and the analysis board; never the sign-in, the
+like any other write). `backupPrefs.ts` lists the `localStorage` keys in `prefs` (preferences, endgame results and the analysis board; never the sign-in, the
 Lichess token or what is about one browser); a restore only fills in what was never set. If you add user data that should survive a restore, extend both export and restore and bump
 the version.
 
 **Import pipeline: `src/import/`.** `runner.ts` is a singleton outside React (`importRunner()`, `useImport()`): it runs one import at a time in
 `import.worker.ts`, so an import survives in-app navigation, and holds its progress, **Cancel** (what is stored stays) and result.
 `ui/ImportStatus.tsx` shows it in the sidebar (`compact` in the top bar), `ui/ImportResult.tsx` on the Import page. The worker takes text, files,
-a Chess.com username or a Lichess username and token. Then:
+a Chess.com username or a Lichess username and token. `startAll` runs several syncs one after the other as one task (`all`) with one result
+(`combine`); with `auto` it stays silent unless it finds games or fails for a lasting reason (`ImportState.passing` = no connection, or another tab imports).
+**Get new games** (`import/newGames.ts`, button `ui/GetNewGames.tsx` on Overview and Games) syncs your own names that this browser synced before
+(`syncedAccounts`; Lichess only with a token). `startNewGames` (from `main.tsx`) does the opt-in check on opening (`checkDue`: online, at most
+every 30 minutes) and the opt-in review of new games after a sync (`toAutoReview`: newest 50, Balanced mode, through the bulk runner, whose lock keeps
+it from starting while another tab reviews). Without that, `ReviewNewLosses` offers the new losses (`ImportSummary.addedIds`) that are in the To review queue. Settings: `ui/NewGamesCard.tsx`.
+The worker then does this:
 - `detect.ts` `extract()` auto-detects the input. It accepts PGN (one game or many), one Chess.com month
   (`{"games":[...]}` or a bare array of its games), or an object of months keyed by archive URL (the `games-data.json` shape). `extractFiles` reads each file on its own (kind `mixed` when they differ) and reports an unreadable one by name.
 - `importer.ts` `openImport` is a session: `add(items)` stores a batch and updates its line in `imports`, `finish()` matches the games
@@ -142,7 +155,7 @@ a Chess.com username or a Lichess username and token. Then:
   `updated` counts and the failed and skipped games; `ui/ImportHistory.tsx` shows them. Duplicates are only listed in the summary (`known`).
 - `gameTags.ts` reads the tags without replaying: `quickId` finds known games by key before parsing, `timeClassFromControl` (Chess.com's own
   limits for its games, only `1/seconds` is daily, stages are summed) and `repaired`, which `putGames` / `addGames` / `refreshFacts` apply to
-  correct stored games. `termination.ts` reads the ending. `fillGame.ts` fills missing clocks, ratings and end times of a known game from a
+  correct stored games. `termination.ts` reads the ending. `fillGame.ts` fills missing clocks, notes, ratings and end times of a known game from a
   richer copy, and overwrites nothing.
 - `normalizeGame.ts` turns PGN (+ optional Chess.com API object) into a `Game`. It throws `SkipGame` for rejects (`unreadable` = counted as failed, otherwise as skipped), including any start position
   other than the normal one (`SetUp` tag or not). `replay.ts` gets the moves and the opening from chess.js's own replay by hooking two of its
@@ -207,14 +220,21 @@ formats and counts in `ui/format.ts` (`count_`, `games_`: "1 game", "2 games"). 
 The page is a shell with tabs (`?tab=`, a `ButtonGroup` of links) over `views/insights/`: `ResultsTab.tsx`, `WhenTab.tsx` (`when`) and
 `OpeningsTab.tsx` (`openings`) on the facts, `QualityTab.tsx` (`quality`, the reviews, with a view-only `MethodPicker`) and `TimeTab.tsx` (`time`, shown as
 "Clock", `stats/timeInsights.ts`). `clockLeadScores` compares with your average in games that reached move 20, not with the ratings.
+- **Numbers open their games** (Overview, Insights, Openings): `useGamesHref` (`ui/filterStore.ts`) gives a Games link with the page's
+  filters plus what else the number was made with, and `ui/GamesLink.tsx` draws it (thin underline; plain text at 0). The list must hold
+  exactly the games counted: link only what `GamesFilter` can express. `ScoreBars` takes `gamesOf`, `Kpi` takes `to`, `MonthChart` `onPick`.
+- **Change from the period before: `stats/compare.ts`** (pure, tested). `previousPeriod` is as many days right before those in view, with the
+  same filters (none for all time); `change` needs `MIN_COMPARED` (30) values on both sides and says whether the move is `sure` (95%), which is
+  what `KpiChange` colours. Review figures are compared only when neither period has a `reviewBias`.
 - **Findings: `stats/findings.ts`** (shown by `views/insights/Findings.tsx` at the top of the Results tab). Each
   comparison is a `Candidate` (a group with the rest, with the Elo expectation, an opening with your usual, your accuracy in a phase
   with your opponents') and needs `FINDING_MIN` (20) games on both sides. `keep` corrects for how many were compared (Holm's method:
   random results give any finding in about 5% of cases, checked by `demo.test.ts` on shuffled games). Times of day, weekdays, tilt and long
   sittings compare how far each side is from its expected score (`againstRest`), so stronger opponents at some hour are no finding. It drops differences
-  under 5 points (3 for accuracy). Pass every comparison to it, also the ones that say nothing. The others (losses on
+  under 5 points (3 for accuracy, 2 errors per 100 moves for quick moves). Pass every comparison to it, also the ones that say nothing. The others (losses on
   time, converting and saving games, clock use, errors in time trouble) have their own fixed thresholds
   there instead. All are ranked by `weight`, top 5.
+  Each finding has one `action` link (a trainer, its games, a part of the tab), or else links to its tab.
   Add a finding there with a test, never as a one-off sentence in a tab.
 - **Clock facts: `db/clockFacts.ts`.** `toFact` stores `GameFact.clk` (base, increment and per side: clock at the end,
   the lowest, the ply it first fell into time trouble (losing on time counts), the clock after moves 10/20/30/40), parsed from `%clk` with
@@ -227,7 +247,7 @@ The page is a shell with tabs (`?tab=`, a `ButtonGroup` of links) over `views/in
 - **Review facts: `review/reviewFacts.ts`, table `reviewFacts` (schema v15).** One slim, derived, local-only row per
   review (never synced or backed up): per method and per side (both kept, so a username change needs no rebuild) the
   accuracy, phase accuracy, ACPL, error counts, errors and moves per phase, the first error and the moves and errors
-  made in time trouble (from the PGN's clocks); and, on lichess's win%
+  made in time trouble and by thinking time (`thinkBucket`: under 3, 10 and 30 s or more; book moves and recaptures left out), from the PGN's clocks; and, on lichess's win%
   scale, White's win% at the end and after move 10 and 15, when each side first stood winning (`WINNING`, 80%) and its biggest
   give-away after that. `buildReviewFact` replays the game once for all methods (`judgeAllMethods` in
   `buildReview.ts`, which `reviewScores` uses too). `fillReviewFacts` runs in `scores.worker.ts` after the scores
@@ -245,7 +265,11 @@ offset come from the index; the platform filter has its own `[platform+playedAt]
 filter and otherwise tested while the cursor walks); search needs every word, in any order, in the facts' `q` text while the cursor walks slim rows (`searchText.ts` folds case,
 accents and punctuation on both sides, also for the global search; the input is debounced). The filters, the search and the page live in the page's
 URL (`src/gamesFilter.ts`: add a filter to its `FIELDS`), with the scroll position kept in memory; the review page's back button
-uses `backToGames()`. To review ignores the filters its page hides (`effectiveFilter`). `opponent` (`?vs=`) is an exact name, used by links from the search and Insights; `q` holds only the opponent's name for your own
+uses `backToGames()`. To review ignores the filters its page hides (`effectiveFilter`).
+**A number that opens its games** links with `gamesHref({ ...statsGames(f), ... })` (`gamesFilter.ts`; `statsGames` turns stats `Filters` into Games ones and adds `mine=yes`,
+because stats count only your games). Colour, dates, ending, opening, variation, time trouble, rated and mine have no index: `rowTests` in `gamesQuery.ts` tests the
+rows, and must count as the stats do (`gamesStats.test.ts` compares the two). They are set in the "More filters" popover and shown as chips (`ui/GamesFilters.tsx`).
+**Export** (`gamesExport.ts`, in `gamesExport.worker.ts`; `ui/ExportGamesDialog.tsx`) writes the selection or the whole filter as one PGN, plain or annotated, a page at a time. `opponent` (`?vs=`) is an exact name, used by links from the search and Insights; `q` holds only the opponent's name for your own
 games. A new search, filter or page starts at the top of the list. Only the page's ids are then loaded from `games`. The app shell's counts and the "To review" badge
 are index queries too (`useGamesCount`, `useReviewQueueCount`, `useOpeningCount`). `findGames` returns the count, and for a filter no index
 answers also the ids, so one scan serves every page; `accuraciesOf` reads the page's accuracies from `reviewFacts`. The time control 'other' is
@@ -362,7 +386,12 @@ Other review modules:
 - `annotations.ts` (pure, `NotesSaver`) + `useNotes.ts` load and save those notes. Nothing is written or deleted until the
   notes really differ from the stored ones (`noteChange`): a save on open would give an old copy a new date and win the
   sync. Edits wait 500 ms, comments don't, and leaving flushes (unmount, `beforeunload`, hidden). `Review` is keyed by the
-  game id, so no state carries over between games. A left click on `Board` never removes drawings.
+  game id, so no state carries over between games. A game without a saved row shows the notes its own PGN came with
+  (`pgnNotes`), and writes them only with the first edit; once they are all removed an empty row is kept (`fromPgn`), so they don't come back.
+- `pgnImport.ts` (pure, tested) is the PGN reader: `readPgn` gives a move tree with variations, comments and `[%cal]` / `[%csl]` drawings,
+  `readPaste` takes a FEN or the first game of a PGN, `pgnNotes` puts a stored game's notes on its own moves (a quick test skips PGNs with
+  only clocks). Start positions go through `checkSetup`. Glyphs, evals and engine verdicts ("Mistake. Nf3 was best.") are dropped. A bad move
+  ends its variation, but makes the main line an error. A left click on `Board` never removes drawings.
 - `bulkReview.ts` is a singleton runner outside React, so a run survives in-app navigation. It analyses a queue of
   games with a pool of engines. An idle engine takes positions from a game already started before opening the next one,
   so no long game runs alone at the end. Progress and time left (`bulkTimeLeft`) count positions, not games. It is started from `BulkReviewDialog.tsx` (Games page selection;
@@ -389,6 +418,17 @@ Other review modules:
   move that was missed; in a variation it is the move to play next.
 - `explorer.ts` is the lichess explorer/tablebase client plus a "mine" explorer built from the user's own games: one compact
   string per game, read once in pages, filtered per position (`exploreLines`) and dropped when `games` changes.
+  `explorerGroups.ts` holds the rating bands and speeds the Lichess source counts (`ratingBands`: `near` is the band of `ownRating`
+  with its neighbours, higher for a Chess.com rating because Lichess's run higher; 1200-1800 without a rating).
+- `explain.ts` + `motifs.ts`: `explainReasons` gives each explanation with a `kind` (`ReasonKind`) and a `role` (allowed / missed /
+  done), so they can be counted; `explainMove` is just their texts. `motifs.ts` finds forks, pins, discovered attacks, trapped pieces,
+  back-rank mates and threats. A reason is given only when the stored line plays it out (the piece really falls in it): no guesses.
+- Left the book: `openings/bookExit.ts` (pure, tested) finds the first move no named line has, over every course and move order, with the
+  book's moves and a known pitfall. `useBookExit.ts` loads the opening data after the page is up (never import it statically
+  here); `ui/BookNote.tsx` shows it on the summary and, through `MoveList`'s `aside`, under the move (hidden during retry).
+- Next game: `gamesTrail.ts` (in `src/`). `nextToReview` is the newest other game of the To review queue (**Next game to review** on the
+  summary, at the last move and on `RetryDone`); `stepsAround` gives the neighbours in the Games list last opened (`lastGamesList`), kept as
+  it was then, so a game reviewed since keeps its place (`ui/ListSteps.tsx`; nothing after a reload).
 - `retry.ts` drives "Learn from your mistakes": `nextResult` (solved, also after a wrong try; helped once the solution
   was shown; skipped only when moving forward) and `retryTally` for the result card (`RetryDone`). A move the engine could not
   check is `unknown`, never wrong. `clocks.ts` parses `%clk`. `pgnExport.ts` writes annotated PGN, drawings included
@@ -436,10 +476,10 @@ nothing; practice does.
   chosen side is the one that goes wrong. A side with no card yet first plays the line through with the moves shown (`guided`, never
   graded). Another book move is taken back without counting, and Restart keeps the mistakes. A finished run grades the line by the share of moves missed (`gradeOf`; a run with mistakes never lengthens the interval) and
   `schedule`s it: only a new or due line moves on (at most 90 days, due from the start of the local day); an early run leaves the date alone unless it failed. The card is a light SM-2 one (`OpeningDrill` in table `openingDrills`, schema v16, id `drillId` = `slug|side|sans`, one card per side; `openings/drillCard.ts`),
-  synced (kind `openingDrill`, newest `updatedAt` wins) and backed up. Due lines are listed on the trainer page, on Overview (`DueCard`) and as a
+  synced (kind `openingDrill`, newest `updatedAt` wins) and backed up. Practised lines are listed on the trainer page (`MyLines.tsx`: next review, streak, Reset, Remove, both with an Undo; `drillStore.ts`), the due ones on Overview (`ui/ThisWeekCard.tsx`, with the due puzzles and the losses to review) and as a
   count on the sidebar item and the course header (`useDueDrills`; `drillHref` opens one in practice).
   Ids had no side before schema v18, which moved the rows. Older apps still sync `slug|sans` keys: the adapter's `isOldKey` / `putOld` folds
-  them into the side's card (`foldOldCard`) and never stores or deletes the old key. Backups with old ids go through `withSideId`.
+  them into the side's card (`foldOldCard`) and never stores the old key; only removing a line (`removeLine`) deletes it too. Backups with old ids go through `withSideId`.
 - **Pitfalls and popularity**: `openings/opening-data.json` (generated and committed, loaded with the lines by
   `loadCourses`, read through `openingData()`), by EPD: the share of each book move and the popular mistakes. The rules
   are in `openings/pitfalls.ts` (pure, tested), shared with `scripts/build-opening-data.ts`: a move with at least 5% and
@@ -455,6 +495,19 @@ share one hook (position evals, judged moves, live engine, arrows, autoplay, mov
 (`TreeBoard` the board card's content, `TreeMoves` the move list with variation editing, `TreeEvalBar`); the grid classes
 are in `ui/treeLayout.ts`. Change behaviour there, not in one page.
 
+**Playing against the engine: `src/play/` (`/play`, `/endgames`).** A position played out against Stockfish, from the review
+(swords button, moves screen), the analysis board (**Play**), thrown games (Insights) and the Endgames page.
+- `play.ts` is pure and tested: the state (`PlayState`: start FEN, side, goal, moves), how a game ends (`endOf`, with the third repetition,
+  fifty moves counted from the FEN, and a draw goal held for `HOLD_MOVES` unless the engine is winning), take back, and the addresses
+  (`playHref`, `playGameHref`, `playDrillHref`). A FEN from an address goes through `playableFen` (`checkSetup`) before the engine sees it.
+- `useOpponent.ts` owns the one engine: always Lite, started for its first move, terminated with the page, idle while the tab is hidden.
+  Strength is `UCI_LimitStrength` + `UCI_Elo` (`AnalyseOptions.elo`; the build takes 1320 to 3190, on Stockfish's own scale: never call
+  it a site rating). `AnalyseOptions.moves` sends the moves played, so it knows about repetitions.
+- `endgames.ts` is the hand-written list of basic endgames, always against full strength. Check a new one as its comment says.
+  `spoiled.ts` lists the user's own: `ReviewFact.wSpoil` / `bSpoil` (`spoilFacts`, the endgame move that let a win or a level game slip).
+- `store.ts`: strength and endgame results in `localStorage` `play`, the game on the board in `sessionStorage` `play-game` (a reload keeps
+  it; its key holds the side and the goal). The results are in the backup (`backupPrefs.ts` joins them) but not synced. **Analyse** opens the game with `analysisLineHref` (`&line=`, UCI moves).
+
 **Analysis board: `views/Analysis.tsx` (`/analysis`).** A free board with the review page's board, controls and move list,
 but no game and nothing in Dexie. Two engines run: `useLiveEngine` searches the position on the board (eval bar, arrows),
 and `usePositionEvals` evaluates every position of the tree once at the review depth (`PositionQueue` in `analysis.ts`,
@@ -464,6 +517,9 @@ the root. New, Play from here and deleting moves keep the analysis as it was (pa
 with `ui/UndoBar.tsx`; an undo that would drop moves made since (`addedSince`) can itself be undone. Passing `analysis` to `MoveList` makes the first-child chain the main line, shows scores in variations, and lets
 any move be promoted or deleted. `stepTo` (`tree.ts`), `keyIsTaken` (`keys.ts`) and `ui/Captured.tsx` are shared with `Review.tsx`.
 The **Explorer** tab under the moves has the tablebase and the explorer (without "My games" when the board started from another position).
+**PGN / FEN** (`ui/PgnPanel.tsx`) opens pasted text (`readPaste`) and gives the analysis back (`analysisPgn`; `SavedAnalysis.tags` keeps a pasted game's tags).
+`/analysis?fen=` (`analysisHref` in `analysisLink.ts`, "Open in analysis board" on the review's Share tab, finished puzzles and the opening course) is read once
+and dropped from the address: `openPosition` steps to the position when the analysis has it, else starts a new one, and an analysis with moves (or a possible position being set up) is added to `analysis-kept`, where it stays until it is opened or removed (`saveKept` drops the oldest beyond 5, or when the storage is full).
 **Set up** swaps the board for `ui/BoardEditor.tsx` (pieces dragged with window pointer listeners and a portalled ghost, over
 a display-only `Board`) and the moves for `ui/PositionPanel.tsx`; both edit a `Setup` from `setup.ts`, kept over a reload (`saveSetup`), with an Undo for each change. The live engine runs
 on it whenever `checkSetup` accepts it: never send the engine an unchecked position, Stockfish can crash on impossible ones.
@@ -487,7 +543,19 @@ A tree may start from any FEN: the root's `ply` is then odd when Black is to mov
   pass `sparing` and never do for variety). It then picks an unseen puzzle near the target. A selection of at most `SMALL` (500) puzzles
   goes through all its files. Rated training passes `settled`: puzzles with an uncertain rating or bad votes come only when
   nothing else is left. When everything here was played, the trainer offers the missed ones again, unrated (`solvedIds`).
-- `solve.ts` is the solve state machine. `moves[0]` is the opponent's setup move, and any checkmate is accepted.
+- `solve.ts` is the solve state machine. `moves[0]` is the opponent's setup move, and any checkmate is accepted. It keeps the
+  first mistake (`wrong`), which **Explore my move** opens as a branch with the engine on, and `other`, a solution that isn't the line's.
+- Own-game puzzles take good moves too: `judged` (from the stored lines, by `judgeByWin`) lists the good and bad first moves, and the engine is
+  asked about any other move (`judge.ts` `askEngine`, through `solver.play(uci, probe)`). A good move ends the puzzle as solved, with
+  "Good, but X was stronger". No answer from the engine (`unknown`) never counts as a miss. Database puzzles have one answer.
+- **Review** (`/puzzles/review`, `views/PuzzleReview.tsx`; `?go=1` is the session, a `Trainer` `queue` with mode `review`): every puzzle that is
+  missed or needs a hint, in any mode, gets a card (`PuzzleCard` in table `puzzleCards`, schema v20, `cards.ts`) with the puzzle saved on it.
+  `updateCard` runs in the transaction that stores the attempt (`addSolve`, `saveRun`), so any later try moves the card too, on the opening
+  trainer's schedule (`reviewCard` in `openings/drill.ts`). New cards come back tomorrow at the earliest, at most `PER_DAY` (10) added to a day.
+  After waits of about 1, 3, 8 and 21 days it is `off: 'known'`; **Don't repeat** makes it `off: 'stopped'` (a flag and a far `due`,
+  not a delete, so the puzzle isn't offered again). Misses from before cards (`oldMisses`) are only offered: `addOldMisses` takes the newest 100, 5 a day,
+  and their puzzle is looked up when its turn comes. When it can't be found (`cardGone`) the card stops, except for a game that isn't reviewed
+  on this device: that card waits a week here only, its stamp unchanged so sync doesn't spread it. Due counts: `useCardCounts` (sidebar, `PuzzleNav`, `ui/PuzzlesDue.tsx`, This week).
 - A run is saved after every puzzle (`RunView` `save` -> `toRun` -> `PuzzleStore.saveRun`: one `puzzleRuns` row per `mode` + `at`,
   the start time, written together with the attempt), so leaving or reloading loses nothing. Each save raises `rev`, which is the
   run's sync stamp. An untimed run that isn't over is `open` and keeps the puzzle on the board (`current`); the intro offers
@@ -507,7 +575,7 @@ A tree may start from any FEN: the root's `ply` is then odd when Black is to mov
   `addSolve` (`store.ts`), which stores the resulting `glicko` state, the puzzle's `puzzleRd` and the `weight` in the attempt. So attempts
   that two devices made while offline can be replayed in time order: `settleRating` (after a sync pulled attempts, the adapter's `settle`, and after a
   restore) rebuilds the rating with `mergedRating` from the last attempt whose count still fits, and leaves it alone while the attempts here are fewer than the rating counts. A motif, mate or special-move theme names the
-  answer, so it moves the rating by half (`angleWeight`). After 14 days without a rated puzzle the deviation grows (`afterBreak`). Before the first one
+  answer, so it moves the rating by half (`angleWeight`). One puzzle moves it 200 points at most (`MAX_STEP`; the certainty is cut by the same share). After 14 days without a rated puzzle the deviation grows (`afterBreak`). Before the first one
   the trainer offers to start near your game rating (`suggestedStart`).
 - `run.ts` is the Storm/Streak/Rush reducer (Rush has 3 min,
   5 min and Survival); a run keeps `skipped` (not a mistake: `missedIn`) and, for a mistake, `miss` (position, right move, move played) for the results page. `daily.ts` holds the daily puzzle. `stats.ts` covers performance, theme strengths and
@@ -526,7 +594,7 @@ A tree may start from any FEN: the root's `ply` is then odd when Black is to mov
   Puzzles are tagged with the game phase of the review (same method) and carry `from` (opponent, date, move played). `mine.ts`
   (pure) filters them and picks the next at random, not from the last 5 games. `myPuzzles.ts` `useMyPuzzles(on)` is the shared store (reloads coalesced to 3 s); pass `false` where they aren't shown.
 - `Trainer` fetches the next puzzle while the current one is solved, and again if the rating moves over 100 from it.
-  A wrong move flashes red, plays the sound and is taken back at once (`solver.retry`; the runs move on instead). A
+  A wrong move flashes red, plays the sound and is taken back at once (`useSolver`'s `again`; the runs move on instead). A
   solved puzzle stays up (never auto-advances): the board then accepts any legal move (`doExplore`). A move off the
   line makes `explore` (`base` = line index it branches from, plus its moves); `line` is then the solution up to
   `base` plus those moves, so stepping, the engine and the move list work on it. Stepping back to any move and playing
@@ -540,7 +608,7 @@ A tree may start from any FEN: the root's `ply` is then odd when Black is to mov
   Keys besides stepping: `N` or `Enter` next puzzle (once solved), `H` hint; `M` types a move (`review/ui/TypedMove.tsx`).
 - Theme results (`themeStats`) compare each solve with the Elo expectation of that puzzle, shifted by your overall difference. A theme is
   called weak or strong (`themeVerdict`) only from 10 puzzles, a 10-point gap and z 1.96. The dashboard counts rated training
-  unless **All puzzles** is picked; puzzles from your own games have no real rating and are left out of both figures.
+  unless **All puzzles** is picked; puzzles from your own games and repeats in the Review have no fair rating and are left out of both figures.
 - `store.ts` `PuzzleStore` is the persistence seam the puzzle UI uses (Dexie now; meant to be swapped for an API
   backend later). Rating lives in `settings` under `puzzleRating`. `backup.ts` currently reads and writes
   the puzzle tables directly.
@@ -699,7 +767,7 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
 - Never add `container-type` to a wrapper that holds `position: fixed` UI (search results, modals, menus): it makes
   the wrapper their containing block.
 
-**Shell: `src/App.tsx`.** Holds the sidebar (`ui/Sidebar.tsx`; `MenuDrawer` there is the phone version, a Radix dialog) (global search `ui/Search.tsx`, the nav: Overview, Games, Openings, Insights, To review; Train: Puzzles, Opening trainer, Analysis board;
+**Shell: `src/App.tsx`.** Holds the sidebar (`ui/Sidebar.tsx`; `MenuDrawer` there is the phone version, a Radix dialog) (global search `ui/Search.tsx`, the nav: Overview, Games, Openings, Insights, To review; Train: Puzzles, Opening trainer, Endgames, Analysis board;
 Data: Import, Settings, and **Install app** when offered; then import and bulk-review status, privacy card, theme toggle, sync status and version) and all routes. There is
 **no top bar on desktop**: the page's own `PageHeader` row is the first thing in the content column. At 960px and below
 the sidebar is a drawer and a slim bar shows the menu button, the page title, the status indicators and a search button.

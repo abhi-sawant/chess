@@ -6,7 +6,7 @@ import { deriveMine } from '../import/deriveMine';
 import { foldOldCard, isOldDrillId, withSideId } from '../openings/drillCard';
 import { rederiveGames } from '../import/rederive';
 import { settleRating } from '../puzzles/store';
-import type { Glicko, PuzzleAttempt, PuzzleRun } from '../puzzles/types';
+import type { Glicko, PuzzleAttempt, PuzzleCard, PuzzleRun } from '../puzzles/types';
 import type { StoredReview } from '../review/types';
 import type { SyncKind } from './api';
 import { hashValue } from './codec';
@@ -88,6 +88,7 @@ function gameAdapter(db: ChessDB): Adapter<Game> {
       if (keys.length && (await db.games.count()) === 0) {
         await db.chesscomMonths.clear();
         await db.lichessSync.clear();
+        await db.deletedGames.clear();
       }
     },
     resolve: () => 'remote',
@@ -199,6 +200,37 @@ function drillAdapter(db: ChessDB): Adapter<OpeningDrill> {
       await chunked(keys, (part) => db.openingDrills.bulkDelete(part));
     },
     resolve: (local, remote) => ((remote as OpeningDrill).updatedAt >= local.updatedAt ? 'remote' : 'local'),
+  };
+}
+
+/** Missed puzzles on spaced repetition; the most recent review wins. */
+function cardAdapter(db: ChessDB): Adapter<PuzzleCard> {
+  return {
+    kind: 'puzzleCard',
+    async stamps() {
+      const m = new Map<string, string>();
+      await db.puzzleCards.orderBy('updatedAt').eachKey((k, c) => {
+        m.set(c.primaryKey, k as string);
+      });
+      return m;
+    },
+    async get(keys) {
+      return byKey(keys, await db.puzzleCards.bulkGet(keys));
+    },
+    stampOf: (c) => c.updatedAt,
+    async toWire(c) {
+      return c;
+    },
+    async put(values) {
+      await chunked(
+        values.map((v) => v.wire as PuzzleCard),
+        (part) => db.puzzleCards.bulkPut(part),
+      );
+    },
+    async remove(keys) {
+      await chunked(keys, (part) => db.puzzleCards.bulkDelete(part));
+    },
+    resolve: (local, remote) => ((remote as PuzzleCard).updatedAt >= local.updatedAt ? 'remote' : 'local'),
   };
 }
 
@@ -431,6 +463,7 @@ export function makeAdapters(db: ChessDB, { prefs, off = NONE }: SyncScope = {})
     drillAdapter(db),
     runAdapter(db),
     attemptAdapter(db),
+    cardAdapter(db),
     gameAdapter(db),
     reviewAdapter(db),
   ] as Adapter[];
@@ -442,7 +475,16 @@ export function makeAdapters(db: ChessDB, { prefs, off = NONE }: SyncScope = {})
  * key).
  */
 export function knownTo({ prefs = [], off = NONE }: SyncScope = {}): string[] {
-  const kinds: SyncKind[] = ['setting', 'game', 'review', 'annotation', 'puzzleRun', 'puzzleAttempt', 'openingDrill'];
+  const kinds: SyncKind[] = [
+    'setting',
+    'game',
+    'review',
+    'annotation',
+    'puzzleRun',
+    'puzzleAttempt',
+    'puzzleCard',
+    'openingDrill',
+  ];
   if (prefs.length) kinds.push('pref');
   const all = [...kinds, ...SETTING_KEYS.map((k) => `setting:${k}`), ...prefs.map((p) => `pref:${p.key}`)];
   return all.filter((k) => !off.has(k) && !off.has(k.split(':')[0]));

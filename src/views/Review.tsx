@@ -1,10 +1,11 @@
 import { Chess } from 'chess.js';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import EvalGraph from '../charts/EvalGraph';
 import MoveTimeChart from '../charts/MoveTimeChart';
 import { backToGames } from '../gamesFilter';
+import { nextToReview, reviewHref, stepsAround } from '../gamesTrail';
 import { db } from '../db/schema';
 import { ENGINES, type EngineId } from '../engine/engines';
 import { loadPrefs, savePrefs, type ReviewPrefs } from '../engine/prefs';
@@ -15,9 +16,12 @@ import { clockLine, formatClock, parseClocks } from '../review/clocks';
 import { gameInfo, gameTitle } from '../review/gameInfo';
 import { keyIsTaken } from '../review/keys';
 import { nullMoveFen } from '../review/lines';
-import { exportPgn } from '../review/pgnExport';
+import { annotatorOf, exportPgn } from '../review/pgnExport';
+import { pgnNotes } from '../review/pgnImport';
+import { analysisHref } from '../review/analysisLink';
+import { playGameHref, playHref, turnOf } from '../play/play';
 import MethodPicker from '../review/MethodPicker';
-import { METHOD_INFO, type ReviewMethod } from '../review/methods';
+import type { ReviewMethod } from '../review/methods';
 import { endedByRule, endedWhiteWin } from '../review/moves';
 import { judgeAttempt, judgeByWin, nextResult, retryList } from '../review/retry';
 import {
@@ -39,14 +43,17 @@ import {
 import { bulkProgress, bulkReview, useBulkReview } from '../review/bulkReview';
 import { REVIEW_VERSION, type Cls, type MoveReview } from '../review/types';
 import { useUiPrefs } from '../review/uiPrefs';
+import { useBookExit } from '../review/useBookExit';
 import { useLiveEngine } from '../review/useLiveEngine';
 import { useNotes } from '../review/useNotes';
 import { useWide } from '../review/useWide';
 import { moverPct, winPct } from '../review/winProbability';
 import BoardControls from '../review/ui/BoardControls';
+import BookNote from '../review/ui/BookNote';
 import Captured from '../review/ui/Captured';
 import ExplorerPanel from '../review/ui/ExplorerPanel';
 import ExportMenu from '../review/ui/ExportMenu';
+import ListSteps from '../review/ui/ListSteps';
 import MoveCard from '../review/ui/MoveCard';
 import EvalBar from '../review/ui/EvalBar';
 import MoveList from '../review/ui/MoveList';
@@ -55,6 +62,7 @@ import SetupPanel from '../review/ui/SetupPanel';
 import ShortMenu from '../review/ui/ShortMenu';
 import ShortcutHelp from '../review/ui/ShortcutHelp';
 import Icon from '../ui/Icon';
+import RemoveGamesDialog from '../ui/RemoveGamesDialog';
 import { usePageTitle } from '../ui/pageTitle';
 import SummaryPanel from '../review/ui/SummaryPanel';
 import TablebasePanel from '../review/ui/TablebasePanel';
@@ -109,6 +117,16 @@ function GameReviewPage({ id }: { id: string }) {
   const game = useLiveQuery(async () => (await db.games.get(id)) ?? null, [id]);
   const stored = useLiveQuery(async () => (await db.reviews.get(id)) ?? null, [id]);
   usePageTitle(game ? gameTitle(game) : undefined);
+  const steps = useLiveQuery(() => stepsAround(id), [id]);
+  const nextId = useLiveQuery(() => nextToReview(id), [id]);
+  const left = useBookExit(game);
+  const bookAside = useMemo(
+    () =>
+      game && left
+        ? { ply: left.path.length + (left.san ? 1 : 0), node: <BookNote exit={left} game={game} /> }
+        : undefined,
+    [game, left],
+  );
 
   const [prefs, setPrefs] = useState<ReviewPrefs>(loadPrefs);
   /** The method tab the review is shown with: every method scores the same analysis. Opens at the Settings default. */
@@ -135,6 +153,9 @@ function GameReviewPage({ id }: { id: string }) {
   const [undo, setUndo] = useState<{ id: number; before: MoveTree; after: MoveTree; nodeId: string } | null>(null);
   const [autoplay, setAutoplay] = useState(false);
   const [help, setHelp] = useState(false);
+  /** this game, while its delete dialog is open */
+  const [removing, setRemoving] = useState<string[] | null>(null);
+  const navigate = useNavigate();
   const [queue, setQueue] = useState<string[]>([]);
   /** Stop a line that is playing. An empty queue stays the same array, so stepping doesn't render the page twice. */
   const stopLine = useCallback(() => setQueue((q) => (q.length ? [] : q)), []);
@@ -162,6 +183,7 @@ function GameReviewPage({ id }: { id: string }) {
   }, [over, arriving]);
 
   const baseTree = useMemo(() => (game ? fromMoves(game.moves) : null), [game]);
+  const pgnTree = useMemo(() => (game && baseTree ? pgnNotes(game.pgn, baseTree) : null), [game, baseTree]);
   const review = useMemo(() => {
     if (!game || !stored || stored.version < 1 || stored.plies.length !== game.moves.length + 1) return null;
     return buildReview(game, stored.plies, method);
@@ -169,7 +191,7 @@ function GameReviewPage({ id }: { id: string }) {
   const outdated = Boolean(review && stored && stored.version < REVIEW_VERSION);
   const clocks = useMemo(() => (game ? parseClocks(game.pgn, game.timeControl, game.moves.length) : null), [game]);
 
-  const { tree, shapes, setTree, setShapes } = useNotes(id, baseTree, (next, prev) => {
+  const { tree, shapes, setTree, setShapes } = useNotes(id, baseTree, pgnTree, (next, prev) => {
     // newer notes from another device: stay on the same position, or go back to the game where the variation is gone
     if (next.nodes[nodeId]?.fen === prev.nodes[nodeId]?.fen) return;
     stopLine();
@@ -724,9 +746,7 @@ function GameReviewPage({ id }: { id: string }) {
       review,
       clocks,
       shapes,
-      annotator: stored
-        ? `Chess Stats (${ENGINES[stored.engine as EngineId]?.label ?? stored.engine}, depth ${stored.depth}, ${METHOD_INFO[method].label} method)`
-        : undefined,
+      annotator: stored ? annotatorOf(stored, method) : undefined,
     });
 
   const tabs = [
@@ -766,6 +786,18 @@ function GameReviewPage({ id }: { id: string }) {
     onPrev: () => retryNav(-1),
     onExit: () => setRetry(null),
   };
+  /** once this game is reviewed: the newest loss still waiting in To review */
+  const nextGame = (props: Pick<ComponentProps<typeof Button>, 'variant' | 'size' | 'className'>) =>
+    review &&
+    nextId && (
+      <Button asChild {...props}>
+        <Link to={reviewHref(nextId)}>
+          Next game to review
+          <Icon name="next" />
+        </Link>
+      </Button>
+    );
+  const atEnd = !!node.game && node.ply === total && total > 0;
   const doneCard = (className: string) =>
     retryDone &&
     !retry && (
@@ -774,6 +806,7 @@ function GameReviewPage({ id }: { id: string }) {
         className={className}
         onMissed={(missed) => startRetry(undefined, missed)}
         onClose={() => setRetryDone(null)}
+        next={nextGame({ variant: 'outline' })}
       />
     );
   const evalGraph = review && (
@@ -808,6 +841,13 @@ function GameReviewPage({ id }: { id: string }) {
       {/* --chrome is everything in the board's column except the board, so the page never scrolls: the page padding, player
           bars and controls, plus the top bar while there is one (960px and below). */}
       <div className={cn(TREE_GRID, 'review-stacked:content-start')}>
+        {removing && (
+          <RemoveGamesDialog
+            ids={removing}
+            onClose={() => setRemoving(null)}
+            onDeleted={() => void navigate(backToGames().to, { replace: true })}
+          />
+        )}
         <header className="flex min-w-0 items-center gap-3 review-wide:col-start-2">
           <ShortMenu />
           {atMoves ? (
@@ -847,6 +887,30 @@ function GameReviewPage({ id }: { id: string }) {
               {gameInfo(game)}
             </p>
           </div>
+          {!atMoves && (
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={() => setRemoving([id])}
+              aria-label="Delete this game"
+              title="Delete this game"
+            >
+              <Icon name="trash" />
+            </Button>
+          )}
+          {atMoves && !retry && ended === undefined && (
+            <Button
+              asChild
+              variant="outline"
+              size="icon"
+              aria-label="Play from here against the engine"
+              title="Play from here against the engine"
+            >
+              <Link to={node.game ? playGameHref(id, node.ply) : playHref(node.fen, game.myColor ?? turnOf(node.fen))}>
+                <Icon name="swords" />
+              </Link>
+            </Button>
+          )}
           {exploring ? (
             <Button onClick={() => go(mainPly)} title="Leave the variation">
               Back to game
@@ -969,6 +1033,12 @@ function GameReviewPage({ id }: { id: string }) {
                 </div>
               )}
               {doneCard('shrink-0 border-b border-border review-stacked:hidden')}
+              {atEnd && review && nextId && !retry && !retryDone && (
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5 text-sm text-muted-foreground">
+                  End of the game
+                  {nextGame({ size: 'sm' })}
+                </div>
+              )}
               {(retry || (keyOpen && review)) && (
                 <div className="shrink-0 border-b border-border review-wide:max-h-[42%] review-wide:overflow-y-auto">
                   {retryProps ? (
@@ -997,6 +1067,7 @@ function GameReviewPage({ id }: { id: string }) {
                 current={node.id}
                 review={review}
                 clocks={clocks}
+                aside={retry ? undefined : bookAside}
                 compact={ui.compactMoves}
                 // the lines would give the answers away while a mistake is being retried
                 bestLines={!retry}
@@ -1072,6 +1143,7 @@ function GameReviewPage({ id }: { id: string }) {
                   <ExportMenu
                     fen={node.fen}
                     link={`${window.location.origin}${window.location.pathname}?view=moves${mainPly ? `&ply=${mainPly}` : ''}`}
+                    analysis={analysisHref(node.fen, orientation)}
                     buildPgn={buildPgn}
                     gameUrl={game.url}
                     fileName={`${game.white}-vs-${game.black}-${game.playedAt.slice(0, 10)}-review.pgn`.replace(
@@ -1113,6 +1185,11 @@ function GameReviewPage({ id }: { id: string }) {
                       currentPly={mainPly}
                       onGo={go}
                     />
+                    {left && (
+                      <div className="rounded-xl bg-muted px-3 py-2">
+                        <BookNote exit={left} game={game} />
+                      </div>
+                    )}
                   </>
                 ) : (
                   !bulkActive && (
@@ -1132,11 +1209,13 @@ function GameReviewPage({ id }: { id: string }) {
                     </Button>
                   </p>
                 )}
+                {steps && <ListSteps steps={steps} className="review-wide:hidden" />}
               </div>
               <div className="grid gap-2 rounded-b-2xl border-t border-border bg-card p-4 review-stacked:sticky review-stacked:bottom-0">
+                {steps && <ListSteps steps={steps} className="review-stacked:hidden" />}
                 {progressBar}
                 {messages}
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   {bulkPos > 0 && (
                     <Button
                       variant="outline"
@@ -1174,9 +1253,12 @@ function GameReviewPage({ id }: { id: string }) {
                       </Button>
                     </>
                   ) : (
-                    <Button size="lg" className="flex-1" onClick={openMoves}>
-                      {!review ? 'Go to the moves' : node.id === ROOT ? 'Go through the moves' : 'Continue review'}
-                    </Button>
+                    <>
+                      <Button size="lg" className="flex-1" onClick={openMoves}>
+                        {!review ? 'Go to the moves' : node.id === ROOT ? 'Go through the moves' : 'Continue review'}
+                      </Button>
+                      {nextGame({ variant: 'outline', size: 'lg', className: 'flex-1 px-4' })}
+                    </>
                   )}
                 </div>
               </div>

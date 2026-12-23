@@ -1,8 +1,10 @@
 import type { Shape } from '../db/schema';
+import { ENGINES, type EngineId } from '../engine/engines';
 import type { ClockData } from './clocks';
 import { pvToSan } from './lines';
+import { METHOD_INFO, type ReviewMethod } from './methods';
 import { ROOT, type MoveTree, type TreeNode } from './tree';
-import { CLS_LABEL, ERROR_CLS, type Cls, type GameReview, type Score } from './types';
+import { CLS_LABEL, ERROR_CLS, type Cls, type GameReview, type Score, type StoredReview } from './types';
 
 export const NAG: Partial<Record<Cls, string>> = {
   brilliant: '$3',
@@ -47,6 +49,10 @@ function pgnShapes(shapes: Shape[] | undefined): string[] {
   const arrows = shapes?.filter((s) => s.to) ?? [];
   return [circles.length ? `[%csl ${of(circles)}]` : '', arrows.length ? `[%cal ${of(arrows)}]` : ''].filter(Boolean);
 }
+
+/** Who annotated the file: the app with the engine and the method that judged the moves. */
+export const annotatorOf = (r: Pick<StoredReview, 'engine' | 'depth'>, method: ReviewMethod) =>
+  `Chess Stats (${ENGINES[r.engine as EngineId]?.label ?? r.engine}, depth ${r.depth}, ${METHOD_INFO[method].label} method)`;
 
 export interface ExportInput {
   pgn: string;
@@ -131,7 +137,7 @@ export function exportPgn({ pgn, tree, review, clocks, annotator, shapes }: Expo
   };
 
   const first = [...pgnShapes(shapes?.[ROOT]), escape(tree.nodes[ROOT].comment ?? '')].filter(Boolean).join(' ');
-  const body = [...(first ? [`{ ${first} }`] : []), ...line(ROOT, false), result].join(' ');
+  const body = [...(first ? [`{ ${first} }`] : []), ...line(ROOT, true), result].join(' ');
   return `${headers.join('\n')}\n\n${wrap(body)}\n`;
 }
 

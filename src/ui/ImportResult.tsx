@@ -4,6 +4,7 @@ import type { ImportSummary } from '../import/importer';
 import { importRunner, useImport } from '../import/runner';
 import { cn } from '@/lib/utils';
 import { KeepDataNote } from './BackupCard';
+import { ReviewNewLosses } from './GetNewGames';
 import { count_ } from './format';
 import { LeftOut } from './ImportHistory';
 import { Button } from '@/components/ui/button';
@@ -118,7 +119,8 @@ export default function ImportResult({ summary }: { summary: ImportSummary }) {
         </>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2.5">
-        <Button asChild>
+        <ReviewNewLosses />
+        <Button asChild variant="outline">
           <Link to="/">Go to overview</Link>
         </Button>
         <Button asChild variant="outline">

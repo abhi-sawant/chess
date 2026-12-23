@@ -12,6 +12,8 @@ import type { GameFact } from '../db/gameFacts';
 import { retryGameFacts, useGameFacts, useGameFactsFailed } from '../db/useGameFacts';
 import { dayLabel } from '../import/dates';
 import { applyFilters, endings, monthly, ratingByPlatform, summary, currentRatings, topOpenings } from '../stats';
+import { change, previousPeriod, share } from '../stats/compare';
+import { hasDate, localDay, monthDays } from '../stats/dates';
 import { byColor, byRatingGap, MIN_GAMES, preGameRatings } from '../stats/insights';
 import { db, type Game, type Platform, type TimeClass } from '../db/schema';
 import { MonthChart, RatingChart, type RatingLine } from '../charts/Charts';
@@ -22,15 +24,17 @@ import { CLS_STYLE } from '../review/clsStyle';
 import { CLS_LABEL, type Cls } from '../review/types';
 import { useAccount } from '../sync/account';
 import ChesscomRatings from '../ui/ChesscomRatings';
+import GetNewGames from '../ui/GetNewGames';
 import { StatsFilterControls } from '../ui/StatsFilters';
-import { filterNames, useStatsFilters, writeStatsUrl } from '../ui/filterStore';
-import { fmtPct, games_ } from '../ui/format';
+import { filterNames, previousName, useGamesHref, useStatsFilters, writeStatsUrl } from '../ui/filterStore';
+import { count_, fmtPct, games_ } from '../ui/format';
+import { GamesLink, WdlLinks } from '../ui/GamesLink';
 import { SubHead } from '../ui/InsightParts';
-import { Kpi, KpiGrid } from '../ui/Kpi';
+import { Kpi, KpiChange, KpiGrid } from '../ui/Kpi';
 import { LoadingStats } from '../ui/LoadingStats';
 import { ScoreBars, ScoreKey } from '../ui/ScoreBars';
 import { ScrollRow } from '../ui/ScrollRow';
-import DueCard from '../openings/DueCard';
+import ThisWeekCard from '../ui/ThisWeekCard';
 import BackupCard from '../ui/BackupCard';
 import Icon from '../ui/Icon';
 import MiniBoard from '../ui/MiniBoard';
@@ -242,9 +246,33 @@ export default function Dashboard() {
   const { f: picked, state, set, filtered, reset } = useStatsFilters();
   // the controls answer at once; a large library follows a moment later
   const f = useDeferredValue(picked);
+  const gamesOf = useGamesHref();
 
   const mine = useMemo(() => applyFilters(all ?? [], {}), [all]);
   const games = useMemo(() => applyFilters(all ?? [], f), [all, f]);
+  const months = useMemo(() => monthly(games), [games]);
+  // the same figures over the period before the one in view
+  const before = useMemo(() => {
+    const p = previousPeriod(f);
+    const was = p && applyFilters(all ?? [], p);
+    if (!p || !was) return undefined;
+    const lost = (gs: GameFact[]) => gs.filter((g) => g.myResult === 'loss');
+    const first = mine.find(hasDate);
+    return {
+      name: p,
+      // games missing at the start of the library would read as games not played
+      games:
+        first && localDay(first.playedAt) <= p.from ? { delta: games.length - was.length, sure: false } : undefined,
+      won: change(
+        share(games, (g) => g.myResult === 'win'),
+        share(was, (g) => g.myResult === 'win'),
+      ),
+      lostOnTime: change(
+        share(lost(games), (g) => g.termination === 'timeout'),
+        share(lost(was), (g) => g.termination === 'timeout'),
+      ),
+    };
+  }, [all, mine, games, f]);
   // the same games with the ratings from before each game (Chess.com reports them after), for what compares ratings
   const pre = useMemo(() => preGameRatings(mine), [mine]);
   const preGames = useMemo(() => applyFilters(pre, f), [pre, f]);
@@ -356,6 +384,7 @@ export default function Dashboard() {
   const lossTime = games.filter((g) => g.myResult === 'loss' && g.termination === 'timeout').length;
   const reviewed = games.filter((g) => g.reviewed).length;
   const { first, last } = sum;
+  const from = before && previousName(state.range, before.name);
   const span = first && last ? { first, last } : undefined;
 
   return (
@@ -363,12 +392,15 @@ export default function Dashboard() {
       <PageHeader
         title="Overview"
         end={
-          span && (
-            <span className="text-xs text-muted-foreground min-[961px]:max-[1360px]:hidden">
-              {games_(games.length)} · {dayLabel(span.first)}
-              {dayLabel(span.first) !== dayLabel(span.last) && ` to ${dayLabel(span.last)}`}
-            </span>
-          )
+          <>
+            {span && (
+              <span className="text-xs text-muted-foreground min-[961px]:max-[1360px]:hidden">
+                {games_(games.length)} · {dayLabel(span.first)}
+                {dayLabel(span.first) !== dayLabel(span.last) && ` to ${dayLabel(span.last)}`}
+              </span>
+            )}
+            <GetNewGames />
+          </>
         }
       >
         <StatsFilterControls mine={mine} />
@@ -408,14 +440,16 @@ export default function Dashboard() {
                     <div className="mt-5.5 grid gap-2.5">
                       {(
                         [
-                          ['Won', sum.wins],
-                          ['Drawn', sum.draws],
-                          ['Lost', sum.losses],
+                          ['Won', sum.wins, 'win'],
+                          ['Drawn', sum.draws, 'draw'],
+                          ['Lost', sum.losses, 'loss'],
                         ] as const
-                      ).map(([label, n]) => (
+                      ).map(([label, n, result]) => (
                         <div key={label} className={STAT_ROW}>
                           <span className="text-hero-muted">{label}</span>
-                          <b>{int(n)}</b>
+                          <b>
+                            <GamesLink n={n} to={gamesOf({ result })} />
+                          </b>
                         </div>
                       ))}
                     </div>
@@ -518,24 +552,36 @@ export default function Dashboard() {
               icon="bars"
               label="Games played"
               value={int(sum.games)}
-              sub={`${int(sum.wins)}W · ${int(sum.draws)}D · ${int(sum.losses)}L`}
+              to={gamesOf()}
+              sub={<WdlLinks of={sum} hrefOf={(result) => gamesOf({ result })} />}
+              change={<KpiChange change={before?.games} from={from} better={null} digits={0} />}
             />
             <Kpi
               icon="trophy"
               label="Win rate"
               value={fmtPct(sum.winPct)}
+              to={sum.wins ? gamesOf({ result: 'win' }) : undefined}
               sub={`Score ${fmtPct(((sum.wins + sum.draws / 2) / sum.games) * 100)}`}
+              change={<KpiChange change={before?.won} from={from} />}
             />
             <Kpi
               icon="clock"
               label="Lost on time"
               value={sum.losses ? fmtPct((lossTime / sum.losses) * 100) : '–'}
-              sub="of losses"
+              to={lossTime ? gamesOf({ result: 'loss', ending: 'timeout' }) : undefined}
+              sub={`${int(lossTime)} of ${count_(sum.losses, 'loss', 'losses')}`}
+              change={<KpiChange change={before?.lostOnTime} from={from} better="down" />}
             />
-            <Kpi icon="target" label="Reviewed" value={int(reviewed)} sub={reviewed === 1 ? 'game' : 'games'} />
+            <Kpi
+              icon="target"
+              label="Reviewed"
+              value={int(reviewed)}
+              to={reviewed ? gamesOf({ review: 'reviewed' }) : undefined}
+              sub={reviewed === 1 ? 'game' : 'games'}
+            />
           </KpiGrid>
 
-          <DueCard />
+          <ThisWeekCard losses={queue.length} />
 
           <ChesscomRatings usernames={usernames} />
 
@@ -660,9 +706,17 @@ export default function Dashboard() {
                       {ends.map((r) => (
                         <tr key={r.ending}>
                           <td>{r.ending}</td>
-                          <td>{int(r.won)}</td>
-                          <td>{int(r.lost)}</td>
-                          <td>{int(r.drawn)}</td>
+                          {(
+                            [
+                              ['win', r.won],
+                              ['loss', r.lost],
+                              ['draw', r.drawn],
+                            ] as const
+                          ).map(([result, n]) => (
+                            <td key={result}>
+                              <GamesLink n={n} to={gamesOf({ result, ending: r.key })} />
+                            </td>
+                          ))}
                         </tr>
                       ))}
                     </tbody>
@@ -682,7 +736,7 @@ export default function Dashboard() {
             <div className="grid grid-cols-[minmax(0,1fr)] gap-x-10 min-[1181px]:grid-cols-2">
               <div>
                 <SubHead>By colour</SubHead>
-                <ScoreBars rows={byStrength.color} />
+                <ScoreBars rows={byStrength.color} gamesOf={(r) => gamesOf({ color: r.key as 'white' | 'black' })} />
                 <ScoreKey />
               </div>
               <div className="max-[1180px]:mt-5">
@@ -712,7 +766,19 @@ export default function Dashboard() {
                 </span>
               </div>
             </CardHeader>
-            <MonthChart data={monthly(games)} />
+            <MonthChart
+              data={months}
+              onPick={(month) => {
+                // no wider than the dates in view, which can start or end inside the month
+                const days = monthDays(month);
+                void nav(
+                  gamesOf({
+                    from: f.from && f.from > days.from ? f.from : days.from,
+                    to: f.to && f.to < days.to ? f.to : days.to,
+                  }),
+                );
+              }}
+            />
           </Card>
         </>
       )}

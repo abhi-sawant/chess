@@ -16,7 +16,7 @@ export default function ImportStatus({ compact = false }: { compact?: boolean })
   const s = useImport();
   const onImportPage = cleanPath(useLocation().pathname) === '/import';
   const added = s.summary?.added ?? 0;
-  const say = useEffectEvent(() => announce(s.message));
+  const say = useEffectEvent(() => s.message && announce(s.message));
   const ran = useRef(s.running);
   useEffect(() => {
     if (ran.current && !s.running) say();
@@ -29,12 +29,14 @@ export default function ImportStatus({ compact = false }: { compact?: boolean })
   if (!s.running && (s.seen || onImportPage)) return null;
   const pct = s.progress.share === undefined ? undefined : Math.round(s.progress.share * 100);
   const label = s.running
-    ? `Importing${pct === undefined ? '…' : ` · ${pct}%`}`
+    ? `${s.auto ? 'Checking for games' : 'Importing'}${pct === undefined ? '…' : ` · ${pct}%`}`
     : s.outcome === 'failed'
-      ? 'Import failed'
+      ? added
+        ? 'Sync incomplete'
+        : 'Import failed'
       : s.outcome === 'cancelled'
         ? 'Import cancelled'
-        : `${added.toLocaleString()} new ${added === 1 ? 'game' : 'games'}`;
+        : `${added ? added.toLocaleString() : 'No'} new ${added === 1 ? 'game' : 'games'}`;
   const short = s.running ? (pct === undefined ? '…' : `${pct}%`) : s.outcome === 'ok' ? 'Done' : 'Stopped';
   const detail = s.running ? s.progress.text : s.message;
 

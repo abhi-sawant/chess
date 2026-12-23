@@ -110,10 +110,10 @@ export default function RunView({ kind }: { kind: RunKind }) {
   }, []);
 
   /** Saves the run as it stands. Leaving the page at any moment then loses nothing. */
-  const save = useCallback((o: { attempt?: PuzzleAttempt; current?: Puzzle } = {}) => {
+  const save = useCallback((o: { attempt?: PuzzleAttempt; puzzle?: Puzzle; current?: Puzzle } = {}) => {
     const s = runRef.current;
     saved.current = s;
-    return puzzleStore.saveRun(toRun(s, runAt.current, performance.now(), o.current), o.attempt);
+    return puzzleStore.saveRun(toRun(s, runAt.current, performance.now(), o.current), o.attempt, o.puzzle);
   }, []);
 
   useEffect(() => {
@@ -205,6 +205,7 @@ export default function RunView({ kind }: { kind: RunKind }) {
           firstMove: p.moves[0],
           moves: p.moves.join(' '),
         },
+        puzzle: p,
       });
     },
     [mode, save],
@@ -224,10 +225,11 @@ export default function RunView({ kind }: { kind: RunKind }) {
         const miss = { fen: s.fen, best: p.moves[s.ply], played: uci };
         dispatch({ type: 'wrong', now: t, id: p.id, rating: p.rating, miss });
         record(p, false);
+        showFlash(uci);
         window.setTimeout(advance, 450);
       }
     },
-    [dispatch, record, advance],
+    [dispatch, record, advance, showFlash],
   );
 
   const solver = useSolver(phase === 'play' ? puzzle : undefined, {
@@ -371,12 +373,7 @@ export default function RunView({ kind }: { kind: RunKind }) {
   const st = solver.state;
   const lastUci = st?.last;
   // not while the next one loads: a skipped puzzle stays up until then
-  const onMove =
-    !loading && st?.status === 'play' && !st.pending
-      ? (u: string) => {
-          if (solver.play(u) === 'wrong') showFlash(u);
-        }
-      : undefined;
+  const onMove = !loading && st?.status === 'play' && !st.pending ? (u: string) => solver.play(u) : undefined;
 
   const shownFen = puzzle ? solver.fen : EMPTY_FEN;
   const combo = run.combo;

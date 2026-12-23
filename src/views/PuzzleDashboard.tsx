@@ -40,6 +40,7 @@ import {
 import { THEME_GROUPS, themeInfo } from '../puzzles/themes';
 import type { PuzzleMode, RunMode } from '../puzzles/types';
 import { PUZZLE_HEADER, PuzzleNav } from '../puzzles/ui/common';
+import PuzzlesDue from '../puzzles/ui/PuzzlesDue';
 import RatingSteps from '../puzzles/ui/RatingSteps';
 import Icon, { type IconName } from '../ui/Icon';
 import { count_ } from '../ui/format';
@@ -247,6 +248,7 @@ export default function PuzzleDashboard() {
       >
         <PuzzleNav />
       </PageHeader>
+      <PuzzlesDue old />
       <StartRow />
       <div className="grid grid-cols-4 gap-5 max-[844px]:grid-cols-2 max-sm:grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] max-sm:gap-3 min-[961px]:max-[1124px]:grid-cols-2 min-[961px]:max-[60rem]:grid-cols-2">
         <Card className="flex items-center gap-3.5 max-sm:gap-2.5">
@@ -349,6 +351,7 @@ const MODE_LABEL: Record<PuzzleMode, string> = {
   rush: 'Rush',
   mine: 'My games',
   daily: 'Daily',
+  review: 'Review',
 };
 
 const RESULT = {

@@ -6,9 +6,11 @@ import { Card } from '@/components/ui/card';
 import { EmptyState, PageHeader } from '@/components/page-header';
 import { retryGameFacts, useGameFacts, useGameFactsFailed } from '../db/useGameFacts';
 import { applyFilters } from '../stats';
+import { previousPeriod } from '../stats/compare';
 import { preGameRatings, withSittings } from '../stats/insights';
-import { filterNames, useStatsFilters } from '../ui/filterStore';
+import { filterNames, useGamesHref, useStatsFilters } from '../ui/filterStore';
 import { games_ } from '../ui/format';
+import { GamesLink } from '../ui/GamesLink';
 import { LoadingStats } from '../ui/LoadingStats';
 import { ScrollRow } from '../ui/ScrollRow';
 import { StatsFilterControls } from '../ui/StatsFilters';
@@ -47,6 +49,11 @@ export default function Insights() {
   // over all your games before filtering
   const pre = useMemo(() => withSittings(preGameRatings(mine)), [mine]);
   const games = useMemo(() => applyFilters(pre, f), [pre, f]);
+  const before = useMemo(() => {
+    const period = previousPeriod(f);
+    return period && { period, games: applyFilters(pre, period) };
+  }, [pre, f]);
+  const gamesOf = useGamesHref();
 
   if (!all)
     return (
@@ -76,7 +83,16 @@ export default function Insights() {
 
   return (
     <>
-      <PageHeader title="Insights" end={<span className="text-xs text-muted-foreground">{games_(games.length)}</span>}>
+      <PageHeader
+        title="Insights"
+        end={
+          <span className="text-xs text-muted-foreground">
+            <GamesLink n={games.length} to={gamesOf()}>
+              {games_(games.length)}
+            </GamesLink>
+          </span>
+        }
+      >
         <ScrollRow active={tab} className="max-sm:-mx-3 max-sm:max-w-[calc(100%+1.5rem)] max-sm:px-3">
           <ButtonGroup aria-label="Insights">
             {TABS.map(([t, label]) => (
@@ -109,11 +125,11 @@ export default function Insights() {
       ) : tab === 'openings' ? (
         <OpeningsTab games={games} />
       ) : tab === 'quality' ? (
-        <QualityTab games={games} />
+        <QualityTab games={games} before={before} />
       ) : tab === 'time' ? (
-        <TimeTab games={games} />
+        <TimeTab games={games} before={before} />
       ) : (
-        <ResultsTab games={games} />
+        <ResultsTab games={games} before={before} />
       )}
     </>
   );

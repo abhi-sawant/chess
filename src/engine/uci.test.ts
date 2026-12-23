@@ -56,6 +56,25 @@ describe('an engine that stops working', () => {
     expect((await next).bestmove).toBe('d2d4');
   });
 
+  it('sends the moves and the strength, and reads the score for the side then to move', async () => {
+    const engine = await UciEngine.create('lite');
+    const r = engine.analyse(FEN, { movetimeMs: 100, moves: ['e2e4'], elo: 1500 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(FakeWorker.last.sent.slice(-4)).toEqual([
+      'setoption name UCI_LimitStrength value true',
+      'setoption name UCI_Elo value 1500',
+      `position fen ${FEN} moves e2e4`,
+      'go movetime 100',
+    ]);
+    FakeWorker.last.say('info depth 5 multipv 1 score cp 30 pv e7e5'); // good for Black, who is to move
+    FakeWorker.last.say('bestmove e7e5');
+    expect((await r).lines[0].cp).toBe(-30);
+    void engine.analyse(FEN, { movetimeMs: 100 }).catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(FakeWorker.last.sent).toContain('setoption name UCI_LimitStrength value false');
+    engine.terminate();
+  });
+
   it('rejects a running search when it is terminated', async () => {
     const engine = await UciEngine.create('lite');
     const r = expect(engine.analyse(FEN, {})).rejects.toThrow('was stopped');

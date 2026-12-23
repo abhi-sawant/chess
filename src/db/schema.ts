@@ -8,7 +8,7 @@ import type { StoredReview } from '../review/types';
 import type { ReviewFact } from '../review/reviewFacts';
 import { foldOldCard, isOldDrillId, withSideId } from '../openings/drillCard';
 import type { PuzzleDay } from '../puzzles/days';
-import type { Glicko, PuzzleAttempt, PuzzleRun } from '../puzzles/types';
+import type { Glicko, PuzzleAttempt, PuzzleCard, PuzzleRun } from '../puzzles/types';
 
 export type Platform = 'chesscom' | 'lichess' | 'other';
 export type TimeClass = 'bullet' | 'blitz' | 'rapid' | 'classical' | 'daily' | 'other';
@@ -94,6 +94,15 @@ export interface ImportLog {
   finished?: boolean;
   /** what stopped it, in plain words */
   error?: string;
+  /** when its games were deleted again with "Undo this import" */
+  undone?: string;
+}
+
+/** A game the user deleted, so that a normal site sync, which looks at recent months again, doesn't bring it back. */
+export interface DeletedGame {
+  id: string;
+  /** `GameFact.link`: finds the site's copy when the deleted one had another id */
+  link?: string;
 }
 
 /** A shape drawn on the board: arrow when `to` is set, otherwise a circle. */
@@ -221,10 +230,12 @@ export class ChessDB extends Dexie {
   openingDrills!: Table<OpeningDrill, string>;
   puzzleAttempts!: Table<PuzzleAttempt, number>;
   puzzleRuns!: Table<PuzzleRun, number>;
+  puzzleCards!: Table<PuzzleCard, string>;
   puzzleDays!: Table<PuzzleDay, string>;
   chesscomMonths!: Table<ChesscomMonth, string>;
   chesscomStats!: Table<ChesscomStatsRow, string>;
   lichessSync!: Table<LichessSyncRow, string>;
+  deletedGames!: Table<DeletedGame, string>;
   syncMeta!: Table<SyncMetaRow, string>;
   syncState!: Table<SyncStateRow, string>;
   constructor(name = 'chess-stats') {
@@ -602,6 +613,29 @@ export class ChessDB extends Dexie {
             log.rows = (log.rows ?? []).filter((r) => r.reason !== 'duplicate');
           }),
       );
+    // additive: deletedGames, the games that a site sync must not bring back (db/gameFacts.ts); puzzleCards, missed
+    // puzzles on spaced repetition (puzzles/cards.ts): due for the review list, updatedAt for sync
+    this.version(20).stores({
+      games: 'id',
+      gameFacts:
+        'id, playedAt, [platform+playedAt], [timeClass+playedAt], [myResult+playedAt], [timeClass+myResult+playedAt], [reviewed+playedAt], [reviewed+myResult+playedAt], [myResult+opening.family], link, [platform+account]',
+      imports: '++id, at',
+      settings: 'key',
+      reviews: 'gameId, createdAt, version, scored',
+      reviewFacts: 'gameId, createdAt, v',
+      annotations: 'gameId, updatedAt',
+      openingDrills: 'id, due, slug, updatedAt',
+      puzzleAttempts: '++id, puzzleId, at, mode, *themes, runId, [mode+at], [vote+at]',
+      puzzleDays: 'day',
+      puzzleRuns: '++id, mode, at',
+      chesscomMonths: 'id, username',
+      chesscomStats: 'username',
+      syncMeta: 'id',
+      syncState: 'id',
+      lichessSync: 'username',
+      deletedGames: 'id, link',
+      puzzleCards: 'id, due, updatedAt',
+    });
   }
 }
 

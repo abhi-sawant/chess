@@ -48,6 +48,16 @@ describe('findings', () => {
     expect(resultFindings(small).find((x) => x.id === 'colour')).toBeUndefined();
   });
 
+  it('say nothing about games without a known opening, which have no course', () => {
+    const lost = (family: string) => [
+      ...cycle(60, ['loss'], { myColor: 'white', opening: { eco: '', name: family, family } }),
+      ...cycle(60, ['win'], { myColor: 'white' }),
+    ];
+    const worst = (gs: GameFact[]) => resultFindings(gs).find((x) => x.id === 'opening-white-worst');
+    expect(worst(lost('Scotch Game'))?.action).toMatchObject({ to: '/openings/learn/scotch-game?as=white' });
+    expect(worst(lost('Unclassified'))).toBeUndefined();
+  });
+
   it('allow for stronger opponents at some times of the day', () => {
     const hour = (h: number, k: number, pattern: ('win' | 'loss')[], over: Partial<GameFact> = {}) =>
       Array.from({ length: k }, (_, i) =>
@@ -92,6 +102,26 @@ describe('findings', () => {
     // every game was winning at some point, half were won
     expect(ids(gs.map(review))).toContain('conversion');
     expect(ids(gs.filter((g) => g.myResult === 'loss').map(review))).not.toContain('conversion');
+  });
+
+  it('name quick moves only when they go wrong clearly more often', () => {
+    const gs = cycle(60, ['win', 'loss']);
+    const side = { acc: 70, phaseAcc: [null, null, null], errByPhase: [0, 0, 0], movesByPhase: [10, 10, 10] };
+    const of = (errs: (i: number) => number[]) =>
+      findings(
+        gs,
+        gs.map((g, i) => {
+          const me = { ...side, movesByThink: [10, 10, 5, 5], errByThink: errs(i) };
+          return { game: g, me, opp: me, color: 'w', fact: { gameId: g.id } } as unknown as MyReview;
+        }),
+        [],
+      ).find((f) => f.id === 'quick-moves');
+    expect(of((i) => [i % 2 ? 2 : 1, i % 2, 0, 0])?.text).toBe(
+      'In moves played in under 3 seconds you make 1.5 mistakes per 10, against 0.3 in your slower moves.',
+    );
+    expect(of((i) => [i % 2, i % 2, i % 4 ? 0 : 1, 0])).toBeUndefined();
+    // the slow moves are the hard ones
+    expect(of((i) => [0, i % 2, 2, 1])).toBeUndefined();
   });
 
   it('compare a score with what the ratings predicted', () => {

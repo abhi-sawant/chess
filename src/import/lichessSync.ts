@@ -19,6 +19,8 @@ export interface LichessSyncResult {
   summary?: ImportSummary; // absent when nothing was downloaded
   /** Set when the sync stopped early; what was downloaded before that is still imported. */
   error?: string;
+  /** what stopped it was the connection */
+  offline?: boolean;
 }
 
 export interface LichessSyncOptions extends LichessFetchOpts {
@@ -49,7 +51,7 @@ export async function runLichessSync(rawName: string, opts: LichessSyncOptions):
   const username = normalizeUsername(rawName);
   const prev = opts.full ? undefined : await db.lichessSync.get(username);
   const started = Date.now();
-  const session = openImport('lichess-sync', { source: `Lichess sync: ${username}` });
+  const session = openImport('lichess-sync', { source: `Lichess sync: ${username}`, skipDeleted: !opts.full });
 
   let received = 0;
   let known = 0; // of those, correspondence games that an earlier sync had received too
@@ -57,6 +59,7 @@ export async function runLichessSync(rawName: string, opts: LichessSyncOptions):
   let since = prev?.since ?? 0;
   let correspondence = prev?.correspondence;
   let error: string | undefined;
+  let offline: boolean | undefined;
   const report = () => opts.onProgress?.({ done: received, added: session.log.added });
   const save = () =>
     db.lichessSync.put({
@@ -92,7 +95,7 @@ export async function runLichessSync(rawName: string, opts: LichessSyncOptions):
       errors = [];
       if (pool === 'live') since = Math.max(since, newest && newest + 1);
       else {
-        if (prev) known += count - (session.log.added - before);
+        if (prev) known += count - (session.log.added - before); // a game deleted here was received before too
         correspondence = Math.max(correspondence ?? 0, newest);
       }
       // Recorded only after the games are stored, so a failed import is retried next time.
@@ -127,6 +130,7 @@ export async function runLichessSync(rawName: string, opts: LichessSyncOptions):
       // Refused at once (bad token, unknown player, no connection): there is nothing to keep.
       if (opts.signal?.aborted || !(e instanceof LichessError) || (!opened && pool === 'live')) throw e;
       error = e.message;
+      offline = e.kind === 'network';
     }
     await flush();
     return !error;
@@ -146,5 +150,5 @@ export async function runLichessSync(rawName: string, opts: LichessSyncOptions):
   const idle = !downloaded && !badLines;
   if (idle && session.log.id !== undefined) await db.imports.delete(session.log.id);
   const summary = idle ? undefined : await session.finish(error);
-  return { username, downloaded, upToDate: !error && !downloaded, summary, error };
+  return { username, downloaded, upToDate: !error && !downloaded, summary, error, offline };
 }

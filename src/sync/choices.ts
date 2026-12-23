@@ -1,10 +1,17 @@
 // What this browser leaves out of the account sync. Games and usernames always sync; the rest is a choice per browser.
 import { useSyncExternalStore } from 'react';
 
+/** All puzzle progress, as `puzzleStore.clear` deletes it. */
+export const PUZZLE_KINDS = ['puzzleRun', 'puzzleAttempt', 'puzzleCard', 'setting:puzzleRating'] as const;
+
 export const CHOICES = [
   { id: 'reviews', label: 'Reviews', parts: ['review'] },
   { id: 'notes', label: 'Notes and variations', parts: ['annotation'] },
-  { id: 'puzzles', label: 'Puzzle progress', parts: ['puzzleRun', 'puzzleAttempt', 'setting:puzzleRating'] },
+  {
+    id: 'puzzles',
+    label: 'Puzzle progress',
+    parts: PUZZLE_KINDS,
+  },
   { id: 'openings', label: 'Opening practice', parts: ['openingDrill'] },
   { id: 'prefs', label: 'Board, puzzle and review preferences', parts: ['pref'] },
 ] as const;

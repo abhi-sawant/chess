@@ -24,7 +24,7 @@ specific mistakes, without handing their games to a service.
 - **Private by default:** everything runs and is stored on the device (IndexedDB, Stockfish in WebAssembly). No game is
   uploaded unless the player signs in to the optional account. Syncing from a site sends only the username (and the API
   token to Lichess). The lichess explorer and tablebase are off by default and send the position FEN (the explorer also
-  sends the Lichess token when one is set).
+  sends the rating range and speeds to count, and the Lichess token when one is set).
 - **Across sites:** Chess.com and Lichess account sync, Chess.com months or bulk exports, and any PGN go into one library,
   deduplicated by a fingerprint of players, start time and moves.
 - **Free deep review:** Lichess's accuracy formulas (the default) or Chess.com-style move classifications, eval graph,
@@ -45,15 +45,19 @@ specific mistakes, without handing their games to a service.
 ## Capabilities and Constraints
 
 - Views: Overview, Games, Openings, Insights (`/insights`), Review (`/game/:id/review`), Puzzles, Opening trainer
-  (`/openings/learn`), Analysis board (`/analysis`), Import, Settings.
+  (`/openings/learn`), Endgames (`/endgames`), Analysis board (`/analysis`), Import, Settings.
 - Insights: results against the score the rating gaps predicted, play quality from the reviewed games, and clock use,
   led by a few plain-language findings that are only shown when the difference is large enough.
 - Opening trainer: all 141 opening families and their 3,865 named lines (CC0), stepped through on a board with
   engine-judged variations, move popularity, common club-player mistakes with the moves that punish them, and practice
   from memory with spaced repetition. Practice is stored on the device and synced with the optional account.
+- New games: one button syncs every account synced before, and offers a review of the new losses. Checking when the app
+  opens and reviewing new games after a sync are off until turned on.
+- Playing a position out against Stockfish (`/play`), from a review, the analysis board or a thrown game, with a chosen side and
+  strength; 18 basic endgames with a win or draw goal, and endgames the player spoiled. Results are in the backup, not synced.
 - Puzzles: the lichess open puzzle database (CC0, ~6.2M) served as static shards: rated training with a Glicko-2
   puzzle rating and difficulty, themes in categories, puzzles by opening, Puzzle Storm, Streak, Rush (3 min, 5 min,
-  Survival), a daily puzzle, a dashboard of strengths and improvement areas, history, and puzzles made from the
+  Survival), a daily puzzle, a dashboard of strengths and improvement areas, history, spaced repetition of missed puzzles, and puzzles made from the
   player's own reviewed mistakes. Progress is stored on the device and synced with the optional account.
 - Engines: Stockfish 19 Lite (default), Lite multi-thread (needs COOP/COEP cross-origin isolation, falls back to Lite),
   Full NNUE (~94 MB, opt-in download, cached).

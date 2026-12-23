@@ -1,4 +1,5 @@
 import type { PartialDate } from '../import/dates';
+import type { ReviewCard } from '../openings/drill';
 
 /** One puzzle. `moves` are UCI; moves[0] is the opponent's move that sets the puzzle up. */
 export interface Puzzle {
@@ -23,12 +24,20 @@ export interface Puzzle {
   from?: { opponent?: string; playedAt: string; partialDate?: PartialDate; played: string };
   /** for `mine`: extra moves accepted as solutions to the last move (engine says equally good) */
   alsoOk?: string[];
+  /** for `mine`: what the review knows about other first moves; any other move is a question for the engine (judge.ts) */
+  judged?: {
+    /** win% of the best line for the solver */
+    win: number;
+    /** weaker than the best move, but good */
+    good: string[];
+    bad: string[];
+  };
 }
 
 /** Training angle: everything, one theme, one opening family, or puzzles from my games. */
 export type Angle = 'mix' | 'mine' | `opening:${string}` | (string & {});
 
-export type PuzzleMode = 'rated' | 'casual' | 'storm' | 'streak' | 'rush' | 'mine' | 'daily';
+export type PuzzleMode = 'rated' | 'casual' | 'storm' | 'streak' | 'rush' | 'mine' | 'daily' | 'review';
 
 export interface PuzzleAttempt {
   id?: number;
@@ -61,6 +70,22 @@ export interface PuzzleAttempt {
   glicko?: Glicko;
   /** daily: the local day whose puzzle it was; it can be finished after midnight */
   day?: string;
+}
+
+/**
+ * A puzzle that was missed or needed a hint, on the same spaced repetition as the opening trainer (cards.ts). Synced
+ * and backed up; `updatedAt` is the sync stamp.
+ */
+export interface PuzzleCard extends ReviewCard {
+  /** puzzle id */
+  id: string;
+  rating: number;
+  /** absent on a card made from an old attempt, which didn't save the line: looked up when its turn comes */
+  puzzle?: Puzzle;
+  /** made from an attempt that was there before cards were */
+  old?: boolean;
+  /** it no longer comes back (`due` is then never): solved often enough, or taken off by the user */
+  off?: 'known' | 'stopped';
 }
 
 export type RunMode = 'storm' | 'streak' | 'rush3' | 'rush5' | 'survival';

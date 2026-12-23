@@ -1,9 +1,23 @@
 import { Chess, type Move, type PieceSymbol, type Square } from 'chess.js';
 import { materialDiff, uciToMove } from './buildReview';
 import { exchangeGain } from './methods/offer';
-import type { MoveReview, Score } from './types';
+import {
+  backRankMate,
+  lineThreat,
+  motifOf,
+  outcome,
+  playLine,
+  traded,
+  VALUE,
+  type Motif,
+  type MotifKind,
+  type Outcome,
+  type Played,
+  type Target,
+  type Threat,
+} from './motifs';
+import { ERROR_CLS, type MoveReview, type Score } from './types';
 
-const VALUE: Record<PieceSymbol, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
 const NAME: Record<PieceSymbol, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
 
 /** Mate distance for the mover: positive = mover mates in N, negative = mover gets mated in N. */
@@ -74,24 +88,11 @@ function pieceList(xs: PieceSymbol[]): string {
  * exchange", anything else is named ("a knight for two pawns"). Null when it is not at least 2 points down.
  */
 export function describeLoss(lost: PieceSymbol[], won: PieceSymbol[]): string | null {
-  const down = [...lost];
-  const up: PieceSymbol[] = [];
-  const minor = (p: PieceSymbol) => p === 'n' || p === 'b';
-  for (const p of won) {
-    const i = down.indexOf(p);
-    if (i >= 0) down.splice(i, 1);
-    else up.push(p);
-  }
-  // a bishop for a knight is an even trade
-  for (const p of up.filter(minor)) {
-    const i = down.findIndex(minor);
-    if (i < 0) break;
-    down.splice(i, 1);
-    up.splice(up.indexOf(p), 1);
-  }
+  const { down, up } = traded(lost, won);
   if (points(down) - points(up) < 2) return null;
   const rest = down.filter((p) => p !== 'r');
-  if (down.length - rest.length === 1 && up.length === 1 && minor(up[0]) && rest.every((p) => p === 'p')) {
+  const minor = up[0] === 'n' || up[0] === 'b';
+  if (down.length - rest.length === 1 && up.length === 1 && minor && rest.every((p) => p === 'p')) {
     return rest.length ? `the exchange and ${pieceList(rest)}` : 'the exchange';
   }
   return pieceList(down) + (up.length ? ` for ${pieceList(up)}` : '');
@@ -143,6 +144,8 @@ function hangingPiece(m: MoveReview): { piece: PieceSymbol; square: string; move
   }
 }
 
+type Voice = ReturnType<typeof voiceOf>;
+
 /** How the sentences name the player who moved: "you", "your opponent", or the colour when neither player is the user. */
 function voiceOf(color: 'w' | 'b', you: 'w' | 'b' | undefined) {
   if (color === you) return { who: 'you', Who: 'You', whose: 'your', plural: true };
@@ -157,112 +160,255 @@ export interface ExplainContext {
   you?: 'w' | 'b';
 }
 
+/**
+ * Why a move was good or bad, for counting: the tactic where the line shows one (`MotifKind`), else what it cost.
+ * - `mate`, `back-rank`: a forced checkmate; `slower-mate`: still winning, but later
+ * - `hanging`: a piece that can simply be taken; `material`: material lost or won some other way; `pawn`: just a pawn
+ * - `threat`: the move lets a strong threat in (or was one)
+ * - `win-chance`: nothing concrete, only the change of the win chance; `praise`: a word about a good move
+ */
+export type ReasonKind =
+  | MotifKind
+  | 'mate'
+  | 'back-rank'
+  | 'slower-mate'
+  | 'hanging'
+  | 'material'
+  | 'pawn'
+  | 'promotion'
+  | 'threat'
+  | 'check'
+  | 'win-chance'
+  | 'praise';
+
+export interface Reason {
+  kind: ReasonKind;
+  /** allowed: what the move lets the opponent do; missed: what a better move would have done; done: what it does itself */
+  role: 'allowed' | 'missed' | 'done';
+  text: string;
+}
+
 /** From this win chance on, the mover is better: a Great move then keeps an advantage, else it is just the only good one. */
 const ADVANTAGE = 60;
 
-/** Rule-based "coach" sentences for one move, in the user's point of view. First sentence is the headline. */
-export function explainMove(m: MoveReview, ctx: ExplainContext = {}): string[] {
-  const out: string[] = [];
+/** The reasons' sentences (`explainReasons`). */
+export const explainMove = (m: MoveReview, ctx: ExplainContext = {}): string[] =>
+  explainReasons(m, ctx).map((r) => r.text);
+
+/** Rule-based "coach" reasons for one move, in the user's point of view. The first is the headline. */
+export function explainReasons(m: MoveReview, ctx: ExplainContext = {}): Reason[] {
+  const out: Reason[] = [];
   const me = m.color;
   const v = voiceOf(me, ctx.you);
   const mateAfter = moverMate(m.scoreAfter, me);
   const mateBest = moverMate(m.bestScore, me);
-  const isCheckmate = m.san.endsWith('#');
 
-  if (isCheckmate) return ['Checkmate. Game over.'];
+  if (m.san.endsWith('#')) return [{ kind: 'mate', role: 'done', text: 'Checkmate. Game over.' }];
+
+  const praise = (text: string) => out.push({ kind: 'praise', role: 'done', text });
+  const done = (kind: ReasonKind, text: string) => out.push({ kind, role: 'done', text });
+  const allowed = (kind: ReasonKind, text: string) => out.push({ kind, role: 'allowed', text });
+  const missed = (kind: ReasonKind, text: string) => out.push({ kind, role: 'missed', text });
 
   switch (m.cls) {
     case 'forced':
-      return ['The only legal move.'];
+      praise('The only legal move.');
+      return out;
     case 'book':
-      return [ctx.openingName ? `A known opening move (${ctx.openingName}).` : 'A known opening move.'];
+      praise(ctx.openingName ? `A known opening move (${ctx.openingName}).` : 'A known opening move.');
+      return out;
     default:
   }
 
-  const good =
-    m.cls === 'brilliant' ||
-    m.cls === 'great' ||
-    m.cls === 'best' ||
-    m.cls === 'excellent' ||
-    m.cls === 'good' ||
-    m.cls === 'none';
   const played = lineMaterial(m.fenBefore, m.playedPv, me);
-  const best = lineMaterial(m.fenBefore, m.bestPv, me);
 
-  if (good) {
+  if (!ERROR_CLS.has(m.cls)) {
     if (m.cls === 'brilliant')
-      out.push(
+      praise(
         `A brilliant sacrifice: ${v.who} ${v.plural ? 'give' : 'gives'} up material, but the position more than holds.`,
       );
     else if (m.cls === 'great')
-      out.push(
+      praise(
         `A great find: the only ${m.winBefore >= ADVANTAGE ? `move that keeps ${v.whose} advantage` : 'good move here'}. Everything else is clearly worse.`,
       );
-    else if (m.cls === 'best') out.push("The engine's top choice.");
-    else if (m.cls === 'excellent') out.push('An excellent move, practically as good as the best one.');
+    else if (m.cls === 'best') praise("The engine's top choice.");
+    else if (m.cls === 'excellent') praise('An excellent move, practically as good as the best one.');
     else if (m.cls === 'none') {
       // lichess's verdict-free moves: anything that keeps the win chances within 5 points
-      out.push(
+      praise(
         m.bestUci === m.uci
           ? "The engine's top choice."
           : `Fine${m.bestSan ? `, though ${m.bestSan} was a little better` : ''}.`,
       );
-    } else out.push(`A solid move${m.bestSan ? `, though ${m.bestSan} was a little stronger` : ''}.`);
+    } else praise(`A solid move${m.bestSan ? `, though ${m.bestSan} was a little stronger` : ''}.`);
 
-    if (mateAfter !== undefined && mateAfter > 0) out.push(`It leads to a forced checkmate in ${mateAfter}.`);
+    if (mateAfter !== undefined && mateAfter > 0) done('mate', `It leads to a forced checkmate in ${mateAfter}.`);
     const fork = forkTargets(m.fenBefore, m.uci);
-    if (fork.length >= 2) out.push(`It forks the ${joinAnd(fork)}.`);
+    if (fork.length >= 2) done('fork', `It forks the ${joinAnd(fork)}.`);
     if (played.swing >= 2 && m.cls !== 'brilliant') {
       const gain = describeLoss(played.won, played.lost);
-      if (gain) out.push(`It wins ${gain}.`);
+      if (gain) done('material', `It wins ${gain}.`);
     }
-    if (m.san.includes('=')) out.push('Promotes the pawn.');
-    else if (m.san.includes('+') && out.length < 2) out.push('Gives check.');
+    if (m.san.includes('=')) done('promotion', 'Promotes the pawn.');
+    else if (m.san.includes('+') && out.length < 2) done('check', 'Gives check.');
     return out;
   }
 
   // inaccuracy / mistake / miss / blunder
+  const best = lineMaterial(m.fenBefore, m.bestPv, me);
+  const line = playLine(m.fenBefore, m.playedPv);
+  const better = playLine(m.fenBefore, m.bestPv);
   if (mateAfter !== undefined && mateAfter < 0) {
-    out.push(`This allows checkmate in ${-mateAfter}.`);
+    const back = backRankMate(line);
+    allowed(back ? 'back-rank' : 'mate', `This allows checkmate in ${-mateAfter}${back ? ' on the back rank' : ''}.`);
   } else if (mateBest !== undefined && mateBest > 0 && !(mateAfter !== undefined && mateAfter > 0)) {
-    out.push(`${v.Who} missed a forced checkmate in ${mateBest}${m.bestSan ? `, starting with ${m.bestSan}` : ''}.`);
+    const back = backRankMate(better);
+    missed(
+      back ? 'back-rank' : 'mate',
+      `${v.Who} missed a forced checkmate in ${mateBest}${back ? ' on the back rank' : ''}${m.bestSan ? `, starting with ${m.bestSan}` : ''}.`,
+    );
   } else if (mateBest !== undefined && mateBest > 0 && mateAfter !== undefined && mateAfter > mateBest) {
-    out.push(
+    missed(
+      'slower-mate',
       `Still mating, but slower: ${m.bestSan ?? 'the best move'} mates in ${mateBest}, this takes ${mateAfter}.`,
     );
   }
 
+  const after = outcome(line);
+  const instead = outcome(better);
+  const start = materialDiff(new Chess(m.fenBefore), me);
+  // taking back what was just lost, or part of it, is no gain
+  const win = (net: number) => (start < 0 && start + net <= 0 ? 'win back' : 'win');
+  // a piece that the rest of the stored line wins back was not lost
+  const kept = (end: Outcome | null, sign: 1 | -1) => !end || end.net * sign >= 2;
   if (played.swing <= -2 && played.swing < best.swing - 1) {
     const hit = hangingPiece(m);
     const loss = describeLoss(played.lost, played.won);
     // when the line loses clearly more than that piece, the whole loss is the news
     if (hit && VALUE[hit.piece] + 2 > -played.swing) {
-      out.push(
+      allowed(
+        'hanging',
         hit.moved
           ? `This hangs ${v.whose} ${NAME[hit.piece]}: it can be taken on ${hit.square}.`
           : `This leaves ${v.whose} ${NAME[hit.piece]} on ${hit.square} en prise.`,
       );
-    } else if (loss) out.push(`This loses ${loss}.`);
-    else out.push('This lets a pawn promote.');
+    } else if (loss && kept(after, -1)) {
+      const how = winningMotif(line, after);
+      allowed(how?.kind ?? 'material', `This loses ${loss}${how ? motifText(false, how) : ''}.`);
+    } else if (!loss) allowed('promotion', 'This lets a pawn promote.');
   }
 
-  if (best.swing >= 2 && best.swing - played.swing >= 2 && m.bestSan) {
-    const fork = forkTargets(m.fenBefore, m.bestPv[0]);
+  if (best.swing >= 2 && best.swing - played.swing >= 2 && kept(instead, 1) && m.bestSan) {
+    const how = winningMotif(better, instead);
     const gain = describeLoss(best.won, best.lost);
-    if (fork.length >= 2) out.push(`${v.Who} missed a fork: ${m.bestSan} attacks the ${joinAnd(fork)}.`);
-    else out.push(`${v.Who} missed the chance to ${gain ? `win ${gain}` : 'promote a pawn'} with ${m.bestSan}.`);
+    missed(
+      how?.kind ?? (gain ? 'material' : 'promotion'),
+      `${v.Who} missed the chance to ${gain ? `${win(best.swing)} ${gain}` : 'promote a pawn'} with ${m.bestSan}${how ? motifText(true, how) : ''}.`,
+    );
   } else if (m.bestSan?.includes('=') && !m.san.includes('=')) {
-    out.push(`Promoting with ${m.bestSan} was stronger.`);
+    missed('promotion', `Promoting with ${m.bestSan} was stronger.`);
   }
+
+  if (!out.length) out.push(...smallReasons(m, v, line, after, instead, win(1), ctx.you));
 
   if (out.length === 0 || m.cls === 'miss') {
     const before = Math.round(m.winBefore);
-    const after = Math.round(m.winAfter);
-    if (m.cls === 'miss') {
-      out.push(`${v.Who} let a good chance go: ${before}% win chance down to ${after}%.`);
-    } else out.push(`This drops ${v.whose} winning chances from ${before}% to ${after}%.`);
+    const now = Math.round(m.winAfter);
+    out.push({
+      kind: 'win-chance',
+      role: 'done',
+      text:
+        m.cls === 'miss'
+          ? `${v.Who} let a good chance go: ${before}% win chance down to ${now}%.`
+          : `This drops ${v.whose} winning chances from ${before}% to ${now}%.`,
+    });
   }
   return out;
+}
+
+/** The tactic behind the material a line wins or loses. */
+const winningMotif = (line: Played, end: Outcome | null): Motif | null =>
+  end && Math.abs(end.net) >= 2 ? motifOf(line, end) : null;
+
+const onSquare = (t: Target) => (t.piece === 'k' ? 'king' : `${NAME[t.piece]} on ${t.square}`);
+
+/** The end of a sentence about lost or missed material: ": Nc7+ forks the king and the rook on a8" */
+function motifText(missed: boolean, { kind, san, at, targets: [hit, ...rest] }: Motif): string {
+  // the missed move itself does it: "… with exf6, which uncovers …"
+  const lead = missed && at === 0 ? ', which' : `: ${at < 2 ? san : `later ${san}`}`;
+  switch (kind) {
+    case 'fork':
+      return `${lead} forks the ${joinAnd([...rest, hit].sort((a, b) => VALUE[b.piece] - VALUE[a.piece]).map((t, i) => (i ? 'the ' : '') + onSquare(t)))}`;
+    case 'discovered':
+      return `${lead} uncovers an attack on the ${onSquare(hit)}`;
+    case 'pin':
+      return `: ${at < 0 ? '' : `after ${san} `}the ${onSquare(hit)} is pinned to the king`;
+    case 'trapped':
+      return `: after ${san} the ${onSquare(hit)} is trapped`;
+  }
+}
+
+/** Half-moves into a line within which a pawn has to fall: further on, the engine's line is a guess. */
+const SOON = 6;
+
+/** The reasons looked for when no piece is lost or won: a pawn, then a threat. */
+function smallReasons(
+  m: MoveReview,
+  v: Voice,
+  line: Played,
+  after: Outcome | null,
+  instead: Outcome | null,
+  win: string,
+  you: 'w' | 'b' | undefined,
+): Reason[] {
+  // both lines have to be clear about the material: a pawn that the best line loses too is no reason
+  if (after && instead && after.net < instead.net) {
+    if (after.net < 0 && after.at <= SOON && justAPawn(after.lost, after.won))
+      return [{ kind: 'pawn', role: 'allowed', text: lostPawn() }];
+    if (instead.net > 0 && instead.at <= SOON && justAPawn(instead.won, instead.lost) && m.bestSan)
+      return [{ kind: 'pawn', role: 'missed', text: `${v.Who} missed the chance to ${win} a pawn with ${m.bestSan}.` }];
+  }
+  const them = voiceOf(m.color === 'w' ? 'b' : 'w', you);
+  const allowed = lineThreat(m.fenAfter, m.playedPv.slice(1), bestThen(m, m.playedPv[1]));
+  if (allowed)
+    return [
+      {
+        kind: 'threat',
+        role: 'allowed',
+        text: `${them.Who} can reply ${allowed.san}, threatening ${aim(allowed, v)}.`,
+      },
+    ];
+  const made = lineThreat(m.fenBefore, m.bestPv, { fen: m.fenBefore, uci: m.uci });
+  if (made)
+    return [{ kind: 'threat', role: 'missed', text: `${made.san} was stronger: it threatens ${aim(made, them)}.` }];
+  return [];
+
+  function lostPawn(): string {
+    const { at } = after!;
+    const { to } = line.steps[at].m;
+    const first = line.steps[1].m.san;
+    // the pawn as the user sees it on the board after the move, unless something moved to or from its square meanwhile
+    const still = line.steps.slice(1, at).every(({ m: x }) => x.from !== to && x.to !== to);
+    if (!still || new Chess(m.fenAfter).get(to)?.type !== 'p') return `This loses a pawn after ${first}.`;
+    return `This loses ${v.whose} pawn on ${to} ${at === 1 ? 'to' : 'after'} ${first}.`;
+  }
+}
+
+/** The opponent's reply played after the best move instead: a threat it makes there too is not the mistake's doing. */
+function bestThen(m: MoveReview, uci: string): { fen: string; uci: string } | undefined {
+  if (!m.bestUci) return undefined;
+  const c = new Chess(m.fenBefore);
+  c.move(uciToMove(m.bestUci));
+  return { fen: c.fen(), uci };
+}
+
+const aim = (t: Threat, owner: Voice) =>
+  t.target ? `${owner.whose} ${NAME[t.target.piece]} on ${t.target.square}` : 'checkmate';
+
+/** One side is up exactly one pawn, everything else traded off. */
+function justAPawn(won: PieceSymbol[], lost: PieceSymbol[]): boolean {
+  const { down, up } = traded(won, lost);
+  return down.length - up.length === 1 && [...down, ...up].every((p) => p === 'p');
 }
 
 function joinAnd(xs: string[]): string {

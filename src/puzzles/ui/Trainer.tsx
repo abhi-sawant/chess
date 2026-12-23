@@ -15,17 +15,23 @@ import { cn } from '@/lib/utils';
 import type { Shape } from '../../db/schema';
 import { loadPrefs } from '../../engine/prefs';
 import { dayLabel } from '../../import/dates';
+import { dueLabel, isDue } from '../../openings/drill';
+import { useNow } from '../../openings/useDue';
+import { analysisHref } from '../../review/analysisLink';
 import { ARROW, engineArrows } from '../../review/arrows';
 import Board, { type BoardArrow } from '../../review/Board';
 import ShortcutHelp from '../../review/ui/ShortcutHelp';
 import StepControls, { STEP } from '../../review/ui/StepControls';
 import TypedMove from '../../review/ui/TypedMove';
+import { uciToSan } from '../../review/buildReview';
+import { formatLine, pvToSan } from '../../review/lines';
+import { endedWhiteWin } from '../../review/moves';
 import { useLiveEngine } from '../../review/useLiveEngine';
 import { formatScore } from '../../review/winProbability';
 import { soundForSan, useSounds } from '../../review/ui/useSounds';
 import { count_ } from '../../ui/format';
 import Icon from '../../ui/Icon';
-import { requestById, requestPuzzle } from '../client';
+import { requestById, requestOwn, requestPuzzle } from '../client';
 import { provisional } from '../glicko';
 import { APART, MY_PUZZLE_GAMES, fitsMine, pickMine, type MineFilter } from '../mine';
 import { retryMyPuzzles, useMyPuzzles } from '../myPuzzles';
@@ -34,7 +40,16 @@ import { loadOpenPuzzle, saveOpenPuzzle, type OpenPuzzle } from '../openPuzzle';
 import { canPickStart, startAt, suggestedStart } from '../rating';
 import { expectedMove, finishedState, playReply, solutionFens, type MoveResult, type SolveState } from '../solve';
 import { fmtTime, Stopwatch } from '../stopwatch';
-import { puzzleStore, recordSolve, useGameRating, usePuzzleProfile, useSavedPuzzle, useTriedMine } from '../store';
+import {
+  puzzleStore,
+  recordSolve,
+  stopRepeating,
+  useGameRating,
+  usePuzzleCard,
+  usePuzzleProfile,
+  useSavedPuzzle,
+  useTriedMine,
+} from '../store';
 import { angleLabel, angleWeight, puzzleOpening, themeInfo } from '../themes';
 import type { Angle, Puzzle, PuzzleAttempt, PuzzleMode } from '../types';
 import { useFlash, usePuzzleMeta, useSolver } from './hooks';
@@ -109,15 +124,24 @@ interface Props {
   /** the daily puzzle's day: it may be finished after midnight */
   day?: string;
   /** play these in order, then go back to `back` (the missed puzzles of a run). Must be stable. */
-  queue?: { items: { id: string; rating: number }[]; back: { to: string; label: string } };
+  queue?: {
+    items: { id: string; rating: number; puzzle?: Puzzle }[];
+    back: { to: string; label: string };
+    /** this one can't be found any more */
+    onGone?: (id: string) => void;
+  };
   /** the page has a line of text above the board */
   titled?: boolean;
 }
+
+const isOwn = (id: string) => id.startsWith('g-');
 
 export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, titled }: Props) {
   const isMine = angle === 'mine';
   const meta = usePuzzleMeta();
   const training = !fixed && !queue && !isMine;
+  /** the puzzles come with the queue or from your own games, so the puzzle files aren't needed */
+  const here = queue?.items.every((q) => q.puzzle ?? isOwn(q.id)) ?? false;
   const { puzzles: allMine, failed: mineFailed, error: mineError } = useMyPuzzles(isMine && !fixed);
   const triedMine = useTriedMine();
   const profile = usePuzzleProfile();
@@ -205,7 +229,7 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
       setFuture(future.slice(1));
       return;
     }
-    if (isMine ? !mine : !meta) return;
+    if (isMine ? !mine : !meta && !here) return;
     if (queue && !queueLeft().length && visit) {
       void navigate(queue.back.to);
       return;
@@ -217,11 +241,24 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
       const exclude = (seen.current ??= await puzzleStore.seenIds());
       let p: Puzzle | undefined;
       if (queue) {
+        let failure: Error | undefined;
         for (const q of queueLeft()) {
-          p = await requestById(q.id, { ratingHint: q.rating });
+          try {
+            p =
+              q.puzzle ??
+              (await (isOwn(q.id)
+                ? requestOwn(q.id, loadPrefs().method)
+                : requestById(q.id, { ratingHint: q.rating })));
+          } catch (e) {
+            failure ??= e as Error; // offline: the ones that are here come first
+            continue;
+          }
+          if (n !== request.current) return;
           if (p) break;
           gone.current.add(q.id);
+          queue.onGone?.(q.id);
         }
+        if (!p && failure) throw failure;
       } else if (mine) {
         const recent = [...past, ...(visit ? [visit] : [])].slice(-APART).map((v) => v.puzzle.gameId);
         p = pickMine(mine, { tried: exclude, recent, last: visit?.puzzle.id });
@@ -234,7 +271,10 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
       }
       if (n !== request.current) return;
       if (p) leaveFor(firstVisit(p, { rated: training && prefs.rated && !repeat, picked }));
-      else {
+      else if (queue) {
+        if (visit) void navigate(queue.back.to);
+        else setError({ text: "These puzzles can't be found any more." });
+      } else {
         if (swap) setVisit(undefined);
         setError(
           isMine
@@ -297,7 +337,7 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
   // first puzzle once the inputs are ready; a new one when the angle changes
   const readyKey = fixed
     ? fixed.id
-    : `${angle}|${isMine ? allMine !== undefined : Boolean(meta)}|${profile !== undefined}`;
+    : `${angle}|${isMine ? allMine !== undefined : here || Boolean(meta)}|${profile !== undefined}`;
   const resume = async (open: OpenPuzzle) => {
     const n = ++request.current;
     seen.current ??= await puzzleStore.seenIds();
@@ -314,7 +354,7 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
       return;
     }
     setVisit(undefined);
-    if (!(isMine ? mine : meta) || !profile) return;
+    if (!(isMine ? mine : here || meta) || !profile) return;
     const open = training && loadOpenPuzzle(angle);
     if (open) void resume(open);
     else void next();
@@ -336,7 +376,7 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
     setView(visit?.view ?? null);
     setPlaying(false);
     setFlipped(false);
-    setExplore(undefined);
+    setExplore(visit?.state?.other && branchAt(visit.state.puzzle, visit.state.other));
     setEngineOn(false);
   }, [visit, watch]);
 
@@ -364,19 +404,28 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
   }, [watch]);
 
   const onResult = useCallback(
-    (r: MoveResult, s: SolveState) => {
+    (r: MoveResult, s: SolveState, uci: string) => {
       setLast(r);
       setHint(0);
-      if (r === 'wrong') void record(s.puzzle, false, hinted);
+      if (r === 'wrong') {
+        showFlash(uci);
+        void record(s.puzzle, false, hinted);
+      }
       if (r === 'solved') {
+        if (s.other) setExplore(branchAt(s.puzzle, s.other));
         void record(s.puzzle, !s.failed, hinted);
         stopTime();
       }
     },
-    [record, hinted, stopTime],
+    [record, hinted, stopTime, showFlash],
   );
 
-  const solver = useSolver(puzzle, { sounds: prefs.sounds, onResult, resume: visit?.state });
+  const solver = useSolver(puzzle, {
+    sounds: prefs.sounds,
+    onResult,
+    again: true,
+    resume: visit?.state,
+  });
   const st = solver.state;
   const finished = st?.status === 'solved';
   const onBoard = Boolean(st) && !finished;
@@ -479,10 +528,13 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
     return () => window.clearTimeout(h);
   }, [playing, at, lastIdx, go]);
 
-  const doPlay = (uci: string) => {
-    if (solver.play(uci) !== 'wrong') return;
-    showFlash(uci);
-    solver.retry();
+  /** the first wrong move, on the board with the engine's answer to it */
+  const exploreWrong = () => {
+    if (!st?.wrong) return;
+    setPlaying(false);
+    setExplore(branchAt(st.puzzle, st.wrong));
+    setView(null);
+    setEngineOn(true);
   };
   /** Move on the board once the puzzle is over: from the position shown, off the line if it differs. */
   const doExplore = (uci: string) => {
@@ -529,15 +581,21 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
   const viewing = view !== null || explore ? line[at] : undefined;
   const boardFen = viewing ? viewing.fen : solver.fen;
   const lastUci = viewing ? viewing.uci : st?.last;
-  const canPlay = st?.status === 'play' && !st.pending && !viewing;
+  const canPlay = st?.status === 'play' && !st.pending && !viewing && !solver.checking;
   /** the puzzle is over: any legal move can be tried */
   const canExplore = finished && Boolean(boardFen) && boardFen !== EMPTY_FEN;
   const live = useLiveEngine(engineOn && finished, engineOn && finished ? boardFen : null, 2, loadPrefs().engine);
+  const doPlay = (uci: string) => solver.play(uci, live.probe);
   const arrows: BoardArrow[] = [];
   const marks: { square: string; color: string }[] = [];
   const exp = st ? expectedMove(st) : undefined;
   if (canPlay && exp && hint >= 1) marks.push({ square: exp.slice(0, 2), color: GREEN });
   if (canPlay && exp && hint >= 2) arrows.push({ from: exp.slice(0, 2), to: exp.slice(2, 4), color: ARROW.best });
+  if (solver.checking && !viewing)
+    marks.push(
+      { square: solver.checking.slice(0, 2), color: ARROW.alternative },
+      { square: solver.checking.slice(2, 4), color: ARROW.alternative },
+    );
   if (flash && !viewing)
     marks.push({ square: flash.slice(0, 2), color: RED }, { square: flash.slice(2, 4), color: RED });
   const top = live.fen === boardFen ? live.lines[0] : undefined;
@@ -576,7 +634,7 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
     return () => window.removeEventListener('keydown', fn);
   }, []);
 
-  if (!isMine && meta === null && !fixed) return <NotInstalled />;
+  if (!isMine && !here && meta === null && !fixed) return <NotInstalled />;
   if (isMine && allMine && !allMine.length) {
     return (
       <Card className="p-0 max-sm:p-0">
@@ -651,7 +709,7 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
           <Board
             {...boardProps}
             orientation={(solverSide === 'w') !== flipped ? 'white' : 'black'}
-            marks={marks}
+            marks={marks.filter((m, i) => !marks.slice(i + 1).some((later) => later.square === m.square))}
             arrows={arrows}
             shapes={shapes[shownFen] ?? []}
             onShapes={(s) => setShapes((all) => ({ ...all, [shownFen]: s }))}
@@ -726,9 +784,13 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
                     {visit?.earlier
                       ? 'Your first try is the one that counts. A new puzzle comes tomorrow.'
                       : clean
-                        ? `You found every move${took ? ` in ${fmtTime(took)}` : ''}.`
+                        ? st.other?.good
+                          ? `Good, but ${solution[st.other.ply]?.san} was stronger.`
+                          : `You found every move${took ? ` in ${fmtTime(took)}` : ''}.`
                         : played
-                          ? `Solved ${done?.solved ? 'with a hint' : 'after a miss'}${took ? ` in ${fmtTime(took)}` : ''}.`
+                          ? `Solved ${done?.solved ? 'with a hint' : 'after a miss'}${took ? ` in ${fmtTime(took)}` : ''}.${
+                              st.other?.good ? ` ${solution[st.other.ply]?.san} was stronger.` : ''
+                            }`
                           : 'The arrow shows the next move. Step through the line to see the idea.'}
                   </small>
                 </div>
@@ -749,6 +811,12 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
                   </Button>
                 )}
                 {repeatButton}
+                {st.wrong && (
+                  <Button variant="outline" onClick={exploreWrong}>
+                    <Icon name="analysis" />
+                    Explore my move
+                  </Button>
+                )}
                 {mode === 'daily' && (
                   <Button variant="outline" onClick={replay}>
                     <Icon name="retry" />
@@ -778,7 +846,10 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
                     <>
                       Stockfish <b className="evalnow">{formatScore({ cp: top.cp, mate: top.mate })}</b> · depth{' '}
                       {top.depth}
+                      {explore && at > explore.base && <> · {formatLine(pvToSan(boardFen, top.pv, 4))}</>}
                     </>
+                  ) : endedWhiteWin(boardFen) !== undefined ? (
+                    'The game is over here.'
                   ) : (
                     'Starting engine…'
                   )}
@@ -799,18 +870,26 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
                   <b>
                     {!st
                       ? 'Get ready…'
-                      : missed
-                        ? "That's not the move"
-                        : last === 'correct'
-                          ? 'Best move! Keep going…'
-                          : 'Your turn'}
+                      : solver.checking
+                        ? `Checking ${uciToSan(st.fen, solver.checking)}…`
+                        : last === 'unknown'
+                          ? "Couldn't check that move"
+                          : missed
+                            ? "That's not the move"
+                            : last === 'correct'
+                              ? 'Best move! Keep going…'
+                              : 'Your turn'}
                   </b>
                   <small>
                     {viewing
                       ? 'Looking back. Step to the last move to play on.'
-                      : missed
-                        ? `${done && mode === 'rated' ? 'Puzzle failed. ' : ''}Try another move for ${side}.`
-                        : `Find the best move for ${side}.`}
+                      : solver.checking
+                        ? 'It is not in the stored analysis, so the engine takes a look.'
+                        : last === 'unknown'
+                          ? 'The engine gave no answer, so it does not count. Try another move.'
+                          : missed
+                            ? `${done && mode === 'rated' ? 'Puzzle failed. ' : ''}Try another move for ${side}.`
+                            : `Find the best move for ${side}.`}
                   </small>
                 </div>
               </div>
@@ -865,9 +944,18 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
               )}
             </div>
           )}
+          {finished && puzzle && <OnRepeat id={puzzle.id} />}
         </Card>
 
-        {finished && puzzle && <PuzzleInfo puzzle={puzzle} canSave={Boolean(done)} />}
+        {finished && puzzle && (
+          <PuzzleInfo
+            puzzle={puzzle}
+            canSave={Boolean(done)}
+            analysis={
+              canExplore ? analysisHref(boardFen, (solverSide === 'w') !== flipped ? 'white' : 'black') : undefined
+            }
+          />
+        )}
 
         {queue && (
           <Card className="flex flex-wrap items-center justify-between gap-2.5">
@@ -1120,7 +1208,37 @@ function FromGame({ from, className }: { from: NonNullable<Puzzle['from']>; clas
   );
 }
 
+/** When a missed puzzle comes back, and a way to stop that. */
+function OnRepeat({ id }: { id: string }) {
+  const card = usePuzzleCard(id);
+  const now = useNow();
+  if (!card || card.off === 'stopped') return null;
+  return (
+    <div className="mt-3 flex min-h-8 flex-wrap items-center gap-x-2.5 border-t border-border pt-2.5 text-sm text-muted-foreground">
+      <Icon name="retry" size="sm" />
+      {card.off
+        ? 'You know this one now. It no longer comes back.'
+        : isDue(card, now)
+          ? 'Due for review again.'
+          : `Comes back ${dueLabel(card, now)}.`}
+      {!card.off && (
+        <Button variant="ghost" size="sm" className="ml-auto" onClick={() => void stopRepeating(id)}>
+          Don&apos;t repeat
+        </Button>
+      )}
+    </div>
+  );
+}
+
 type LineMove = { fen: string; uci: string; san: string };
+
+/** A move off the line of the puzzle, as a branch to look at. */
+function branchAt(p: Puzzle, m: { ply: number; uci: string }): { base: number; moves: LineMove[] } | undefined {
+  const base = m.ply - 1;
+  const fen = solutionFens(p)[base]?.fen;
+  const [move] = fen ? pvToSan(fen, [m.uci]) : [];
+  return move && { base, moves: [move] };
+}
 
 /** A run of line moves; `from` is the index in the whole line of the first one. */
 function MoveRow({
@@ -1169,7 +1287,16 @@ function moveNumber(fen: string, i: number, first = false): string {
   return i === 0 || first ? `${n}… ` : '';
 }
 
-function PuzzleInfo({ puzzle, canSave }: { puzzle: Puzzle; canSave: boolean }) {
+function PuzzleInfo({
+  puzzle,
+  canSave,
+  analysis,
+}: {
+  puzzle: Puzzle;
+  canSave: boolean;
+  /** where the position on the board opens in the analysis board */
+  analysis?: string;
+}) {
   const saved = useSavedPuzzle(puzzle.id);
   const opening = puzzle.source === 'lichess' ? puzzleOpening(puzzle.openings) : undefined;
   const themes = puzzle.themes.filter((t) => t !== 'mine');
@@ -1226,6 +1353,14 @@ function PuzzleInfo({ puzzle, canSave }: { puzzle: Puzzle; canSave: boolean }) {
         </p>
       )}
       <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
+        {analysis && (
+          <Button asChild variant="outline">
+            <Link to={analysis}>
+              <Icon name="analysis" />
+              Open in analysis board
+            </Link>
+          </Button>
+        )}
         {puzzle.gameUrl && (
           <Button asChild variant="outline">
             <a href={puzzle.gameUrl} target="_blank" rel="noreferrer noopener">

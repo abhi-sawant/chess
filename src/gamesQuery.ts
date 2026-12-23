@@ -1,11 +1,13 @@
 import Dexie, { type Collection } from 'dexie';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { GameFact } from './db/gameFacts';
-import { db, type Game, type MyResult, type Platform, type TimeClass } from './db/schema';
-import { effectiveFilter, NO_FILTER } from './gamesFilter';
+import { db, type Game, type MyResult, type Platform, type Termination, type TimeClass } from './db/schema';
+import { effectiveFilter, NO_FILTER, type TROUBLE } from './gamesFilter';
 import type { ReviewMethod } from './review/methods';
 import { savedAccuracy } from './review/types';
 import { hasWords, searchWords } from './searchText';
+import { isRatedGame } from './stats';
+import { dayStart, hasDate, inDays } from './stats/dates';
 import { countsAsNewest, queueStart, worthReview } from './ui/reviewQueue';
 
 /**
@@ -22,6 +24,21 @@ export interface GamesFilter {
   /** exactly this opponent, for links from a list of opponents; '' for anyone */
   opponent: string;
   search: string;
+  /** the colour you played */
+  color: 'white' | 'black' | 'all';
+  /** YYYY-MM-DD, days in the browser's time zone; '' for no limit */
+  from: string;
+  to: string;
+  ending: Termination | 'all';
+  /** an opening family, and the full name of one variation, as `opening` in the facts; '' for any */
+  opening: string;
+  variation: string;
+  /** games with clock times in which a side got into time trouble (db/clockFacts.ts) */
+  trouble: (typeof TROUBLE)[number] | 'all';
+  /** `no`: casual games. A game that doesn't say counts as rated */
+  rated: 'yes' | 'no' | 'all';
+  /** whether one of your usernames played it. The statistics count only those that do */
+  mine: 'yes' | 'no' | 'all';
 }
 
 const lo = Dexie.minKey;
@@ -31,10 +48,53 @@ type Facts = Collection<GameFact, string>;
 /** `scan`: the index can't tell the matches, so their rows are read one by one */
 type Match = { facts: Facts; scan: boolean };
 
+/** Who was in time trouble, for `GamesFilter.trouble`; undefined when the game has no clock times or isn't yours. */
+function inTrouble(g: GameFact): { me: boolean; opp: boolean } | undefined {
+  if (!g.clk || !g.myColor) return undefined;
+  const [me, opp] = g.myColor === 'white' ? [g.clk.w, g.clk.b] : [g.clk.b, g.clk.w];
+  return { me: me.low !== undefined, opp: opp.low !== undefined };
+}
+const TROUBLE_TEST: Record<(typeof TROUBLE)[number], (t: { me: boolean; opp: boolean }) => boolean> = {
+  me: (t) => t.me,
+  opp: (t) => t.opp,
+  onlyMe: (t) => t.me && !t.opp,
+  onlyOpp: (t) => t.opp && !t.me,
+  both: (t) => t.me && t.opp,
+  neither: (t) => !t.me && !t.opp,
+};
+
+/** The tests no index helps with, only those in use. Each counts what the statistics count (`applyFilters`). */
+function rowTests(f: GamesFilter): ((g: GameFact) => boolean)[] {
+  const tests: ((g: GameFact) => boolean)[] = [];
+  const { color, ending, opening, variation, trouble, rated, mine } = f;
+  if (color !== 'all') tests.push((g) => g.myColor === color);
+  if (ending !== 'all') tests.push((g) => g.termination === ending);
+  if (opening) tests.push((g) => g.opening.family === opening);
+  if (variation) tests.push((g) => g.opening.name === variation);
+  if (rated !== 'all') tests.push((g) => isRatedGame(g) === (rated === 'yes'));
+  if (mine !== 'all') tests.push((g) => !!g.myResult === (mine === 'yes'));
+  if (trouble !== 'all') {
+    const test = TROUBLE_TEST[trouble];
+    tests.push((g) => {
+      const t = inTrouble(g);
+      return !!t && test(t);
+    });
+  }
+  if (f.from || f.to) {
+    const from = dayStart(f.from);
+    const end = dayStart(f.to, 1);
+    tests.push((g) => hasDate(g) && inDays(g.playedAt, from, end));
+  }
+  return tests;
+}
+
 /** Newest-first facts matching the filter, narrowed by the best index and the rest while the cursor walks. */
 function matching(f: GamesFilter, cutoff?: string): Match {
   const t = db.gameFacts;
   const { timeClass: tc, result: res, review: rv, platform: pf } = f;
+  // a day more on both sides: a game without a time is stored as midnight UTC, and `rowTests` looks at the day itself
+  const lo = f.from ? dayStart(f.from, -1) : Dexie.minKey;
+  const hi = f.to ? dayStart(f.to, 2) : Dexie.maxKey;
   let c: Facts;
   let tcDone = false;
   let pfDone = false;
@@ -62,19 +122,21 @@ function matching(f: GamesFilter, cutoff?: string): Match {
   } else if (res !== 'all') {
     c = t.where('[myResult+playedAt]').between([res, lo], [res, hi]);
   } else {
-    c = t.orderBy('playedAt');
+    c = f.from || f.to ? t.where('playedAt').between(lo, hi) : t.orderBy('playedAt');
   }
   c = c.reverse();
   const words = searchWords(f.search);
   const vs = f.opponent.toLowerCase();
   const wantTc = tc !== 'all' && !tcDone;
   const wantPf = pf !== 'all' && !pfDone;
-  if (!wantTc && !wantPf && !vs && !words.length) return { facts: c, scan: false };
+  const tests = rowTests(f);
+  if (!wantTc && !wantPf && !vs && !words.length && !tests.length) return { facts: c, scan: false };
   const facts = c.filter(
     (g) =>
       (!wantTc || g.timeClass === tc) &&
       (!wantPf || g.platform === pf) &&
       (!vs || g.opponent?.toLowerCase() === vs) &&
+      tests.every((test) => test(g)) &&
       hasWords(g.q ?? '', words),
   );
   return { facts, scan: true };
@@ -160,6 +222,15 @@ export function useHasOwnGames(): boolean | undefined {
   return useLiveQuery(async () => (await db.gameFacts.orderBy('[myResult+playedAt]').limit(1).count()) > 0, []);
 }
 
+/** Whether some games don't count as yours: without any, "my games" says nothing. */
+export function useHasUnmatched(): boolean | undefined {
+  // the index leaves out games without a result of yours
+  return useLiveQuery(
+    async () => (await db.gameFacts.count()) > (await db.gameFacts.orderBy('[myResult+playedAt]').count()),
+    [],
+  );
+}
+
 /** Whether there are games without a known time control, which get a filter of their own only then. */
 export function useHasOtherClass(): boolean | undefined {
   return useLiveQuery(
@@ -169,6 +240,17 @@ export function useHasOtherClass(): boolean | undefined {
   );
 }
 
+/** The sites the library has games from. undefined while loading. */
+export function usePlatforms(): Platform[] | undefined {
+  return useLiveQuery(async () => {
+    const all: Platform[] = ['chesscom', 'lichess', 'other'];
+    const some = await Promise.all(
+      all.map((p) => db.gameFacts.where('[platform+playedAt]').between([p, lo], [p, hi]).limit(1).count()),
+    );
+    return all.filter((_, i) => some[i]);
+  }, []);
+}
+
 /** Number of games in the library. undefined while loading. */
 export function useGamesCount(): number | undefined {
   return useLiveQuery(() => db.games.count(), []);
@@ -176,14 +258,27 @@ export function useGamesCount(): number | undefined {
 
 /** Distinct opening families among the games that count as yours, read from an index (no game is loaded). */
 export function useOpeningCount(): number | undefined {
-  return useLiveQuery(async () => {
-    const fams = new Set<string>();
-    for (const r of ['win', 'loss', 'draw']) {
-      const keys = await db.gameFacts.where('[myResult+opening.family]').between([r, lo], [r, hi]).uniqueKeys();
-      for (const k of keys) fams.add((k as unknown as [string, string])[1]);
-    }
-    return fams.size;
-  }, []);
+  return useLiveQuery(async () => (await openingFamilies()).length, []);
+}
+
+const OWN = ['win', 'loss', 'draw'];
+/** Every opening family among your games, A to Z, from an index. */
+export async function openingFamilies(): Promise<string[]> {
+  const all = new Set<string>();
+  for (const r of OWN) {
+    const keys = await db.gameFacts.where('[myResult+opening.family]').between([r, lo], [r, hi]).uniqueKeys();
+    for (const k of keys) all.add((k as unknown as [string, string])[1]);
+  }
+  return [...all].filter(Boolean).sort((a, b) => a.localeCompare(b));
+}
+/** The full names of a family's openings among your games, A to Z. */
+export async function openingVariations(family: string): Promise<string[]> {
+  const names = new Set<string>();
+  await db.gameFacts
+    .where('[myResult+opening.family]')
+    .anyOf(OWN.map((r) => [r, family]))
+    .each((g) => names.add(g.opening.name));
+  return [...names].sort((a, b) => a.localeCompare(b));
 }
 
 /** Size of the "To review" queue. undefined while loading. */

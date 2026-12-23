@@ -14,9 +14,15 @@ engine, named traps, links to the opening's puzzles, practice of a line with spa
   reusing the explorer's masters data first.
 - **Practice all lines of an opening.** Practice drills one line. A mode where the app picks its replies among all the
   book moves (and the user may answer with any book move) would cover a whole repertoire in one run.
-- **Personal tie-ins.** "Where you left book" in your own games of that opening, and your reviewed opening mistakes for
+- **Personal tie-ins.** "Where you left book" across your own games of that opening (a review shows it for one game), and your reviewed opening mistakes for
   the family.
 - **Written notes** (plans and typical ideas) for the 20–30 most played openings, written for this app.
+
+## Playing against the engine
+
+- **A perfect defender.** In endgames with up to 7 pieces, answer from the lichess tablebase when it is turned on.
+- **Replies people play.** Let the other side choose among the moves club players make in the position, instead of a weakened engine.
+- **Results on every device.** Endgame results are in the backup but don't sync. They need a sync kind of their own that joins both sides' results.
 
 ## Next change of the review format
 

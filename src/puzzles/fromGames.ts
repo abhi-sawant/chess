@@ -104,10 +104,11 @@ export function puzzlesFromGame(
     if (!KINDS.has(cls) && only === undefined) continue;
 
     phases ??= phasesOf(plies, game.opening.plies, method);
-    const alsoOk = before.lines
-      .filter((l) => judgeByWin(winBest, moverPct(winPct(l), me)) === 'best')
-      .map((l) => l.pv[0])
-      .filter((u) => u && u !== bestUci && u !== uci && uciToSan(before.fen, u));
+    const others = before.lines
+      .map((l) => ({ u: l.pv[0], as: judgeByWin(winBest, moverPct(winPct(l), me)) }))
+      .filter((l) => l.u && l.u !== bestUci && l.u !== uci && uciToSan(before.fen, l.u));
+    const movesAs = (as: string) => others.filter((l) => l.as === as).map((l) => l.u);
+    const alsoOk = movesAs('best');
     // another first move that is just as good would be called wrong in a longer line
     const line = [bestUci, ...solveLine(before, alsoOk.length > 0).slice(1)];
     out.push({
@@ -130,6 +131,7 @@ export function puzzlesFromGame(
         played: m.san,
       },
       alsoOk,
+      judged: { win: Math.round(winBest * 10) / 10, good: movesAs('good'), bad: [uci, ...movesAs('bad')] },
     });
   }
   return out;

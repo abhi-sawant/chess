@@ -35,6 +35,7 @@ import { drillHref, lineHref, useBook, useCourses } from '../openings/useCourses
 import { useNow } from '../openings/useDue';
 import { usePuzzleMeta } from '../puzzles/ui/hooks';
 import { addMove, type TreeNode } from '../review/tree';
+import { analysisHref } from '../review/analysisLink';
 import { ARROW } from '../review/arrows';
 import { useUiPrefs } from '../review/uiPrefs';
 import { useTreeBoard } from '../review/useTreeBoard';
@@ -422,6 +423,17 @@ function CourseBoard({
               </Link>
             </Button>
           )}
+          <Button
+            asChild
+            variant="outline"
+            size="icon"
+            aria-label="Open this position in the analysis board"
+            title="Open this position in the analysis board"
+          >
+            <Link to={analysisHref(node.fen, orientation)}>
+              <Icon name="analysis" />
+            </Link>
+          </Button>
           <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={status}>
             {status}
           </p>

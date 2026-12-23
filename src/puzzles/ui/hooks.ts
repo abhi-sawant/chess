@@ -2,7 +2,9 @@ import { Chess } from 'chess.js';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { uciToSan } from '../../review/buildReview';
 import { soundForSan, useSounds } from '../../review/ui/useSounds';
+import type { Verdict } from '../../review/retry';
 import type { PuzzleMeta } from '../codec';
+import { askEngine, needsEngine, type Probe } from '../judge';
 import { playMove, playReply, startSolve, giveUp, retry, type MoveResult, type SolveState } from '../solve';
 import { loadMeta } from '../source';
 import type { Puzzle } from '../types';
@@ -48,8 +50,10 @@ export interface Solver {
   state?: SolveState;
   /** position shown before the setup move is played */
   fen: string;
-  play: (uci: string) => MoveResult | undefined;
-  retry: () => void;
+  /** `probe` asks the engine about a move that only it can judge (judge.ts); the result then comes later */
+  play: (uci: string, probe?: Probe) => void;
+  /** the move the engine is being asked about */
+  checking?: string;
   giveUp: () => void;
 }
 
@@ -65,6 +69,8 @@ export function useSolver(
     setupDelay?: number;
     replyDelay?: number;
     onResult?: (r: MoveResult, s: SolveState, uci: string) => void;
+    /** a wrong move is taken back at once, to try again */
+    again?: boolean;
     resume?: SolveState;
   },
 ): Solver {
@@ -73,6 +79,9 @@ export function useSolver(
   const soundRef = useRef(soundFn);
   const sound = useCallback((k: Parameters<typeof soundFn>[0]) => soundRef.current(k), []);
   const onResult = useRef(o.onResult);
+  /** a question to the engine counts only while the position is still the one it was asked in */
+  const [check, setCheck] = useState<{ state: SolveState; uci: string }>();
+  const checkRef = useRef(check);
   const stateRef = useRef(state);
   // Latest values for the stable callbacks and timers below.
   useLayoutEffect(() => {
@@ -85,7 +94,7 @@ export function useSolver(
   const timer = useRef<number>(undefined);
   const setupDelay = o.setupDelay ?? 500;
   const replyDelay = o.replyDelay ?? 350;
-  const resume = o.resume;
+  const { resume, again } = o;
 
   useEffect(() => {
     setState(resume);
@@ -100,38 +109,52 @@ export function useSolver(
   }, [puzzle, resume, setupDelay, sound]);
 
   const play = useCallback(
-    (uci: string) => {
+    (uci: string, probe?: Probe) => {
       const s = stateRef.current;
-      if (!s || s.status !== 'play' || s.pending) return undefined;
-      const { state: next, result } = playMove(s, uci);
-      stateRef.current = next;
-      setState(next);
-      if (result === 'wrong') sound('wrong');
-      else if (result === 'solved') {
-        sound(sanSound(s.fen, uci));
-        window.setTimeout(() => sound('correct'), 120);
-      } else sound(sanSound(s.fen, uci));
-      onResult.current?.(result, next, uci);
-      if (result === 'correct') {
-        timer.current = window.setTimeout(() => {
-          const cur = stateRef.current;
-          if (!cur?.pending) return;
-          sound(sanSound(cur.fen, cur.pending));
-          const r = playReply(cur);
-          stateRef.current = r;
-          setState(r);
-        }, replyDelay);
+      if (!s || s.status !== 'play' || s.pending || checkRef.current?.state === s) return;
+      const settle = (verdict?: Verdict) => {
+        const { state: next, result } = playMove(s, uci, verdict);
+        stateRef.current = again ? retry(next) : next;
+        setState(stateRef.current);
+        if (result === 'wrong') sound('wrong');
+        else if (result === 'solved') {
+          sound(sanSound(s.fen, uci));
+          window.setTimeout(() => sound('correct'), 120);
+        } else if (result === 'correct') sound(sanSound(s.fen, uci));
+        onResult.current?.(result, next, uci);
+        if (result === 'correct') {
+          timer.current = window.setTimeout(() => {
+            const cur = stateRef.current;
+            if (!cur?.pending) return;
+            sound(sanSound(cur.fen, cur.pending));
+            const r = playReply(cur);
+            stateRef.current = r;
+            setState(r);
+          }, replyDelay);
+        }
+      };
+      if (probe && needsEngine(s, uci)) {
+        const asked = { state: s, uci };
+        checkRef.current = asked;
+        setCheck(asked);
+        void askEngine(s, uci, probe).then((verdict) => {
+          if (checkRef.current !== asked) return;
+          checkRef.current = undefined;
+          setCheck(undefined);
+          if (stateRef.current === s) settle(verdict);
+        });
+        return;
       }
-      return result;
+      settle();
     },
-    [sound, replyDelay],
+    [sound, replyDelay, again],
   );
 
   return {
     state,
     fen: state?.fen ?? puzzle?.fen ?? new Chess().fen(),
     play,
-    retry: useCallback(() => setState((s) => (s ? retry(s) : s)), []),
+    checking: check && check.state === state ? check.uci : undefined,
     giveUp: useCallback(() => {
       window.clearTimeout(timer.current);
       setState((s) => (s ? giveUp(s) : s));

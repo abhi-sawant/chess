@@ -25,6 +25,12 @@ export function localDay(at: string | number): string {
 /** YYYY-MM of a moment. */
 export const localMonth = (at: string | number) => localDay(at).slice(0, 7);
 
+/** First and last day of a month (YYYY-MM), as the dates of a filter. */
+export function monthDays(month: string): { from: string; to: string } {
+  const [y, m] = month.split('-').map(Number);
+  return { from: `${month}-01`, to: `${month}-${two(new Date(y, m, 0).getDate())}` };
+}
+
 /** Day of the week of a moment, 0 for Sunday. */
 export const weekday = (at: string) => (isDayOnly(at) ? new Date(at).getUTCDay() : new Date(at).getDay());
 

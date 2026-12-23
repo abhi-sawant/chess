@@ -1,5 +1,13 @@
 import { db, getUsernames } from '../db/schema';
-import { fetchArchives, fetchMonth, fetchStats, monthsToFetch, normalizeUsername, type FetchOpts } from './chesscom';
+import {
+  ChesscomError,
+  fetchArchives,
+  fetchMonth,
+  fetchStats,
+  monthsToFetch,
+  normalizeUsername,
+  type FetchOpts,
+} from './chesscom';
 import { fromApiGames } from './detect';
 import { openImport, type ImportSummary } from './importer';
 import type { ApiGame } from './normalizeGame';
@@ -23,6 +31,8 @@ export interface SyncResult {
   statsOk: boolean;
   /** Set when the sync stopped early; the months before that are imported. */
   error?: string;
+  /** what stopped it was the connection */
+  offline?: boolean;
 }
 
 export interface SyncOptions extends FetchOpts {
@@ -56,9 +66,10 @@ export async function runChesscomSync(rawName: string, opts: SyncOptions = {}): 
   const known = opts.full ? [] : await db.chesscomMonths.where('username').equals(username).toArray();
   const todo = monthsToFetch(archives, new Map(known.map((m) => [m.month, m.fetchedAt])));
 
-  const session = openImport('chesscom-sync', { source: `Chess.com sync: ${username}` });
+  const session = openImport('chesscom-sync', { source: `Chess.com sync: ${username}`, skipDeleted: !opts.full });
   const fetched: string[] = [];
   let error: string | undefined;
+  let offline: boolean | undefined;
   for (let i = 0; i < todo.length; i++) {
     const { url, month } = todo[i];
     report({ phase: 'months', done: i, total: todo.length, month, added: session.log.added });
@@ -68,6 +79,7 @@ export async function runChesscomSync(rawName: string, opts: SyncOptions = {}): 
       games = await fetchMonth(url, opts);
     } catch (e) {
       if (opts.signal?.aborted) throw e;
+      offline = e instanceof ChesscomError && e.kind === 'network';
       error = `Stopped at ${month}: ${(e as Error).message} Sync again to continue from there.`;
       break;
     }
@@ -81,6 +93,9 @@ export async function runChesscomSync(rawName: string, opts: SyncOptions = {}): 
   report({ phase: 'months', done: fetched.length, total: todo.length, added });
 
   const summary = fetched.length ? await session.finish(error) : undefined;
+  // The current month is asked for every time: finding nothing new in it is not worth a line in the import history.
+  if (summary?.id !== undefined && !error && !summary.added && !summary.updated && !summary.failed)
+    await db.imports.delete(summary.id);
 
   let statsOk = false;
   if (!error) {
@@ -103,5 +118,6 @@ export async function runChesscomSync(rawName: string, opts: SyncOptions = {}): 
     summary,
     statsOk,
     error,
+    offline,
   };
 }

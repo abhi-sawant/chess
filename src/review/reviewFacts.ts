@@ -1,10 +1,10 @@
-import { troubleAt } from '../db/clockFacts';
+import { thinkBucket, troubleAt } from '../db/clockFacts';
 import type { ChessDB, Game } from '../db/schema';
 import { parseClocks, parseTimeControl } from './clocks';
 import { judgeAllMethods, type ReviewGame } from './buildReview';
 import { REVIEW_METHODS } from './methods';
 import { phaseOf } from './phases';
-import type { Phase, PlyAnalysis, ReviewMethod, StoredReview } from './types';
+import { REVIEW_FACTS_VERSION, type Phase, type PlyAnalysis, type ReviewMethod, type StoredReview } from './types';
 import { moverPct, whiteWinOfPly } from './winProbability';
 
 /**
@@ -14,14 +14,14 @@ import { moverPct, whiteWinOfPly } from './winProbability';
  * `fillReviewFacts`. Both sides are kept, so a change of usernames (which side is "you") needs no rebuild.
  */
 
-/** Bump when the fields or how they are worked out change: every fact is then built again from its review. */
-export const REVIEW_FACTS_VERSION = 3;
+export { REVIEW_FACTS_VERSION };
 
 /** Win% (mover's view, lichess's scale) from which a position counts as winning: about +4 pawns. */
 export const WINNING = 80;
 
 const PHASES: Phase[] = ['opening', 'middlegame', 'endgame'];
 type PerPhase<T> = [opening: T, middlegame: T, endgame: T];
+export type PerThink = [number, number, number, number];
 
 export interface SideFacts {
   acc: number;
@@ -42,6 +42,10 @@ export interface SideFacts {
    * undefined without clock comments */
   movesLow?: number;
   errLow?: number;
+  /** moves and errors by thinking time (`thinkBucket`), without book moves and recaptures, which are played fast and
+   * are rarely wrong; undefined without clock comments */
+  movesByThink?: PerThink;
+  errByThink?: PerThink;
 }
 
 export interface ThrowFact {
@@ -49,6 +53,13 @@ export interface ThrowFact {
   ply: number;
   /** win% it lost, mover's view */
   loss: number;
+}
+
+/** This side's endgame move that let the most slip of a win, or of a level position that was lost with it. */
+export interface SpoilFact {
+  ply: number;
+  /** what the position before the move was good for */
+  goal: 'win' | 'draw';
 }
 
 export interface ReviewFact {
@@ -70,6 +81,9 @@ export interface ReviewFact {
   /** each side's own move that lost the most win% after that side first stood winning */
   wThrow?: ThrowFact;
   bThrow?: ThrowFact;
+  /** the endgames worth playing again (src/play) */
+  wSpoil?: SpoilFact;
+  bSpoil?: SpoilFact;
 }
 
 const ERR = new Set(['mistake', 'miss', 'blunder']);
@@ -86,7 +100,7 @@ export function buildReviewFact(
   } catch {
     return base;
   }
-  const low = lowClockPlies(game);
+  const clock = plyClocks(game);
   const m = {} as NonNullable<ReviewFact['m']>;
   for (const method of REVIEW_METHODS) {
     const { judged: moves, summary } = judged.byMethod[method];
@@ -102,7 +116,13 @@ export function buildReviewFact(
         errByPhase: [0, 0, 0],
         movesByPhase: [0, 0, 0],
       };
-      for (const mv of moves) {
+      if (clock) {
+        f.movesLow = 0;
+        f.errLow = 0;
+        f.movesByThink = [0, 0, 0, 0];
+        f.errByThink = [0, 0, 0, 0];
+      }
+      for (const [i, mv] of moves.entries()) {
         if (mv.color !== color) continue;
         const ph = PHASES.indexOf(phaseOf(mv.ply, summary.phases));
         f.movesByPhase[ph]++;
@@ -110,40 +130,56 @@ export function buildReviewFact(
         else if (mv.cls === 'mistake') f.mistakes++;
         else if (mv.cls === 'blunder') f.blunders++;
         else if (mv.cls === 'miss') f.misses++;
-        if (ERR.has(mv.cls)) {
+        const err = ERR.has(mv.cls) ? 1 : 0;
+        if (err) {
           f.errByPhase[ph]++;
           f.firstError ??= mv.ply;
         }
-        if (low) {
-          f.movesLow ??= 0;
-          f.errLow ??= 0;
-          if (low.has(mv.ply)) {
-            f.movesLow++;
-            if (ERR.has(mv.cls)) f.errLow++;
-          }
+        if (clock?.low.has(mv.ply)) {
+          f.movesLow!++;
+          f.errLow! += err;
+        }
+        const spent = clock?.spent[mv.ply - 1];
+        if (spent !== undefined && !mv.isBook && mv.cls !== 'book' && !isRecapture(mv, moves[i - 1])) {
+          const k = thinkBucket(spent);
+          f.movesByThink![k]++;
+          f.errByThink![k] += err;
         }
       }
       return f;
     };
     m[method] = { w: side('w'), b: side('b') };
   }
-  return { ...base, m, ...evalFacts(judged.plies) };
+  const { endgame } = judged.byMethod[REVIEW_METHODS[0]].summary.phases; // the same for every method
+  const spoils = endgame === null ? {} : spoilFacts(judged.plies, endgame);
+  return { ...base, m, ...evalFacts(judged.plies), ...spoils };
 }
 
-/** Plies played with `troubleAt` or less on the mover's clock before the move; undefined without clocks. */
-function lowClockPlies(game: { pgn?: string; timeControl?: string; moves: string[] }): Set<number> | undefined {
+/** Takes back on the square where the other side has just captured. */
+const isRecapture = (mv: { san: string; uci: string }, prev?: { san: string; uci: string }) =>
+  !!prev && mv.san.includes('x') && prev.san.includes('x') && mv.uci.slice(2, 4) === prev.uci.slice(2, 4);
+
+/**
+ * The seconds spent on each ply (index = ply - 1), and the plies played with `troubleAt` or less on the mover's clock
+ * before the move; undefined without clocks.
+ */
+function plyClocks(game: {
+  pgn?: string;
+  timeControl?: string;
+  moves: string[];
+}): { low: Set<number>; spent: (number | undefined)[] } | undefined {
   if (!game.pgn || !game.timeControl) return undefined;
   const { base } = parseTimeControl(game.timeControl);
   if (!base) return undefined;
   const data = parseClocks(game.pgn, game.timeControl, game.moves.length);
   if (!data) return undefined;
   const limit = troubleAt(base);
-  const out = new Set<number>();
+  const low = new Set<number>();
   for (let i = 0; i < data.clocks.length; i++) {
     const before = i >= 2 ? data.clocks[i - 2] : base;
-    if (before !== undefined && before <= limit) out.add(i + 1);
+    if (before !== undefined && before <= limit) low.add(i + 1);
   }
-  return out;
+  return { low, spent: data.spent };
 }
 
 /** The method-independent part: how the evaluation went, from White's win% after each ply. */
@@ -174,6 +210,31 @@ export function evalFacts(
     }
   }
   return out;
+}
+
+/** Win% (mover's view) below which a won endgame has slipped, and the range that counts as level. */
+const WIN_GONE = 65;
+const LEVEL = [35, 65] as const;
+
+/** Each side's worst endgame move among those that gave a win away, or lost a level position. */
+export function spoilFacts(plies: PlyAnalysis[], endgame: number): Pick<ReviewFact, 'wSpoil' | 'bSpoil'> {
+  const ww = plies.map(whiteWinOfPly);
+  const worst: Partial<Record<'w' | 'b', SpoilFact & { loss: number }>> = {};
+  for (let i = endgame + 1; i < ww.length; i++) {
+    const color = i % 2 === 1 ? 'w' : 'b';
+    const before = moverPct(ww[i - 1], color);
+    const after = moverPct(ww[i], color);
+    const goal =
+      before >= WINNING && after < WIN_GONE
+        ? 'win'
+        : before >= LEVEL[0] && before <= LEVEL[1] && after <= 100 - WINNING
+          ? 'draw'
+          : undefined;
+    const loss = before - after;
+    if (goal && loss > (worst[color]?.loss ?? 0)) worst[color] = { ply: i, goal, loss };
+  }
+  const slim = (s?: SpoilFact) => s && { ply: s.ply, goal: s.goal };
+  return { wSpoil: slim(worst.w), bSpoil: slim(worst.b) };
 }
 
 /* ---------------- background fill ---------------- */

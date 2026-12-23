@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Analyser } from '../engine/uci';
-import { addedSince, bookNodes, emptyAnalysis, hasWork, judgeTree, PositionQueue } from './analysis';
+import { addedSince, bookNodes, emptyAnalysis, hasWork, judgeTree, openPosition, PositionQueue } from './analysis';
+import { analysisHref, linkedFen } from './analysisLink';
 import { emptySetup } from './setup';
 import { addLine, addMove, fromMoves, removeNode, ROOT, setComment, stepTo, type MoveTree } from './tree';
 import type { PlyAnalysis } from './types';
@@ -37,6 +38,16 @@ it('hasWork tells an analysis worth an undo from an untouched board', () => {
   expect(hasWork({ ...none, shapes: { [ROOT]: [] } })).toBe(false);
   expect(hasWork({ ...none, shapes: { [ROOT]: [{ from: 'e2', to: 'e4', color: 'green' }] as never } })).toBe(true);
   expect(hasWork(emptyAnalysis('4k3/8/8/8/8/8/4P3/4K3 w - - 0 1'))).toBe(true);
+});
+
+it('openPosition goes to the position where the analysis has it, and starts a new one otherwise', () => {
+  const line = addLine(fromMoves([]), ROOT, ['e2e4', 'e7e5']);
+  const a = { ...emptyAnalysis(), tree: line.tree };
+  const there = openPosition(a, line.tree.nodes[line.ids[0]].fen);
+  expect(there).toEqual({ found: true, state: { ...a, nodeId: line.ids[0] } });
+  const fen = '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1';
+  expect(openPosition(a, fen)).toEqual({ found: false, state: emptyAnalysis(fen) });
+  expect(linkedFen(new URL(`http://x${analysisHref(fen, 'black')}`).searchParams.get('fen')!)).toBe(fen);
 });
 
 it('addedSince finds what an undo would throw away', () => {
@@ -155,6 +166,35 @@ describe('the saved analysis in two tabs', () => {
     expect(b.loadSetup()).toEqual(s);
     a.saveSetup(null);
     expect(b.loadSetup()).toBeNull();
+  });
+
+  it('keeps the analysis a link replaced until it is taken back', async () => {
+    const { a, b } = await tabs();
+    expect(b.loadKept()).toEqual([]);
+    const mine = { ...emptyAnalysis(), ...play(emptyAnalysis(), 'e2e4') };
+    const next = { ...emptyAnalysis(), ...play(emptyAnalysis(), 'd2d4') };
+    // a second link must not take the place of the first analysis
+    a.saveKept([next, mine]);
+    expect(b.loadKept()).toEqual([next, mine]);
+    a.saveKept([]);
+    expect(b.loadKept()).toEqual([]);
+  });
+
+  it('keeps the newest analyses when there are too many or the storage is full', async () => {
+    const { a, b } = await tabs();
+    const list = ['e2e4', 'd2d4', 'c2c4', 'g1f3', 'b2b3', 'g2g3', 'f2f4'].map((uci) => ({
+      ...emptyAnalysis(),
+      ...play(emptyAnalysis(), uci),
+    }));
+    expect(a.saveKept(list)).toEqual(list.slice(0, 5));
+    const setItem = localStorage.setItem.bind(localStorage);
+    const room = JSON.stringify(list.slice(0, 2)).length;
+    localStorage.setItem = (k: string, v: string) => {
+      if (v.length > room) throw new Error('QuotaExceededError');
+      setItem(k, v);
+    };
+    expect(a.saveKept(list)).toEqual(list.slice(0, 2));
+    expect(b.loadKept()).toEqual(list.slice(0, 2));
   });
 
   it('stepping in an old tab does not write over newer moves', async () => {

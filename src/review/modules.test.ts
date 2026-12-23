@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { analyzeGame, gameFens } from './analyzeGame';
 import { buildReview } from './buildReview';
 import { formatClock, parseClocks, parseTimeControl } from './clocks';
-import { describeLoss, explainMove, forkTargets, lineMaterial, materialSwing } from './explain';
+import { describeLoss, explainMove, explainReasons, forkTargets, lineMaterial, materialSwing } from './explain';
 import { formatLine, nullMoveFen, pvToSan } from './lines';
 import { exportPgn } from './pgnExport';
 import { detectPhases, phaseOf } from './phases';
@@ -214,6 +214,71 @@ describe('explain', () => {
       swing: -1,
       lost: ['p'],
       won: [],
+    });
+  });
+  const reasons = (fen: string, played: string, best: string, more: Partial<MoveReview> = {}) =>
+    explainReasons(move(fen, played.split(' '), best.split(' '), more), { you: 'w' }).map((r) => [
+      r.role,
+      r.kind,
+      r.text,
+    ]);
+  it('names the tactic that wins the piece in the line', () => {
+    // a knight that forks king and rook two moves later
+    expect(reasons('r3k3/8/8/1N6/8/8/7P/4K3 w - - 0 1', 'h2h3 e8e7', 'b5c7 e8e7 c7a8')).toEqual([
+      ['missed', 'fork', 'You missed the chance to win a rook with Nc7+, which forks the king and the rook on a8.'],
+    ]);
+    // the knight can't leave the king's diagonal
+    expect(reasons('4k3/8/2n5/8/3P4/7P/8/4KB2 w - - 0 1', 'h3h4 e8e7', 'f1b5 e8f8 b5c6')[0]).toEqual([
+      'missed',
+      'pin',
+      'You missed the chance to win a knight with Bb5: after Bb5 the knight on c6 is pinned to the king.',
+    ]);
+    const queen = 'r3k2r/pp1b2pp/nqp1pn2/3p4/3P4/P1N2N2/1PP1BPPP/R2Q1RK1 b kq - 2 13';
+    expect(reasons(queen, 'b6b2 c3a4 e8g8 a4b2 d7e8', 'c6c5 d4c5')[0]).toEqual([
+      'allowed',
+      'trapped',
+      'This loses the queen for a pawn: after Na4 the queen on b2 is trapped.',
+    ]);
+    // the pawn leaves the e-file and the queen behind it takes the bishop
+    expect(reasons('k2q4/8/4bp2/4P3/8/8/4Q3/4K3 w - - 0 1', 'e1f2 f6e5', 'e5f6 a8b8 e2e6')[0]).toEqual([
+      'missed',
+      'discovered',
+      'You missed the chance to win a bishop and a pawn with exf6, which uncovers an attack on the bishop on e6.',
+    ]);
+  });
+  it('says what was lost only when the line keeps it', () => {
+    // 1. Nf3 e4: the knight is attacked, and the line moves it away
+    const opening = 'rnbqkbnr/pppp1ppp/8/4p3/8/7P/PPPPPPP1/RNBQKBNR w KQkq - 0 2';
+    expect(reasons(opening, 'g1f3 e5e4 f3g1 d7d5', 'c2c4 c7c6')).toEqual([
+      ['allowed', 'threat', 'Your opponent can reply e4, threatening your knight on f3.'],
+    ]);
+    // the same reply would come after the better move too: then it is not what was wrong with this one
+    expect(reasons(opening, 'g1f3 e5e4 f3g1 d7d5', 'c2c4 c7c6', { bestUci: 'g1f3' })[0][1]).toBe('win-chance');
+    // a pawn that goes, and one that comes back
+    const pawn = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';
+    expect(reasons(pawn, 'f2f4 e5f4 g1f3 g7g5', 'g1f3 b8c6')[0]).toEqual([
+      'allowed',
+      'pawn',
+      'This loses your pawn on f4 to exf4.',
+    ]);
+    expect(reasons(pawn, 'f2f4 e5f4 d2d4 g8f6 c1f4', 'g1f3 b8c6')[0][1]).toBe('win-chance');
+    // a queen that can take back is a trade, not a threat
+    const queens = 'r1bqkbnr/pppp1ppp/8/8/3QP3/8/PPP2PPP/RNB1KB1R b KQkq - 0 5';
+    expect(reasons(queens, 'b7b6 b1c3', 'd8f6 e4e5')[0][1]).toBe('win-chance');
+  });
+  it('calls a mate on the back rank by its name', () => {
+    const m = move(
+      '4r1k1/1ppR1ppp/p7/n7/8/2P1NN2/PP3PPP/4R1K1 b - - 0 18',
+      ['e8e3', 'd7d8', 'e3e8', 'd8e8'],
+      ['g8f8'],
+      {
+        scoreAfter: { mate: 2 },
+      },
+    );
+    expect(explainReasons(m, { you: 'w' })[0]).toEqual({
+      kind: 'back-rank',
+      role: 'allowed',
+      text: 'This allows checkmate in 2 on the back rank.',
     });
   });
   it('a great move keeps an advantage only when there is one', () => {

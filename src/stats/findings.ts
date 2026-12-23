@@ -1,4 +1,7 @@
 import type { GameFact } from '../db/gameFacts';
+import type { GamesFilter } from '../gamesQuery';
+import { courseHref } from '../openings/courses';
+import { UNCLASSIFIED } from '../openings/family';
 import { isRatedGame } from './index';
 import {
   byLength,
@@ -12,7 +15,7 @@ import {
   type ScoreRow,
 } from './insights';
 import { conversion, phaseStats, reviewBias, weakestPhase, type MyReview, type ReviewBias } from './reviewInsights';
-import { clockUse, pressureErrors, troubleScores, type MyClock } from './timeInsights';
+import { clockUse, pressureErrors, quickMoves, troubleScores, type MyClock } from './timeInsights';
 
 /**
  * The Insights page's written findings: each candidate compares a group of games with the rest (or with what the
@@ -30,6 +33,11 @@ export interface Finding {
   /** the Insights tab that shows it in full */
   tab: 'results' | 'when' | 'openings' | 'quality' | 'time';
   weight: number;
+  /**
+   * What to do about it: a page of the app, a part of the Results tab (`#id`), or the games it counts. Without one the
+   * finding links to its tab.
+   */
+  action?: { label: string } & ({ to: string } | { games: Partial<GamesFilter> });
 }
 
 /** Fewest games a group needs before it can carry a finding. */
@@ -38,6 +46,8 @@ export const FINDING_MIN = 20;
 const MIN_DELTA = 5;
 /** Smallest gap to your opponents' accuracy worth a sentence, points. */
 const MIN_ACC_DELTA = 3;
+/** Smallest difference between two error rates worth a sentence, errors per 100 moves. */
+const MIN_ERR_DELTA = 2;
 /** Chance that random results give any finding at all, over every comparison made. */
 const ALPHA = 0.05;
 
@@ -126,7 +136,7 @@ function vsUsual(group: ScoreRow, total: number): Contrast | undefined {
   return { delta: group.diff, z: group.diff / (se(group.expPct, n) * Math.sqrt(1 - n / total)) };
 }
 
-const weight = (c: Contrast) => Math.abs(c.delta) * Math.min(1, Math.abs(c.z) / 3);
+const weight = (c: Contrast, size = Math.abs(c.delta)) => size * Math.min(1, Math.abs(c.z) / 3);
 
 /** Chance of a z-score at least this far from 0 by luck (erfc, Numerical Recipes' rational fit). */
 function pValue(z: number): number {
@@ -148,6 +158,8 @@ interface Candidate {
   /** of the candidates that share this, only the strongest in each direction is kept */
   pick?: string;
   minDelta?: number;
+  /** the size to rank by, where `delta` is on another scale than a score */
+  size?: number;
 }
 
 /** The candidates that are large enough and hold up against the number of comparisons made (Holm's method). */
@@ -156,12 +168,12 @@ function keep(cands: Candidate[]): Finding[] {
   const out: Finding[] = [];
   const best = new Map<string, Finding>();
   for (let i = 0; i < tried.length; i++) {
-    const { c, make, pick, minDelta = MIN_DELTA } = tried[i];
+    const { c, make, pick, minDelta = MIN_DELTA, size } = tried[i];
     if (pValue(c.z) > ALPHA / (tried.length - i)) break;
     if (Math.abs(c.delta) < minDelta) continue;
     const draft = make(c);
     if (!draft) continue;
-    const f: Finding = { tab: 'results', ...draft, weight: weight(c) };
+    const f: Finding = { tab: 'results', ...draft, weight: weight(c, size) };
     if (!pick) {
       out.push(f);
       continue;
@@ -261,6 +273,7 @@ function resultCandidates(games: InsightGame[]): Candidate[] {
         id: `strength-${key}`,
         tone: c.delta > 0 ? 'good' : 'bad',
         text: `Against ${label} opponents you score ${r0(Math.abs(c.delta))} points ${c.delta > 0 ? 'above' : 'below'} what the ratings predict (${r0(row.pct)}% against ${r0(row.expPct!)}%, ${row.ratedGames} games).`,
+        action: { label: key === 'up' ? 'See your best wins' : 'See your worst losses', to: '#upsets' },
       }),
     });
   }
@@ -282,6 +295,10 @@ function resultCandidates(games: InsightGame[]): Candidate[] {
       id: 'colour',
       tone: 'neutral',
       text: `You score ${r0(white.pct)}% with White and ${r0(black.pct)}% with Black: your ${c.delta > 0 ? 'Black' : 'White'} games have the most room to grow.`,
+      action: {
+        label: `See your losses as ${c.delta > 0 ? 'Black' : 'White'}`,
+        games: { color: c.delta > 0 ? 'black' : 'white', result: 'loss' },
+      },
     }),
   });
 
@@ -291,7 +308,7 @@ function resultCandidates(games: InsightGame[]): Candidate[] {
     ['black', black.ratedGames],
   ] as const) {
     const name = color === 'white' ? 'White' : 'Black';
-    for (const r of repertoire(games, color, FINDING_MIN))
+    for (const r of repertoire(games, color, FINDING_MIN).filter((o) => o.key !== UNCLASSIFIED.family))
       out.push({
         c: vsUsual(r, total),
         pick: `opening-${color}`,
@@ -300,6 +317,10 @@ function resultCandidates(games: InsightGame[]): Candidate[] {
           tab: 'openings',
           tone: c.delta > 0 ? 'good' : 'bad',
           text: `The ${r.label} as ${name} scores ${r0(Math.abs(c.delta))} points ${c.delta > 0 ? 'above' : 'below'} your usual as ${name}, allowing for your opponents' ratings (${r.games} games).`,
+          action:
+            c.delta > 0
+              ? { label: 'See these games', games: { color, opening: r.label } }
+              : { label: 'Learn this opening', to: courseHref(r.label, undefined, color) },
         }),
       });
   }
@@ -315,6 +336,7 @@ function resultCandidates(games: InsightGame[]): Candidate[] {
               id: 'short-games',
               tone: 'bad',
               text: `Games under 20 moves are ${r0((short.games / all.games) * 100)}% of yours and you score ${r0(short.pct)}% in them: the opening is where many of your games are decided.`,
+              action: { label: 'Practise your openings', to: '/openings/learn' },
             }
           : undefined,
     });
@@ -333,6 +355,7 @@ function resultNotes(games: GameFact[]): Finding[] {
       tab: 'time',
       tone: 'bad',
       text: `${r0(share)}% of your losses are on time (${onTime} games).`,
+      action: { label: 'See these games', games: { result: 'loss', ending: 'timeout' } },
       weight: share / 2,
     },
   ];
@@ -357,6 +380,7 @@ function qualityCandidates(rs: MyReview[]): Candidate[] {
             tab: 'quality',
             tone: 'bad',
             text: `You lose most ground in the ${p.phase.toLowerCase()}: your accuracy there is ${r0(p.acc!)}, your opponents' ${r0(p.oppAcc!)}.`,
+            action: { label: `Solve ${p.phase.toLowerCase()} puzzles`, to: `/puzzles/train/${p.phase.toLowerCase()}` },
           }
         : undefined,
   }));
@@ -372,7 +396,8 @@ function qualityNotes(rs: MyReview[], bias: ReviewBias | undefined): Finding[] {
       id: 'conversion',
       tab: 'quality',
       tone: 'bad',
-      text: `You won ${r0(c.convertedPct)}% of the games where you stood clearly winning: ${c.winning - c.converted} of ${c.winning} got away. Converting is worth practising.`,
+      text: `You won ${r0(c.convertedPct)}% of the games where you stood clearly winning: ${c.winning - c.converted} of ${c.winning} got away.`,
+      action: { label: 'See the games that got away', to: '/insights?tab=quality' },
       weight: (80 - c.convertedPct) / 1.5,
     });
   if (c.losing >= FINDING_MIN && c.savedPct !== undefined && c.savedPct >= 30)
@@ -386,7 +411,8 @@ function qualityNotes(rs: MyReview[], bias: ReviewBias | undefined): Finding[] {
   return out;
 }
 
-function timeCandidates(cs: MyClock[]): Candidate[] {
+function timeCandidates(cs: MyClock[], rs: MyReview[]): Candidate[] {
+  const q = quickMoves(rs);
   const rows = Object.fromEntries(troubleScores(cs).map((r) => [r.key, r]));
   return [
     {
@@ -398,6 +424,23 @@ function timeCandidates(cs: MyClock[]): Candidate[] {
               tab: 'time',
               tone: 'bad',
               text: `When only you get into time trouble you score ${r0(rows.me.pct)}%, against ${r0(rows.none.pct)}% when neither of you does.`,
+              action: { label: 'See these games', games: { trouble: 'onlyMe' } },
+            }
+          : undefined,
+    },
+    // slower moves going wrong more often is no news: those are the hard positions
+    {
+      c: q && q.games >= FINDING_MIN ? { delta: q.delta, z: q.z } : undefined,
+      minDelta: MIN_ERR_DELTA,
+      size: q && q.slow ? ((q.quick - q.slow) / q.slow) * 10 : undefined,
+      make: (c) =>
+        c.delta > 0
+          ? {
+              id: 'quick-moves',
+              tab: 'time',
+              tone: 'bad',
+              text: `In moves played in under 3 seconds you make ${(q!.quick / 10).toFixed(1)} mistakes per 10, against ${(q!.slow / 10).toFixed(1)} in your slower moves${q!.mixed ? ' at the same time controls' : ''}.`,
+              action: { label: 'Practise your mistakes', to: '/puzzles/train/mine' },
             }
           : undefined,
     },
@@ -414,6 +457,7 @@ function timeNotes(cs: MyClock[], rs: MyReview[]): Finding[] {
       tab: 'time',
       tone: 'neutral',
       text: `By move 20 you have ${r0(at20.me)}% of your clock left, your opponents ${r0(at20.opp)}%: you spend more time early on.`,
+      action: { label: 'Practise your openings', to: '/openings/learn' },
       weight: (at20.opp - at20.me) / 2,
     });
   const p = pressureErrors(rs);
@@ -423,6 +467,7 @@ function timeNotes(cs: MyClock[], rs: MyReview[]): Finding[] {
       tab: 'time',
       tone: 'bad',
       text: `In time trouble you make ${p.lowPer10.toFixed(1)} mistakes per 10 moves, against ${p.normalPer10.toFixed(1)} otherwise.`,
+      action: { label: 'Play Puzzle Storm', to: '/puzzles/storm' },
       weight: ((p.lowPer10 - p.normalPer10) / p.normalPer10) * 10,
     });
   return out;
@@ -432,7 +477,7 @@ function timeNotes(cs: MyClock[], rs: MyReview[]): Finding[] {
 export function findings(games: InsightGame[], rs: MyReview[], cs: MyClock[], n = 5): Finding[] {
   const bias = reviewBias(games, rs);
   return [
-    ...keep([...resultCandidates(games), ...(bias ? [] : qualityCandidates(rs)), ...timeCandidates(cs)]),
+    ...keep([...resultCandidates(games), ...(bias ? [] : qualityCandidates(rs)), ...timeCandidates(cs, rs)]),
     ...resultNotes(games),
     ...qualityNotes(rs, bias),
     ...timeNotes(cs, rs),

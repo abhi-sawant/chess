@@ -558,7 +558,7 @@ Authenticated endpoints need `Authorization: Bearer <token>`.
 | `POST /account/email` | yes | `{email, code}` | `{user:{id,email}}`: changes the email and tells the old address; `409 email_taken` if another account has it |
 | `DELETE /account` | yes | | `{ok:true}`: deletes the account, its data and sessions |
 
-- `kind` is one of `game`, `review`, `annotation`, `setting`, `puzzleAttempt`, `puzzleRun`, `openingDrill`, `pref`. `key` identifies the item
+- `kind` is one of `game`, `review`, `annotation`, `setting`, `puzzleAttempt`, `puzzleRun`, `puzzleCard`, `openingDrill`, `pref`. `key` identifies the item
   within its kind (≤190 chars). `stamp` is the app's change marker (≤64 chars). `data` is base64 of gzip-compressed
   JSON, `null` when `deleted` is true.
 - A pull with another `epoch` than the account's (a new device sends 0) starts over, and its first page has the account's

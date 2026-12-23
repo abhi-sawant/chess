@@ -10,6 +10,11 @@ export interface AnalyseOptions {
   /** safety cap per position when searching by depth */
   maxMs?: number;
   multipv?: number;
+  /** moves (UCI) played from `fen`: the search is of the position after them, and knows which ones it repeats */
+  moves?: string[];
+  /** play at this strength (`UCI_Elo`, Stockfish's own scale from 1320) instead of its best: `bestmove` is then the
+   * move chosen at that strength */
+  elo?: number;
 }
 
 export interface StreamOptions {
@@ -49,6 +54,7 @@ export class UciEngine implements Analyser {
   private errorListeners = new Set<(err: Error) => void>();
   private chain: Promise<unknown> = Promise.resolve();
   private multipv = 1;
+  private elo: number | undefined;
   /** set once the worker has crashed, gone silent or been terminated: nothing asked of it later is answered */
   private broken: Error | null = null;
 
@@ -168,7 +174,13 @@ export class UciEngine implements Analyser {
       this.send(`setoption name MultiPV value ${mpv}`);
       this.multipv = mpv;
     }
-    const white = sideToMove(fen) === 'w';
+    if (opts.elo !== this.elo) {
+      this.send(`setoption name UCI_LimitStrength value ${opts.elo !== undefined}`);
+      if (opts.elo !== undefined) this.send(`setoption name UCI_Elo value ${opts.elo}`);
+      this.elo = opts.elo;
+    }
+    const moves = opts.moves ?? [];
+    const white = (sideToMove(fen) === 'w') === (moves.length % 2 === 0);
     const byRank = new Map<number, PvLine>();
     const limitMs = opts.movetimeMs || (opts.maxMs ?? 10_000);
     return new Promise<AnalysisResult>((resolve, reject) => {
@@ -202,7 +214,7 @@ export class UciEngine implements Analyser {
         }
       };
       this.listeners.add(fn);
-      this.send(`position fen ${fen}`);
+      this.send(`position fen ${fen}${moves.length ? ` moves ${moves.join(' ')}` : ''}`);
       this.send(
         opts.movetimeMs
           ? `go movetime ${opts.movetimeMs}`

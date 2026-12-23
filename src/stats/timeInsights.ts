@@ -1,4 +1,4 @@
-import type { SideClock } from '../db/clockFacts';
+import { THINK_LIMITS, type SideClock } from '../db/clockFacts';
 import type { GameFact } from '../db/gameFacts';
 import { scoreRow, type ScoreRow } from './insights';
 import type { MyReview } from './reviewInsights';
@@ -169,6 +169,102 @@ export function pressureErrors(rs: MyReview[]): PressureErrors {
     lowPer10: movesLow ? round1((errLow / movesLow) * 10) : undefined,
     normalPer10: moves - movesLow ? round1(((errs - errLow) / (moves - movesLow)) * 10) : undefined,
     lowShare: pctOf(errLow, errs),
+  };
+}
+
+export interface ThinkRow {
+  key: string;
+  label: string;
+  /** your moves that took this long, without book moves and recaptures */
+  moves: number;
+  /** mistakes, misses and blunders among them, per 10 moves and as a share of all rows' errors (percent) */
+  per10?: number;
+  errShare?: number;
+  moveShare?: number;
+}
+const [QUICK] = THINK_LIMITS;
+const THINK_LABELS = [
+  `Under ${QUICK} s`,
+  ...THINK_LIMITS.slice(1).map((l, i) => `${THINK_LIMITS[i]}–${l} s`),
+  `${THINK_LIMITS.at(-1)} s or more`,
+];
+/** How often you go wrong by how long you thought about the move. */
+export function thinkStats(rs: MyReview[]): ThinkRow[] {
+  const moves = THINK_LABELS.map(() => 0);
+  const errs = THINK_LABELS.map(() => 0);
+  for (const { me } of rs) {
+    me.movesByThink?.forEach((n, k) => (moves[k] += n));
+    me.errByThink?.forEach((n, k) => (errs[k] += n));
+  }
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  return THINK_LABELS.map((label, k) => ({
+    key: String(k),
+    label,
+    moves: moves[k],
+    per10: moves[k] ? round1((errs[k] / moves[k]) * 10) : undefined,
+    errShare: pctOf(errs[k], sum(errs)),
+    moveShare: pctOf(moves[k], sum(moves)),
+  }));
+}
+
+/** Reviews with clock times whose facts are from before thinking times were kept: being built again in the background. */
+export const thinkPending = (rs: MyReview[]): number =>
+  rs.filter(({ me }) => me.movesLow !== undefined && !me.movesByThink).length;
+
+/** Fewest quick and slower moves in a time control for the two to be compared there. */
+const MIN_THINK_MOVES = 100;
+export interface QuickMoves {
+  games: number;
+  /** errors per 100 moves: in moves under 3 seconds, and in the slower ones at the same time controls */
+  quick: number;
+  slow: number;
+  /** quick minus slow, and how sure it is (z-score) */
+  delta: number;
+  z: number;
+  /** more than one time control was compared */
+  mixed: boolean;
+}
+/**
+ * Your error rate in quick moves against your slower ones. Compared within each time control and weighted by the quick
+ * moves there: bullet has both more quick moves and more errors, which says nothing about playing quickly. The errors
+ * of one game hang together, so the spread is taken over games, not over moves.
+ */
+export function quickMoves(rs: MyReview[]): QuickMoves | undefined {
+  const byClass = new Map<string, [qm: number, qe: number, sm: number, se: number][]>();
+  for (const { game, me } of rs) {
+    const [m, e] = [me.movesByThink, me.errByThink];
+    if (!m || !e) continue;
+    const row: [number, number, number, number] = [m[0], e[0], m[1] + m[2] + m[3], e[1] + e[2] + e[3]];
+    const rows = byClass.get(game.timeClass);
+    if (rows) rows.push(row);
+    else byClass.set(game.timeClass, [row]);
+  }
+  const groups = [...byClass.values()]
+    .map((rows) => ({ rows, sum: [0, 1, 2, 3].map((i) => rows.reduce((a, r) => a + r[i], 0)) }))
+    .filter(({ sum }) => sum[0] >= MIN_THINK_MOVES && sum[2] >= MIN_THINK_MOVES);
+  const total = groups.reduce((a, g) => a + g.sum[0], 0);
+  if (!total) return undefined;
+  let quick = 0;
+  let slow = 0;
+  let spread = 0;
+  let games = 0;
+  for (const { rows, sum } of groups) {
+    const [qm, qe, sm, se] = sum;
+    const share = qm / total;
+    quick += share * (qe / qm);
+    slow += share * (se / sm);
+    games += rows.length;
+    for (const r of rows) spread += (share * ((r[1] - (r[0] * qe) / qm) / qm - (r[3] - (r[2] * se) / sm) / sm)) ** 2;
+  }
+  if (!spread) return undefined;
+  const delta = quick - slow;
+  return {
+    games,
+    quick: quick * 100,
+    slow: slow * 100,
+    delta: delta * 100,
+    z: delta / Math.sqrt(spread),
+    mixed: groups.length > 1,
   };
 }
 

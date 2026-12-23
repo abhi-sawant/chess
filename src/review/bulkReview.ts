@@ -412,7 +412,7 @@ export function createBulkRunner(deps: BulkDeps) {
       posLeft: 0,
       finished: { at: new Date().toISOString(), cancelled: signal.aborted, left },
     });
-    if (state.single && stopping === 'discard') dismiss(); // nothing to tell about it
+    if ((state.single && stopping === 'discard') || !state.total) dismiss(); // nothing to tell about it
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = null;
     try {
@@ -588,6 +588,39 @@ export function createBulkRunner(deps: BulkDeps) {
         posLeft: state.posLeft - sizeOf(id),
       });
       sizes.delete(id);
+      void persist();
+    },
+
+    /** These games were deleted: leave them out, running, waiting or paused, instead of failing on each. */
+    async drop(ids: ReadonlySet<string>) {
+      if (state.status === 'idle') {
+        const q = await paused();
+        const left = without(q, ids);
+        if (!q || (left && savedCount(left) === savedCount(q))) return;
+        if (state.finished?.left) set({ finished: { ...state.finished, left } });
+        await deps.saveQueue?.(left ?? null);
+        return;
+      }
+      parked = without(parked, ids);
+      const queue = state.queue.filter((id) => !ids.has(id));
+      let gone = 0;
+      let positions = 0;
+      for (const id of state.queue)
+        if (ids.has(id)) {
+          gone++;
+          positions += sizeOf(id);
+          sizes.delete(id);
+        }
+      const active = { ...state.active };
+      for (const g of open.filter((o) => ids.has(o.id) && !o.work.complete)) {
+        gone++;
+        positions += g.work.total - g.work.done;
+        g.work.failed = true; // its engines stop after the position they are at
+        delete active[g.id];
+      }
+      if (!gone) return;
+      open = open.filter((o) => !o.work.failed);
+      set({ queue, active, total: state.total - gone, posLeft: state.posLeft - positions });
       void persist();
     },
 

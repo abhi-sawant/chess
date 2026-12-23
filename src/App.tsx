@@ -9,6 +9,7 @@ import BulkReviewStatus from './ui/BulkReviewStatus';
 import ImportStatus from './ui/ImportStatus';
 import SyncStatus from './ui/SyncStatus';
 import PwaPrompt from './ui/PwaPrompt';
+import UndoRemoved from './ui/UndoRemoved';
 import DownloadNote from './ui/DownloadNote';
 import FirstSyncDialog from './ui/FirstSyncDialog';
 import ErrorBoundary from './ui/ErrorBoundary';
@@ -28,6 +29,8 @@ const Games = lazyPage(() => import('./views/Games').then((m) => m.default));
 const Review = lazyPage(() => import('./views/Review').then((m) => m.default));
 const Openings = lazyPage(() => import('./views/Openings').then((m) => m.default));
 const Insights = lazyPage(() => import('./views/Insights').then((m) => m.default));
+const PlayPage = lazyPage(() => import('./play/PlayPage').then((m) => m.default));
+const EndgamesPage = lazyPage(() => import('./play/EndgamesPage').then((m) => m.default));
 const Analysis = lazyPage(() => import('./views/Analysis').then((m) => m.default));
 const OpeningTrainer = lazyPage(() => import('./views/OpeningTrainer').then((m) => m.default));
 const OpeningCourse = lazyPage(() => import('./views/OpeningCourse').then((m) => m.default));
@@ -37,6 +40,7 @@ const Puzzles = lazyPage(() => import('./views/Puzzles').then((m) => m.default))
 const PuzzleTrain = lazyPage(() => import('./views/Puzzles').then((m) => m.PuzzleTrain));
 const PuzzleSingle = lazyPage(() => import('./views/Puzzles').then((m) => m.PuzzleSingle));
 const PuzzleDaily = lazyPage(() => import('./views/Puzzles').then((m) => m.PuzzleDaily));
+const PuzzleReview = lazyPage(() => import('./views/PuzzleReview').then((m) => m.default));
 const PuzzleRun = lazyPage(() => import('./views/Puzzles').then((m) => m.PuzzleRun));
 const PuzzleRunPage = lazyPage(() => import('./views/Puzzles').then((m) => m.PuzzleRunPage));
 const PuzzleThemes = lazyPage(() => import('./views/PuzzleThemes').then((m) => m.default));
@@ -66,7 +70,7 @@ export default function App() {
   // the review page shows the players under the bar as well
   const barOwn = path.startsWith('/game/') ? undefined : own;
   // In a very low window these have the menu button in their own header (review/ui/ShortMenu.tsx).
-  const boardPage = /^\/game\/[^/]+\/review$|^\/analysis$|^\/openings\/learn\/[^/]+$/.test(path);
+  const boardPage = /^\/game\/[^/]+\/review$|^\/analysis$|^\/play$|^\/openings\/learn\/[^/]+$/.test(path);
   // The search itself handles Ctrl K while it is on screen; on small screens it has to be opened first.
   useEffect(() => {
     if (!narrow) return;
@@ -162,6 +166,8 @@ export default function App() {
                 <Route path="/games" element={<Games />} />
                 <Route path="/game/:id/review" element={<Review />} />
                 <Route path="/analysis" element={<Analysis />} />
+                <Route path="/play" element={<PlayPage />} />
+                <Route path="/endgames" element={<EndgamesPage />} />
                 <Route path="/openings" element={<Openings />} />
                 <Route path="/openings/learn" element={<OpeningTrainer />} />
                 <Route path="/openings/learn/:slug" element={<OpeningCourse />} />
@@ -173,6 +179,7 @@ export default function App() {
                 <Route path="/puzzles/train/:angle" element={<PuzzleTrain />} />
                 <Route path="/puzzles/p/:id" element={<PuzzleSingle />} />
                 <Route path="/puzzles/daily" element={<PuzzleDaily />} />
+                <Route path="/puzzles/review" element={<PuzzleReview />} />
                 <Route path="/puzzles/themes" element={<PuzzleThemes />} />
                 <Route path="/puzzles/openings" element={<PuzzleOpenings />} />
                 <Route path="/puzzles/storm" element={<PuzzleRun kind="storm" />} />
@@ -187,6 +194,7 @@ export default function App() {
         </main>
       </div>
       <PwaPrompt />
+      <UndoRemoved />
       <FirstSyncDialog />
     </div>
   );

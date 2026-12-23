@@ -2,6 +2,7 @@
 // and the opponent's replies moves[2], [4], ... are played back automatically.
 // Like lichess, any move that checkmates is accepted.
 import { Chess } from 'chess.js';
+import type { Verdict } from '../review/retry';
 import type { Puzzle } from './types';
 
 export interface SolveState {
@@ -19,6 +20,10 @@ export interface SolveState {
   last?: string;
   /** made a mistake at some point (a retry after a mistake is no longer a clean solve) */
   failed: boolean;
+  /** the first mistake: the move, and the index in puzzle.moves it was played at */
+  wrong?: { ply: number; uci: string };
+  /** solved with another move than the line's, at this index. `good`: a good one, but the line's is stronger */
+  other?: { ply: number; uci: string; good: boolean };
 }
 
 const move = (c: Chess, uci: string) =>
@@ -31,9 +36,27 @@ export function startSolve(puzzle: Puzzle): SolveState {
   return { puzzle, fen: c.fen(), ply: 1, color: c.turn(), status: 'play', last: puzzle.moves[0], failed: false };
 }
 
-export type MoveResult = 'correct' | 'solved' | 'wrong';
+/** `unknown`: the engine was asked about the move and gave no answer, so it counts for nothing */
+export type MoveResult = 'correct' | 'solved' | 'wrong' | 'unknown';
 
-export function playMove(s: SolveState, uci: string): { state: SolveState; result: MoveResult } {
+/** What the puzzle itself says about a move that isn't in its line; 'unknown' means the engine can be asked (judge.ts). */
+export function storedVerdict(s: SolveState, uci: string): Verdict {
+  const { alsoOk = [], judged, moves } = s.puzzle;
+  if (s.ply >= moves.length - 1 && alsoOk.includes(uci)) return 'best';
+  if (!judged) return 'bad';
+  if (s.ply > 1) return 'unknown';
+  return judged.good.includes(uci) ? 'good' : judged.bad.includes(uci) ? 'bad' : 'unknown';
+}
+
+/**
+ * `verdict`: the engine's, about a move that `storedVerdict` doesn't know. A good move that isn't the line's ends the
+ * puzzle, as the line doesn't go on from there.
+ */
+export function playMove(
+  s: SolveState,
+  uci: string,
+  verdict: Verdict = storedVerdict(s, uci),
+): { state: SolveState; result: MoveResult } {
   if (s.status !== 'play' || s.pending) return { state: s, result: 'wrong' };
   const expected = s.puzzle.moves[s.ply];
   const isLast = s.ply >= s.puzzle.moves.length - 1;
@@ -43,11 +66,26 @@ export function playMove(s: SolveState, uci: string): { state: SolveState; resul
   } catch {
     return { state: s, result: 'wrong' };
   }
-  const ok = uci === expected || c.isCheckmate() || (isLast && (s.puzzle.alsoOk ?? []).includes(uci));
-  if (!ok) return { state: { ...s, status: 'wrong', failed: true }, result: 'wrong' };
-  if (isLast || c.isCheckmate()) {
+  const right = uci === expected;
+  const good = verdict === 'best' || verdict === 'good';
+  if (!right && !c.isCheckmate() && !good) {
+    if (verdict === 'unknown') return { state: s, result: 'unknown' };
     return {
-      state: { ...s, fen: c.fen(), ply: s.puzzle.moves.length, status: 'solved', last: uci, pending: undefined },
+      state: { ...s, status: 'wrong', failed: true, wrong: s.wrong ?? { ply: s.ply, uci } },
+      result: 'wrong',
+    };
+  }
+  if (isLast || !right || c.isCheckmate()) {
+    return {
+      state: {
+        ...s,
+        fen: c.fen(),
+        ply: s.puzzle.moves.length,
+        status: 'solved',
+        last: uci,
+        pending: undefined,
+        ...(!right && { other: { ply: s.ply, uci, good: verdict === 'good' && !c.isCheckmate() } }),
+      },
       result: 'solved',
     };
   }
@@ -90,4 +128,4 @@ export function finishedState(puzzle: Puzzle, failed: boolean): SolveState {
 }
 
 /** Solve to the end: shows the whole line, marks it as failed. */
-export const giveUp = (s: SolveState): SolveState => finishedState(s.puzzle, true);
+export const giveUp = (s: SolveState): SolveState => ({ ...finishedState(s.puzzle, true), wrong: s.wrong });

@@ -49,6 +49,28 @@ describe('streaming backup', () => {
     expect(await db.openingDrills.get(drill.id)).toEqual(drill);
   });
 
+  it('round-trips the puzzles on repeat, and keeps the later review', async () => {
+    const card = {
+      id: '00008',
+      rating: 1500,
+      reps: 1,
+      interval: 3,
+      ease: 2.5,
+      lapses: 0,
+      due: '2026-12-04T00:00:00.000Z',
+      lastAt: '2026-12-01T10:00:00.000Z',
+      updatedAt: '2026-12-01T10:00:00.000Z',
+    };
+    await db.puzzleCards.bulkPut([card, { ...card, id: '00009' }]);
+    const file = new File([await buildBackup()], 'b.jsonl');
+    await db.puzzleCards.delete('00008');
+    const later = { ...card, id: '00009', interval: 8, updatedAt: '2026-12-04T10:00:00.000Z' };
+    await db.puzzleCards.put(later);
+    expect((await restoreBackup(file)).added.card).toBe(1);
+    expect(await db.puzzleCards.toArray()).toEqual([card, later]);
+    await db.puzzleCards.clear();
+  });
+
   it('restores practised lines saved before each side had its own card', async () => {
     const line = {
       slug: 'italian-game',

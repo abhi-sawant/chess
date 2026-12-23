@@ -275,6 +275,7 @@ export const TERMINATION_LABEL: Record<Termination, string> = {
   other: 'Not recorded',
 };
 export interface EndingRow {
+  key: Termination;
   ending: string;
   won: number;
   lost: number;
@@ -284,7 +285,13 @@ export interface EndingRow {
 export function endings(games: GameFact[]): EndingRow[] {
   const m = new Map<Termination, EndingRow>();
   games.forEach((g) => {
-    const o = m.get(g.termination) ?? { ending: TERMINATION_LABEL[g.termination], won: 0, lost: 0, drawn: 0 };
+    const o = m.get(g.termination) ?? {
+      key: g.termination,
+      ending: TERMINATION_LABEL[g.termination],
+      won: 0,
+      lost: 0,
+      drawn: 0,
+    };
     if (g.myResult === 'win') o.won++;
     else if (g.myResult === 'loss') o.lost++;
     else o.drawn++;

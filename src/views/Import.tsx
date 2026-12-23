@@ -108,7 +108,7 @@ export default function ImportView() {
   const [files, setFiles] = useState<File[]>([]);
   const [over, setOver] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const { running, task, summary, seen } = useImport();
+  const { running, task, summary, seen, message } = useImport();
   // a result card marks itself, once it has scrolled into view
   useEffect(() => {
     if (!running && !summary && !seen) importRunner().markSeen();
@@ -176,6 +176,12 @@ export default function ImportView() {
             : 'Games are read and stored in this browser. Nothing is uploaded.'
         }
       />
+      {task === 'all' && (running || message) && (
+        <Card>
+          <h2>Get new games</h2>
+          <TaskStatus task="all" />
+        </Card>
+      )}
       <div className="grid gap-4 md:grid-cols-2">
         <ChesscomSync />
         <LichessSync />

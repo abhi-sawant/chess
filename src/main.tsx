@@ -11,6 +11,7 @@ import './index.css';
 import { applyTheme } from './theme';
 import { startSync } from './sync/scheduler';
 import { startPwa } from './pwa/pwa';
+import { startNewGames } from './import/newGames';
 import { startScoresFill } from './review/scoresFillClient';
 
 // Vite's BASE_URL ends in '/'; the router wants it without (and '' at the root).
@@ -33,6 +34,7 @@ if (!blocked) {
   startSync();
   startPwa();
   startScoresFill();
+  startNewGames();
 }
 
 createRoot(document.getElementById('root')!).render(

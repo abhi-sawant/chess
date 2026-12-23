@@ -42,7 +42,8 @@ export const noTotals = (): PuzzleTotals => ({
   themes: {},
 });
 
-const hasRealRating = (a: PuzzleAttempt) => a.mode !== 'mine';
+/** Puzzles from your own games have no rating of their own, and one seen before is easier than its rating. */
+const hasRealRating = (a: PuzzleAttempt) => a.mode !== 'mine' && a.mode !== 'review';
 const clean = (a: PuzzleAttempt) => a.solved && !a.hinted;
 
 /** Chance to solve a puzzle of this rating (Elo curve). */

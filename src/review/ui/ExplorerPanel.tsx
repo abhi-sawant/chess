@@ -1,8 +1,10 @@
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { Chess } from 'chess.js';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useEffectEvent, useState } from 'react';
 import {
   ExplorerAuthError,
@@ -12,6 +14,18 @@ import {
   type ExplorerResult,
   type ExplorerSource,
 } from '../explorer';
+import {
+  bandsText,
+  explorerGroup,
+  ownRating,
+  RATING_CHOICES,
+  ratingBands,
+  SPEED_CHOICES,
+  SPEED_LABEL,
+  type RatingChoice,
+  type SpeedChoice,
+} from '../explorerGroups';
+import { useUiPrefs } from '../uiPrefs';
 
 interface Props {
   fen: string;
@@ -61,20 +75,27 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
     auth?: boolean;
   } | null>(null);
   const [tries, setTries] = useState(0);
-  const key = `${source}|${fen}|${mineOnly}`;
   const remote = source !== 'mine';
+  const [{ explorerRatings: ratings, explorerSpeeds: speeds }, setUi] = useUiPrefs();
+  // only where it is shown: with none to find it reads every game, again after each write
+  const own = useLiveQuery(() => (source === 'lichess' ? ownRating() : undefined), [source]);
+  const group = explorerGroup(ratings, speeds, own);
+  const key = `${source}|${fen}|${source === 'mine' ? mineOnly : source === 'lichess' ? `${group.ratings}|${group.speeds}` : ''}`;
+  /** the games around the user's rating can't be asked for before it is known */
+  const waiting = source === 'lichess' && ratings === 'near' && own === undefined;
 
   // An effect event: `key` stands for the position, and `sans` is a new array on every move-tree change.
   const load = useEffectEvent((signal: AbortSignal) =>
     source === 'mine'
       ? localExplorer(sans ?? [], mineOnly ? myColor : undefined)
-      : fetchLichessExplorer(source, fen, token || undefined, signal),
+      : fetchLichessExplorer(source, fen, group, token || undefined, signal),
   );
   useEffect(() => {
     if (remote && !enabled) {
       setRes(null);
       return;
     }
+    if (waiting) return;
     const ctrl = new AbortController();
     const wait = setTimeout(
       () => {
@@ -93,7 +114,7 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
       clearTimeout(wait);
       ctrl.abort();
     };
-  }, [key, source, remote, enabled, token, tries]);
+  }, [key, source, remote, enabled, waiting, token, tries]);
 
   const play = (san: string) => {
     try {
@@ -136,12 +157,47 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
       {remote && !enabled && (
         <div className="mt-2">
           <p className="text-sm text-muted-foreground">
-            The Masters and Lichess databases come from lichess.org. Turning this on sends only the board position (FEN)
-            to explorer.lichess.ovh; your games and usernames stay here.
+            The Masters and Lichess databases come from lichess.org. Turning this on sends the board position (FEN), and
+            which ratings and speeds to count, to explorer.lichess.ovh; your games and usernames stay here.
           </p>
           <Button className="mt-1.5" onClick={onEnable}>
             Enable lichess explorer
           </Button>
+        </div>
+      )}
+      {source === 'masters' && enabled && (
+        <p className="mt-1 text-xs text-muted-foreground">Over-the-board games of players rated 2200 and up</p>
+      )}
+      {source === 'lichess' && enabled && (
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          <Select value={ratings} onValueChange={(v) => setUi({ explorerRatings: v as RatingChoice })}>
+            <SelectTrigger size="sm" className="grow px-2" aria-label="Rating of the players">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {RATING_CHOICES.map((r) => {
+                const text = bandsText(ratingBands(r, own));
+                return (
+                  <SelectItem key={r} value={r}>
+                    {r === 'near' ? `${own ? 'Near you' : 'Club players'}: ${text}` : text.replace(/^u/, 'U')}
+                  </SelectItem>
+                );
+              })}
+            </SelectContent>
+          </Select>
+          <Select value={speeds} onValueChange={(v) => setUi({ explorerSpeeds: v as SpeedChoice })}>
+            <SelectTrigger size="sm" className="grow px-2" aria-label="Speed of the games">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {SPEED_CHOICES.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {SPEED_LABEL[s]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="w-full text-xs text-muted-foreground">Rated Lichess games, by the players' average rating</p>
         </div>
       )}
       {shown?.error && !stale && (

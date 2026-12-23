@@ -12,6 +12,7 @@ import { dayLabel } from '../../import/dates';
 import BulkReviewDialog from '../../review/BulkReviewDialog';
 import MethodPicker from '../../review/MethodPicker';
 import { formatAccuracy } from '../../review/methods';
+import { change } from '../../stats/compare';
 import { MIN_GAMES } from '../../stats/insights';
 import {
   accuracyByMonth,
@@ -25,12 +26,18 @@ import {
   reviewBias,
   thrownGames,
   weakestPhase,
+  type MyReview,
 } from '../../stats/reviewInsights';
+import { previousName, useGamesHref, useStatsFilters, writeStatsUrl } from '../../ui/filterStore';
+import { playGameHref } from '../../play/play';
 import { count_, fmtPct, games_ } from '../../ui/format';
+import Icon from '../../ui/Icon';
+import { GamesLink } from '../../ui/GamesLink';
 import { Head, SubHead } from '../../ui/InsightParts';
-import { Kpi, KpiGrid } from '../../ui/Kpi';
+import { Kpi, KpiChange, KpiGrid } from '../../ui/Kpi';
 import { LoadingStats } from '../../ui/LoadingStats';
 import { ShowAll } from '../../ui/ShowAll';
+import type { Before } from './before';
 
 /** Thrown games and openings listed before "Show all" (openings on phones only: a wider screen scrolls them). */
 const THROWN = 8;
@@ -52,7 +59,7 @@ const OppSmall = ({ children }: { children: ReactNode }) => (
 );
 
 /** The Play quality tab: what the engine reviews say about how you play, by the default review method. */
-export default function QualityTab({ games }: { games: GameFact[] }) {
+export default function QualityTab({ games, before }: { games: GameFact[]; before?: Before }) {
   const facts = useReviewFacts();
   const failed = useReviewFactsFailed();
   // starts at the default method; picking another one here only changes this view, as on the review page
@@ -100,6 +107,18 @@ export default function QualityTab({ games }: { games: GameFact[] }) {
     };
   }, [facts, games, method]);
 
+  const was = useMemo(() => {
+    if (!s || !facts || !before) return undefined;
+    const old = joinReviews(before.games, facts, method);
+    const of = (f: (r: MyReview) => number) => change(s.rs.map(f), old.map(f));
+    // a different mix of wins and losses among the reviews would pass for a change in play
+    const fair = !s.bias && !reviewBias(before.games, old);
+    return fair ? { acc: of((r) => r.me.acc), blunders: of((r) => r.me.blunders) } : undefined;
+  }, [s, facts, before, method]);
+  const { state } = useStatsFilters();
+  const from = before && previousName(state.range, before.period);
+  const gamesOf = useGamesHref();
+
   if (!s) return <LoadingStats failed={failed} retry={retryReviewFacts} />;
   const pending = reviewed - s.rs.length;
   if (!s.rs.length)
@@ -133,10 +152,18 @@ export default function QualityTab({ games }: { games: GameFact[] }) {
     <>
       <div className="-mt-1 flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
         <p className="text-sm text-muted-foreground">
-          From {count_(s.rs.length, 'reviewed game')} ({share}% of this view)
+          From{' '}
+          {pending > 0 ? (
+            count_(s.rs.length, 'reviewed game')
+          ) : (
+            <GamesLink n={s.rs.length} to={gamesOf({ review: 'reviewed' })}>
+              {count_(s.rs.length, 'reviewed game')}
+            </GamesLink>
+          )}{' '}
+          ({share}% of this view)
           {pending > 0 && `, ${pending.toLocaleString()} more being worked out`}.{' '}
           {share < 50 && (
-            <Link to="/games?review=unreviewed" className="link">
+            <Link to={gamesOf({ review: 'unreviewed' })} className="link">
               Review more games
             </Link>
           )}
@@ -170,8 +197,15 @@ export default function QualityTab({ games }: { games: GameFact[] }) {
           label="Accuracy"
           value={bias ? '–' : acc(sum.acc)}
           sub={bias ? MIXED : `Opponents ${acc(sum.oppAcc)}`}
+          change={<KpiChange change={was?.acc} from={from} />}
         />
-        <Kpi icon="thumbdown" label="Blunders per game" value={sum.blunders.toFixed(1)} sub={errLine} />
+        <Kpi
+          icon="thumbdown"
+          label="Blunders per game"
+          value={sum.blunders.toFixed(1)}
+          sub={errLine}
+          change={<KpiChange change={was?.blunders} from={from} better="down" />}
+        />
         <Kpi
           icon="trophy"
           label="Winning positions won"
@@ -260,27 +294,37 @@ export default function QualityTab({ games }: { games: GameFact[] }) {
             ) : (
               <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
                 {s.thrown.slice(0, allThrown ? undefined : THROWN).map((t) => (
-                  <Link
-                    key={t.game.id}
-                    to={`/game/${t.game.id}/review?view=moves&ply=${t.throwPly ?? t.winningPly}`}
-                    className="-mx-2 flex min-w-0 items-center gap-3 rounded-lg px-2 py-1.5 text-foreground no-underline hover:bg-muted"
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">
-                        {t.game.myResult === 'draw' ? 'Drew with' : 'Lost to'} {t.game.opponent}
+                  <div key={t.game.id} className="flex min-w-0 items-center gap-2">
+                    <Link
+                      to={`/game/${t.game.id}/review?view=moves&ply=${t.throwPly ?? t.winningPly}`}
+                      className="-ml-2 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-1.5 text-foreground no-underline hover:bg-muted"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">
+                          {t.game.myResult === 'draw' ? 'Drew with' : 'Lost to'} {t.game.opponent}
+                        </span>
+                        <span className="block text-xs text-muted-foreground">
+                          Winning at move {moveOf(t.winningPly)}
+                          {t.throwPly && <>, lost it at {moveOf(t.throwPly)}</>}
+                          {t.game.termination === 'timeout' && <> · on time</>} · {dayLabel(t.game)}
+                        </span>
                       </span>
-                      <span className="block text-xs text-muted-foreground">
-                        Winning at move {moveOf(t.winningPly)}
-                        {t.throwPly && <>, lost it at {moveOf(t.throwPly)}</>}
-                        {t.game.termination === 'timeout' && <> · on time</>} · {dayLabel(t.game)}
-                      </span>
-                    </span>
-                    {t.loss !== undefined && (
-                      <span className="shrink-0 text-sm font-semibold text-destructive" title="Winning chances lost">
-                        −{Math.round(t.loss)}%
-                      </span>
-                    )}
-                  </Link>
+                      {t.loss !== undefined && (
+                        <span className="shrink-0 text-sm font-semibold text-destructive" title="Winning chances lost">
+                          −{Math.round(t.loss)}%
+                        </span>
+                      )}
+                    </Link>
+                    <Button asChild variant="outline" size="icon" className="shrink-0">
+                      <Link
+                        to={playGameHref(t.game.id, t.winningPly, 'win')}
+                        aria-label={`Win it against the engine: ${t.game.opponent}, move ${moveOf(t.winningPly)}`}
+                        title="Play the winning position against the engine"
+                      >
+                        <Icon name="swords" />
+                      </Link>
+                    </Button>
+                  </div>
                 ))}
                 {!allThrown && s.thrown.length > THROWN && (
                   <ShowAll total={s.thrown.length} onClick={() => setAllThrown(true)} className="mt-2" />
@@ -310,7 +354,11 @@ export default function QualityTab({ games }: { games: GameFact[] }) {
                     <div key={r.result} className="rounded-xl bg-muted px-3 py-2">
                       <div className="text-xs text-muted-foreground">{RESULT_LABEL[r.result]}</div>
                       <div className="text-lg font-bold tabular-nums">{acc(r.acc)}</div>
-                      <div className="text-xs text-muted-foreground">{games_(r.games)}</div>
+                      <div className="text-xs text-muted-foreground">
+                        <GamesLink n={r.games} to={gamesOf({ review: 'reviewed', result: r.result })}>
+                          {games_(r.games)}
+                        </GamesLink>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -343,12 +391,20 @@ export default function QualityTab({ games }: { games: GameFact[] }) {
                         className={cn(!allOpenings && i >= PHONE_ROWS && 'max-sm:hidden')}
                       >
                         <td className="left">
-                          <Link to={`/openings?sel=${encodeURIComponent(o.family)}`} className="text-foreground">
+                          <Link
+                            to={`/openings?${writeStatsUrl(new URLSearchParams({ sel: o.family }), { ...state, color: o.color })}`}
+                            className="text-foreground"
+                          >
                             {o.family}
                           </Link>
                           <span className="block text-xs text-muted-foreground">as {o.color}</span>
                         </td>
-                        <td>{o.games.toLocaleString()}</td>
+                        <td>
+                          <GamesLink
+                            n={o.games}
+                            to={gamesOf({ review: 'reviewed', color: o.color, opening: o.family })}
+                          />
+                        </td>
                         <td className={cn('font-semibold', winTone(o.win20))}>
                           {o.win20 === undefined ? '–' : `${Math.round(o.win20)}%`}
                         </td>

@@ -65,6 +65,31 @@ describe('preferences in the backup', () => {
     expect(readPrefs(store({ 'chess-stats:analysis': board(1) }))).toEqual({});
   });
 
+  it('put the endgame results of both together', () => {
+    const r = (tries: number, done: boolean, at: string) => ({ tries, done, at });
+    const saved = readPrefs(
+      store({
+        'chess-stats:play': JSON.stringify({ level: 1900, results: { a: r(1, true, '1'), b: r(2, false, '3') } }),
+      }),
+    );
+    const here = store({
+      'chess-stats:play': JSON.stringify({ level: 1500, results: { a: r(4, false, '2'), c: r(1, true, '4') } }),
+    });
+    const fresh = store();
+    expect(restorePrefs(saved, fresh)).toBe(true);
+    expect(fresh.getItem('chess-stats:play')).toBe(saved['chess-stats:play']);
+    restorePrefs(saved, here);
+    const joined = {
+      level: 1500,
+      results: { a: r(4, true, '2'), b: r(2, false, '3'), c: r(1, true, '4') },
+    };
+    expect(JSON.parse(here.getItem('chess-stats:play')!)).toEqual(joined);
+    // a second time changes nothing
+    expect(restorePrefs(saved, here)).toBe(false);
+    restorePrefs({ 'chess-stats:play': '{"results":{"x":5,"y":null}}' }, here);
+    expect(JSON.parse(here.getItem('chess-stats:play')!)).toEqual(joined);
+  });
+
   it('ignore keys and values that are not preferences', () => {
     const s = store();
     const bad = { 'chess-stats:account': '{"token":"x"}', other: 'x', 'chess-stats:review-ui': '[', a: 5 };

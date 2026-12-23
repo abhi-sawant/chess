@@ -4,6 +4,8 @@ import Dexie from 'dexie';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo } from 'react';
 import { db, type ChessDB } from '../db/schema';
+import { useNow } from '../openings/useDue';
+import { addOldMisses, cardGone, countCards, dueCards, oldMisses, stopCard, updateCard } from './cards';
 import { todayKey } from './daily';
 import { readDays, saveDays, type DaysRead } from './days';
 import { DEFAULT_GLICKO } from './glicko';
@@ -31,7 +33,7 @@ export interface PuzzleStore {
   /** Saves a tried puzzle (on its newest attempt), or takes it off the list. */
   setSaved(puzzleId: string, on: boolean): Promise<void>;
   /** Adds or updates a run (one row per `mode` + `at`), with the attempt that changed it. */
-  saveRun(r: PuzzleRun, attempt?: PuzzleAttempt): Promise<number>;
+  saveRun(r: PuzzleRun, attempt?: PuzzleAttempt, puzzle?: Puzzle): Promise<number>;
   /** Ends the runs of a mode that were left open. */
   closeOpenRuns(mode: RunMode): Promise<void>;
   /** One run, by what identifies it. */
@@ -53,8 +55,8 @@ export interface PuzzleStore {
   clear(): Promise<void>;
 }
 
-export function saveRun(db: ChessDB, run: PuzzleRun, attempt?: PuzzleAttempt): Promise<number> {
-  return db.transaction('rw', db.puzzleRuns, db.puzzleAttempts, async () => {
+export function saveRun(db: ChessDB, run: PuzzleRun, attempt?: PuzzleAttempt, puzzle?: Puzzle): Promise<number> {
+  return db.transaction('rw', db.puzzleRuns, db.puzzleAttempts, db.puzzleCards, async () => {
     const old = await db.puzzleRuns
       .where('at')
       .equals(run.at)
@@ -64,7 +66,10 @@ export function saveRun(db: ChessDB, run: PuzzleRun, attempt?: PuzzleAttempt): P
     delete row.id;
     if (old) row.id = old.id;
     const runId = await db.puzzleRuns.put(row);
-    if (attempt) await db.puzzleAttempts.add({ ...attempt, runId });
+    if (attempt) {
+      await db.puzzleAttempts.add({ ...attempt, runId });
+      await updateCard(db, attempt, puzzle);
+    }
     return runId;
   });
 }
@@ -150,9 +155,12 @@ export function settleRating(db: ChessDB): Promise<boolean> {
   });
 }
 
-/** Stores a finished puzzle; a rated one also moves the rating. Returns the attempt (with id). */
-export function addSolve(db: ChessDB, a: PuzzleAttempt): Promise<PuzzleAttempt> {
-  return db.transaction('rw', db.puzzleAttempts, db.settings, async () => {
+/**
+ * Stores a finished puzzle; a rated one also moves the rating, and a missed one comes back (cards.ts). Returns the
+ * attempt (with id).
+ */
+export function addSolve(db: ChessDB, a: PuzzleAttempt, puzzle?: Puzzle): Promise<PuzzleAttempt> {
+  return db.transaction('rw', db.puzzleAttempts, db.puzzleCards, db.settings, async () => {
     if (a.mode === 'rated') {
       const before = await profileOf(db);
       const after = rateAttempt(before, a, (await ratedAttempts(db).last())?.at);
@@ -164,6 +172,7 @@ export function addSolve(db: ChessDB, a: PuzzleAttempt): Promise<PuzzleAttempt> 
       };
       await db.settings.put({ key: 'puzzleRating', value: after });
     }
+    await updateCard(db, a, puzzle);
     return { ...a, id: await db.puzzleAttempts.add(a) };
   });
 }
@@ -194,7 +203,7 @@ export const dexieStore: PuzzleStore = {
       .filter((a) => a.vote === 1)
       .count()) > 0,
   setSaved: (puzzleId, on) => setSaved(db, puzzleId, on),
-  saveRun: (r, attempt) => saveRun(db, r, attempt),
+  saveRun: (r, attempt, puzzle) => saveRun(db, r, attempt, puzzle),
   closeOpenRuns: (mode) => closeOpenRuns(db, mode),
   run: (mode, at) =>
     db.puzzleRuns
@@ -229,6 +238,7 @@ export const dexieStore: PuzzleStore = {
     await db.puzzleAttempts.clear();
     await db.puzzleRuns.clear();
     await db.puzzleDays.clear();
+    await db.puzzleCards.clear();
     clearOpenPuzzles();
     await db.settings.delete('puzzleRating');
   },
@@ -241,7 +251,7 @@ export function recordSolve(
   o: { mode: PuzzleMode; solved: boolean; hinted: boolean; ms: number; weight?: number; day?: string },
 ): Promise<PuzzleAttempt> {
   const mode = o.mode === 'rated' && p.source !== 'lichess' ? 'casual' : o.mode;
-  return addSolve(db, {
+  const attempt: PuzzleAttempt = {
     puzzleId: p.id,
     at: new Date().toISOString(),
     mode,
@@ -255,7 +265,8 @@ export function recordSolve(
     moves: p.moves.join(' '),
     ...(mode === 'rated' && { puzzleRd: p.rd, weight: o.weight }),
     ...(o.day && { day: o.day }),
-  });
+  };
+  return addSolve(db, attempt, p);
 }
 
 // ---- reactive hooks (undefined while loading)
@@ -285,6 +296,21 @@ export const useSavedPuzzle = (puzzleId: string) => useLiveQuery(() => puzzleSto
 export const useGameRating = (on: boolean) => useLiveQuery(async () => (on ? gameRating(db) : undefined), [on]);
 export const useDailyAttempt = () => useLiveQuery(() => puzzleStore.dailyAttempt(), []);
 export const useTriedMine = () => useLiveQuery(() => puzzleStore.triedMine(), []);
+/** How many missed puzzles are due, on repeat and known, renewed every minute. */
+export function useCardCounts() {
+  const now = useNow();
+  // a card may have come due since the last tick
+  return useLiveQuery(() => countCards(db, new Date(Math.max(now.getTime(), Date.now()))), [now]);
+}
+/** How many puzzles were missed before there were cards and can be put on repeat. */
+export const useOldMisses = (on = true) =>
+  useLiveQuery(async () => (on ? (await oldMisses(db)).length : undefined), [on]);
+export const usePuzzleCard = (puzzleId: string) => useLiveQuery(() => db.puzzleCards.get(puzzleId), [puzzleId]);
+export const startOldMisses = () => addOldMisses(db);
+export const stopRepeating = (puzzleId: string) => stopCard(db, puzzleId);
+export const puzzleGone = (puzzleId: string) => cardGone(db, puzzleId);
+/** The puzzles to review now, the longest waiting first. */
+export const dueNow = (limit: number) => dueCards(db, limit);
 /** null when there is no such run */
 export const useRun = (mode?: RunMode, at?: string) =>
   useLiveQuery(async () => (mode && at ? ((await puzzleStore.run(mode, at)) ?? null) : null), [mode, at]);

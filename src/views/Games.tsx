@@ -16,6 +16,7 @@ import {
   useGamesCount,
   useHasOtherClass,
   useHasOwnGames,
+  usePlatforms,
   type GamesFilter,
 } from '../gamesQuery';
 import {
@@ -36,6 +37,10 @@ import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 import { EmptyState, PageHeader } from '@/components/page-header';
 import { games_ } from '../ui/format';
+import ExportGamesDialog from '../ui/ExportGamesDialog';
+import { FilterChips, MoreFilters } from '../ui/GamesFilters';
+import RemoveGamesDialog from '../ui/RemoveGamesDialog';
+import GetNewGames from '../ui/GetNewGames';
 import Icon from '../ui/Icon';
 import { PAGE_SIZES, usePageSize } from '../ui/pageSize';
 import { gamesColumns } from './gamesColumns';
@@ -88,6 +93,7 @@ export default function Games() {
   const library = useGamesCount();
   const hasOwn = useHasOwnGames();
   const hasOther = useHasOtherClass();
+  const platforms = usePlatforms();
   const [params, setParams] = useSearchParams();
   // every filter, the search and the page live in the URL (gamesFilter.ts)
   const { filter: asked, page: pageRaw } = readGamesUrl(params);
@@ -101,6 +107,8 @@ export default function Games() {
   const [pageSize, setPageSize] = usePageSize();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkFor, setBulkFor] = useState<string[] | null>(null);
+  const [exporting, setExporting] = useState<string[] | null>(null);
+  const [removing, setRemoving] = useState<string[] | null>(null);
   const bulk = useBulkReview();
   const navigate = useNavigate();
   const narrow = useNarrow();
@@ -145,6 +153,7 @@ export default function Games() {
     setBulkFor(await allGameIds(filter));
   };
   const reviewSelected = () => setBulkFor([...selected]);
+  const exportMatching = async () => setExporting(await allGameIds(filter));
   const selectMatching = async () => setSelected(new Set(await allGameIds(filter)));
   const pageRows = useMemo(() => rows ?? [], [rows]);
   const rowSelection = useMemo(
@@ -234,17 +243,31 @@ export default function Games() {
         title={title}
         note={rv === 'todo' && `Losses in the ${QUEUE_DAYS} days before your newest game, with no engine review yet`}
         end={
-          count > 0 && (
-            <Button
-              variant="outline"
-              className="max-sm:hidden"
-              onClick={() => void reviewMatching()}
-              aria-label={`Review ${reviewWhat}`}
-            >
-              <Icon name="cpu" />
-              Review {which} {count.toLocaleString()}
-            </Button>
-          )
+          <>
+            {count > 0 && (
+              <Button
+                variant="outline"
+                className="w-9 px-0 max-sm:hidden"
+                onClick={() => void exportMatching()}
+                aria-label={`Export ${reviewWhat} as PGN`}
+                title={`Export ${reviewWhat} as PGN`}
+              >
+                <Icon name="file" />
+              </Button>
+            )}
+            {count > 0 && (
+              <Button
+                variant="outline"
+                className="max-sm:hidden"
+                onClick={() => void reviewMatching()}
+                aria-label={`Review ${reviewWhat}`}
+              >
+                <Icon name="cpu" />
+                Review {which} {count.toLocaleString()}
+              </Button>
+            )}
+            <GetNewGames />
+          </>
         }
       >
         {rv === 'todo' ? (
@@ -261,18 +284,6 @@ export default function Games() {
               />
               {busy && <Spinner className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground" />}
             </div>
-            {asked.opponent && (
-              <Button
-                variant="outline"
-                className="min-w-0 bg-accent text-primary"
-                aria-label={`Only games against ${asked.opponent}. Show all opponents`}
-                title="Show all opponents"
-                onClick={() => update({ opponent: '' })}
-              >
-                <span className="truncate">vs {asked.opponent}</span>
-                <Icon name="x" />
-              </Button>
-            )}
             <Button
               variant="outline"
               className="sm:hidden aria-expanded:bg-accent aria-expanded:text-primary"
@@ -321,20 +332,24 @@ export default function Games() {
                   <SelectItem value="draw">Draws</SelectItem>
                 </SelectContent>
               </Select>
-              <Select value={platform} onValueChange={(v) => update({ platform: v as typeof platform })}>
-                <SelectTrigger aria-label="Platform">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All platforms</SelectItem>
-                  {(Object.keys(PLATFORM_LABEL) as Platform[]).map((p) => (
-                    <SelectItem key={p} value={p}>
-                      {PLATFORM_LABEL[p]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              {(platform !== 'all' || (platforms && platforms.length > 1)) && (
+                <Select value={platform} onValueChange={(v) => update({ platform: v as typeof platform })}>
+                  <SelectTrigger aria-label="Platform">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All platforms</SelectItem>
+                    {(Object.keys(PLATFORM_LABEL) as Platform[]).map((p) => (
+                      <SelectItem key={p} value={p}>
+                        {PLATFORM_LABEL[p]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+              <MoreFilters filter={asked} onChange={update} className="max-sm:last:odd:col-span-2" />
             </div>
+            <FilterChips filter={asked} onChange={update} />
           </>
         )}
       </PageHeader>
@@ -352,6 +367,14 @@ export default function Games() {
             aria-label={`Review ${reviewWhat}`}
           >
             Review {which}
+          </Button>
+          <Button
+            variant="link"
+            className="py-2.5"
+            onClick={() => void exportMatching()}
+            aria-label={`Export ${reviewWhat} as PGN`}
+          >
+            Export
           </Button>
         </div>
       )}
@@ -423,14 +446,46 @@ export default function Games() {
           <Button variant="link" onClick={() => setSelected(new Set())}>
             Clear
           </Button>
+          {selCount < count && (
+            // phones have the same link above the list
+            <span className="max-sm:hidden">
+              <Button variant="link" onClick={() => void selectMatching()}>
+                Select all {count.toLocaleString()}
+              </Button>
+            </span>
+          )}
+          <Button
+            variant="outline"
+            className="rounded-full max-sm:w-9 max-sm:px-0"
+            onClick={() => setExporting([...selected])}
+            aria-label="Export the selected games as PGN"
+            title="Export the selected games as PGN"
+          >
+            <Icon name="file" />
+            <span className="max-sm:hidden">Export</span>
+          </Button>
+          <Button
+            variant="danger"
+            className="rounded-full max-sm:w-9 max-sm:px-0"
+            onClick={() => setRemoving([...selected])}
+            aria-label="Delete the selected games"
+            title="Delete the selected games"
+          >
+            <Icon name="trash" />
+            <span className="max-sm:hidden">Delete</span>
+          </Button>
           <Button className="rounded-full" onClick={reviewSelected}>
-            <Icon name="cpu" />
-            Review selected
+            <Icon name="cpu" className="max-sm:hidden" />
+            Review<span className="max-sm:hidden"> selected</span>
           </Button>
         </div>
       )}
       {bulkFor && (
         <BulkReviewDialog ids={bulkFor} onClose={() => setBulkFor(null)} onQueued={() => setSelected(new Set())} />
+      )}
+      {exporting && <ExportGamesDialog ids={exporting} onClose={() => setExporting(null)} />}
+      {removing && (
+        <RemoveGamesDialog ids={removing} onClose={() => setRemoving(null)} onDeleted={() => setSelected(new Set())} />
       )}
     </div>
   );

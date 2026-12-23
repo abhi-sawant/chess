@@ -386,6 +386,32 @@ describe('pausing, resuming and one run at a time', () => {
     expect(disk.queue).toMatchObject({ ids: ['a', 'b'], depth: 20 });
   });
 
+  it('leaves deleted games out of a run, whether they wait or are being analysed', async () => {
+    const { runner, stored } = setup({ pool: 1, delayMs: 5 });
+    await runner.enqueue(['long', 'a', 'b'], { engine: 'lite', depth: 12 });
+    await until(runner, (s) => s.posDone > 0);
+    await runner.drop(new Set(['long', 'b']));
+    await runner.whenIdle();
+    expect(runner.getState()).toMatchObject({ total: 1, done: 1, failed: [], posLeft: 0 });
+    expect([...stored.keys()]).toEqual(['a']);
+  });
+
+  it('says nothing about a review whose game was deleted, and takes it out of a paused queue', async () => {
+    const { runner, disk } = setup({
+      pool: 1,
+      delayMs: 5,
+      saved: { ids: ['a', 'b'], engine: 'lite', depth: 12, savedAt: '' },
+    });
+    await runner.drop(new Set(['a']));
+    expect(disk.queue?.ids).toEqual(['b']);
+    await runner.enqueue(['long'], { engine: 'lite', depth: 12, front: true });
+    await until(runner, (s) => s.posDone > 0);
+    await runner.drop(new Set(['long', 'b']));
+    await runner.whenIdle();
+    expect(runner.getState()).toMatchObject({ status: 'idle', finished: undefined, total: 0 });
+    expect(disk.queue).toBeNull();
+  });
+
   it('retries the failed games', async () => {
     const { runner, stored } = setup({ pool: 1 });
     await runner.enqueue(['late', 'a'], LITE);
