@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 const KEYS: [string, string][] = [
   ['← / →', 'Previous / next move'],
   ['Home / End', 'Start / end of the line'],
-  ['↑ / ↓', 'Switch between variations at this move'],
+  ['↑ / ↓', 'Switch between variations at this move; without any, start / end'],
   ['Mouse wheel on board', 'Step through moves (panel beside the board)'],
   ['M', 'Type a move, such as Nf3'],
   ['Space', 'Play the best engine move'],

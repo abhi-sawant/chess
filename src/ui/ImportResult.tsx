@@ -105,7 +105,7 @@ export default function ImportResult({ summary }: { summary: ImportSummary }) {
       </div>
       {skipped > 0 && (
         <p className="mb-2.5 text-sm text-muted-foreground">
-          {count_(skipped, 'game')} skipped: a variant, or unfinished.
+          {count_(skipped, 'game')} skipped: a variant, a set-up position, or unfinished.
         </p>
       )}
       {summary.added > 0 && <KeepDataNote />}

@@ -127,9 +127,6 @@ export function pathTo(tree: MoveTree, id: string): string[] {
   return out.reverse();
 }
 
-export const nextId = (tree: MoveTree, id: string) => tree.nodes[id]?.children[0];
-export const prevId = (tree: MoveTree, id: string) => tree.nodes[id]?.parent ?? undefined;
-
 /** Last node of the main continuation from `id`. */
 export function lineEnd(tree: MoveTree, id: string): string {
   let cur = id;

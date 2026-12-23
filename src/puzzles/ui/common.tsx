@@ -71,8 +71,8 @@ const LINKS: [string, string][] = [
   ['/puzzles/storm', 'Storm'],
   ['/puzzles/streak', 'Streak'],
   ['/puzzles/rush', 'Rush'],
-  ['/puzzles/more', 'More'],
   ['/puzzles/history', 'History'],
+  ['/puzzles/more', 'More'],
 ];
 
 /** The tab a path belongs to: training one theme or opening counts as its list. */

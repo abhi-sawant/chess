@@ -64,6 +64,8 @@ const EMPTY_FEN = '8/8/8/8/8/8/8/8 w - - 0 1';
 /** A puzzle fetched ahead is still used if the target rating moved less than this since. */
 const AHEAD_TOLERANCE = 100;
 const MINE_FAILED = "Couldn't read the puzzles from your games.";
+/** A finger-sized target around the small box. */
+const CHECK_HIT = 'relative after:absolute after:-inset-3';
 const LATER = 'Applies from the next puzzle';
 const AUTOPLAY_MS = 1000;
 
@@ -1133,6 +1135,7 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
                     checked={asRated}
                     disabled={prefs.behind}
                     onCheckedChange={(v) => setPrefs({ rated: v === true })}
+                    className={CHECK_HIT}
                     aria-label="Rated"
                   />
                 </div>
@@ -1146,6 +1149,7 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
               <Checkbox
                 checked={prefs.behind}
                 onCheckedChange={(v) => setPrefs({ behind: v === true })}
+                className={CHECK_HIT}
                 aria-label="Show an earlier position"
               />
             </div>
@@ -1156,6 +1160,7 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
               <Checkbox
                 checked={prefs.sounds}
                 onCheckedChange={(v) => setPrefs({ sounds: v === true })}
+                className={CHECK_HIT}
                 aria-label="Sounds"
               />
             </div>

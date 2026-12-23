@@ -97,9 +97,9 @@ export const sideMoves = (sans: readonly string[], side: 'white' | 'black') =>
 
 const DAY = 86_400_000;
 /** Midnight, `days` local days after `at`: a line waiting for a day or more is due from the morning, not from the minute. */
-const dayStart = (at: Date, days = 0) => new Date(at.getFullYear(), at.getMonth(), at.getDate() + days);
+export const dayStart = (at: Date, days = 0) => new Date(at.getFullYear(), at.getMonth(), at.getDate() + days);
 const AGAIN_MS = 10 * 60_000;
-const START_EASE = 2.5;
+export const START_EASE = 2.5;
 const MIN_EASE = 1.3;
 const MAX_EASE = 2.8;
 /** the longest wait between two reviews, in days */

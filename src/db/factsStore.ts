@@ -3,7 +3,8 @@ import Dexie from 'dexie';
 /**
  * A table read whole and shared by every page that shows it. A store rather than a live query: an import, a sync or a
  * bulk review writes thousands of times, and a live query would read and clone all the rows again after each write. Here
- * the reload is coalesced to at most one per `every` ms, and only while a page is using it. The value is undefined only
+ * the reload is coalesced to at most one per `every` ms (longer when a read takes long, so that a large library is not
+ * read all the time), and only while a page is using it. The value is undefined only
  * on the very first load: later mounts start from the last result.
  */
 export interface FactsStore<T> {
@@ -13,6 +14,9 @@ export interface FactsStore<T> {
   failed: () => boolean;
   retry: () => void;
 }
+
+/** The longest wait: a read may have stood behind a long write, or the computer slept during it. */
+const MAX_WAIT = 15_000;
 
 export function factsStore<T>(opts: {
   read: () => Promise<T>;
@@ -25,6 +29,7 @@ export function factsStore<T>(opts: {
   let loading = false;
   let again = false;
   let stale = true;
+  let took = 0;
   let started = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const subs = new Set<() => void>();
@@ -43,7 +48,9 @@ export function factsStore<T>(opts: {
       do {
         again = false;
         stale = false;
+        const from = performance.now();
         value = await opts.read();
+        took = performance.now() - from;
         tell();
       } while (again);
     } catch (e) {
@@ -60,10 +67,13 @@ export function factsStore<T>(opts: {
   function schedule() {
     stale = true;
     if (timer || !subs.size) return;
-    timer = setTimeout(() => {
-      timer = null;
-      void load();
-    }, opts.every);
+    timer = setTimeout(
+      () => {
+        timer = null;
+        void load();
+      },
+      Math.max(opts.every, Math.min(4 * took, MAX_WAIT)),
+    );
   }
 
   return {

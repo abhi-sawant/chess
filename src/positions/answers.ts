@@ -132,7 +132,7 @@ export function createAnswers(db: ChessDB) {
 
   const explore = async ({ fen, sans, color }: Extract<PositionCall, { op: 'explore' }>): Promise<MyExplorerResult> => {
     await readBlocks(db, blocks);
-    const left = Math.max(0, (await db.games.count()) - indexedGames(blocks));
+    const left = Math.max(0, (await db.gameFacts.count()) - indexedGames(blocks));
     if (sans && sans.length > INDEX_PLIES) {
       const b = new SanBoard();
       for (const san of sans.slice(0, INDEX_PLIES)) b.play(san);

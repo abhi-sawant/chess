@@ -66,8 +66,8 @@ const lo = Dexie.minKey;
 const hi = Dexie.maxKey;
 
 type Facts = Collection<GameFact, string>;
-/** `scan`: the index can't tell the matches, so their rows are read one by one */
-type Match = { facts: Facts; scan: boolean };
+/** `scan`: the index can't tell the matches, so their rows are read one by one. `all`: no filter is on */
+type Match = { facts: Facts; scan: boolean; all?: boolean };
 
 /** Who was in time trouble, for `GamesFilter.trouble`; undefined when the game has no clock times or isn't yours. */
 function inTrouble(g: GameFact): { me: boolean; opp: boolean } | undefined {
@@ -166,6 +166,7 @@ function matching(
   let c: Facts;
   let tcDone = false;
   let pfDone = false;
+  let all = false;
   if (rv === 'todo') {
     // unreviewed losses from the QUEUE_DAYS before the newest game; no other filter applies (`effectiveFilter`)
     const losses = t
@@ -190,7 +191,8 @@ function matching(
   } else if (res !== 'all') {
     c = t.where('[myResult+playedAt]').between([res, lo], [res, hi]);
   } else {
-    c = f.from || f.to ? t.where('playedAt').between(lo, hi) : t.orderBy('playedAt');
+    all = !f.from && !f.to;
+    c = all ? t.orderBy('playedAt') : t.where('playedAt').between(lo, hi);
   }
   c = c.reverse();
   const words = searchWords(f.search);
@@ -198,7 +200,7 @@ function matching(
   const wantTc = tc !== 'all' && !tcDone;
   const wantPf = pf !== 'all' && !pfDone;
   const tests = [...rowTests(f), ...more];
-  if (!wantTc && !wantPf && !vs && !words.length && !tests.length) return { facts: c, scan: false };
+  if (!wantTc && !wantPf && !vs && !words.length && !tests.length) return { facts: c, scan: false, all };
   const facts = c.filter(
     (g) =>
       (!wantTc || g.timeClass === tc) &&
@@ -238,7 +240,8 @@ async function matches(asked: GamesFilter): Promise<Match | null> {
 export async function findGames(f: GamesFilter): Promise<{ total: number; ids?: string[] }> {
   const m = await matches(f);
   if (!m) return { total: 0 };
-  if (!m.scan) return { total: await m.facts.count() };
+  // every game: the table itself is counted several times faster than an index
+  if (!m.scan) return { total: await (m.all ? db.gameFacts : m.facts).count() };
   const ids = await m.facts.primaryKeys();
   return { total: ids.length, ids };
 }
@@ -299,9 +302,12 @@ export async function headToHead(opponent: string, platform: GamesFilter['platfo
   return { all: summary(games), white: as('white'), black: as('black'), last: games[0] };
 }
 
+/** Whether there is one at all. Not `limit(1).count()`: that counts every match first, half a second in 50,000 games. */
+const some = async (facts: Facts) => (await facts.limit(1).primaryKeys()).length > 0;
+
 /** Whether any game counts as yours. undefined while loading. */
 export function useHasOwnGames(): boolean | undefined {
-  return useLiveQuery(async () => (await db.gameFacts.orderBy('[myResult+playedAt]').limit(1).count()) > 0, []);
+  return useLiveQuery(() => some(db.gameFacts.orderBy('[myResult+playedAt]')), []);
 }
 
 /** Whether some games don't count as yours: without any, "my games" says nothing. */
@@ -315,21 +321,17 @@ export function useHasUnmatched(): boolean | undefined {
 
 /** Whether there are games without a known time control, which get a filter of their own only then. */
 export function useHasOtherClass(): boolean | undefined {
-  return useLiveQuery(
-    async () =>
-      (await db.gameFacts.where('[timeClass+playedAt]').between(['other', lo], ['other', hi]).limit(1).count()) > 0,
-    [],
-  );
+  return useLiveQuery(() => some(db.gameFacts.where('[timeClass+playedAt]').between(['other', lo], ['other', hi])), []);
 }
 
 /** The sites the library has games from. undefined while loading. */
 export function usePlatforms(): Platform[] | undefined {
   return useLiveQuery(async () => {
     const all: Platform[] = ['chesscom', 'lichess', 'other'];
-    const some = await Promise.all(
-      all.map((p) => db.gameFacts.where('[platform+playedAt]').between([p, lo], [p, hi]).limit(1).count()),
+    const has = await Promise.all(
+      all.map((p) => some(db.gameFacts.where('[platform+playedAt]').between([p, lo], [p, hi]))),
     );
-    return all.filter((_, i) => some[i]);
+    return all.filter((_, i) => has[i]);
   }, []);
 }
 
@@ -344,13 +346,21 @@ export function useOpeningCount(): number | undefined {
 }
 
 const OWN = ['win', 'loss', 'draw'];
-/** Every opening family among your games, A to Z, from an index. */
+/**
+ * Every opening family among your games, A to Z, from an index. It jumps from one family to the next: `uniqueKeys`
+ * walks every game, which holds up writes for half a second in a library of 50,000.
+ */
 export async function openingFamilies(): Promise<string[]> {
   const all = new Set<string>();
-  for (const r of OWN) {
-    const keys = await db.gameFacts.where('[myResult+opening.family]').between([r, lo], [r, hi]).uniqueKeys();
-    for (const k of keys) all.add((k as unknown as [string, string])[1]);
-  }
+  const read = async (r: string) => {
+    for (let after: unknown = lo; ;) {
+      const next = db.gameFacts.where('[myResult+opening.family]').between([r, after], [r, hi], false).limit(1);
+      const [key] = (await next.keys()) as unknown as [string, string][];
+      if (!key) return;
+      all.add((after = key[1]));
+    }
+  };
+  await Promise.all(OWN.map(read));
   return [...all].filter(Boolean).sort((a, b) => a.localeCompare(b));
 }
 /** The full names of a family's openings among your games, A to Z. */

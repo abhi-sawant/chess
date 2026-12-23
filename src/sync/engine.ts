@@ -148,6 +148,9 @@ const holdsItems = (kinds: Partial<Record<SyncKind, number>>) =>
 const refusesItem = (e: unknown) =>
   e instanceof ApiError && (e.code === 'bad_item' || (e.status === 413 && e.code !== 'quota_exceeded'));
 
+/** A server from before this version of the app: it takes none of these items, so there is no need to try each one. */
+const refusesKind = (e: unknown) => e instanceof ApiError && e.code === 'bad_item' && /unknown kind/.test(e.message);
+
 /**
  * Whether signing in must ask before it combines this browser's library with the account's: 'other' when the library
  * was last synced with a different account, 'both' when each side has data of its own. Settings alone count only in the
@@ -300,8 +303,9 @@ export async function runSync(deps: SyncDeps): Promise<SyncResult> {
       res = await api.push(state!.epoch, items);
     } catch (e) {
       if (!refusesItem(e)) throw e;
-      if (items.length === 1) {
-        rejected.set(metaId(items[0].kind, items[0].key), items[0].stamp);
+      // a batch holds one kind
+      if (items.length === 1 || refusesKind(e)) {
+        for (const i of items) rejected.set(metaId(i.kind, i.key), i.stamp);
         return;
       }
       const half = items.length >> 1;

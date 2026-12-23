@@ -9,6 +9,7 @@ import type { PuzzleAttempt, PuzzleCard, PuzzleRun } from '../puzzles/types';
 import { SCORES_VERSION, type StoredReview } from '../review/types';
 import { schedule } from '../openings/drill';
 import { removeLine, resetLine } from '../openings/drillStore';
+import { ApiError } from './api';
 import { decode, encode } from './codec';
 import { PUZZLE_KINDS } from './choices';
 import { countUnsynced, forgetSynced, loadSyncState, mergeQuestion, resetSyncState, runSync } from './engine';
@@ -949,6 +950,28 @@ describe('an item the server refuses', () => {
     await a.reviews.put(review('g1', '2026-02-02T00:00:00Z'));
     await a.games.delete('g7');
     expect(await run()).toMatchObject({ pushed: 1, rejected: {} });
+  });
+
+  it('asks once per kind that a server from before this version does not know', async () => {
+    const server = new FakeServer();
+    const a = device();
+    await a.puzzleCards.bulkPut(
+      Array.from({ length: 100 }, (_, i) => ({ id: `p${i}`, updatedAt: '2026-01-01' }) as PuzzleCard),
+    );
+    await addGames(a, [game('g1')]);
+    let asked = 0;
+    const api = server.api(1);
+    const push: typeof api.push = async (epoch, items) => {
+      asked++;
+      if (items.some((i) => i.kind === 'puzzleCard'))
+        throw new ApiError(400, 'bad_item', 'Item 0 has an unknown kind.'); // the words of backend/src/Sync.php
+      return api.push(epoch, items);
+    };
+    const r = await runSync({ db: a, api: { ...api, push }, userId: 1 });
+    expect(r).toMatchObject({ pushed: 1, rejected: { puzzleCard: 100 } });
+    expect(asked).toBe(2);
+    // the server was updated, and the page loaded again
+    expect(await sync(a, server)).toMatchObject({ pushed: 100, rejected: {} });
   });
 
   it('comes after the small personal data', async () => {

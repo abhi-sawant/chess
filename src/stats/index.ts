@@ -34,7 +34,7 @@ const pct = (n: number, d: number) => (d ? Math.round((n / d) * 1000) / 10 : 0);
 
 const byTime = (a: GameFact, b: GameFact) => (a.playedAt < b.playedAt ? -1 : a.playedAt > b.playedAt ? 1 : 0);
 /** Oldest first. The facts store already reads in this order, so this is one check pass and no copy or sort. */
-function chrono(games: GameFact[]): GameFact[] {
+export function chrono(games: GameFact[]): GameFact[] {
   for (let i = 1; i < games.length; i++) if (games[i - 1].playedAt > games[i].playedAt) return [...games].sort(byTime);
   return games;
 }

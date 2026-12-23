@@ -28,6 +28,7 @@ import { kindsOff, PUZZLE_KINDS } from '../sync/choices';
 import { forgetSynced, inAccount } from '../sync/engine';
 import { downloadsDone, getSyncStatus, signOut } from '../sync/scheduler';
 import { returnedToPlace } from '../ui/scrollMemory';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { PageHeader } from '@/components/page-header';
@@ -164,8 +165,8 @@ export default function Settings() {
         title="Settings"
         note={account ? 'Stored in this browser and synced to your account' : 'Stored in this browser only'}
       />
-      {/* Two columns on a wide window; one column otherwise, with the licenses last. */}
-      <div className="flex flex-col gap-4 min-[1181px]:grid min-[1181px]:grid-cols-2 min-[1181px]:items-start">
+      {/* Two columns on a wide window; one column otherwise. The licenses are last in both, for the keyboard too. */}
+      <div className="flex flex-col gap-4 min-[1181px]:grid min-[1181px]:grid-cols-2 min-[1181px]:grid-rows-[auto_1fr] min-[1181px]:items-start">
         <div className={COLUMN}>
           <UsernamesCard />
 
@@ -248,48 +249,8 @@ export default function Settings() {
               />
             )}
           </Card>
-
-          <Card className="max-[1180px]:order-last">
-            <h2>Engine and licenses</h2>
-            <p className="text-sm text-muted-foreground">
-              Game review runs <strong>Stockfish 19</strong> on your device through WebAssembly; no game is sent
-              anywhere to be analysed. Stockfish is free software under the GNU General Public License v3. Source:{' '}
-              <a
-                href="https://github.com/official-stockfish/Stockfish/releases/tag/sf_19"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Stockfish 19 (sf_19)
-              </a>
-              , WebAssembly build{' '}
-              <a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noreferrer">
-                stockfish.js 19.0.2
-              </a>{' '}
-              by Nathan Rugg. Full text:{' '}
-              <a href={`${import.meta.env.BASE_URL}engines/LICENSE-GPL-3.0.txt`} target="_blank" rel="noreferrer">
-                GPL-3.0
-              </a>
-              . Board pieces are the Fresca set by sadsnake1, from{' '}
-              <a
-                href="https://github.com/lichess-org/lila/tree/master/public/piece/fresca"
-                target="_blank"
-                rel="noreferrer"
-              >
-                lichess
-              </a>
-              , used under{' '}
-              <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noreferrer">
-                CC BY-NC-SA 4.0
-              </a>{' '}
-              (unmodified, non-commercial). Puzzles come from the{' '}
-              <a href="https://database.lichess.org/#puzzles" target="_blank" rel="noreferrer">
-                lichess.org open puzzle database
-              </a>
-              , released under CC0 (public domain).
-            </p>
-          </Card>
         </div>
-        <div className={COLUMN}>
+        <div className={cn(COLUMN, 'min-[1181px]:row-span-2')}>
           <Card>
             <h2>Game review</h2>
             <div className="grid gap-2">
@@ -344,7 +305,6 @@ export default function Settings() {
             <div className="setting">
               <div>
                 <b>Board</b>
-                <small>Used on every board.</small>
               </div>
               <ButtonGroup aria-label="Board colour">
                 {BOARD_COLORS.map((c) => (
@@ -377,6 +337,45 @@ export default function Settings() {
 
           <InstallCard />
         </div>
+        <Card>
+          <h2>Engine and licenses</h2>
+          <p className="text-sm text-muted-foreground">
+            Game review runs <strong>Stockfish 19</strong> on your device through WebAssembly; no game is sent anywhere
+            to be analysed. Stockfish is free software under the GNU General Public License v3. Source:{' '}
+            <a
+              href="https://github.com/official-stockfish/Stockfish/releases/tag/sf_19"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Stockfish 19 (sf_19)
+            </a>
+            , WebAssembly build{' '}
+            <a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noreferrer">
+              stockfish.js 19.0.2
+            </a>{' '}
+            by Nathan Rugg. Full text:{' '}
+            <a href={`${import.meta.env.BASE_URL}engines/LICENSE-GPL-3.0.txt`} target="_blank" rel="noreferrer">
+              GPL-3.0
+            </a>
+            . Board pieces are the Fresca set by sadsnake1, from{' '}
+            <a
+              href="https://github.com/lichess-org/lila/tree/master/public/piece/fresca"
+              target="_blank"
+              rel="noreferrer"
+            >
+              lichess
+            </a>
+            , used under{' '}
+            <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noreferrer">
+              CC BY-NC-SA 4.0
+            </a>{' '}
+            (unmodified, non-commercial). Puzzles come from the{' '}
+            <a href="https://database.lichess.org/#puzzles" target="_blank" rel="noreferrer">
+              lichess.org open puzzle database
+            </a>
+            , released under CC0 (public domain).
+          </p>
+        </Card>
       </div>
     </>
   );

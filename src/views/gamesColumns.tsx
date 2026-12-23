@@ -26,7 +26,7 @@ export type GamesColumnsContext = {
 };
 
 /** What only a wide window has room for. */
-const WIDE = 'max-[1399px]:hidden max-sm:hidden';
+const WIDE = 'max-[1439px]:hidden max-sm:hidden';
 
 const col = (meta: DataTableMeta) => meta;
 
@@ -74,7 +74,7 @@ export function gamesColumns(ctx: GamesColumnsContext): LegacyColumnDef<Game, ne
           <>
             {/* phones: a long name is cut short, never the icons after it. Wider screens: it wraps, or it would push the
                 Review button out of the table */}
-            <b className="font-semibold max-sm:flex max-sm:min-w-0 sm:block sm:max-w-44 sm:break-words sm:whitespace-normal min-[73.75rem]:max-w-60">
+            <b className="font-semibold max-sm:flex max-sm:min-w-0 sm:block sm:max-w-44 sm:break-words sm:whitespace-normal min-[1500px]:max-w-60">
               <span className="max-sm:truncate">{g.opponent ?? `${g.white} vs ${g.black}`}</span>
               {mark?.star && (
                 <span title="Starred" className="shrink-0">
@@ -184,7 +184,7 @@ export function gamesColumns(ctx: GamesColumnsContext): LegacyColumnDef<Game, ne
       header: 'Type',
       meta: col({
         className:
-          "text-left text-muted-foreground [td&]:capitalize max-[1180px]:hidden max-sm:col-start-3 max-sm:row-start-3 max-sm:block max-sm:text-xs max-sm:before:mx-1.5 max-sm:before:content-['·']",
+          "text-left text-muted-foreground [td&]:capitalize max-[1250px]:hidden max-sm:col-start-3 max-sm:row-start-3 max-sm:block max-sm:text-xs max-sm:before:mx-1.5 max-sm:before:content-['·']",
       }),
       cell: ({ row }) => row.original.timeClass,
     },

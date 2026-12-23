@@ -4,7 +4,7 @@ The visual system for Chess Stats. Mode: **Operate**. People use it to study the
 
 ## Shell
 All of it is Tailwind utilities in `src/App.tsx`, `src/ui/Sidebar.tsx` and `src/ui/Search.tsx`.
-- **Floating sidebar** (236 px): a sticky card with a gap around it. It holds the brand (3×3 checker logo), global search (`Ctrl K`, matches opponents, openings, courses, puzzle themes and pages), the main nav (Overview, Games, Openings, Insights, To review), the **Train** (Puzzles, Opening trainer, Endgames, Analysis board) and **Data** groups, and at the bottom the bulk-review status, a small green **Private by design** card that links to the backup section, and a row with the theme toggle, sync status and version.
+- **Floating sidebar** (236 px): a sticky card with a gap around it. It holds the brand (3×3 checker logo), global search (`Ctrl K`, matches opponents, openings, courses, puzzle themes and pages), the main nav (Overview, Games, Openings, Insights, To review), the **Train** (Puzzles, Opening trainer, Endgames, Analysis board) and **Data** groups, and at the bottom the import and bulk-review status, a small green **Private by design** card that links to the backup section, and a row with the theme toggle, sync status and version.
   - Nav items have a `Tile`. The active item's tile fills with the accent colour. Counts are muted; the unreviewed-loss count is a red pill.
   - At ≤960 px the sidebar becomes an off-canvas drawer: the menu button (`aria-expanded`) opens it, and the scrim, Escape or any link in it closes it.
 - **No top bar on desktop.** Content starts at the first row of the page. At ≤960 px a slim bar holds the menu button, page title, status indicators and a search button.
@@ -55,7 +55,7 @@ is `text-sm`, short meta lines are `text-xs`. See CLAUDE.md "Styling" for the la
   - Plain `table` markup styled by `styles.css`; the phone card layout (`table.cards`, `c-*` cells) is a custom pattern.
   - Cells are numeric and right-aligned by default; use `.left` for text cells.
   - Result is shown as `Badge variant="win|loss|draw"` and side as a `.side` swatch.
-  - Openings get an `.eco` badge. Win rate is shown as `.prog` or `.wdlbar`.
+  - Openings get an `.eco` badge. A score or win/draw/loss split is shown as `.prog`, `.wdlbar` or `ScoreBars`.
 - **Buttons:** `Button` (default variant) for the single main action, `variant="outline"` for secondary actions, `variant="danger"` for destructive ones, `variant="link"` for inline links; `asChild` around a `Link` for navigation buttons.
 - **Focus:** a solid 2 px ring in the accent colour on every control. A state is never shown by colour alone (retry dots carry a check or a cross).
 - **Touch:** at least 44 px on phones for small controls, with an invisible hit area where the control looks smaller.
@@ -74,7 +74,7 @@ is `text-sm`, short meta lines are `text-xs`. See CLAUDE.md "Styling" for the la
 ## Charts
 - Charts are hand-rolled d3 in `src/charts/`. They read CSS variables only, so they follow the theme.
 - Grid lines are dashed, at 22% of `--muted`. There is no left axis domain line.
-- `RatingChart` has a `hero` variant that draws in white on the green hero card. It uses a gradient area and a marked last point. With ratings from several sites it takes `lines` (one per site: Chess.com white, Lichess `--plat-lichess` amber, PGN `--plat-other` sky) and drops the area fill; the rating card then lists a block per site, which doubles as the legend.
+- `RatingChart` has a `hero` variant that draws in white on the green hero card. It uses a gradient area and a marked last point. The daily line is thin under a bold smoothed one once there are 12 rated days. With ratings from several sites or accounts it takes `lines` (one each, a site's second account dashed: Chess.com white, Lichess `--plat-lichess` amber, PGN `--plat-other` sky) and drops the area fill; the rating card then lists a block per site, which doubles as the legend.
 
 ## Motion
 - Hover and press transitions, 120–180 ms.

@@ -1,5 +1,6 @@
 // Puzzles made from the owner's own reviewed games: each mistake, miss or blunder becomes
 // "find the better move", set up by the opponent's previous move.
+import { transactionsEnd } from '../review/scoresFill';
 import { Chess } from 'chess.js';
 import Dexie from 'dexie';
 import type { ChessDB, Game } from '../db/schema';
@@ -170,6 +171,7 @@ export type MineCache = Map<string, { stamp: string; puzzles: Puzzle[] }>;
 export async function buildMyPuzzles(db: ChessDB, cache: MineCache, method: ReviewMethod): Promise<Puzzle[]> {
   const ids = await newestReviewed(db);
   const [reviews, games] = await Promise.all([db.reviews.bulkGet(ids), db.games.bulkGet(ids)]);
+  await transactionsEnd();
   const old = new Map(cache);
   cache.clear();
   const out: Puzzle[] = [];

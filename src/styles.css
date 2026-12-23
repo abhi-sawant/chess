@@ -383,6 +383,12 @@ td:last-child {
 .card.flush td:last-child {
   padding-right: 20px;
 }
+/* the last column that shows, when `.hide-sm` hides the ones after it */
+@media (min-width: 641px) and (max-width: 960px) {
+  .card.flush :is(th, td):has(+ .hide-sm):not(:has(~ :not(.hide-sm))) {
+    padding-right: 20px;
+  }
+}
 th {
   color: var(--muted);
   font-weight: 600;

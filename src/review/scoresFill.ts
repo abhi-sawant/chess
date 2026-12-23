@@ -6,6 +6,12 @@ import { SCORES_VERSION, type StoredReview } from './types';
 /** Reviews scored per transaction: small, so a bulk review or a sync writing meanwhile never waits long. */
 const BATCH = 20;
 
+/**
+ * Await this between reading rows and a long calculation on them: a transaction only ends once the task that got its
+ * last result does, so without it the user's writes to the same tables wait for the calculation (seconds, for 20 reviews).
+ */
+export const transactionsEnd = () => new Promise<void>((resolve) => setTimeout(resolve));
+
 /** Ids of the reviews whose `scores` are missing or out of date: two key-only index reads, no review is loaded.
  * Scores of a newer version are left alone: this may be an old tab, still open after an update. */
 export async function unscoredIds(db: ChessDB): Promise<string[]> {
@@ -25,6 +31,7 @@ export async function fillScores(db: ChessDB, signal?: AbortSignal): Promise<num
   for (let i = 0; i < ids.length && !signal?.aborted; i += BATCH) {
     const part = ids.slice(i, i + BATCH);
     const [reviews, games] = await Promise.all([db.reviews.bulkGet(part), db.games.bulkGet(part)]);
+    await transactionsEnd();
     const scored: StoredReview[] = [];
     reviews.forEach((r, j) => {
       const g: Game | undefined = games[j];

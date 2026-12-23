@@ -67,9 +67,6 @@ export function lineMaterial(fen: string, pv: string[], mover: 'w' | 'b'): LineM
   return out;
 }
 
-/** Net material change for `mover` when playing `pv` from `fen` (`lineMaterial`). */
-export const materialSwing = (fen: string, pv: string[], mover: 'w' | 'b') => lineMaterial(fen, pv, mover).swing;
-
 const points = (xs: PieceSymbol[]) => xs.reduce((n, p) => n + VALUE[p], 0);
 const COUNT = ['', '', 'two', 'three', 'four', 'five'];
 

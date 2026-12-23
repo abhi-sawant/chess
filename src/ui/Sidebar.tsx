@@ -21,9 +21,11 @@ import { cn } from '@/lib/utils';
 const NAV =
   'group flex w-full cursor-pointer items-center justify-start gap-3 rounded-xl border-0 bg-transparent px-2 py-1.5 min-[961px]:[@media(max-height:780px)]:py-0.5 text-left text-[length:inherit] leading-[inherit] font-medium text-fg-2 no-underline transition-colors hover:bg-muted data-[active=true]:bg-card data-[active=true]:font-semibold data-[active=true]:text-foreground data-[active=true]:shadow-[0_4px_14px_rgba(17,24,22,0.08)] dark:data-[active=true]:bg-muted dark:data-[active=true]:shadow-none';
 const NAV_TILE =
-  'size-8 rounded-[9px] group-data-[active=true]:bg-primary group-data-[active=true]:text-primary-foreground';
-const NAV_GROUP = 'px-2.5 pt-3 pb-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase';
-const PANEL = 'flex flex-col gap-0.75 overflow-y-auto rounded-[20px] border border-border bg-card px-3 pt-4.5 pb-3';
+  'size-8 min-[961px]:[@media(max-height:780px)]:size-7 rounded-[9px] group-data-[active=true]:bg-primary group-data-[active=true]:text-primary-foreground';
+const NAV_GROUP =
+  'px-2.5 pt-3 pb-1 min-[961px]:[@media(max-height:780px)]:pt-1.5 min-[961px]:[@media(max-height:780px)]:pb-0.5 text-xs font-semibold tracking-wider text-muted-foreground uppercase';
+const PANEL =
+  'flex flex-col gap-0.75 overflow-y-auto rounded-[20px] border border-border bg-card px-3 pt-4.5 pb-3 min-[961px]:[@media(max-height:780px)]:gap-0.5 min-[961px]:[@media(max-height:780px)]:pt-3 min-[961px]:[@media(max-height:780px)]:pb-2';
 
 function NavItem({
   to,
@@ -61,7 +63,11 @@ function Content({ narrow }: { narrow: boolean }) {
   const account = useAccount();
   const pwa = usePwa();
   const loc = useLocation();
-  const onGames = cleanPath(loc.pathname) === '/games';
+  const path = cleanPath(loc.pathname);
+  const onGames = path === '/games';
+  // playing against the engine belongs to the page it starts from; a position of a game has no page of its own
+  const playing =
+    path !== '/play' || /[?&]game=/.test(loc.search) ? null : /[?&]drill=/.test(loc.search) ? 'endgame' : 'position';
   const queueCount = useReviewQueueCount() ?? 0;
   const openingCount = useOpeningCount() ?? 0;
   const linesDue = useDueDrills()?.count ?? 0;
@@ -74,7 +80,7 @@ function Content({ narrow }: { narrow: boolean }) {
     <>
       <Link
         to="/"
-        className="mb-3 flex items-center gap-2.5 border-b border-border px-1.5 pb-3.5 text-base font-bold tracking-[-0.01em] text-foreground no-underline"
+        className="mb-3 flex items-center gap-2.5 border-b border-border px-1.5 pb-3.5 min-[961px]:[@media(max-height:780px)]:mb-1.5 min-[961px]:[@media(max-height:780px)]:pb-2 text-base font-bold tracking-[-0.01em] text-foreground no-underline"
       >
         <span
           className="grid size-7.5 shrink-0 grid-cols-3 overflow-hidden rounded-lg [&>i]:bg-primary [&>i:nth-child(even)]:bg-accent"
@@ -146,7 +152,7 @@ function Content({ narrow }: { narrow: boolean }) {
           to="/openings/learn"
           icon="book"
           label="Opening trainer"
-          active={/^\/openings\/(learn|repertoire)(\/|$)/.test(cleanPath(loc.pathname))}
+          active={/^\/openings\/(learn|repertoire)(\/|$)/.test(path)}
           extra={
             linesDue > 0 ? (
               <span
@@ -159,14 +165,24 @@ function Content({ narrow }: { narrow: boolean }) {
             ) : null
           }
         />
-        <NavItem to="/endgames" icon="endgame" label="Endgames" />
-        <NavItem to="/analysis" icon="analysis" label="Analysis board" />
+        <NavItem
+          to="/endgames"
+          icon="endgame"
+          label="Endgames"
+          active={path === '/endgames' || playing === 'endgame'}
+        />
+        <NavItem
+          to="/analysis"
+          icon="analysis"
+          label="Analysis board"
+          active={path === '/analysis' || playing === 'position'}
+        />
       </nav>
       <div className={NAV_GROUP} id="nav-data">
         Data
       </div>
       <nav className="grid gap-0.75" aria-labelledby="nav-data">
-        <NavItem to="/import" icon="import" label="Import" />
+        <NavItem to="/import" icon="import" label="Import" active={/^\/(import|scout)$/.test(path)} />
         <NavItem to="/settings" icon="settings" label="Settings" />
         {pwa.canInstall && (
           <button className={NAV} onClick={() => void promptInstall()}>
@@ -182,10 +198,9 @@ function Content({ narrow }: { narrow: boolean }) {
         {!narrow && <BulkReviewStatus />}
         <div className="rounded-xl bg-hero px-3 py-2.5 text-xs leading-normal text-hero-muted">
           <b className="block text-sm font-semibold text-hero-foreground">Private by design</b>
-          {gameCount !== undefined
-            ? `${gameCount.toLocaleString()} game${gameCount === 1 ? '' : 's'}`
-            : 'Your games'}{' '}
-          live {account ? 'in this browser and are backed up to your account.' : 'only in this browser.'}{' '}
+          {gameCount ? `${gameCount.toLocaleString()} game${gameCount === 1 ? '' : 's'}` : 'Your games'}{' '}
+          {gameCount === 0 ? 'will live' : 'live'}{' '}
+          {account ? 'in this browser and are backed up to your account.' : 'only in this browser.'}{' '}
           <Link
             to={account ? '/settings#account' : '/settings#data'}
             className="font-semibold text-hero-foreground underline underline-offset-2"

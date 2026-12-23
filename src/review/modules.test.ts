@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { analyzeGame, gameFens } from './analyzeGame';
 import { buildReview } from './buildReview';
 import { formatClock, parseClocks, parseTimeControl } from './clocks';
-import { describeLoss, explainMove, explainReasons, forkTargets, lineMaterial, materialSwing } from './explain';
+import { describeLoss, explainMove, explainReasons, forkTargets, lineMaterial } from './explain';
 import { formatLine, nullMoveFen, pvToSan } from './lines';
 import { exportPgn } from './pgnExport';
 import { detectPhases, phaseOf } from './phases';
@@ -121,7 +121,7 @@ describe('clocks', () => {
 describe('explain', () => {
   it('measures material along a line', () => {
     // 1. e4 d5 2. exd5: white is a pawn up
-    expect(materialSwing(START, ['e2e4', 'd7d5', 'e4d5'], 'w')).toBe(1);
+    expect(lineMaterial(START, ['e2e4', 'd7d5', 'e4d5'], 'w').swing).toBe(1);
   });
   it('detects a knight fork', () => {
     // white knight to c7 forks king on e8 and rook on a8

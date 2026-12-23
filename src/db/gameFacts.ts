@@ -96,6 +96,8 @@ export function toFact(g: Game, reviewed: 0 | 1 = 0): GameFact {
 }
 
 const CHUNK = 500;
+/** Games per transaction of `refreshFacts`: small, so that a write of the user's never waits long for it. */
+const REFRESH_CHUNK = 100;
 
 /** Which of these games already have a stored review (keys only, no review is loaded). */
 async function reviewedAmong(db: ChessDB, ids: string[]): Promise<Set<string>> {
@@ -357,7 +359,10 @@ let healing: Promise<void> | undefined;
 export function ensureFacts(db: ChessDB): Promise<void> {
   healing ??= (async () => {
     try {
-      const [g, f] = await Promise.all([db.games.count(), db.gameFacts.count()]);
+      // in one transaction, or games that a worker adds between the two counts look like a difference
+      const [g, f] = await db.transaction('r', db.games, db.gameFacts, () =>
+        Promise.all([db.games.count(), db.gameFacts.count()]),
+      );
       if (g !== f) await rebuildFacts(db);
     } finally {
       healing = undefined;
@@ -368,8 +373,9 @@ export function ensureFacts(db: ChessDB): Promise<void> {
 
 /**
  * Rewrites every fact from its game when they were written by an older `toFact` (the `factsVersion` setting is below
- * FACTS_VERSION), a page of games per transaction, keeping each fact's `reviewed` flag. Idempotent: an interrupted
- * pass simply starts again. Runs in the scores worker. Returns how many facts were rewritten.
+ * FACTS_VERSION), a page of games per transaction, keeping each fact's `reviewed` flag. The facts are worked out
+ * before the transaction, and again in it for a game that changed meanwhile. Idempotent: an interrupted pass simply
+ * starts again. Runs in the scores worker. Returns how many facts were rewritten.
  */
 export async function refreshFacts(db: ChessDB, signal?: AbortSignal): Promise<number> {
   const row = await db.settings.get('factsVersion');
@@ -381,21 +387,30 @@ export async function refreshFacts(db: ChessDB, signal?: AbortSignal): Promise<n
   let done = 0;
   for (;;) {
     if (signal?.aborted) return done;
-    const n = await db.transaction('rw', db.games, db.gameFacts, async () => {
-      const page = await (last === undefined ? db.games.orderBy('id') : db.games.where('id').above(last))
-        .limit(CHUNK)
-        .toArray();
-      if (!page.length) return 0;
-      const old = await db.gameFacts.bulkGet(page.map((g) => g.id));
-      const games = page.map(repaired);
-      const changed = games.filter((g, i) => g !== page[i]);
+    const page = await (last === undefined ? db.games.orderBy('id') : db.games.where('id').above(last))
+      .limit(REFRESH_CHUNK)
+      .toArray();
+    if (!page.length) break;
+    const work = (g: Game) => {
+      const game = repaired(g);
+      return { game, fact: toFact(game), repaired: game !== g };
+    };
+    const ready = page.map((g) => ({ ...work(g), read: JSON.stringify(g) }));
+    await db.transaction('rw', db.games, db.gameFacts, async () => {
+      const ids = page.map((g) => g.id);
+      const [now, old] = await Promise.all([db.games.bulkGet(ids), db.gameFacts.bulkGet(ids)]);
+      const rows = now.flatMap((g, i) => {
+        if (!g) return []; // deleted meanwhile
+        const row = JSON.stringify(g) === ready[i].read ? ready[i] : work(g);
+        return [{ ...row, fact: { ...row.fact, reviewed: old[i]?.reviewed ?? 0 } }];
+      });
+      const changed = rows.flatMap((r) => (r.repaired ? [r.game] : []));
+      // an empty write still counts as one: it would wake the account sync and the position index on every page
       if (changed.length) await db.games.bulkPut(changed);
-      await db.gameFacts.bulkPut(games.map((g, i) => toFact(g, old[i]?.reviewed ?? 0)));
-      last = page[page.length - 1].id;
-      return page.length;
+      await db.gameFacts.bulkPut(rows.map((r) => r.fact));
     });
-    if (!n) break;
-    done += n;
+    last = page[page.length - 1].id;
+    done += page.length;
   }
   await db.transaction('rw', db.settings, async () => {
     const now = await db.settings.get('factsVersion');

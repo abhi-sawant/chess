@@ -241,11 +241,13 @@ export function MonthChart({ data, onPick }: { data: MonthRow[]; onPick?: (month
     const m = { t: 10, r: 8, b: 28, l: 40 };
     d3.select(el).select('svg').remove();
     const svg = d3.select(el).append('svg').attr('width', w).attr('height', h).attr('aria-hidden', 'true');
+    // a few months only: bars of at most 64px, not one block across the card
+    const room = w - m.l - m.r;
     const x = d3
       .scaleBand()
       .domain(data.map((r) => r.month))
       .range([m.l, w - m.r])
-      .padding(0.15);
+      .padding(Math.max(0.15, (room - 64 * data.length) / (room + 64)));
     const y = d3
       .scaleLinear()
       .domain([0, d3.max(data, (r) => r.games)!])

@@ -66,6 +66,9 @@ const PLATFORM_INK: Record<Platform, string> = {
 };
 const ACCOUNT_DASH = [undefined, '7 5', '2 4'];
 const DELTA = 'inline-flex items-center gap-1 rounded-full bg-hero-line px-2.5 py-0.5 text-sm font-semibold';
+/** A small board with text beside it; the board is smaller where the card is a narrow second column. */
+const BOARD_CARD =
+  'grid grid-cols-[176px_minmax(0,1fr)] max-sm:grid-cols-[minmax(0,1fr)] min-[1181px]:max-[1360px]:grid-cols-[136px_minmax(0,1fr)] min-[1181px]:max-[1360px]:[&_.mini]:size-34';
 const STAT_ROW = 'flex justify-between border-t border-hero-line pt-2.25';
 
 /** Your game that was reviewed last. Newest reviews first; a few can be of games that aren't yours. */
@@ -119,9 +122,9 @@ function ContinueCard({ mine, queue, all }: { mine: GameFact[]; queue: GameFact[
       <Card
         aria-busy
         aria-label="Loading your last review"
-        className="grid grid-cols-[176px_minmax(0,1fr)] content-start gap-x-4.5 gap-y-3.5 max-sm:grid-cols-[minmax(0,1fr)]"
+        className={cn(BOARD_CARD, 'content-start gap-x-4.5 gap-y-3.5')}
       >
-        <Skeleton className="size-44" />
+        <Skeleton className="size-44 min-[1181px]:max-[1360px]:size-34" />
         <div className="grid content-start gap-3">
           <Skeleton className="h-5 w-3/4" />
           <Skeleton className="h-4 w-full" />
@@ -141,7 +144,7 @@ function ContinueCard({ mine, queue, all }: { mine: GameFact[]; queue: GameFact[
       );
     const errs = ERR.filter((c) => sum.counts[c]);
     return (
-      <Card className="grid grid-cols-[176px_minmax(0,1fr)] content-start gap-x-4.5 gap-y-3.5 max-sm:grid-cols-[minmax(0,1fr)]">
+      <Card className={cn(BOARD_CARD, 'content-start gap-x-4.5 gap-y-3.5')}>
         <MiniBoard
           fen={worst?.fenAfter ?? built.moves.at(-1)?.fenAfter ?? ''}
           flip={side === 'b'}
@@ -210,7 +213,7 @@ function ContinueCard({ mine, queue, all }: { mine: GameFact[]; queue: GameFact[
   }
   if (todo && todoFen) {
     return (
-      <Card className="grid grid-cols-[176px_minmax(0,1fr)] gap-4.5 max-sm:grid-cols-[minmax(0,1fr)]">
+      <Card className={cn(BOARD_CARD, 'gap-4.5')}>
         <MiniBoard fen={todoFen.fen} flip={todo.myColor === 'black'} from={todoFen.from} to={todoFen.to} />
         <div>
           <h3 className="m-0 text-base font-semibold">Review your latest loss</h3>
@@ -345,50 +348,56 @@ export default function Dashboard() {
     );
   if (all.length === 0) {
     return (
-      <Card flush>
-        <EmptyState
-          title="Bring in your games"
-          className="pb-6"
-          actions={
-            <>
-              <Button asChild>
-                <Link to="/import">
-                  <Icon name="cloud" />
-                  Sync from Chess.com or Lichess
-                </Link>
-              </Button>
-              <Button asChild variant="outline">
-                <Link to="/import#file">
-                  <Icon name="import" />
-                  Import a file
-                </Link>
-              </Button>
-            </>
-          }
-        >
-          For Chess.com, your username is all it takes. Your games are stored in this browser.
-        </EmptyState>
-        <p className="px-4 pb-14 text-center text-sm text-muted-foreground">
-          No games yet? Try <Link to="/puzzles">puzzles</Link>, the <Link to="/openings/learn">opening trainer</Link> or
-          the <Link to="/analysis">analysis board</Link>.
-        </p>
-      </Card>
+      <>
+        <PageHeader title="Overview" />
+        <Card flush>
+          <EmptyState
+            title="Bring in your games"
+            className="pb-6"
+            actions={
+              <>
+                <Button asChild>
+                  <Link to="/import">
+                    <Icon name="cloud" />
+                    Sync from Chess.com or Lichess
+                  </Link>
+                </Button>
+                <Button asChild variant="outline">
+                  <Link to="/import#file">
+                    <Icon name="import" />
+                    Import a file
+                  </Link>
+                </Button>
+              </>
+            }
+          >
+            For Chess.com, your username is all it takes. Your games are stored in this browser.
+          </EmptyState>
+          <p className="px-4 pb-14 text-center text-sm text-muted-foreground">
+            No games yet? Try <Link to="/puzzles">puzzles</Link>, the <Link to="/openings/learn">opening trainer</Link>{' '}
+            or the <Link to="/analysis">analysis board</Link>.
+          </p>
+        </Card>
+      </>
     );
   }
   if (mine.length === 0) {
     return (
-      <Card flush>
-        <EmptyState
-          title={`${int(all.length)} games imported, none matched to you yet`}
-          actions={
-            <Button asChild>
-              <Link to="/settings">Add usernames</Link>
-            </Button>
-          }
-        >
-          Add your username for each site so the app knows which side you played.
-        </EmptyState>
-      </Card>
+      <>
+        <PageHeader title="Overview" />
+        <Card flush>
+          <EmptyState
+            title={`${int(all.length)} games imported, none matched to you yet`}
+            actions={
+              <Button asChild>
+                <Link to="/settings">Add usernames</Link>
+              </Button>
+            }
+          >
+            Add your username for each site so the app knows which side you played.
+          </EmptyState>
+        </Card>
+      </>
     );
   }
 
@@ -611,7 +620,7 @@ export default function Dashboard() {
                   <p>The ones you play most</p>
                 </div>
                 <Link to="/openings" className="link">
-                  Open explorer
+                  See all
                 </Link>
               </CardHeader>
               <div className="tw">

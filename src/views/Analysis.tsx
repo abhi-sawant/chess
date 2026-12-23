@@ -53,6 +53,7 @@ import Icon from '../ui/Icon';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { cn } from '@/lib/utils';
 
 /**
  * A free board: play moves for both sides, and every move is evaluated and judged like in a game review.
@@ -242,7 +243,7 @@ export default function Analysis() {
     <>
       <div className={TREE_GRID}>
         <header className={TREE_HEADER}>
-          <div className={TREE_HEADLINE}>
+          <div className={cn(TREE_HEADLINE, 'max-[960px]:contents')}>
             <ShortMenu />
             <h1 className={TREE_TITLE}>Analysis board</h1>
           </div>
@@ -279,7 +280,7 @@ export default function Analysis() {
               <Button
                 variant="outline"
                 size="icon"
-                className="max-sm:hidden"
+                className="max-sm:hidden review-short:hidden"
                 onClick={() => b.setHelp(true)}
                 aria-label="Keyboard shortcuts"
                 title="Keyboard shortcuts (?)"

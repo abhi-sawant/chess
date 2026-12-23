@@ -37,8 +37,8 @@ talks to this server. The server is only a backup and sync point for people who 
 - **Signing in.** The user types an email address. The server emails a 6-digit code (valid 10 minutes). The user types
   the code and gets a sign-in token, which the browser keeps. No passwords exist, so there is nothing to reset or leak.
   Accounts are created automatically on the first sign-in.
-- **What syncs.** Games, engine reviews, board annotations (variations, comments, arrows), your usernames, puzzle
-  progress (rating, attempts, Storm/Streak/Rush runs), practised opening lines, the repertoire, saved analyses, and the review method, board and puzzle
+- **What syncs.** Games, engine reviews, board annotations (variations, comments, arrows), stars and lessons, your usernames, puzzle
+  progress (rating, attempts, Storm/Streak/Rush runs, puzzles on repeat, puzzle sets), practised opening lines, the repertoire, saved analyses, and the review method, board and puzzle
   preferences. Each item is compressed by the browser and stored as-is. The server never reads or changes your games,
   but the data is not end-to-end encrypted: whoever runs the server could read it, and the app says so. In Settings a
   browser can leave out everything but games and usernames.
@@ -53,7 +53,7 @@ talks to this server. The server is only a backup and sync point for people who 
   counts towards the account's quota and gives way when new data needs the space. Deleting the cloud copy or the account
   removes it at once.
 - **Conflicts.** If the same thing changed in two browsers between syncs: the newer review wins (newer analysis
-  format first), the newer annotation wins, usernames from both are merged, and the puzzle rating with more puzzles
+  format first), the newer annotation, practice card, repertoire move or saved analysis wins, usernames from both are merged, and the puzzle rating with more puzzles
   behind it wins.
 
 ## 2. What is in this folder
@@ -182,7 +182,7 @@ get `rate_limited`, clear the counters in phpMyAdmin with `DELETE FROM rate_limi
    **Email me a code**.
 4. Open `backend\storage\mail.log`; the last entry has the code. Type it in and click **Sign in**.
 
-The first sync uploads your whole library. The cloud icon in the top bar shows the sync state.
+The first sync uploads your whole library. The cloud icon at the foot of the sidebar shows the sync state.
 
 ---
 
@@ -410,7 +410,7 @@ The app itself is a static site. It needs to know the API address at build time.
    import, the explorer, a sync) and look for "Content Security Policy" in the browser's console (F12). After a release
    or two without any, the policy can be enforced: the comment in the file says how. If you serve the API or the puzzles
    from another address, change `connect-src` there.
-6. Puzzles: run `npm run puzzles` before `npm run build` to include them (about 280 MB download and a large
+6. Puzzles: run `npm run puzzles` before `npm run build` to include them (about 310 MB download and some 360 MB in
    `dist/puzzles`). Check your hosting plan's disk and file-count limits (inodes) first.
 
 The API allows calls only from origins in `cors_origins`, so the app must be served from exactly

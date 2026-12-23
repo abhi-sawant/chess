@@ -142,7 +142,12 @@ function Form({
         </div>
         <label className={FIELD}>
           Date
-          <Input type="date" value={form.date} onChange={(e) => set({ date: e.target.value })} />
+          <Input
+            type="date"
+            className="max-sm:px-2"
+            value={form.date}
+            onChange={(e) => set({ date: e.target.value })}
+          />
         </label>
         <label className={FIELD}>
           Minutes + seconds

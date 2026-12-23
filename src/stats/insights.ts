@@ -1,7 +1,7 @@
 import type { GameFact } from '../db/gameFacts';
 import type { Platform, TimeClass } from '../db/schema';
 import { hasDay, hasMonth, hasTime, localMonth, weekday } from './dates';
-import { accountKey, isRatedGame, ratingOrder, sharedSites } from './index';
+import { accountKey, chrono, isRatedGame, ratingOrder, sharedSites } from './index';
 
 /**
  * Stats for the Insights page, pure functions over the facts (a `Game` fits too). Everything here works with the
@@ -34,12 +34,6 @@ export const expectedScore = (my: number, opp: number) => 1 / (1 + 10 ** ((opp -
 
 /** Both ratings are known and the game was played for them: only then do they predict anything. */
 const rated = (g: GameFact) => !!g.myRating && !!g.oppRating && isRatedGame(g);
-
-const byTime = (a: GameFact, b: GameFact) => (a.playedAt < b.playedAt ? -1 : a.playedAt > b.playedAt ? 1 : 0);
-function chrono(games: GameFact[]): GameFact[] {
-  for (let i = 1; i < games.length; i++) if (games[i - 1].playedAt > games[i].playedAt) return [...games].sort(byTime);
-  return games;
-}
 
 /**
  * The facts with the ratings both players had before each game, which is what an expectation needs. Chess.com gives

@@ -2,7 +2,7 @@
 // (openings/drill.ts). A puzzle comes back tomorrow at the earliest, and only so many are added to one day.
 import Dexie from 'dexie';
 import type { ChessDB } from '../db/schema';
-import { reviewCard, type Grade } from '../openings/drill';
+import { dayStart, reviewCard, START_EASE, type Grade } from '../openings/drill';
 import type { Puzzle, PuzzleAttempt, PuzzleCard } from './types';
 
 /** New cards go to the first day with fewer cards than this. */
@@ -13,11 +13,8 @@ export const OLD_PER_DAY = 5;
 export const OLD_AT_ONCE = 100;
 /** A card that would next wait longer than this is known: about five clean solves over a month. */
 const KNOWN_DAYS = 45;
-const START_EASE = 2.5;
 /** due date of a card that doesn't come back */
 const NEVER = '9999-12-31T00:00:00.000Z';
-
-const dayStart = (now: Date, days: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
 
 export const gradeOf = (a: Pick<PuzzleAttempt, 'solved' | 'hinted'>): Grade =>
   !a.solved ? 'again' : a.hinted ? 'hard' : 'good';

@@ -86,14 +86,19 @@ export default function Insights() {
       <PageHeader
         title="Insights"
         end={
-          <span className="text-xs text-muted-foreground">
+          // a small desktop has no room for it beside the tabs and the filters
+          <span className="text-xs text-muted-foreground min-[961px]:max-[1500px]:hidden">
             <GamesLink n={games.length} to={gamesOf()}>
               {games_(games.length)}
             </GamesLink>
           </span>
         }
       >
-        <ScrollRow active={tab} className="max-sm:-mx-3 max-sm:max-w-[calc(100%+1.5rem)] max-sm:px-3">
+        <ScrollRow
+          active={tab}
+          // a small desktop: the tabs fill the first row, so the filters stay together on the second
+          className="max-sm:-mx-3 max-sm:max-w-[calc(100%+1.5rem)] max-sm:px-3 min-[961px]:max-[1400px]:basis-[calc(100%-7rem)]"
+        >
           <ButtonGroup aria-label="Insights">
             {TABS.map(([t, label]) => (
               <ButtonGroupItem key={t} asChild active={t === tab}>

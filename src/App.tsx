@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import Dashboard from './views/Dashboard';
 import NotFound from './views/NotFound';
@@ -70,6 +71,7 @@ export default function App() {
   const loc = useLocation();
   const narrow = useNarrow();
   const [searching, setSearching] = useState(false); // small screens: the search is open over the page title
+  const searchButton = useRef<HTMLButtonElement>(null);
   useEffect(() => setSearching(false), [loc.pathname, loc.search]);
 
   const path = cleanPath(loc.pathname);
@@ -135,7 +137,12 @@ export default function App() {
           <header className={cn('flex h-10 items-center gap-2', boardPage && 'review-short:hidden')}>
             <MenuDrawer />
             {searching ? (
-              <Search onClose={() => setSearching(false)} />
+              <Search
+                onClose={() => {
+                  flushSync(() => setSearching(false));
+                  searchButton.current?.focus();
+                }}
+              />
             ) : (
               <>
                 {/* the page's own h1 is for screen readers at this width */}
@@ -153,6 +160,7 @@ export default function App() {
                 <BulkReviewStatus compact />
                 <SyncStatus />
                 <Button
+                  ref={searchButton}
                   variant="outline"
                   size="icon"
                   className="text-fg-2"

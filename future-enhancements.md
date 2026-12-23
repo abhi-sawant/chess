@@ -15,6 +15,8 @@ engine, named traps, links to the opening's puzzles, practice of a line with spa
 - **Practice all lines of an opening.** Practice drills one line. A mode where the app picks its replies among all the
   book moves (and the user may answer with any book move) would cover a whole repertoire in one run.
 - **Personal tie-ins.** Your reviewed opening mistakes for the family (Openings shows where your games leave the book).
+- **Tabs under the board on phones.** A pick in Book or Pitfalls scrolls the board into view; moving the tabs directly under the board would save
+  the scrolling.
 - **Written notes** (plans and typical ideas) for the 20–30 most played openings, written for this app.
 
 ## Playing against the engine
@@ -22,6 +24,37 @@ engine, named traps, links to the opening's puzzles, practice of a line with spa
 - **A perfect defender.** In endgames with up to 7 pieces, answer from the lichess tablebase when it is turned on.
 - **Replies people play.** Let the other side choose among the moves club players make in the position, instead of a weakened engine.
 - **Results on every device.** Endgame results are in the backup but don't sync. They need a sync kind of their own that joins both sides' results.
+
+## Training
+
+- **Training next to results.** Show puzzle and practice activity beside the rating and the score. Worth building once spaced repetition has given
+  people some months of data.
+- **How likely players at your level are to find a move** (Maia-3). Try the 10.8 MB model in a throwaway page first, and settle its AGPL licence
+  against the non-commercial piece set before building anything.
+
+## Games and import
+
+- **Chess960 and games from a set-up position.** They are left out and counted as skipped. Full support touches the import, the board, the engine
+  and the statistics, so it waits until someone asks.
+- **Free tags** on games, beside the star and the lesson.
+- **CSV and Anki export**, beside the PGN export.
+- **Receiving .pgn files from other apps on Android** (a share target). It needs a service worker of our own instead of the generated one. Opening files
+  with the installed app on a computer works.
+- **Duplicates without a link.** A downloaded PGN that lacks both the start time and the link of the game is still added a second time.
+
+## Account and sync
+
+- **End-to-end encryption** of the cloud copy. A forgotten passphrase would lose the copy. Settings says plainly that the owner
+  of the server can read it.
+- **Running total of the stored size.** The server adds up all items of an account on every upload. Keep the total on the user row once a large
+  account is really slow; it needs a new column, so a migration.
+- **Enforce the Content-Security-Policy.** It is report-only (`public/.htaccess`). Join it with the enforced header after a release or two without
+  reports.
+
+## Accessibility and checks
+
+- **A square cursor on the board**, and reading a position square by square. Moves can be typed and the last move is spoken today.
+- **Browser tests** of the main paths in `check.yml`; only the logic has automated tests.
 
 ## Next change of the review format
 

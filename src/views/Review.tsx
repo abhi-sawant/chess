@@ -1044,7 +1044,7 @@ function GameReviewPage({ id }: { id: string }) {
                 </div>
               )}
               {(retry || (keyOpen && review)) && (
-                <div className="shrink-0 border-b border-border review-wide:max-h-[42%] review-wide:overflow-y-auto">
+                <div className="shrink-0 border-b border-border review-wide:max-h-[42%] review-wide:overflow-y-auto review-short:max-h-none">
                   {retryProps ? (
                     <RetryPanel {...retryProps} />
                   ) : (

@@ -59,10 +59,11 @@ export default defineConfig({
       },
       workbox: {
         // App shell and the two Lite engines (~3.6 MB), so the app opens and reviews games offline. Puzzle shards
-        // (src/puzzles/source.ts) and the opt-in Full engine (src/engine/fetchEngine.ts) keep their own caches.
+        // (src/puzzles/source.ts) and the opt-in Full engine (src/engine/fetchEngine.ts) keep their own caches; only the
+        // small script of the Full engine is here, or it would not start offline.
         // The plugin adds the manifest and its icons itself.
         globPatterns: ['**/*.{js,css,html,woff2,svg,ico}', 'engines/stockfish-19-lite*.wasm'],
-        globIgnores: ['puzzles/**', 'engines/stockfish-19-single.*'],
+        globIgnores: ['puzzles/**', 'engines/stockfish-19-single.wasm'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         cleanupOutdatedCaches: true,
         // Routes are real paths: serve the cached shell for them, but not for files (e.g. the engine licence).

@@ -85,23 +85,36 @@ export class UciEngine implements Analyser {
   }
 
   static async create(id: EngineId, opts: { threads?: number; hashMB?: number } = {}): Promise<UciEngine> {
-    let url = engineJsUrl(id);
-    let blobUrl: string | null = null;
-    if (ENGINES[id].optIn) {
-      blobUrl = await cachedWasmBlobUrl(id);
-      if (!blobUrl) throw new Error('This engine has not been downloaded yet.');
-      url += '#' + encodeURIComponent(blobUrl); // engine reads its wasm location from the hash
-    }
-    const eng = new UciEngine(new Worker(url));
+    const start = async (url: string) => {
+      const eng = new UciEngine(new Worker(url));
+      try {
+        await eng.handshake(opts);
+        return eng;
+      } catch (e) {
+        const crashed = !!eng.broken;
+        eng.terminate();
+        throw Object.assign(e as Error, { crashed });
+      }
+    };
+    if (!ENGINES[id].optIn) return start(engineJsUrl(id));
+
+    const wasm = await cachedWasmBlobUrl(id);
+    if (!wasm) throw new Error('This engine has not been downloaded yet.');
+    const hash = '#' + encodeURIComponent(wasm); // engine reads its wasm location from the hash
     try {
-      await eng.handshake(opts);
+      // A script that comes from the service worker's precache loses the hash, and the engine then downloads the whole
+      // wasm again. The precache has no address with a query, so this one comes from the server.
+      return await start(`${engineJsUrl(id)}?own${hash}`);
     } catch (e) {
-      eng.terminate();
-      throw e;
+      if (!(e as { crashed?: boolean }).crashed) throw e;
+      // no connection: the precached copy, as a blob, which keeps the hash
+      const res = await fetch(engineJsUrl(id)).catch(() => null);
+      if (!res?.ok) throw e;
+      const script = URL.createObjectURL(new Blob([await res.blob()], { type: 'text/javascript' }));
+      return await start(script + hash).finally(() => URL.revokeObjectURL(script));
     } finally {
-      if (blobUrl) setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+      setTimeout(() => URL.revokeObjectURL(wasm), 60_000);
     }
-    return eng;
   }
 
   private send(cmd: string) {

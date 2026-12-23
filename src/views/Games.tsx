@@ -203,22 +203,25 @@ export default function Games() {
     );
   if (library === 0) {
     return (
-      <Card role="region" className="p-0 max-sm:p-0">
-        <EmptyState
-          title="No games yet"
-          className="max-sm:p-4"
-          actions={
-            <Button asChild>
-              <Link to="/import">
-                <Icon name="import" />
-                Import games
-              </Link>
-            </Button>
-          }
-        >
-          Import games from Chess.com, Lichess or any PGN to browse and review them.
-        </EmptyState>
-      </Card>
+      <>
+        <PageHeader title={title} />
+        <Card role="region" className="p-0 max-sm:p-0">
+          <EmptyState
+            title="No games yet"
+            className="max-sm:p-4"
+            actions={
+              <Button asChild>
+                <Link to="/import">
+                  <Icon name="import" />
+                  Import games
+                </Link>
+              </Button>
+            }
+          >
+            Import games from Chess.com, Lichess or any PGN to browse and review them.
+          </EmptyState>
+        </Card>
+      </>
     );
   }
 

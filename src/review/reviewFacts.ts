@@ -7,6 +7,7 @@ import { REVIEW_METHODS } from './methods';
 import type { JudgedMove } from './methods/types';
 import { phaseOf } from './phases';
 import { COUNTED_REASONS, packWhy, type CountedReason } from './reasonKinds';
+import { transactionsEnd } from './scoresFill';
 import { REVIEW_FACTS_VERSION, type Phase, type PlyAnalysis, type ReviewMethod, type StoredReview } from './types';
 import { moverPct, whiteWinOfPly } from './winProbability';
 
@@ -317,6 +318,7 @@ export async function fillReviewFacts(db: ChessDB, signal?: AbortSignal): Promis
   for (let i = 0; i < build.length && !signal?.aborted; i += BATCH) {
     const part = build.slice(i, i + BATCH);
     const [reviews, games] = await Promise.all([db.reviews.bulkGet(part), db.games.bulkGet(part)]);
+    await transactionsEnd();
     const facts: ReviewFact[] = [];
     reviews.forEach((r, j) => {
       const g: Game | undefined = games[j];

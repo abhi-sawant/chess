@@ -149,7 +149,7 @@ export default function BulkReviewDialog({ ids, onClose, onQueued }: Props) {
         ) : (
           <>
             <EnginePicker value={prefs.engine} onChange={setEngine} disabled={busy} />
-            <label className="row">
+            <label className="flex items-center gap-2.5">
               Depth
               <Select
                 value={String(prefs.depth)}

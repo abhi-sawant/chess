@@ -175,7 +175,7 @@ as hints all the same.
 - **When you play**: a weekday and hour heatmap, and your score by time of day and weekday.
 - **Game length** and **how games end** per time control (on time, resignation).
 - **Castling, queens and endgames**: your score by who castled where, when the queens came off, and the kind of endgame.
-- **Repertoire** as White and as Black: score per opening family, and how it compares with your usual score
+- **Openings** as White and as Black: score per opening family, and how it compares with your usual score
   with that colour.
 - **Opponents you meet most**, with head-to-head records.
 
@@ -278,7 +278,7 @@ the board on the left, the move list on the right. The back button (or your brow
 |---|---|
 | `←` / `→` | Previous / next move |
 | `Home` / `End` | Start / end of the line |
-| `↑` / `↓` | Switch between variations |
+| `↑` / `↓` | Switch between variations (without any, start / end of the line) |
 | Mouse wheel on board | Step through moves (when the moves are beside the board) |
 | `Space` | Play the best engine move (or press the button you reached with Tab) |
 | `L` / `X` | Toggle live engine / show opponent threat |
@@ -529,7 +529,7 @@ Without an account, your games never leave the browser. The only network request
 | `api.chess.com` or `lichess.org` | You fetch a player's games on **Scout an opponent** | That player's name; on Lichess also your API token |
 | `explorer.lichess.ovh`, `tablebase.lichess.ovh` | Only if you turn on the explorer / tablebase, in Settings or in the Explorer tab | The board position (FEN); the explorer also gets the rating range and speeds to count, and your Lichess token if you set one |
 | The app's own site | Loading the app, the engines (Full NNUE only when you choose it) and puzzles | Nothing |
-| `api.chess.slowatcoding.com` | Only if you sign in to an account | Your email to sign in; then your games, reviews, annotations, usernames, puzzle progress, opening practice, repertoire, saved analyses and preferences |
+| `api.chess.slowatcoding.com` | Only if you sign in to an account | Your email to sign in; then your games, reviews, annotations, stars and lessons, usernames, puzzle progress, opening practice, repertoire, saved analyses and preferences |
 
 Fonts are self-hosted, and there is no telemetry or analytics.
 

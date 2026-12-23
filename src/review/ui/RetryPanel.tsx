@@ -91,7 +91,7 @@ function Message({ state, m, names }: Pick<Props, 'state' | 'names'> & { m: Move
   const side = m.color === 'w' ? 'White' : 'Black';
   const moveName = `${Math.ceil(m.ply / 2)}${m.color === 'w' ? '.' : '...'} ${m.san}`;
   return (
-    <p className="mt-2 text-base review-stacked:text-sm" role="status">
+    <p className="mt-2 text-base review-short:text-sm review-stacked:text-sm" role="status">
       {state.status === 'try' && (
         <>
           You played <ClsDot cls={m.cls} /> <strong>{moveName}</strong>. Find a better move for {side} ({names[m.color]}

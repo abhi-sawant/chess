@@ -92,9 +92,23 @@ export async function readBlocks(db: ChessDB, blocks: Blocks): Promise<void> {
 
 export const indexedGames = (blocks: Blocks) => [...blocks.values()].reduce((n, b) => n + b.ids.length, 0);
 
+/** Rows per read of the ids, so that writes get in between. */
+const PAGE = 5000;
+
+/** The ids of all games. */
+async function gameIds(db: ChessDB): Promise<Set<string>> {
+  const all = new Set<string>();
+  for (let last: string | undefined; ;) {
+    const from = last === undefined ? db.games.toCollection() : db.games.where('id').above(last);
+    const page = await from.limit(PAGE).primaryKeys();
+    for (const id of page) all.add((last = id));
+    if (page.length < PAGE) return all;
+  }
+}
+
 /** What has to change in the index: the games it lacks, and the blocks with games that are gone or there twice. */
 async function positionsWork(db: ChessDB, blocks: Blocks) {
-  const games = new Set(await db.games.toCollection().primaryKeys());
+  const games = await gameIds(db);
   const add = new Set(games);
   const spoilt: number[] = [];
   for (const [id, b] of blocks) {

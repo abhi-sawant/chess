@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
-import { beforeEach, describe, expect, it } from 'vitest';
+import Dexie from 'dexie';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PuzzleCard } from '../puzzles/types';
 import type { StoredReview } from '../review/types';
 import {
@@ -182,5 +183,35 @@ describe('reviewed flag on the facts', () => {
     await refreshFacts(db);
     expect((await db.games.get('g1'))?.timeClass).toBe('classical');
     expect((await facts()).map((f) => f.timeClass)).toEqual(['classical', 'rapid']);
+  });
+
+  it('counts as no write to the games when it repairs none', async () => {
+    await putGames(db, [game(1), game(2)]);
+    await db.settings.put({ key: 'factsVersion', value: 3 });
+    const parts = new Set<string>();
+    const seen = (p: object) => Object.keys(p).forEach((k) => parts.add(k.split('/')[3]));
+    Dexie.on('storagemutated', seen);
+    await refreshFacts(db);
+    Dexie.on('storagemutated').unsubscribe(seen);
+    expect([...parts].sort()).toEqual(['gameFacts', 'settings']);
+  });
+
+  it('refreshes from the games as they are when it writes, not as they were when it read them', async () => {
+    await putGames(db, [game(1), game(2), game(3)]);
+    await db.settings.put({ key: 'factsVersion', value: 3 });
+    const transaction = db.transaction.bind(db) as (...args: unknown[]) => Promise<unknown>;
+    const spy = vi.spyOn(db, 'transaction').mockImplementationOnce((async (...args: unknown[]) => {
+      await deleteGames(db, ['g1']);
+      await putGames(db, [game(2, { opponent: 'someone else' })]);
+      await putReviews(db, [{ gameId: 'g3', createdAt: '2026-02-01' } as StoredReview]);
+      return transaction(...args);
+    }) as unknown as typeof db.transaction);
+    await refreshFacts(db);
+    spy.mockRestore();
+    expect((await facts()).map((f) => [f.id, f.opponent, f.reviewed])).toEqual([
+      ['g2', 'someone else', 0],
+      ['g3', 'opp3', 1],
+    ]);
+    await clearReviews(db);
   });
 });

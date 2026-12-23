@@ -25,7 +25,7 @@ function RepertoireTable({ rows, color }: { rows: ScoreRow[]; color: 'White' | '
   const usual = `Score compared with your usual as ${color}, allowing for your opponents' ratings, in percentage points`;
   return (
     <Card flush>
-      <Head title={`Repertoire as ${color}`} note="Opening families played 3 times or more" />
+      <Head title={`Openings as ${color}`} note="Opening families played 3 times or more" />
       {rows.length === 0 ? (
         <p className="px-5 pb-4.5 text-sm text-muted-foreground">Not enough games with {color} in this view.</p>
       ) : (

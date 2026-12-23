@@ -38,12 +38,15 @@ function Task({
   );
 }
 
-/** On the Overview: the work that is waiting now. Nothing while there is none. `losses`: the To review queue's size. */
+/**
+ * On the Overview: the work that is waiting now. `losses`: the To review queue's size. Losses alone don't bring the card
+ * up, because the To review card on the same page lists them.
+ */
 export default function ThisWeekCard({ losses }: { losses: number }) {
   const lines = useDueDrills();
   const puzzles = useCardCounts()?.due;
   // both counts first, so the card doesn't grow under a finger
-  if (!lines || puzzles === undefined || !(puzzles || lines.first || losses)) return null;
+  if (!lines || puzzles === undefined || !(puzzles || lines.first)) return null;
   return (
     <Card role="region" aria-label="This week">
       <h2 className="mb-3">This week</h2>

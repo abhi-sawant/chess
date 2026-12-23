@@ -202,7 +202,8 @@ export default function PuzzleDashboard() {
     <>
       <PageHeader
         title="Puzzles"
-        className={PUZZLE_HEADER}
+        // a small desktop: the tabs take the row, or the last ones would be out of sight beside the filters
+        className={cn(PUZZLE_HEADER, 'min-[961px]:max-[1400px]:[&>nav]:basis-full')}
         end={
           <>
             <Select value={scope} onValueChange={(v) => setScope(v as StatScope)}>
@@ -390,7 +391,11 @@ export function PuzzleHistory() {
     <>
       <PageHeader
         title="Puzzles"
-        className={PUZZLE_HEADER}
+        // these filters are wide: the tabs have the first row at any desktop width (beside the title where it shows)
+        className={cn(
+          PUZZLE_HEADER,
+          'min-[961px]:max-[1500px]:[&>nav]:basis-full min-[1500px]:[&>nav]:basis-[calc(100%-8rem)]',
+        )}
         end={
           <div className="flex flex-wrap items-center gap-2">
             <Chip

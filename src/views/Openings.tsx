@@ -187,27 +187,30 @@ export default function Openings() {
     );
   if (!hasMine) {
     return (
-      <Card role="region" className="p-0 max-sm:p-0">
-        <EmptyState
-          title="No openings to explore yet"
-          className="max-sm:p-4"
-          actions={
-            <>
-              <Button asChild>
-                <Link to="/import">
-                  <Icon name="import" />
-                  Import games
-                </Link>
-              </Button>
-              <Button asChild variant="outline">
-                <Link to="/settings">Settings</Link>
-              </Button>
-            </>
-          }
-        >
-          Import games and add your username in Settings so your side of each game is known.
-        </EmptyState>
-      </Card>
+      <>
+        <PageHeader title="Openings" />
+        <Card role="region" className="p-0 max-sm:p-0">
+          <EmptyState
+            title="No openings to explore yet"
+            className="max-sm:p-4"
+            actions={
+              <>
+                <Button asChild>
+                  <Link to="/import">
+                    <Icon name="import" />
+                    Import games
+                  </Link>
+                </Button>
+                <Button asChild variant="outline">
+                  <Link to="/settings">Settings</Link>
+                </Button>
+              </>
+            }
+          >
+            Import games and add your username in Settings so your side of each game is known.
+          </EmptyState>
+        </Card>
+      </>
     );
   }
   const sorted = sortOpenings(
@@ -472,10 +475,15 @@ export default function Openings() {
                   <tbody>
                     {selGames.slice(0, gamesShown).map((g) => (
                       <tr key={g.id}>
-                        <td className="c-main wrap-anywhere">
-                          <i className={`side${g.myColor === 'black' ? ' b' : ''}`} />
-                          {g.opponent}
-                          <span className="text-xs text-muted-foreground"> · {PLATFORM_LABEL[g.platform]}</span>
+                        <td className="c-main">
+                          {/* the square stays beside a name that takes two lines */}
+                          <span className="flex items-baseline">
+                            <i className={`side shrink-0${g.myColor === 'black' ? ' b' : ''}`} />
+                            <span className="min-w-0 wrap-anywhere">
+                              {g.opponent}
+                              <span className="text-xs text-muted-foreground"> · {PLATFORM_LABEL[g.platform]}</span>
+                            </span>
+                          </span>
                         </td>
                         <td className="left c-end">
                           {g.myResult && <Badge variant={g.myResult}>{RESULT_LABEL[g.myResult]}</Badge>}
@@ -483,7 +491,7 @@ export default function Openings() {
                         <td className="c-meta">{dayLabel(g)}</td>
                         <td className="c-act">
                           <Link to={`/game/${g.id}/review`} className="link">
-                            Review
+                            {g.reviewed ? 'Open' : 'Review'}
                           </Link>
                         </td>
                       </tr>

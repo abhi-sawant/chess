@@ -93,3 +93,30 @@ describe('an engine that stops working', () => {
     expect(onError.mock.calls[0][0]).toMatchObject({ message: 'RuntimeError: unreachable' });
   });
 });
+
+describe('the downloaded engine', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('starts from the precached script when the server is out of reach, and still knows where its wasm is', async () => {
+    const urls: string[] = [];
+    class OfflineWorker extends FakeWorker {
+      constructor(url: string) {
+        super();
+        urls.push(url);
+        if (!url.startsWith('blob:')) queueMicrotask(() => this.onerror?.({ message: '' }));
+      }
+      postMessage(cmd: string) {
+        if (urls.at(-1)!.startsWith('blob:')) super.postMessage(cmd);
+      }
+    }
+    vi.stubGlobal('Worker', OfflineWorker);
+    vi.stubGlobal('caches', { open: () => Promise.resolve({ match: () => Promise.resolve(new Response('wasm')) }) });
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response('script')));
+    (await UciEngine.create('full')).terminate();
+    const [server, own] = urls.map((u) => u.split('#'));
+    expect(server[0]).toMatch(/stockfish-19-single\.js\?/);
+    expect(own[0]).toMatch(/^blob:/);
+    expect(own[1]).toBe(server[1]);
+    expect(decodeURIComponent(own[1])).toMatch(/^blob:/);
+  });
+});
