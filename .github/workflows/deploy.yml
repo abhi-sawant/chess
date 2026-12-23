@@ -58,11 +58,11 @@ jobs:
       backend: ${{ steps.pick.outputs.backend }}
       schema: ${{ steps.filter.outputs.schema }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - id: filter
         if: github.event_name == 'push'
-        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           filters: |
             web:
@@ -112,9 +112,9 @@ jobs:
       (needs.changes.outputs.backend != 'true' || needs.backend.result == 'success')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm
@@ -154,7 +154,7 @@ jobs:
       # Only changed files are uploaded; the action keeps its state in .ftp-deploy-sync-state.json on the server
       # (public/.htaccess blocks web access to it). dist/.htaccess sends COOP/COEP and the SPA fallback.
       - if: steps.ftp.outputs.ok == 'true'
-        uses: SamKirkland/FTP-Deploy-Action@8e83cea8672e3fbcbb9fdafff34debf6ae4c5f65 # v4.3.5
+        uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287 # v4.4.0
         with:
           server: ${{ secrets.FTP_SERVER }}
           username: ${{ secrets.FTP_WEB_USERNAME || secrets.FTP_USERNAME }}
@@ -186,7 +186,7 @@ jobs:
           echo "::error::backend/database/ changed. Import the migration SQL on the host (phpMyAdmin), then run Deploy manually with target 'both' (the web app was held back too)."
           exit 1
 
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - id: ftp
         name: Check FTP secrets
@@ -209,7 +209,7 @@ jobs:
       # Uploads into the folder above the docroot: public/ stays the only web-exposed folder. The server's own
       # config/config.php and storage/ are excluded, so they are never overwritten or deleted.
       - if: steps.ftp.outputs.ok == 'true'
-        uses: SamKirkland/FTP-Deploy-Action@8e83cea8672e3fbcbb9fdafff34debf6ae4c5f65 # v4.3.5
+        uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287 # v4.4.0
         with:
           server: ${{ secrets.FTP_SERVER }}
           username: ${{ secrets.FTP_API_USERNAME || secrets.FTP_USERNAME }}
