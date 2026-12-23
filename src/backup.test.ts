@@ -49,6 +49,24 @@ describe('streaming backup', () => {
     expect(await db.openingDrills.get(drill.id)).toEqual(drill);
   });
 
+  it('restores practised lines saved before each side had its own card', async () => {
+    const line = {
+      slug: 'italian-game',
+      name: 'Italian Game',
+      sans: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4'],
+      side: 'black' as const,
+    };
+    const drill = schedule(undefined, line, 0, new Date('2026-12-01T10:00:00Z'));
+    const file = [
+      { format: 'chess-stats-backup', version: 4, usernames: [] },
+      { t: 'drill', v: { ...drill, id: 'italian-game|e4 e5 Nf3 Nc6 Bc4' } },
+    ];
+    const restore = () => restoreBackup(new File([file.map((x) => JSON.stringify(x)).join('\n')], 'b.jsonl'));
+    await restore();
+    await restore();
+    expect(await db.openingDrills.toArray()).toEqual([drill]);
+  });
+
   it('round-trips games, reviews and annotations across page boundaries', async () => {
     const games = Array.from({ length: 1203 }, (_, i) => game(i));
     await addGames(db, games);

@@ -1,8 +1,7 @@
-import { Chess } from 'chess.js';
-import type { Game, Platform, TimeClass, Termination, UsernameEntry, MyResult } from '../db/schema';
-import { detectOpening } from '../openings/detectOpening';
-import { closestDate, isRealDate } from './dates';
+import type { Game, Platform, TimeClass, Termination } from '../db/schema';
+import { playedAtOf, tagsToIso } from './dates';
 import { fingerprint } from './fingerprint';
+import { replayPgn } from './replay';
 
 /** Subset of a Chess.com archive game that we use. */
 export interface ApiGame {
@@ -10,6 +9,7 @@ export interface ApiGame {
   pgn: string;
   time_class?: string;
   rules?: string;
+  rated?: boolean;
   eco?: string;
   white?: { rating?: number; result?: string; username?: string };
   black?: { rating?: number; result?: string; username?: string };
@@ -70,12 +70,9 @@ function slugToName(urlOrSlug: string): string {
     .trim();
 }
 
-/** The tags as ISO text, not checked against the calendar: the game's id is built from what the file says. */
-function toIso(date?: string, time?: string): string | undefined {
-  if (!date || !/^\d{4}\.\d{2}\.\d{2}$/.test(date)) return undefined;
-  const d = date.replace(/\./g, '-');
-  return `${d}T${time && /^\d{2}:\d{2}:\d{2}$/.test(time) ? time : '00:00:00'}Z`;
-}
+/** True for the normal start position with White to move. */
+const isNormalStart = (fen: string) =>
+  /^rnbqkbnr\/pppppppp\/8\/8\/8\/8\/PPPPPPPP\/RNBQKBNR(\s+w\b|\s*$)/.test(fen.trim());
 
 function detectPlatform(h: Record<string, string>, api?: ApiGame): Platform {
   if (api) return 'chesscom';
@@ -91,17 +88,19 @@ export function normalizeGame(pgn: string, api?: ApiGame): Game {
   if ((api?.rules && api.rules !== 'chess') || (variant && variant !== 'standard' && variant !== 'chess')) {
     throw new SkipGame(`Unsupported variant (${api?.rules ?? h.Variant})`);
   }
-  if (h.SetUp === '1' && h.FEN && !h.FEN.startsWith('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR')) {
+  // with or without the SetUp tag that should come with it; some files spell the tag "Fen"
+  const fen = Object.entries(h).find(([tag]) => tag.toUpperCase() === 'FEN')?.[1];
+  if (fen && !isNormalStart(fen)) {
     throw new SkipGame('Custom start position');
   }
 
-  const chess = new Chess();
+  let read: ReturnType<typeof replayPgn>;
   try {
-    chess.loadPgn(pgn);
+    read = replayPgn(pgn);
   } catch (e) {
     throw new SkipGame(`Could not read moves: ${(e as Error).message.split('\n')[0]}`);
   }
-  const moves = chess.history();
+  const { chess, moves, opening } = read;
   if (moves.length === 0) throw new SkipGame('No moves');
 
   // result
@@ -131,8 +130,8 @@ export function normalizeGame(pgn: string, api?: ApiGame): Game {
 
   const white = h.White ?? api?.white?.username ?? 'White';
   const black = h.Black ?? api?.black?.username ?? 'Black';
-  const startedAt = toIso(h.UTCDate ?? h.Date, h.UTCTime ?? h.Time) ?? '';
-  const playedAt = isRealDate(startedAt) ? startedAt : (closestDate(startedAt) ?? new Date().toISOString());
+  // for the id only: what the file says, so the same file always gives the same game
+  const startedAt = tagsToIso(h.UTCDate ?? h.Date, h.UTCTime ?? h.Time) ?? '';
   const timeControl = h.TimeControl ?? '';
   const apiClass = api?.time_class;
   const timeClass: TimeClass =
@@ -151,46 +150,19 @@ export function normalizeGame(pgn: string, api?: ApiGame): Game {
     id: fingerprint(white, black, startedAt, moves),
     platform,
     url,
-    playedAt,
+    ...playedAtOf(h),
     timeControl,
     timeClass,
     white,
     black,
     whiteElo: api?.white?.rating ?? elo(h.WhiteElo),
     blackElo: api?.black?.rating ?? elo(h.BlackElo),
+    rated: api?.rated,
     result,
     termination,
     moves,
     pgn,
-    opening: detectOpening(moves),
+    opening,
     sourceOpening: sourceRaw ? (sourceRaw.includes('/') ? slugToName(sourceRaw) : sourceRaw) : undefined,
-  };
-}
-
-/** Fills the "my" fields from the usernames in Settings. Pure; safe to rerun. */
-export function deriveMine<T extends Game>(g: T, usernames: UsernameEntry[]): T {
-  const mine = new Set(usernames.filter((u) => u.platform === g.platform).map((u) => u.name.toLowerCase()));
-  const w = mine.has(g.white.toLowerCase());
-  const b = mine.has(g.black.toLowerCase());
-  const color = w && !b ? 'white' : b && !w ? 'black' : undefined;
-  if (!color) {
-    return {
-      ...g,
-      myColor: undefined,
-      myResult: undefined,
-      myRating: undefined,
-      oppRating: undefined,
-      opponent: undefined,
-    };
-  }
-  const myResult: MyResult =
-    g.result === '1/2-1/2' ? 'draw' : (g.result === '1-0') === (color === 'white') ? 'win' : 'loss';
-  return {
-    ...g,
-    myColor: color,
-    myResult,
-    myRating: color === 'white' ? g.whiteElo : g.blackElo,
-    oppRating: color === 'white' ? g.blackElo : g.whiteElo,
-    opponent: color === 'white' ? g.black : g.white,
   };
 }

@@ -8,6 +8,7 @@ import { TrendChart, TrendKey, type TrendLine } from '../../charts/TrendChart';
 import type { GameFact } from '../../db/gameFacts';
 import { useReviewFacts } from '../../db/useReviewFacts';
 import { loadPrefs } from '../../engine/prefs';
+import { dayLabel } from '../../import/dates';
 import BulkReviewDialog from '../../review/BulkReviewDialog';
 import { formatAccuracy, METHOD_INFO } from '../../review/methods';
 import { MIN_GAMES } from '../../stats/insights';
@@ -27,7 +28,6 @@ import {
 import { fmtPct } from '../../ui/format';
 import { Head, SubHead } from '../../ui/InsightParts';
 import { Kpi } from '../../ui/Kpi';
-import { shortDate } from '../../ui/reviewQueue';
 
 const GRID2 = 'grid grid-cols-[minmax(0,1fr)] gap-5 min-[1181px]:grid-cols-2 max-sm:gap-3';
 /** Under a figure that needs a fair mix of wins and losses. */
@@ -185,7 +185,7 @@ export default function QualityTab({ games }: { games: GameFact[] }) {
             note={
               s.weakest
                 ? `You lose most ground in the ${s.weakest.phase.toLowerCase()}: accuracy ${acc(s.weakest.acc)} against ${acc(s.weakest.oppAcc)}`
-                : 'Accuracy and errors in each part of the game'
+                : `${bias ? 'Errors' : 'Accuracy and errors'} in each part of the game`
             }
           />
           <div className="tw">
@@ -193,10 +193,14 @@ export default function QualityTab({ games }: { games: GameFact[] }) {
               <thead>
                 <tr>
                   <th className="left">Phase</th>
-                  <th>Accuracy</th>
-                  <th className="hide-sm" title="Your opponents' accuracy">
-                    Opp.
-                  </th>
+                  {!bias && (
+                    <>
+                      <th>Accuracy</th>
+                      <th className="hide-sm" title="Your opponents' accuracy">
+                        Opp.
+                      </th>
+                    </>
+                  )}
                   <th title="Your mistakes, misses and blunders per 10 of your moves in this phase">Errors / 10</th>
                   <th className="hide-sm" title="Your opponents' mistakes, misses and blunders per 10 moves">
                     Opp.
@@ -211,11 +215,15 @@ export default function QualityTab({ games }: { games: GameFact[] }) {
                       {p === s.weakest && <span className="ml-2 text-xs font-semibold text-destructive">weakest</span>}
                       <span className="block text-xs text-muted-foreground">{p.games.toLocaleString()} games</span>
                     </td>
-                    <td>
-                      {acc(p.acc)}
-                      <OppSmall>{acc(p.oppAcc)}</OppSmall>
-                    </td>
-                    <td className="hide-sm">{acc(p.oppAcc)}</td>
+                    {!bias && (
+                      <>
+                        <td>
+                          {acc(p.acc)}
+                          <OppSmall>{acc(p.oppAcc)}</OppSmall>
+                        </td>
+                        <td className="hide-sm">{acc(p.oppAcc)}</td>
+                      </>
+                    )}
                     <td>
                       <b>{p.errPer10 ?? '–'}</b>
                       <OppSmall>{p.oppErrPer10 ?? '–'}</OppSmall>
@@ -233,7 +241,9 @@ export default function QualityTab({ games }: { games: GameFact[] }) {
         </Card>
         <Card>
           <Head title="Accuracy over time" note="Monthly average, months with 3 or more reviewed games" />
-          {s.trend[0].data.length > 1 ? (
+          {bias ? (
+            <p className="text-sm text-muted-foreground">{MIXED}, like the other accuracy figures.</p>
+          ) : s.trend[0].data.length > 1 ? (
             <>
               <TrendChart lines={s.trend} label="Your and your opponents' accuracy by month" format={acc} />
               <TrendKey lines={s.trend} />
@@ -241,16 +251,20 @@ export default function QualityTab({ games }: { games: GameFact[] }) {
           ) : (
             <p className="text-sm text-muted-foreground">Review games from more months to see a trend.</p>
           )}
-          <SubHead>By result</SubHead>
-          <div className="grid grid-cols-3 gap-3">
-            {s.byResult.map((r) => (
-              <div key={r.result} className="rounded-xl bg-muted px-3 py-2">
-                <div className="text-xs text-muted-foreground">{RESULT_LABEL[r.result]}</div>
-                <div className="text-lg font-bold tabular-nums">{acc(r.acc)}</div>
-                <div className="text-xs text-muted-foreground">{r.games.toLocaleString()} games</div>
+          {!bias && (
+            <>
+              <SubHead>By result</SubHead>
+              <div className="grid grid-cols-3 gap-3">
+                {s.byResult.map((r) => (
+                  <div key={r.result} className="rounded-xl bg-muted px-3 py-2">
+                    <div className="text-xs text-muted-foreground">{RESULT_LABEL[r.result]}</div>
+                    <div className="text-lg font-bold tabular-nums">{acc(r.acc)}</div>
+                    <div className="text-xs text-muted-foreground">{r.games.toLocaleString()} games</div>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            </>
+          )}
         </Card>
       </div>
 
@@ -277,8 +291,7 @@ export default function QualityTab({ games }: { games: GameFact[] }) {
                     <span className="block truncate text-xs text-muted-foreground">
                       Winning from move {moveOf(t.winningPly)}
                       {t.throwPly && <> · gave it away with move {moveOf(t.throwPly)}</>}
-                      {t.game.termination === 'timeout' && <> · on time</>} · {shortDate(t.game.playedAt)}{' '}
-                      {t.game.playedAt.slice(0, 4)}
+                      {t.game.termination === 'timeout' && <> · on time</>} · {dayLabel(t.game)}
                     </span>
                   </span>
                   {t.loss !== undefined && (

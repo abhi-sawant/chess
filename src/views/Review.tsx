@@ -4,18 +4,15 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } fro
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import EvalGraph from '../charts/EvalGraph';
 import MoveTimeChart from '../charts/MoveTimeChart';
-import { putReviews } from '../db/gameFacts';
 import { backToGames } from '../gamesFilter';
 import { db } from '../db/schema';
-import { createReviewEngine, reviewLimits, reviewPoolSize } from '../engine/reviewEngine';
 import { ENGINES, type EngineId } from '../engine/engines';
 import { loadPrefs, savePrefs, type ReviewPrefs } from '../engine/prefs';
-import type { UciEngine } from '../engine/uci';
-import { AbortError, analyzeGame } from '../review/analyzeGame';
 import { bestMoveColor, engineArrows } from '../review/arrows';
 import Board, { type BoardArrow } from '../review/Board';
-import { buildReview, makeStoredReview } from '../review/buildReview';
-import { formatClock, parseClocks } from '../review/clocks';
+import { buildReview } from '../review/buildReview';
+import { clockLine, formatClock, parseClocks } from '../review/clocks';
+import { gameInfo, gameTitle } from '../review/gameInfo';
 import { keyIsTaken } from '../review/keys';
 import { nullMoveFen } from '../review/lines';
 import { exportPgn } from '../review/pgnExport';
@@ -37,11 +34,12 @@ import {
   STEP_KEYS,
   stepTo,
 } from '../review/tree';
-import { bulkProgress, useBulkReview } from '../review/bulkReview';
-import { REVIEW_MULTIPV, REVIEW_VERSION, type Cls, type MoveReview } from '../review/types';
+import { bulkProgress, bulkReview, useBulkReview } from '../review/bulkReview';
+import { REVIEW_VERSION, type Cls, type MoveReview } from '../review/types';
 import { useUiPrefs } from '../review/uiPrefs';
 import { useLiveEngine } from '../review/useLiveEngine';
 import { useNotes } from '../review/useNotes';
+import { useWide } from '../review/useWide';
 import { moverPct, winPct } from '../review/winProbability';
 import BoardControls from '../review/ui/BoardControls';
 import Captured from '../review/ui/Captured';
@@ -50,13 +48,13 @@ import ExportMenu from '../review/ui/ExportMenu';
 import MoveCard from '../review/ui/MoveCard';
 import EvalBar from '../review/ui/EvalBar';
 import MoveList from '../review/ui/MoveList';
-import RetryPanel, { type RetryState } from '../review/ui/RetryPanel';
+import RetryPanel, { RetryBar, type RetryState } from '../review/ui/RetryPanel';
 import SetupPanel from '../review/ui/SetupPanel';
 import ShortcutHelp from '../review/ui/ShortcutHelp';
 import Icon from '../ui/Icon';
-// import { PLATFORM_LABEL } from '../ui/reviewQueue';
 import SummaryPanel from '../review/ui/SummaryPanel';
 import TablebasePanel from '../review/ui/TablebasePanel';
+import TypedMove from '../review/ui/TypedMove';
 import { soundForSan, useSounds } from '../review/ui/useSounds';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -65,8 +63,18 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 
 const KEY_MOMENTS = new Set<Cls>(['brilliant', 'great', 'miss', 'mistake', 'blunder']);
-type Status = 'idle' | 'loading' | 'running';
 type Tab = 'eval' | 'time' | 'explorer' | 'share';
+
+/** The node on the board, and the game move the key-moments card describes: it stays while a variation from it is explored. */
+interface Pos {
+  id: string;
+  card: number;
+}
+
+function goTo(p: Pos, id: string, keepCard = false): Pos {
+  const ply = /^m(\d+)$/.exec(id); // a game move, see tree.ts
+  return { id, card: ply && !keepCard ? Number(ply[1]) : p.card };
+}
 
 /** The stored engine lines of the position before a reviewed move. */
 const storedLines = (m: MoveReview) => m.alternatives.map((a) => ({ ...a.score, pv: a.pv }));
@@ -98,27 +106,28 @@ function GameReviewPage({ id }: { id: string }) {
   /** The method tab the review is shown with: every method scores the same analysis. Opens at the Settings default. */
   const [method, setMethod] = useState<ReviewMethod>(() => loadPrefs().method);
   const [ui, setUi] = useUiPrefs();
-  const [status, setStatus] = useState<Status>('idle');
-  const [progress, setProgress] = useState<[number, number]>([0, 1]);
+  /** the game is being handed to the review runner */
+  const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [showSetup, setShowSetup] = useState(false);
-  const abortRef = useRef<AbortController | null>(null);
 
   // ?ply=N opens the game at the position after move N (e.g. from a puzzle)
-  const [nodeId, setNodeId] = useState(startPly > 0 ? gameNodeId(startPly) : ROOT);
+  const [{ id: nodeId, card: cardPly }, setPos] = useState<Pos>({ id: gameNodeId(startPly), card: startPly });
+  const setNodeId = useCallback((nid: string, keepCard = false) => setPos((p) => goTo(p, nid, keepCard)), []);
   const [flipped, setFlipped] = useState(false);
   const [tab, setTab] = useState<Tab>('eval');
   const [keyOpen, setKeyOpen] = useState(false);
-  /** the game move the key-moments panel describes: it stays while a variation from it is explored */
-  const [cardPly, setCardPly] = useState(0);
   const [liveOn, setLiveOn] = useState(false);
   const [threat, setThreat] = useState(false);
   const [retry, setRetry] = useState<RetryState | null>(null);
   const [autoplay, setAutoplay] = useState(false);
   const [help, setHelp] = useState(false);
   const [queue, setQueue] = useState<string[]>([]);
+  /** Stop a line that is playing. An empty queue stays the same array, so stepping doesn't render the page twice. */
+  const stopLine = useCallback(() => setQueue((q) => (q.length ? [] : q)), []);
   const bulk = useBulkReview();
+  const wide = useWide();
 
   // merged into what is saved now, so the default method chosen in Settings is never overwritten from here
   const updatePrefs = useCallback((patch: Partial<ReviewPrefs>) => {
@@ -129,7 +138,11 @@ function GameReviewPage({ id }: { id: string }) {
   const setEngine = useCallback((engine: EngineId) => updatePrefs({ engine }), [updatePrefs]);
   const play = useSounds(ui.sounds);
 
-  useEffect(() => () => abortRef.current?.abort(), []);
+  // the review of this game started here is over: its result (or that it was stopped) is on this page
+  const over = bulk.single === id && bulk.status === 'idle' && !bulk.error && !bulk.failed.length;
+  useEffect(() => {
+    if (over) bulkReview().dismiss();
+  }, [over]);
 
   const baseTree = useMemo(() => (game ? fromMoves(game.moves) : null), [game]);
   const review = useMemo(() => {
@@ -142,14 +155,13 @@ function GameReviewPage({ id }: { id: string }) {
   const { tree, shapes, setTree, setShapes } = useNotes(id, baseTree, (next, prev) => {
     // newer notes from another device: stay on the same position, or go back to the game where the variation is gone
     if (next.nodes[nodeId]?.fen === prev.nodes[nodeId]?.fen) return;
-    setQueue([]);
+    stopLine();
     setNodeId(gameNodeId(mainlinePly(prev, nodeId)));
   });
   const t = tree ?? baseTree;
   const node = t?.nodes[nodeId] ?? t?.nodes[ROOT];
   const mainPly = t && node ? mainlinePly(t, node.id) : 0;
   const total = game ? game.moves.length : 0;
-  if (node?.game && !queue.length && cardPly !== node.ply) setCardPly(node.ply);
 
   // back at the numbers: whatever was running over the moves ends
   useEffect(() => {
@@ -157,8 +169,8 @@ function GameReviewPage({ id }: { id: string }) {
     setRetry(null);
     setKeyOpen(false);
     setAutoplay(false);
-    setQueue([]);
-  }, [atMoves]);
+    stopLine();
+  }, [atMoves, stopLine]);
 
   // move sounds when stepping forward one move
   const prevNode = useRef<string>(ROOT);
@@ -170,11 +182,11 @@ function GameReviewPage({ id }: { id: string }) {
 
   const select = useCallback(
     (nid: string) => {
-      setQueue([]);
+      stopLine();
       setNodeId(nid);
       openMoves();
     },
-    [openMoves],
+    [openMoves, setNodeId, stopLine],
   );
   const go = useCallback((p: number) => select(gameNodeId(Math.max(0, Math.min(total, p)))), [select, total]);
 
@@ -193,21 +205,21 @@ function GameReviewPage({ id }: { id: string }) {
       if (!t) return;
       const r = addLine(t, parentId, ucis);
       setTree(r.tree);
-      setNodeId(parentId);
+      setNodeId(parentId, true);
       setQueue(r.ids);
     },
-    [t, setTree],
+    [t, setTree, setNodeId],
   );
 
   // step through a queued line, then autoplay
   useEffect(() => {
     if (!queue.length) return;
     const h = setTimeout(() => {
-      setNodeId(queue[0]);
+      setNodeId(queue[0], queue.length > 1);
       setQueue((q) => q.slice(1));
     }, 750);
     return () => clearTimeout(h);
-  }, [queue]);
+  }, [queue, setNodeId]);
 
   useEffect(() => {
     if (!autoplay || !t || !node) return;
@@ -218,7 +230,7 @@ function GameReviewPage({ id }: { id: string }) {
     }
     const h = setTimeout(() => setNodeId(n), ui.autoplayMs);
     return () => clearTimeout(h);
-  }, [autoplay, node, t, ui.autoplayMs]);
+  }, [autoplay, node, t, ui.autoplayMs, setNodeId]);
 
   // ----- live engine
   // Positions with no stored review eval (user variations, or an unreviewed game) still feed the
@@ -233,6 +245,7 @@ function GameReviewPage({ id }: { id: string }) {
     searchFen,
     liveOn ? Math.max(2, ui.liveLines) : variationArrows ? 2 : 1,
     prefs.engine,
+    !liveOn,
   );
 
   // ----- retry ("learn from your mistakes")
@@ -257,14 +270,25 @@ function GameReviewPage({ id }: { id: string }) {
       setRetry({ list, idx, status: 'try', results: {} });
       setKeyOpen(false);
       setAutoplay(false);
-      setQueue([]);
+      stopLine();
       setNotice('');
       openMoves();
       if (list[idx]) setNodeId(gameNodeId(list[idx].ply - 1));
     },
-    [review, retryCandidates, openMoves],
+    [review, retryCandidates, openMoves, setNodeId, stopLine],
   );
   const retryMove = retry?.list[retry.idx];
+  /** the positions still to solve: a variation tried or played there earlier would show the answer in the move list */
+  const unsolved = useMemo(
+    () =>
+      retry &&
+      new Set(
+        retry.list
+          .filter((_, i) => (i === retry.idx ? retry.status !== 'right' && retry.status !== 'solution' : i > retry.idx))
+          .map((m) => gameNodeId(m.ply - 1)),
+      ),
+    [retry],
+  );
 
   const probe = live.probe;
   const attemptRetry = useCallback(
@@ -381,6 +405,8 @@ function GameReviewPage({ id }: { id: string }) {
     else startRetry();
   };
 
+  /** set until the next frame: a held key takes one step per frame, however fast it repeats */
+  const stepFrame = useRef(0);
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (!t || !node || keyIsTaken(e)) return;
     const k = e.key;
@@ -394,8 +420,15 @@ function GameReviewPage({ id }: { id: string }) {
     if (retry && (k === 'ArrowLeft' || k === 'ArrowRight')) return;
     if (STEP_KEYS.has(k)) {
       handled();
-      const to = stepTo(t, node.id, k);
-      if (to) select(to);
+      if (e.repeat && stepFrame.current) return;
+      stepFrame.current ||= requestAnimationFrame(() => {
+        stepFrame.current = 0;
+      });
+      if (!stepTo(t, node.id, k)) return;
+      stopLine();
+      // from where the last press led, even if that isn't on the screen yet
+      setPos((p) => goTo(p, stepTo(t, p.id, k) ?? p.id));
+      openMoves();
       return;
     }
     switch (k) {
@@ -447,43 +480,27 @@ function GameReviewPage({ id }: { id: string }) {
     return () => window.removeEventListener('keydown', fn);
   }, []);
 
+  /** The review runs outside the page (`bulkReview.ts`), so it goes on when the user leaves. While another review runs,
+   *  this game is put at the front of its queue: two pools of engines at once would be slower and could run out of memory. */
   async function start() {
-    if (!game) return;
     setError('');
     setNotice('');
-    setStatus('loading');
-    const ctrl = new AbortController();
-    abortRef.current = ctrl;
-    let engines: UciEngine[] = [];
+    setStarting(true);
     try {
-      // one engine per few positions at most: a very short game doesn't need the whole pool
-      const size = Math.min(reviewPoolSize(prefs.engine, prefs.mode), Math.ceil((game.moves.length + 1) / 4));
-      const started = await Promise.allSettled(Array.from({ length: size }, () => createReviewEngine(prefs.engine)));
-      const created = started.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
-      engines = created.map((c) => c.engine);
-      if (!created.length) {
-        throw started[0].status === 'rejected' ? started[0].reason : new Error('The engine could not start.');
+      const { engine, depth, mode } = prefs;
+      const r = await bulkReview().enqueue([id], { engine, depth, mode, rerun: true, front: true });
+      if (r.queued) setShowSetup(false);
+      else {
+        setError(
+          r.elsewhere
+            ? 'A review is running in another tab. Analyse this game there, or wait until it is done.'
+            : 'The last review is still stopping. Try again in a moment.',
+        );
       }
-      const { notice, used } = created[0];
-      if (notice) setNotice(notice);
-      if (ctrl.signal.aborted) throw new AbortError();
-      setStatus('running');
-      setProgress([0, game.moves.length + 1]);
-      const plies = await analyzeGame(game, engines, {
-        depth: prefs.depth,
-        multipv: REVIEW_MULTIPV,
-        ...reviewLimits(used, prefs.depth),
-        signal: ctrl.signal,
-        onProgress: (d, tot) => setProgress([d, tot]),
-      });
-      await putReviews(db, [makeStoredReview(game, plies, used, prefs.depth)]);
-      setShowSetup(false);
     } catch (e) {
-      if (!(e instanceof AbortError)) setError((e as Error).message || 'Review failed');
+      setError((e as Error).message || 'Review failed');
     } finally {
-      for (const e of engines) e.terminate();
-      abortRef.current = null;
-      setStatus('idle');
+      setStarting(false);
     }
   }
 
@@ -502,13 +519,16 @@ function GameReviewPage({ id }: { id: string }) {
   const orientation: 'white' | 'black' = flipped ? (baseOrientation === 'white' ? 'black' : 'white') : baseOrientation;
   const cur: MoveReview | undefined = node.game && node.ply > 0 && review ? review.moves[node.ply - 1] : undefined;
   const names = { w: game.white, b: game.black };
-  const busy = status !== 'idle';
-  const pct = Math.round((progress[0] / Math.max(1, progress[1])) * 100);
   const askSetup = !review || showSetup;
-  // this game is waiting in, or being analysed by, a bulk review run
+  // this game is waiting in, or being analysed by, the review that is running
   const bulkPos = bulk.queue.indexOf(game.id);
   const bulkActive = bulk.active[game.id];
   const inBulk = bulkPos >= 0 || !!bulkActive;
+  /** the run is for this game alone, started from this page */
+  const alone = bulk.single === game.id && bulk.status !== 'idle';
+  const joins = bulk.status === 'running';
+  const failure =
+    error || (bulk.failed.find((f) => f.id === game.id)?.error ?? (bulk.single === game.id && bulk.error)) || '';
 
   // ----- what the board shows
   let boardFen = node.fen;
@@ -639,29 +659,44 @@ function GameReviewPage({ id }: { id: string }) {
       next.delete('ply');
       return next;
     });
+  const retryProps = retry && {
+    state: retry,
+    names,
+    onSolution: () => {
+      if (retryMove)
+        setRetry({
+          ...retry,
+          status: 'solution',
+          results: { ...retry.results, [retryMove.ply]: retry.results[retryMove.ply] ?? 'failed' },
+        });
+    },
+    onAgain: () => setRetry({ ...retry, status: 'try', attempt: undefined, feedback: undefined }),
+    onNext: () => retryNav(1),
+    onPrev: () => retryNav(-1),
+    onExit: () => setRetry(null),
+  };
   const evalGraph = review && (
     <EvalGraph whiteWin={review.whiteWin} moves={review.moves} current={mainPly} onSelect={go} phases={review.phases} />
   );
-  const progressBar = (busy || bulkActive) && (
+  const progressBar = (bulkActive || alone) && (
     <div>
-      <progress
-        value={bulkActive ? bulkActive[0] : status === 'loading' ? undefined : progress[0]}
-        max={bulkActive ? bulkActive[1] : progress[1]}
-        className="w-full"
-      />
+      <progress value={bulkActive?.[0] || undefined} max={bulkActive?.[1]} className="w-full" />
       <p className="text-sm text-muted-foreground">
-        {bulkActive
-          ? `Bulk review is analysing this game: position ${bulkActive[0]} of ${bulkActive[1]}, whole run ${Math.round(bulkProgress(bulk) * 100)}%`
-          : status === 'loading'
+        {bulk.status === 'cancelling'
+          ? 'Stopping…'
+          : !bulkActive?.[0]
             ? 'Loading engine…'
-            : `Analysing position ${progress[0]} of ${progress[1]} (${pct}%)`}
+            : alone
+              ? `Analysing position ${bulkActive[0]} of ${bulkActive[1]}. You can leave this page meanwhile.`
+              : `Bulk review is analysing this game: position ${bulkActive[0]} of ${bulkActive[1]}, whole run ${Math.round(bulkProgress(bulk) * 100)}%`}
       </p>
     </div>
   );
   const messages = (
     <>
       {notice && <p className="text-sm text-muted-foreground">{notice}</p>}
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {alone && bulk.notice && <p className="text-sm text-muted-foreground">{bulk.notice}</p>}
+      {failure && <p className="text-sm text-destructive">{failure}</p>}
     </>
   );
 
@@ -669,7 +704,7 @@ function GameReviewPage({ id }: { id: string }) {
     <>
       {/* --chrome is everything in the board's column except the board, so the page never scrolls: the page padding, player
           bars and controls, plus the top bar while there is one (960px and below). */}
-      <div className="grid flex-1 gap-x-5 gap-y-3 [--chrome:176px] [--panel-min:320px] min-[961px]:[--chrome:108px] min-[1280px]:[--panel-min:370px] review-wide:grid-cols-[minmax(0,clamp(420px,calc(100dvh-var(--chrome)),940px))_minmax(var(--panel-min),1fr)] review-wide:grid-rows-[auto_minmax(0,1fr)]">
+      <div className="grid flex-1 gap-x-5 gap-y-3 [--chrome:176px] [--panel-min:320px] min-[1080px]:[--chrome:108px] min-[1280px]:[--panel-min:370px] review-wide:grid-cols-[minmax(0,clamp(420px,calc(100dvh-var(--chrome)),940px))_minmax(var(--panel-min),1fr)] review-wide:grid-rows-[auto_minmax(0,1fr)]">
         <header className="flex min-w-0 items-center gap-3 review-wide:col-start-2">
           {atMoves ? (
             <Button
@@ -690,9 +725,8 @@ function GameReviewPage({ id }: { id: string }) {
           )}
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2.5">
-              <h1 className="truncate text-lg leading-tight font-bold tracking-tight">
-                {/* {game.white} vs {game.black} */}
-                vs {game.myColor === 'white' ? game.black : game.white}
+              <h1 className="truncate text-lg leading-tight font-bold tracking-tight" title={gameTitle(game)}>
+                {gameTitle(game)}
               </h1>
               {game.myResult && !exploring && (
                 <Badge variant={game.myResult} className="shrink-0">
@@ -704,14 +738,10 @@ function GameReviewPage({ id }: { id: string }) {
               {game.opening.eco && `${game.opening.eco} `}
               {game.opening.name}
             </p>
-            {/* <p className="truncate text-xs text-muted-foreground">
-              {game.result} · {game.timeControl} · {PLATFORM_LABEL[game.platform]} ·{' '}
-              {new Date(game.playedAt).toLocaleDateString(undefined, {
-                day: 'numeric',
-                month: 'short',
-                year: 'numeric',
-              })}
-            </p> */}
+            {/* a phone keeps the height for the board */}
+            <p className={cn('truncate text-xs text-muted-foreground', atMoves && 'review-stacked:hidden')}>
+              {gameInfo(game)}
+            </p>
           </div>
           {exploring ? (
             <Button onClick={() => go(mainPly)} title="Leave the variation">
@@ -755,7 +785,7 @@ function GameReviewPage({ id }: { id: string }) {
                 onMove={onBoardMove}
                 movable={retry && retryMove ? retryMove.color : undefined}
                 onWheelStep={
-                  retry || !atMoves
+                  retry || !atMoves || !wide
                     ? undefined
                     : (d) => {
                         if (d > 0) {
@@ -765,11 +795,20 @@ function GameReviewPage({ id }: { id: string }) {
                       }
                 }
               />
+              <TypedMove
+                fen={boardFen}
+                lastMove={lastMove}
+                san={retry ? undefined : node.san}
+                onMove={!retry || retry.status === 'try' || retry.status === 'wrong' ? onBoardMove : undefined}
+                movable={retry && retryMove ? retryMove.color : undefined}
+              />
             </div>
           </div>
           {playerBar(bottomColor)}
+          {retryProps && retryMove && <RetryBar {...retryProps} />}
           {atMoves && (
             <BoardControls
+              className={retryMove && 'review-stacked:hidden'}
               locked={!!retry}
               atStart={!node.parent}
               atEnd={!node.children[0]}
@@ -813,7 +852,7 @@ function GameReviewPage({ id }: { id: string }) {
         >
           {atMoves ? (
             <>
-              {(progressBar || notice || error || !review || live.status === 'error') && (
+              {(progressBar || notice || failure || !review || live.status === 'error') && (
                 <div className="grid gap-1 border-b border-border px-4 py-2.5">
                   {progressBar}
                   {messages}
@@ -836,26 +875,12 @@ function GameReviewPage({ id }: { id: string }) {
               )}
               {(retry || (keyOpen && review)) && (
                 <div className="shrink-0 border-b border-border review-wide:max-h-[42%] review-wide:overflow-y-auto">
-                  {retry ? (
-                    <RetryPanel
-                      state={retry}
-                      names={names}
-                      onSolution={() => {
-                        if (retryMove)
-                          setRetry({
-                            ...retry,
-                            status: 'solution',
-                            results: { ...retry.results, [retryMove.ply]: retry.results[retryMove.ply] ?? 'failed' },
-                          });
-                      }}
-                      onAgain={() => setRetry({ ...retry, status: 'try', attempt: undefined, feedback: undefined })}
-                      onNext={() => retryNav(1)}
-                      onPrev={() => retryNav(-1)}
-                      onExit={() => setRetry(null)}
-                    />
+                  {retryProps ? (
+                    <RetryPanel {...retryProps} />
                   ) : (
                     <MoveCard
                       move={review?.moves[cardPly - 1]}
+                      clock={clockLine(clocks?.spent[cardPly - 1], clocks?.clocks[cardPly - 1])}
                       keyPlies={keyPlies}
                       openingName={game.opening.name}
                       you={retryColor}
@@ -879,11 +904,13 @@ function GameReviewPage({ id }: { id: string }) {
                 compact={ui.compactMoves}
                 // the lines would give the answers away while a mistake is being retried
                 bestLines={!retry}
+                hidden={unsolved ?? undefined}
                 orientation={orientation}
                 onSelect={select}
                 onLine={addLineAt}
                 onPromote={(nid) => setTree(promote(t, nid))}
                 onDelete={(nid) => {
+                  stopLine(); // the line playing may be the one that goes
                   const parent = t.nodes[nid]?.parent;
                   if (parent && pathTo(t, node.id).includes(nid)) setNodeId(parent);
                   setTree(removeNode(t, nid));
@@ -903,8 +930,12 @@ function GameReviewPage({ id }: { id: string }) {
                     <TabsTrigger
                       key={x.k}
                       value={x.k}
-                      // after a click the arrow keys go back to stepping through the moves
-                      onClick={(e) => e.detail > 0 && e.currentTarget.blur()}
+                      // After a mouse press the arrow keys go back to stepping through the moves. Not on click: the
+                      // panel opened by the press can move the tab from under the pointer, and no click follows.
+                      onPointerDown={(e) => {
+                        const el = e.currentTarget;
+                        window.addEventListener('pointerup', () => el.blur(), { once: true });
+                      }}
                     >
                       {x.label}
                     </TabsTrigger>
@@ -961,7 +992,7 @@ function GameReviewPage({ id }: { id: string }) {
                   <SetupPanel
                     prefs={prefs}
                     reviewed={!!review}
-                    busy={busy}
+                    joins={joins ? { engine: bulk.engine, depth: bulk.depth } : undefined}
                     onEngine={setEngine}
                     onDepth={(depth) => updatePrefs({ depth })}
                   />
@@ -1007,14 +1038,32 @@ function GameReviewPage({ id }: { id: string }) {
                 {progressBar}
                 {messages}
                 <div className="flex gap-2">
-                  {busy ? (
-                    <Button variant="outline" size="lg" className="flex-1" onClick={() => abortRef.current?.abort()}>
+                  {bulkPos > 0 && (
+                    <Button
+                      variant="outline"
+                      size="lg"
+                      className="px-4"
+                      disabled={starting}
+                      onClick={() => void start()}
+                      title="Put this game first in the queue"
+                    >
+                      Analyse next
+                    </Button>
+                  )}
+                  {alone ? (
+                    <Button
+                      variant="outline"
+                      size="lg"
+                      className="flex-1"
+                      disabled={bulk.status === 'cancelling'}
+                      onClick={() => bulkReview().cancel()}
+                    >
                       Cancel
                     </Button>
                   ) : askSetup && !inBulk ? (
                     <>
-                      <Button size="lg" className="flex-1" onClick={() => void start()}>
-                        {review ? 'Analyse again' : 'Analyse game'}
+                      <Button size="lg" className="flex-1" disabled={starting} onClick={() => void start()}>
+                        {joins ? 'Analyse next' : review ? 'Analyse again' : 'Analyse game'}
                       </Button>
                       <Button
                         variant="outline"

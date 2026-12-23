@@ -4,9 +4,14 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { db } from '../db/schema';
 import { dueLabel } from '../openings/drill';
 import { useGameFacts } from '../db/useGameFacts';
-import { courseFamily, formatSans, type CourseInfo, type OpeningLine } from '../openings/courses';
+import { courseFamily, formatSans, type CourseInfo } from '../openings/courses';
+import CoursesFailed from '../openings/CoursesFailed';
+import { searchOpenings } from '../openings/search';
 import { drillHref, lineHref, useCourses } from '../openings/useCourses';
+import { useNow } from '../openings/useDue';
 import Icon from '../ui/Icon';
+import { useSearchBox } from '../ui/useSearchBox';
+import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
@@ -23,29 +28,30 @@ const GROUPS = [
   { k: 'd4', label: '1.d4' },
   { k: 'other', label: 'Other' },
 ] as const;
+/** variations shown at first, and added by Show more */
+const LINES = 20;
 type Group = (typeof GROUPS)[number]['k'];
 
 const inGroup = (c: CourseInfo, g: Group) =>
   g === 'all' || (g === 'other' ? c.root[0] !== 'e4' && c.root[0] !== 'd4' : c.root[0] === g);
 
 export default function OpeningTrainer() {
-  const courses = useCourses();
+  const { courses, failed, retry } = useCourses();
   const facts = useGameFacts();
   const [params, setParams] = useSearchParams();
   const group: Group = GROUPS.find((g) => g.k === params.get('group'))?.k ?? 'all';
   const mine = params.get('mine') === '1';
-  const [q, setQ] = useState('');
-  const [now] = useState(() => new Date());
+  const now = useNow();
   /** practised lines: how many, the ones due (oldest first) and, when none is, the next one */
   const drills = useLiveQuery(async () => {
-    const at = new Date().toISOString();
+    const at = now.toISOString();
     const [total, due, next] = await Promise.all([
       db.openingDrills.count(),
       db.openingDrills.where('due').belowOrEqual(at).limit(30).toArray(),
       db.openingDrills.where('due').above(at).first(),
     ]);
     return { total, due, next };
-  });
+  }, [now]);
   const familyOfSlug = new Map((courses ?? []).map((c) => [c.slug, c.family]));
 
   const played = useMemo(() => {
@@ -70,32 +76,41 @@ export default function OpeningTrainer() {
       { replace: true },
     );
 
-  const needle = q.trim().toLowerCase();
-  const shown = (courses ?? []).filter(
-    (c) => inGroup(c, group) && (!mine || played.has(c.family)) && (!needle || c.family.toLowerCase().includes(needle)),
+  const [q, setQ] = useSearchBox(params.get('q') ?? '', (text) => set({ q: text.trim() ? text : null }));
+  const needle = q.trim();
+  const { courses: shown, lines } = useMemo(
+    () =>
+      searchOpenings(
+        (courses ?? []).filter((c) => inGroup(c, group) && (!mine || played.has(c.family))),
+        // one letter would match nearly every line
+        needle.length > 1 ? needle : '',
+      ),
+    [courses, group, mine, played, needle],
   );
-  // a search also finds variations by name ("najdorf"), in courses the family filter didn't match
-  const lines: { c: CourseInfo; l: OpeningLine }[] = [];
-  if (needle.length >= 3)
-    for (const c of courses ?? []) {
-      if (!inGroup(c, group) || (mine && !played.has(c.family))) continue;
-      for (const l of c.lines)
-        if (lines.length < 40 && l.variation.toLowerCase().includes(needle)) lines.push({ c, l });
-    }
+  /** more variations asked for, for this search */
+  const [more, setMore] = useState({ needle: '', n: LINES });
+  const limit = more.needle === needle ? more.n : LINES;
   const traps = (courses ?? []).flatMap((c) => c.traps.map((l) => ({ c, l })));
 
   return (
     <>
       <PageHeader
         title="Opening trainer"
-        end={courses && <span className="text-sm text-muted-foreground">{shown.length} openings</span>}
+        end={
+          courses && (
+            <span className="text-sm text-muted-foreground" role="status">
+              {shown.length} {shown.length === 1 ? 'opening' : 'openings'}
+              {lines.length > 0 && ` · ${lines.length} ${lines.length === 1 ? 'variation' : 'variations'}`}
+            </span>
+          )
+        }
       >
         <Input
           type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Find an opening or variation"
-          aria-label="Find an opening or variation"
+          placeholder="Name, ECO code or moves"
+          aria-label="Find an opening or variation by name, ECO code or moves"
           className="w-64 max-sm:w-full"
         />
         <ButtonGroup aria-label="First move">
@@ -116,7 +131,9 @@ export default function OpeningTrainer() {
         )}
       </PageHeader>
 
-      {!courses ? (
+      {!courses && failed ? (
+        <CoursesFailed retry={retry} />
+      ) : !courses ? (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3">
           {Array.from({ length: 12 }, (_, i) => (
             <Skeleton key={i} className="h-24 rounded-xl" />
@@ -159,34 +176,11 @@ export default function OpeningTrainer() {
               )}
             </Card>
           )}
-          {lines.length > 0 && (
-            <Card flush>
-              <CardHeader>
-                <CardTitle>Variations</CardTitle>
-              </CardHeader>
-              <ul className="divide-y divide-border">
-                {lines.map(({ c, l }) => (
-                  <li key={l.name + l.sans.join()}>
-                    <Link
-                      to={lineHref(c, l)}
-                      className="flex flex-wrap items-baseline gap-x-2 px-4 py-2 text-sm text-foreground no-underline hover:bg-muted"
-                    >
-                      <span className="font-medium">{l.name}</span>
-                      <span className="text-xs text-muted-foreground">
-                        {l.eco} · {formatSans(l.sans)}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          )}
-
           {shown.length === 0 && lines.length === 0 ? (
             <Card>
               <EmptyState title="No opening matches">Try another name, or clear the filters.</EmptyState>
             </Card>
-          ) : (
+          ) : shown.length === 0 ? null : (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3">
               {shown.map((c) => {
                 const n = played.get(c.family);
@@ -221,6 +215,41 @@ export default function OpeningTrainer() {
                 );
               })}
             </div>
+          )}
+
+          {lines.length > 0 && (
+            <Card flush>
+              <CardHeader>
+                <CardTitle>Variations</CardTitle>
+                {lines.length > limit && (
+                  <p>
+                    {limit} of {lines.length}
+                  </p>
+                )}
+              </CardHeader>
+              <ul className="divide-y divide-border">
+                {lines.slice(0, limit).map(({ c, l }) => (
+                  <li key={l.name + l.sans.join()}>
+                    <Link
+                      to={lineHref(c, l)}
+                      className="flex flex-wrap items-baseline gap-x-2 px-4 py-2 text-sm text-foreground no-underline hover:bg-muted"
+                    >
+                      <span className="font-medium">{l.name}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {l.eco} · {formatSans(l.sans)}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              {lines.length > limit && (
+                <div className="p-3 text-center">
+                  <Button variant="outline" onClick={() => setMore({ needle, n: limit + 50 })}>
+                    Show more ({lines.length - limit} left)
+                  </Button>
+                </div>
+              )}
+            </Card>
           )}
 
           {!needle && group === 'all' && !mine && traps.length > 0 && (

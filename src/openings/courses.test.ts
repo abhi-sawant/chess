@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import rows from './lines.json';
 import moveData from './opening-data.json';
 import table from './openings.json';
-import type { OpeningData } from './pitfalls';
+import { lineMistakes, type OpeningData } from './pitfalls';
 import {
   bookLine,
+  bookMoves,
+  bookPlaces,
   bookPositions,
   buildBook,
   buildCourses,
@@ -16,12 +18,15 @@ import {
   nameAhead,
   namedAt,
   nodeAt,
+  ownFirst,
   puzzleTag,
   slugify,
+  trapSide,
   type LineRow,
 } from './courses';
 
 const courses = buildCourses(rows as unknown as LineRow[]);
+const data = moveData as unknown as OpeningData;
 const course = (family: string) => courses.find((c) => c.family === family)!;
 
 describe('opening courses', () => {
@@ -137,6 +142,61 @@ describe('opening courses', () => {
     const pos = bookPositions(book);
     expect(pos.get(book.epd)).toEqual([]);
     expect(pos.get(nodeAt(book, ['e4', 'c5'])!.epd)).toEqual(['e4', 'c5']);
+  });
+
+  it('starts a trap on the side that springs it', () => {
+    const sides = courses.flatMap((c) => c.traps.map((t) => [t.name, trapSide(t, data)] as const));
+    const side = (name: string) => sides.find(([n]) => n.includes(name))?.[1];
+    expect(side("Noah's Ark")).toBe('black');
+    expect(side('Mortimer')).toBe('black');
+    expect(side("Fool's Mate")).toBe('black');
+    expect(side('Berlin Defense, Tarrasch')).toBe('white');
+    expect(side("Brigg's")).toBe('white');
+    expect(side('Sea-Cadet')).toBe('white');
+    expect(side('Magnus Smith')).toBe('white');
+    expect(side('Lasker')).toBe('black');
+    expect(side('Meadow Hay')).toBe('black');
+    // whoever springs it doesn't make the line's last known mistake
+    for (const t of courses.flatMap((c) => c.traps)) {
+      const last = lineMistakes(data, t.sans).at(-1);
+      if (last) expect(trapSide(t, data), t.name).toBe(last.ply % 2 === 0 ? 'black' : 'white');
+    }
+  });
+
+  it('never drills a mistake of the learner on a default line', () => {
+    for (const c of courses) {
+      const line = bookLine(buildBook(c, data), '', c.root, { side: c.side, data });
+      const own = lineMistakes(data, line.slice()).filter(
+        (m) => m.ply >= c.root.length && (m.ply % 2 === 0) === (c.side === 'white'),
+      );
+      expect(own, c.family).toEqual([]);
+      expect(line.slice(0, c.root.length), c.family).toEqual(c.root);
+    }
+    const vienna = course('Vienna Game');
+    expect(formatSans(bookLine(buildBook(vienna, data), '', vienna.root, { side: 'white', data }))).toBe(
+      '1.e4 e5 2.Nc3 Nc6 3.Bc4 Nf6',
+    );
+  }, 30_000);
+
+  it('offers the book moves of every move order that reaches a position', () => {
+    const [c] = buildCourses([
+      ['D00', 'X', 'd4 d5 Nf3'],
+      ['D01', 'X: A', 'd4 d5 Nf3 Nf6 c4 e6'],
+      ['D02', 'X: B', 'Nf3 d5 d4 Nf6 g3'],
+      ['D03', 'X: C', 'Nf3 d5 d4 Nf6 c4 c6'],
+    ]);
+    const book = buildBook(c);
+    const own = ['Nf3', 'd5', 'd4', 'Nf6'];
+    const all = bookPlaces(book).get(nodeAt(book, own)!.epd)!;
+    expect(all).toHaveLength(2);
+    const mine = ownFirst(all, own);
+    expect(mine[0].path).toEqual(own);
+    expect(bookMoves(mine).map((m) => [m.san, m.size, m.ahead?.variation])).toEqual([
+      ['c4', 2, 'C'],
+      ['g3', 1, 'B'],
+    ]);
+    // a line in a move order the book doesn't hold goes on from its position
+    expect(bookLine(book, 'd4_Nf6_Nf3_d5', c.root).slice(0, 5)).toEqual(['d4', 'Nf6', 'Nf3', 'd5', 'c4']);
   });
 
   it('formats names and moves', () => {

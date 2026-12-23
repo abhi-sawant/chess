@@ -17,6 +17,8 @@ export interface Puzzle {
   /** for `mine`: the reviewed game and ply of the mistake */
   gameId?: string;
   ply?: number;
+  /** for `mine`: the game it comes from, and the move played there instead */
+  from?: { opponent?: string; playedAt: string; played: string };
   /** for `mine`: extra moves accepted as solutions to the last move (engine says equally good) */
   alsoOk?: string[];
 }
@@ -31,8 +33,9 @@ export interface PuzzleAttempt {
   puzzleId: string;
   at: string;
   mode: PuzzleMode;
+  /** played to the end without a wrong move. Attempts saved before 3.0 are false too when a hint was used */
   solved: boolean;
-  /** used a hint or viewed the solution */
+  /** used a hint or viewed the solution: never counts as a clean solve */
   hinted: boolean;
   ms: number;
   puzzleRating: number;

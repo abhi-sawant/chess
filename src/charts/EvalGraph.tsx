@@ -90,10 +90,9 @@ export default function EvalGraph({ whiteWin, moves, current, onSelect, phases }
         .on('click', () => onSelect(m.ply));
     }
 
+    // placed by the effect below
     g.append('line')
       .attr('class', 'cursor')
-      .attr('x1', x(current))
-      .attr('x2', x(current))
       .attr('y1', 0)
       .attr('y2', ih)
       .attr('stroke', 'var(--accent)')
@@ -118,6 +117,12 @@ export default function EvalGraph({ whiteWin, moves, current, onSelect, phases }
         ]);
       })
       .on('mouseleave', () => hideTip(el));
+  }, [ref, w, whiteWin, moves, onSelect, phases]);
+
+  // stepping through the moves only moves the cursor; the rest of the graph is not drawn again
+  useEffect(() => {
+    const cx = (current / Math.max(1, whiteWin.length - 1)) * (w - M.l - M.r);
+    d3.select(ref.current).select('svg .cursor').attr('x1', cx).attr('x2', cx);
   }, [ref, w, whiteWin, moves, current, onSelect, phases]);
 
   return <div ref={ref} className="chart" style={{ minHeight: H }} />;

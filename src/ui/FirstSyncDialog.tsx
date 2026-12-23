@@ -39,7 +39,7 @@ export default function FirstSyncDialog() {
 
   const u = fs.usage;
   const items = itemCount(u);
-  const failed = s.state === 'error' && running;
+  const failed = (s.state === 'error' || s.state === 'offline') && running;
   const p = s.progress;
   const pushing = p?.phase === 'push';
   const pct = fs.finishedAt ? 100 : Math.min(99, Math.round(downloadFraction(u, p) * 100));
@@ -49,7 +49,9 @@ export default function FirstSyncDialog() {
   const status = fs.finishedAt
     ? `${items.toLocaleString()} items arrived in ${formatDuration(elapsed / 1000).replace('about ', '')}.`
     : failed
-      ? `The download stopped: ${s.error}`
+      ? s.state === 'offline'
+        ? 'The connection was lost. The download goes on when it is back.'
+        : `The download stopped: ${s.error}`
       : pushing
         ? `Adding what was already in this browser${p.total ? ` · ${p.done.toLocaleString()} of ${p.total.toLocaleString()}` : ''}…`
         : p
@@ -119,7 +121,7 @@ export default function FirstSyncDialog() {
             <i className="block h-full bg-primary transition-[width] duration-300" style={{ width: `${pct}%` }} />
           </div>
           <div className="flex flex-wrap justify-between gap-3 text-sm tabular-nums">
-            <span className={failed ? 'text-destructive' : undefined}>{status}</span>
+            <span className={s.state === 'error' && failed ? 'text-destructive' : undefined}>{status}</span>
             {running && !failed && !pushing && (
               <span className="text-muted-foreground">
                 {pct}% · {left < 10 ? 'almost done' : `${formatDuration(left)} left`}

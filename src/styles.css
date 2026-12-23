@@ -26,6 +26,11 @@
   --ok: #16a34a;
   --bad: #d2453a;
   --warn: #c27a12;
+  /* the same three as text: dark enough (4.5:1) on every surface, their own 15% tints included */
+  --ok-text: #117336;
+  --bad-text: #ad2f26;
+  --warn-text: #8a5508;
+  --onbad: #ffffff;
   --draw: #a7b0ab;
   --focus: #127a55;
   --shadow: 0 1px 2px rgba(17, 24, 22, 0.04), 0 6px 20px rgba(17, 24, 22, 0.05);
@@ -55,6 +60,10 @@
   --ok: #3dd68c;
   --bad: #ff6b5f;
   --warn: #f0a63a;
+  --ok-text: var(--ok);
+  --bad-text: var(--bad);
+  --warn-text: var(--warn);
+  --onbad: #2b0b08;
   --draw: #56635c;
   --focus: #38c98f;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.28);
@@ -178,10 +187,10 @@ p {
   overflow: hidden;
 }
 .good {
-  color: var(--ok);
+  color: var(--ok-text);
 }
 .bad {
-  color: var(--bad);
+  color: var(--bad-text);
 }
 .row {
   display: flex;
@@ -756,9 +765,6 @@ a.ev:hover b {
 .mini i {
   display: grid;
   place-items: center;
-  font-style: normal;
-  font-size: 18px;
-  line-height: 1;
   background: #eeeed2;
 }
 .mini i.d {
@@ -770,12 +776,9 @@ a.ev:hover b {
 .mini i.bl {
   box-shadow: inset 0 0 0 40px rgba(210, 69, 58, 0.55);
 }
-.mini .pw {
-  color: #fff;
-  -webkit-text-stroke: 0.8px #1b1b1b;
-}
-.mini .pb {
-  color: #1b1b1b;
+.mini img {
+  width: 100%;
+  height: 100%;
 }
 .opening-detail {
   align-self: start;
@@ -902,74 +905,6 @@ a.ev:hover b {
 .line-moves {
   font-family: ui-monospace, 'Cascadia Code', Menlo, monospace;
   font-size: 13px;
-}
-.review {
-  display: grid;
-  grid-template-columns: minmax(0, 600px) minmax(300px, 1fr);
-  gap: 20px;
-  align-items: start;
-}
-@media (max-width: 760px) {
-  .review {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  /* while retrying a mistake the prompt sits right under the board, not below the graphs */
-}
-.boardcol {
-  min-width: 0;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  box-shadow: var(--shadow);
-  padding: 12px 14px 14px;
-}
-.sidecol {
-  display: grid;
-  gap: 14px;
-  align-content: start;
-  min-width: 0;
-}
-/* Desktop: the side column is as tall as the board column (size containment keeps its content from growing the row),
-   and the move list takes whatever height is left, scrolling inside its card. */
-@media (min-width: 761px) {
-  /* the board takes the window's height: 140px is the header row, page padding, card padding and the stepping buttons */
-  .review {
-    align-items: stretch;
-    grid-template-columns: minmax(0, clamp(400px, calc(100dvh - 140px), 860px)) minmax(320px, 1fr);
-  }
-  .sidecol {
-    display: flex;
-    flex-direction: column;
-    contain: size;
-    min-height: 560px;
-    overflow-y: auto;
-    overflow-x: hidden;
-    overscroll-behavior: contain;
-  }
-  .sidecol > * {
-    flex-shrink: 0;
-  }
-}
-.boardcol {
-  container-type: inline-size;
-}
-@container (max-width: 500px) {
-  /* one row, so the options menu stays anchored to the right edge of the board */
-  .controls {
-    flex-wrap: nowrap;
-  }
-  .boardcol .controls > * {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-  .boardcol .controls button {
-    min-width: 0;
-    padding: 0;
-    justify-content: center;
-  }
-  .controls {
-    gap: 4px;
-  }
 }
 .evalbar {
   position: relative;

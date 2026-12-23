@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import * as d3 from 'd3';
-import { useWidth, showTip, hideTip } from './useWidth';
+import { dateTicks, monthBarTicks, monthName } from './ticks';
+import { bindTip, hideTip, showTip, useWidth } from './useWidth';
 import type { MonthRow, RatingPoint, SplitRow } from '../stats';
 
 const AXIS_LINE = 'color-mix(in srgb, var(--muted) 22%, transparent)';
@@ -20,6 +21,8 @@ export interface RatingLine {
   data: RatingPoint[];
   /** Stroke colour; defaults to the chart's ink. */
   color?: string;
+  /** SVG dash pattern, to tell apart two accounts on one site, which share its colour. */
+  dash?: string;
 }
 
 /**
@@ -50,7 +53,8 @@ export function RatingChart({
     const all = ls.map((l) => ({ ...l, rows: l.data.map((r) => ({ d: parse(r.date)!, v: r.rating })) }));
     const flat = all.flatMap((l) => l.rows);
     const h = height;
-    const m = { t: 12, r: multi ? 12 : 12, b: 28, l: 46 };
+    // room on the right for half of a last date label
+    const m = { t: 12, r: 26, b: 28, l: 46 };
     const ink = hero ? 'var(--hero-fg)' : 'var(--accent)';
     d3.select(el).select('svg').remove();
     const svg = d3
@@ -63,10 +67,12 @@ export function RatingChart({
         'aria-label',
         all.map((l) => `${l.label} rating by day, from ${l.rows[0].v} to ${l.rows[l.rows.length - 1].v}`).join('. '),
       );
+    const [d0, d1] = d3.extent(flat, (r) => r.d) as [Date, Date];
     const x = d3
       .scaleUtc()
-      .domain(d3.extent(flat, (r) => r.d) as [Date, Date])
+      .domain([d0, d1])
       .range([m.l, w - m.r]);
+    const ticks = dateTicks(d0, d1, w - m.l - m.r);
     const y = d3
       .scaleLinear()
       .domain([d3.min(flat, (r) => r.v)! - 30, d3.max(flat, (r) => r.v)! + 30])
@@ -78,8 +84,8 @@ export function RatingChart({
       .call(
         d3
           .axisBottom(x)
-          .ticks(Math.max(2, Math.floor(w / 110)))
-          .tickFormat(d3.utcFormat('%b %Y') as never)
+          .tickValues(ticks.values)
+          .tickFormat(ticks.format as never)
           .tickSizeOuter(0),
       )
       .call(
@@ -140,6 +146,7 @@ export function RatingChart({
         .attr('fill', 'none')
         .attr('stroke', colour(l))
         .attr('stroke-width', 2.25)
+        .attr('stroke-dasharray', l.dash ?? null)
         .attr('stroke-linejoin', 'round')
         .attr(
           'd',
@@ -163,14 +170,17 @@ export function RatingChart({
     );
     const bis = d3.bisector((r: { d: Date }) => r.d);
     const fd = d3.utcFormat('%-d %b %Y');
-    svg
+    const target = svg
       .append('rect')
       .attr('x', m.l)
       .attr('y', m.t)
       .attr('width', w - m.l - m.r)
       .attr('height', h - m.t - m.b)
-      .attr('fill', 'transparent')
-      .on('pointermove', (ev) => {
+      .attr('fill', 'transparent');
+    return bindTip(
+      el,
+      target,
+      (ev) => {
         const [px] = d3.pointer(ev);
         const at = x.invert(px);
         // each line reports its own nearest day, so the readout never blends two sites
@@ -190,11 +200,12 @@ export function RatingChart({
               ]
             : [fd(nearest.d), `${label} rating ${nearest.v}`],
         );
-      })
-      .on('pointerleave', () => {
+      },
+      () => {
         dots.forEach((d) => d.attr('display', 'none'));
         hideTip(el);
-      });
+      },
+    );
   }, [data, lines, w, label, ref, hero, height]);
   return <div className="chart" ref={ref} />;
 }
@@ -224,16 +235,20 @@ export function MonthChart({ data }: { data: MonthRow[] }) {
       .domain([0, d3.max(data, (r) => r.games)!])
       .nice()
       .range([h - m.b, m.t]);
-    const mn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const ticks = data.map((r) => r.month).filter((k) => k.endsWith('-01') || (w >= 640 && k.endsWith('-07')));
+    const labels = new Map(
+      monthBarTicks(
+        data.map((r) => r.month),
+        x.step(),
+      ).map((t) => [t.month, t.label]),
+    );
     svg
       .append('g')
       .attr('transform', `translate(0,${h - m.b})`)
       .call(
         d3
           .axisBottom(x)
-          .tickValues(ticks)
-          .tickFormat((k) => (k.endsWith('-01') ? k.slice(0, 4) : mn[+k.slice(5) - 1]))
+          .tickValues([...labels.keys()])
+          .tickFormat((k) => labels.get(k) ?? '')
           .tickSizeOuter(0),
       )
       .call(bottomAxis as never);
@@ -243,7 +258,8 @@ export function MonthChart({ data }: { data: MonthRow[] }) {
       .call(
         d3
           .axisLeft(y)
-          .ticks(4)
+          .tickValues(y.ticks(4).filter(Number.isInteger))
+          .tickFormat(d3.format(',d'))
           .tickSize(-(w - m.l - m.r)),
       )
       .call(grid as never);
@@ -272,16 +288,24 @@ export function MonthChart({ data }: { data: MonthRow[] }) {
         })
         .attr('height', (r) => Math.max(0, y(0) - y(r[k]) - (k === 'wins' ? 0 : 1)));
     });
-    gr.append('rect')
+    const bars = gr
+      .append('rect')
       .attr('width', x.bandwidth())
       .attr('y', m.t)
       .attr('height', h - m.t - m.b)
-      .attr('fill', 'transparent')
-      .on('pointermove', (ev, r) => {
+      .attr('fill', 'transparent');
+    return bindTip(
+      el,
+      bars,
+      (ev, r) => {
         const [px, py] = d3.pointer(ev, el);
-        showTip(el, px, py, [`${r.month}: ${r.games} games`, `W ${r.wins} · D ${r.draws} · L ${r.losses}`]);
-      })
-      .on('pointerleave', () => hideTip(el));
+        showTip(el, px, py, [
+          `${monthName(r.month)}: ${r.games} game${r.games === 1 ? '' : 's'}`,
+          `${r.wins} won · ${r.draws} drawn · ${r.losses} lost`,
+        ]);
+      },
+      () => hideTip(el),
+    );
   }, [data, w, ref]);
   return <div className="chart" ref={ref} />;
 }

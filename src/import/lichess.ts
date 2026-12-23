@@ -23,6 +23,7 @@ export interface LichessGame {
   createdAt: number;
   pgn: string;
   speed?: string;
+  rated?: boolean;
 }
 
 export interface LichessFetchOpts {
@@ -37,6 +38,8 @@ export interface StreamOpts extends LichessFetchOpts {
   since?: number;
   /** called once the server has accepted the request, before the first game */
   onOpen?: () => void;
+  /** which games: `live` ones (the default) are played in one go, correspondence games can last for months */
+  pool?: LichessPool;
   /** called for a line that is not a usable game */
   onBad?: (line: string) => void;
 }
@@ -47,7 +50,8 @@ const RATE_LIMIT_RETRIES = 2;
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const NETWORK_MSG = "Couldn't reach Lichess. Check your connection and try again in a minute.";
 /** Standard chess only; the importer skips variants anyway, this just keeps them off the wire. */
-const PERF_TYPES = 'ultraBullet,bullet,blitz,rapid,classical,correspondence';
+const PERF_TYPES = { live: 'ultraBullet,bullet,blitz,rapid,classical', correspondence: 'correspondence' };
+export type LichessPool = keyof typeof PERF_TYPES;
 
 /** Lichess usernames are 2–30 letters, digits, "_" or "-", and case-insensitive. */
 export function normalizeUsername(name: string): string {
@@ -57,10 +61,10 @@ export function normalizeUsername(name: string): string {
   return n.toLowerCase();
 }
 
-export function gamesUrl(username: string, since?: number): string {
+export function gamesUrl(username: string, since?: number, pool: LichessPool = 'live'): string {
   const q = new URLSearchParams({
     sort: 'dateAsc',
-    perfType: PERF_TYPES,
+    perfType: PERF_TYPES[pool],
     pgnInJson: 'true',
     clocks: 'true',
     opening: 'true',
@@ -114,11 +118,12 @@ async function open(url: string, o: StreamOpts): Promise<Response> {
 }
 
 /**
- * Streams a user's games, oldest first, calling onGame for each. Requires a token.
+ * Streams a user's games, oldest first, calling onGame for each and waiting for it, so games are not read faster than
+ * they are stored. Requires a token.
  * Throws before onOpen if the request is refused; throws a "network" error if the stream breaks later
  * (the games already passed to onGame stay valid).
  */
-export async function streamGames(rawName: string, o: StreamOpts, onGame: (g: LichessGame) => void): Promise<void> {
+export async function streamGames(rawName: string, o: StreamOpts, onGame: (g: LichessGame) => unknown): Promise<void> {
   if (!o.token.trim()) {
     throw new LichessError(
       'Lichess only lets you download games with a personal API token. Add one on the Import page (no scopes needed).',
@@ -126,45 +131,51 @@ export async function streamGames(rawName: string, o: StreamOpts, onGame: (g: Li
     );
   }
   const username = normalizeUsername(rawName);
-  const res = await open(gamesUrl(username, o.since), { ...o, token: o.token.trim() });
+  const res = await open(gamesUrl(username, o.since, o.pool), { ...o, token: o.token.trim() });
   o.onOpen?.();
 
-  const line = (text: string) => {
+  const line = async (text: string) => {
     if (!text.trim()) return; // keep-alive blank lines
+    let g: Partial<LichessGame> | null = null;
     try {
-      const g = JSON.parse(text) as Partial<LichessGame>;
-      if (g && typeof g.id === 'string' && typeof g.pgn === 'string' && typeof g.createdAt === 'number')
-        onGame(g as LichessGame);
-      else o.onBad?.(text.slice(0, 80));
+      g = JSON.parse(text) as Partial<LichessGame>;
     } catch {
-      o.onBad?.(text.slice(0, 80));
+      // reported below
+    }
+    if (g && typeof g.id === 'string' && typeof g.pgn === 'string' && typeof g.createdAt === 'number')
+      await onGame(g as LichessGame);
+    else o.onBad?.(text.slice(0, 80));
+  };
+  /** Only the reading can fail because of the connection; an error from onGame is passed on as it is. */
+  const read = async <T>(from: () => Promise<T>): Promise<T> => {
+    try {
+      return await from();
+    } catch (e) {
+      if (o.signal?.aborted) throw e;
+      throw new LichessError(
+        'The connection to Lichess dropped part-way. Games received so far are kept; sync again to continue.',
+        'network',
+      );
     }
   };
 
-  try {
-    if (!res.body) {
-      for (const l of (await res.text()).split('\n')) line(l);
-      return;
-    }
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buf = '';
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buf += decoder.decode(value, { stream: true });
-      let nl: number;
-      while ((nl = buf.indexOf('\n')) >= 0) {
-        line(buf.slice(0, nl));
-        buf = buf.slice(nl + 1);
-      }
-    }
-    line(buf + decoder.decode());
-  } catch (e) {
-    if (o.signal?.aborted || e instanceof LichessError) throw e;
-    throw new LichessError(
-      'The connection to Lichess dropped part-way. Games received so far are kept; sync again to continue.',
-      'network',
-    );
+  if (!res.body) {
+    for (const l of (await read(() => res.text())).split('\n')) await line(l);
+    return;
   }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  for (;;) {
+    const { done, value } = await read(() => reader.read());
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    let nl: number;
+    while ((nl = buf.indexOf('\n')) >= 0) {
+      const text = buf.slice(0, nl);
+      buf = buf.slice(nl + 1);
+      await line(text);
+    }
+  }
+  await line(buf + decoder.decode());
 }

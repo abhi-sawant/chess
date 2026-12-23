@@ -21,7 +21,7 @@ import {
   timeClassesByCount,
   topOpenings,
 } from '../stats';
-import { preGameRatings } from '../stats/insights';
+import { MIN_GAMES, preGameRatings } from '../stats/insights';
 import { db, type Platform, type TimeClass } from '../db/schema';
 import { MonthChart, RatingChart, SplitChart, type RatingLine } from '../charts/Charts';
 import { buildReview } from '../review/buildReview';
@@ -29,13 +29,16 @@ import { loadPrefs } from '../engine/prefs';
 import { formatAccuracy } from '../review/methods';
 import { CLS_STYLE } from '../review/clsStyle';
 import { CLS_LABEL, type Cls } from '../review/types';
+import { useAccount } from '../sync/account';
 import ChesscomRatings from '../ui/ChesscomRatings';
 import { StatsFilterControls } from '../ui/StatsFilters';
 import { useStatsFilters } from '../ui/filterStore';
+import { ScrollRow } from '../ui/ScrollRow';
+import DueCard from '../openings/DueCard';
 import BackupCard from '../ui/BackupCard';
 import Icon from '../ui/Icon';
 import MiniBoard from '../ui/MiniBoard';
-import { PLATFORM_LABEL, QUEUE_DAYS, reviewQueue, shortDate } from '../ui/reviewQueue';
+import { fullDate, PLATFORM_LABEL, poolLabel, QUEUE_DAYS, reviewQueue, shortDate } from '../ui/reviewQueue';
 
 const int = (n: number) => n.toLocaleString();
 const signed = (n: number) => (n > 0 ? `+${int(n)}` : n < 0 ? `−${int(-n)}` : '0');
@@ -53,6 +56,7 @@ const PLATFORM_INK: Record<Platform, string> = {
   lichess: 'var(--plat-lichess)',
   other: 'var(--plat-other)',
 };
+const ACCOUNT_DASH = [undefined, '7 5', '2 4'];
 const DELTA = 'inline-flex items-center gap-1 rounded-full bg-hero-line px-2.5 py-0.5 text-sm font-semibold';
 const STAT_ROW = 'flex justify-between border-t border-hero-line pt-2.25';
 const KPI_LABEL = 'block text-xs font-medium text-muted-foreground';
@@ -60,6 +64,7 @@ const games_ = (n: number) => `${int(n)} game${n === 1 ? '' : 's'}`;
 
 /** The most recently played reviewed game, with its worst move; otherwise the newest loss waiting for review. */
 function ContinueCard({ mine, queue }: { mine: GameFact[]; queue: GameFact[] }) {
+  const account = useAccount();
   // the stats rows are slim; the two games shown here are loaded in full (moves are needed for the board)
   const lastId = useMemo(
     () =>
@@ -116,7 +121,7 @@ function ContinueCard({ mine, queue }: { mine: GameFact[]; queue: GameFact[] }) 
           <h3 className="m-0 text-base font-semibold">Last review: vs {last.opponent}</h3>
           <p className="text-xs text-muted-foreground">
             {last.opening.name} · you {last.myResult === 'win' ? 'won' : last.myResult === 'loss' ? 'lost' : 'drew'} as{' '}
-            {last.myColor} · {PLATFORM_LABEL[last.platform]} · {shortDate(last.playedAt)}
+            {last.myColor} · {PLATFORM_LABEL[last.platform]} · {shortDate(last)}
           </p>
           <div className="my-3 flex gap-4.5">
             <div>
@@ -174,10 +179,11 @@ function ContinueCard({ mine, queue }: { mine: GameFact[]; queue: GameFact[] }) 
         <div>
           <h3 className="m-0 text-base font-semibold">Review your latest loss</h3>
           <p className="text-xs text-muted-foreground">
-            vs {todo.opponent} · {todo.opening.name} · {PLATFORM_LABEL[todo.platform]} · {shortDate(todo.playedAt)}
+            vs {todo.opponent} · {todo.opening.name} · {PLATFORM_LABEL[todo.platform]} · {shortDate(todo)}
           </p>
           <p className="my-3 text-sm text-muted-foreground">
-            Stockfish finds the moves that cost you the game. It runs on this device; nothing is uploaded.
+            Stockfish finds the moves that cost you the game. It runs on this device
+            {account ? '.' : '; nothing is uploaded.'}
           </p>
           <Button asChild>
             <Link to={`/game/${todo.id}/review`}>
@@ -221,14 +227,26 @@ export default function Dashboard() {
   const classes = useMemo(() => timeClassesByCount(games), [games]);
   const rc: TimeClass | undefined =
     (ratingClass && classes.includes(ratingClass) ? ratingClass : classes[0]) || undefined;
-  // one series per site: ratings from Chess.com, Lichess and PGN files are different pools and never merge
+  // one series per site and account: ratings from Chess.com, Lichess and PGN files are different pools and never merge
   const byPlatform = useMemo(
     () =>
-      (rc ? ratingByPlatform(games, rc, preGames, pool) : []).map((p) => ({ ...p, label: PLATFORM_LABEL[p.platform] })),
+      (rc ? ratingByPlatform(games, rc, preGames, pool) : []).map((p, i, list) => ({
+        ...p,
+        label: poolLabel(p),
+        // a second account on a site keeps its colour, dashed
+        dash: ACCOUNT_DASH[list.slice(0, i).filter((q) => q.platform === p.platform).length % ACCOUNT_DASH.length],
+      })),
     [games, preGames, pool, rc],
   );
   const lines = useMemo<RatingLine[]>(
-    () => byPlatform.map((p) => ({ key: p.platform, label: p.label, data: p.series, color: PLATFORM_INK[p.platform] })),
+    () =>
+      byPlatform.map((p) => ({
+        key: p.label,
+        label: p.label,
+        data: p.series,
+        color: PLATFORM_INK[p.platform],
+        dash: p.dash,
+      })),
     [byPlatform],
   );
   const multiSite = byPlatform.length > 1;
@@ -236,9 +254,9 @@ export default function Dashboard() {
   const queue = useMemo(() => reviewQueue(mine), [mine]);
   const ends = useMemo(() => endings(games), [games]);
   const lastPlayed = useMemo(() => {
-    const m = new Map<string, string>();
+    const m = new Map<string, GameFact>();
     games.forEach((g) => {
-      if ((m.get(g.opening.family) ?? '') < g.playedAt) m.set(g.opening.family, g.playedAt);
+      if ((m.get(g.opening.family)?.playedAt ?? '') < g.playedAt) m.set(g.opening.family, g);
     });
     return m;
   }, [games]);
@@ -255,17 +273,30 @@ export default function Dashboard() {
       <Card flush>
         <EmptyState
           title="Bring in your games"
+          className="pb-6"
           actions={
-            <Button asChild>
-              <Link to="/import">
-                <Icon name="import" />
-                Import games
-              </Link>
-            </Button>
+            <>
+              <Button asChild>
+                <Link to="/import">
+                  <Icon name="cloud" />
+                  Sync from Chess.com or Lichess
+                </Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link to="/import#file">
+                  <Icon name="import" />
+                  Import a file
+                </Link>
+              </Button>
+            </>
           }
         >
-          Paste or drop a PGN, a Chess.com month or a full Chess.com export. Everything stays in this browser.
+          For Chess.com, your username is all it takes. Your games are stored in this browser.
         </EmptyState>
+        <p className="px-4 pb-14 text-center text-sm text-muted-foreground">
+          No games yet? Try <Link to="/puzzles">puzzles</Link>, the <Link to="/openings/learn">opening trainer</Link> or
+          the <Link to="/analysis">analysis board</Link>.
+        </p>
       </Card>
     );
   }
@@ -287,7 +318,7 @@ export default function Dashboard() {
   }
 
   const lossTime = games.filter((g) => g.myResult === 'loss' && g.termination === 'timeout').length;
-  const { first, last } = summary(games);
+  const { first, last } = sum;
   const span = first && last ? { first, last } : undefined;
 
   return (
@@ -297,8 +328,7 @@ export default function Dashboard() {
         end={
           span && (
             <span className="text-xs text-muted-foreground min-[961px]:max-[1360px]:hidden">
-              {games_(games.length)} · {shortDate(span.first)} {span.first.slice(0, 4)} to {shortDate(span.last)}{' '}
-              {span.last.slice(0, 4)}
+              {games_(games.length)} · {fullDate(span.first)} to {fullDate(span.last)}
             </span>
           )
         }
@@ -334,11 +364,18 @@ export default function Dashboard() {
                   <div className="mt-3 grid gap-3.5">
                     {byPlatform.map((p) => (
                       <div
-                        key={p.platform}
+                        key={p.label}
                         className="grid grid-cols-[auto_1fr] items-center gap-x-2.5 gap-y-0.5 border-t border-hero-line pt-3 first:border-t-0 first:pt-0"
                       >
                         <span className="col-span-full flex items-center gap-2 text-sm font-semibold">
-                          <i className="h-0.75 w-3.5 rounded-xs" style={{ background: PLATFORM_INK[p.platform] }} />
+                          <svg width="16" height="3" aria-hidden className="shrink-0">
+                            <path
+                              d="M0 1.5h16"
+                              strokeWidth="3"
+                              strokeDasharray={p.dash}
+                              style={{ stroke: PLATFORM_INK[p.platform] }}
+                            />
+                          </svg>
                           {p.label}
                         </span>
                         <div className="m-0 text-4xl leading-none font-bold tracking-tight">{int(p.summary.now)}</div>
@@ -382,8 +419,9 @@ export default function Dashboard() {
               </div>
               <div className="min-w-0">
                 {classes.length > 1 && (
-                  <div className="mb-1 flex justify-end">
-                    <ButtonGroup aria-label="Rating time control">
+                  <ScrollRow active={rc ?? ''} className="mb-1 flex">
+                    {/* not justify-end: a row too wide for the card could then not be scrolled to its start */}
+                    <ButtonGroup aria-label="Rating time control" className="sm:ml-auto">
                       {classes.map((c) => (
                         <Button
                           key={c}
@@ -400,13 +438,13 @@ export default function Dashboard() {
                         </Button>
                       ))}
                     </ButtonGroup>
-                  </div>
+                  </ScrollRow>
                 )}
                 {plottable ? (
                   <RatingChart lines={lines} label={rc ?? ''} hero height={236} />
                 ) : (
                   <p className="pt-15 text-center text-sm text-hero-muted">
-                    Play more {rc} games to see a rating trend.
+                    Play more rated {rc} games to see a rating trend.
                   </p>
                 )}
               </div>
@@ -467,6 +505,8 @@ export default function Dashboard() {
             </Card>
           </div>
 
+          <DueCard />
+
           <ChesscomRatings usernames={usernames} />
 
           <div className="ov-r3">
@@ -486,7 +526,7 @@ export default function Dashboard() {
                     <tr>
                       <th>Opening</th>
                       <th>Games</th>
-                      <th>Win rate</th>
+                      <th title="A draw counts half">Score</th>
                       <th className="hide-sm">Last played</th>
                     </tr>
                   </thead>
@@ -508,9 +548,12 @@ export default function Dashboard() {
                         <td className="c-full c-bar">
                           <div className="prog">
                             <span className="tr">
-                              <i className={o.winPct < 45 ? 'low' : ''} style={{ width: `${o.winPct}%` }} />
+                              <i
+                                className={o.games >= MIN_GAMES && o.scorePct < 45 ? 'low' : ''}
+                                style={{ width: `${o.scorePct}%` }}
+                              />
                             </span>
-                            {pct(o.winPct)}
+                            {pct(o.scorePct)}
                           </div>
                         </td>
                         <td className="hide-sm">{lastPlayed.get(o.name) ? shortDate(lastPlayed.get(o.name)!) : ''}</td>
@@ -545,7 +588,7 @@ export default function Dashboard() {
                           {g.oppRating ? ` (${g.oppRating})` : ''}
                         </b>
                         <small>
-                          {g.opening.name} · as {g.myColor} · {PLATFORM_LABEL[g.platform]} · {shortDate(g.playedAt)}
+                          {g.opening.name} · as {g.myColor} · {PLATFORM_LABEL[g.platform]} · {shortDate(g)}
                         </small>
                       </div>
                     </Link>

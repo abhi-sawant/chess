@@ -129,7 +129,8 @@ export default function BoardEditor({ pieces, onPieces, turn, orientation, arrow
         {children}
         <div
           ref={boardRef}
-          className={cn('min-w-0 flex-1 self-start', tool ? 'cursor-crosshair' : 'cursor-grab')}
+          // every touch places, drags or removes a piece, so none of them scrolls the page
+          className={cn('min-w-0 flex-1 touch-none self-start', tool ? 'cursor-crosshair' : 'cursor-grab')}
           onPointerDown={(e) => {
             const sq = e.button === 0 ? squareAt(e.clientX, e.clientY) : undefined;
             if (!sq) return;

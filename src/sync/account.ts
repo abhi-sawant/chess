@@ -29,6 +29,26 @@ export function setAccount(a: Account | null) {
   for (const s of [...subs]) s();
 }
 
+const NOTICE_KEY = 'chess-stats:sync-notice';
+
+/** Why sync stopped by itself, kept until it is dismissed or someone signs in. */
+export function getSignedOutNotice(): string | undefined {
+  try {
+    return globalThis.localStorage?.getItem(NOTICE_KEY) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function setSignedOutNotice(text: string | undefined) {
+  try {
+    if (text) localStorage.setItem(NOTICE_KEY, text);
+    else localStorage.removeItem(NOTICE_KEY);
+  } catch {
+    /* shown for this visit only */
+  }
+}
+
 export function subscribeAccount(fn: () => void): () => void {
   subs.add(fn);
   return () => subs.delete(fn);

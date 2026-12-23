@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie';
-import { db, getUsernames, type Game, type UsernameEntry } from './db/schema';
+import { db, getUsernames, type Game, type OpeningDrill, type UsernameEntry } from './db/schema';
 import { rederiveGames } from './import/rederive';
+import { withSideId } from './openings/drillCard';
 import { puzzleStore } from './puzzles/store';
 import type { Glicko, PuzzleAttempt, PuzzleRun } from './puzzles/types';
 import type { SyncKind } from './sync/api';
@@ -203,7 +204,7 @@ const VALID: Record<BackupKind, (v: Record<string, unknown>) => boolean> = {
   annotation: (v) => typeof v.gameId === 'string' && !!v.tree,
   run: (v) => typeof v.mode === 'string' && typeof v.at === 'string',
   attempt: (v) => typeof v.puzzleId === 'string' && typeof v.at === 'string',
-  drill: (v) => typeof v.id === 'string' && typeof v.updatedAt === 'string',
+  drill: (v) => [v.slug, v.side, v.due, v.updatedAt].every((x) => typeof x === 'string') && Array.isArray(v.sans),
 };
 
 const SYNC_KIND: Record<BackupKind, SyncKind> = {
@@ -378,7 +379,12 @@ async function toItem(
     const runKey = runId === undefined ? undefined : runKeys.get(runId);
     return { key: `${a.at}|${a.puzzleId}`, wire: runKey ? { ...a, runKey } : a };
   }
-  return { key: (kind === 'drill' ? v.id : v.gameId) as string, wire: v };
+  if (kind === 'drill') {
+    // files from before 3.0.0 have one card for both sides of a line
+    const drill = withSideId(v as unknown as OpeningDrill);
+    return { key: drill.id, wire: drill };
+  }
+  return { key: v.gameId as string, wire: v };
 }
 
 /** Both lists, without a name twice. */

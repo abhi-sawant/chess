@@ -1,11 +1,33 @@
 import { Component, useState, type ReactNode } from 'react';
 import { downloadBackup } from './backupReminder';
 import Icon from './Icon';
+import { PageLoadError } from './lazyPage';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/page-header';
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e)) || 'Unknown error';
+
+/** The page's script did not arrive: usually an old tab after an update, whose files are gone. */
+function NotLoaded() {
+  return (
+    <Card flush role="alert">
+      <EmptyState
+        title="This page didn't load"
+        actions={
+          <Button onClick={() => location.reload()}>
+            <Icon name="retry" />
+            Reload
+          </Button>
+        }
+      >
+        {navigator.onLine
+          ? 'Chess Stats may have been updated since you opened it. Reload to get the new version.'
+          : 'You are offline. Connect to the internet, then reload.'}
+      </EmptyState>
+    </Card>
+  );
+}
 
 /** Uses nothing that may be the broken part: no router, no database hooks. */
 function Failed({ error, page }: { error: unknown; page: boolean }) {
@@ -75,6 +97,7 @@ export default class ErrorBoundary extends Component<Props, { failed: boolean; e
   render() {
     if (!this.state.failed) return this.props.children;
     const page = this.props.level === 'page';
+    if (page && this.state.error instanceof PageLoadError) return <NotLoaded />;
     const view = <Failed error={this.state.error} page={page} />;
     return page ? view : <main className="mx-auto max-w-160 px-3 py-16">{view}</main>;
   }

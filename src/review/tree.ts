@@ -204,6 +204,18 @@ export function promote(tree: MoveTree, id: string): MoveTree {
   return { ...tree, nodes: { ...tree.nodes, [p.id]: { ...p, children } } };
 }
 
+/**
+ * What "promote" moves from anywhere in a variation: the move that starts it. Undefined when it already comes first (after
+ * the game's own move), so promoting would change nothing.
+ */
+export function promoteTarget(tree: MoveTree, id: string): string | undefined {
+  let n = tree.nodes[id];
+  while (n?.parent && tree.nodes[n.parent].children[0] === n.id) n = tree.nodes[n.parent];
+  if (!n?.parent || n.game) return undefined;
+  const { children } = tree.nodes[n.parent];
+  return children.indexOf(n.id) > (tree.nodes[children[0]].game ? 1 : 0) ? n.id : undefined;
+}
+
 export function setComment(tree: MoveTree, id: string, comment: string): MoveTree {
   const n = tree.nodes[id];
   if (!n) return tree;

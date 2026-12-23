@@ -3,10 +3,12 @@ import Board from '../Board';
 import { addLine, lineEnd, pathTo, promote, removeNode, ROOT, setComment, type MoveTree } from '../tree';
 import type { UiPrefs } from '../uiPrefs';
 import type { TreeBoardState } from '../useTreeBoard';
+import { useWide } from '../useWide';
 import BoardControls from './BoardControls';
 import Captured from './Captured';
 import EvalBar from './EvalBar';
 import MoveList from './MoveList';
+import TypedMove from './TypedMove';
 
 export function TreeEvalBar({
   b,
@@ -40,6 +42,7 @@ export default function TreeBoard({
 }) {
   const { node, next, tree, judged, select } = b;
   const startFen = tree.nodes[ROOT].fen;
+  const wide = useWide();
   const sideBar = (c: 'w' | 'b') => (
     <div className="flex min-h-8 items-center gap-2 px-0.5 py-0.5">
       <i className="sq" style={{ background: c === 'w' ? '#f4f4f4' : '#2b2b2b' }} />
@@ -62,10 +65,20 @@ export default function TreeBoard({
             shapes={shapes}
             onShapes={onShapes}
             onMove={b.onMove}
-            onWheelStep={(d) => {
-              const to = d > 0 ? next : node.parent;
-              if (to) select(to);
-            }}
+            onWheelStep={
+              wide
+                ? (d) => {
+                    const to = d > 0 ? next : node.parent;
+                    if (to) select(to);
+                  }
+                : undefined
+            }
+          />
+          <TypedMove
+            fen={node.fen}
+            lastMove={node.uci ? { from: node.uci.slice(0, 2), to: node.uci.slice(2, 4) } : undefined}
+            san={node.san}
+            onMove={b.onMove}
           />
         </div>
       </div>
@@ -109,6 +122,7 @@ export function TreeMoves<S extends TreeAt>({
   update,
   onBeforeDelete,
   marks,
+  comments = true,
 }: {
   b: TreeBoardState;
   ui: UiPrefs;
@@ -118,6 +132,8 @@ export function TreeMoves<S extends TreeAt>({
   /** called just before moves are deleted, e.g. to keep them for an undo */
   onBeforeDelete?: () => void;
   marks?: ReadonlyMap<string, string>;
+  /** offer comments; off where they would not be saved */
+  comments?: boolean;
 }) {
   return (
     <MoveList
@@ -137,14 +153,7 @@ export function TreeMoves<S extends TreeAt>({
           return { ...s, tree: r.tree, nodeId: r.ids[i] ?? r.ids.at(-1) ?? parentId };
         })
       }
-      onPromote={(id) =>
-        update((s) => {
-          // from anywhere in a variation, it is the move that starts it that changes places
-          let n = s.tree.nodes[id];
-          while (n.parent && s.tree.nodes[n.parent].children[0] === n.id) n = s.tree.nodes[n.parent];
-          return { ...s, tree: promote(s.tree, n.id) };
-        })
-      }
+      onPromote={(id) => update((s) => ({ ...s, tree: promote(s.tree, id) }))}
       onDelete={(id) => {
         onBeforeDelete?.();
         update((s) => ({
@@ -153,10 +162,14 @@ export function TreeMoves<S extends TreeAt>({
           nodeId: pathTo(s.tree, s.nodeId).includes(id) ? (s.tree.nodes[id].parent ?? ROOT) : s.nodeId,
         }));
       }}
-      onComment={(id) => {
-        const text = window.prompt('Comment for this move', b.tree.nodes[id]?.comment ?? '');
-        if (text !== null) update((s) => ({ ...s, tree: setComment(s.tree, id, text.trim()) }));
-      }}
+      onComment={
+        comments
+          ? (id) => {
+              const text = window.prompt('Comment for this move', b.tree.nodes[id]?.comment ?? '');
+              if (text !== null) update((s) => ({ ...s, tree: setComment(s.tree, id, text.trim()) }));
+            }
+          : undefined
+      }
     />
   );
 }

@@ -1,4 +1,5 @@
 import type { GameFact } from '../db/gameFacts';
+import { isRatedGame } from './index';
 import {
   byLength,
   byTimeOfDay,
@@ -222,7 +223,7 @@ function resultCandidates(games: InsightGame[]): Candidate[] {
       key,
       label,
       games.filter((g) => {
-        if (!g.myRating || !g.oppRating) return false;
+        if (!g.myRating || !g.oppRating || !isRatedGame(g)) return false;
         const d = g.oppRating - g.myRating;
         return key === 'up' ? d > 25 : d < -25;
       }),

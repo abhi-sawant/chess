@@ -44,6 +44,35 @@ export function formatClock(sec: number): string {
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
 
+/** "Played in 2 s with 4:10 left." Undefined when the game has no clock for the move. */
+export function clockLine(spent: number | undefined, left: number | undefined): string | undefined {
+  const parts: string[] = [];
+  if (spent !== undefined) {
+    const s = Math.round(spent);
+    const took =
+      spent < 1
+        ? `${spent.toFixed(1)} s`
+        : s < 60
+          ? `${s} s`
+          : s < 3600
+            ? `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}`
+            : formatClock(s);
+    parts.push(`in ${took}`);
+  }
+  if (left !== undefined) parts.push(`with ${formatClock(left)} left`);
+  return parts.length ? `Played ${parts.join(' ')}.` : undefined;
+}
+
+/** "3+2", "10+0", "0.5+0"; daily games as "1 day" per move. The control as written when it is something else. */
+export function formatTimeControl(tc: string): string {
+  const { base, increment } = parseTimeControl(tc);
+  if (base !== undefined) return `${Number((base / 60).toFixed(2))}+${increment}`;
+  const days = /^1\/(\d+)$/.exec(tc.trim());
+  if (!days) return tc === '-' || tc === '?' ? '' : tc;
+  const n = Math.round((Number(days[1]) / 86400) * 10) / 10;
+  return `${n} day${n === 1 ? '' : 's'} per move`;
+}
+
 export function formatSpent(sec: number): string {
   return sec < 10 ? `${sec.toFixed(1)}s` : sec < 60 ? `${Math.round(sec)}s` : formatClock(sec);
 }

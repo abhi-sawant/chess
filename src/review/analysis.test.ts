@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Analyser } from '../engine/uci';
 import { addedSince, bookNodes, emptyAnalysis, hasWork, judgeTree, PositionQueue } from './analysis';
-import { addLine, addMove, fromMoves, removeNode, ROOT, setComment, stepTo } from './tree';
+import { addLine, addMove, fromMoves, removeNode, ROOT, setComment, stepTo, type MoveTree } from './tree';
 import type { PlyAnalysis } from './types';
 
 const ply = (fen: string, score: { cp?: number; mate?: number }, uci: string): PlyAnalysis => ({
@@ -114,5 +114,62 @@ describe('PositionQueue', () => {
     s.queue.dispose();
     await vi.waitFor(() => expect(s.engine.terminate).toHaveBeenCalled());
     expect(s.done.size).toBe(0);
+  });
+});
+
+describe('the saved analysis in two tabs', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  /** Two loads of the module over one localStorage: what each tab has. */
+  async function tabs() {
+    const store = new Map<string, string>();
+    const writes: string[] = [];
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        writes.push(k);
+        store.set(k, v);
+      },
+    });
+    const a = await import('./analysis');
+    vi.resetModules();
+    const b = await import('./analysis');
+    return { a, b, writes };
+  }
+  const play = (s: { tree: MoveTree; nodeId: string }, uci: string) => {
+    const r = addMove(s.tree, s.nodeId, uci)!;
+    return { tree: r.tree, nodeId: r.id };
+  };
+
+  it('stepping in an old tab does not write over newer moves', async () => {
+    const { a, b, writes } = await tabs();
+    let mine = { ...a.loadAnalysis(), nodeId: ROOT };
+    a.saveAnalysis((mine = { ...mine, ...play(mine, 'e2e4') }));
+    const old = b.loadAnalysis();
+    a.saveAnalysis({ ...mine, ...play(mine, 'e7e5') });
+    writes.length = 0;
+    b.saveAnalysis({ ...old, nodeId: ROOT });
+    expect(writes).toEqual(['chess-stats:analysis-at']);
+    expect(Object.keys(a.loadAnalysis().tree.nodes)).toHaveLength(3);
+    // the position is remembered all the same
+    expect(a.loadAnalysis().nodeId).toBe(ROOT);
+  });
+
+  it('a tab takes over what another one saved, at its own position', async () => {
+    const { a, b } = await tabs();
+    let mine = a.loadAnalysis();
+    a.saveAnalysis((mine = { ...mine, ...play(mine, 'e2e4') }));
+    const other = b.loadAnalysis();
+    expect(b.changedElsewhere(other.nodeId)).toBeUndefined();
+    a.saveAnalysis({ ...mine, ...play(mine, 'e7e5') });
+    const taken = b.changedElsewhere(other.nodeId)!;
+    expect(Object.keys(taken.tree.nodes)).toHaveLength(3);
+    expect(taken.nodeId).toBe(other.nodeId);
+    expect(b.changedElsewhere(other.nodeId)).toBeUndefined();
+    // the first tab's own save is no news to it
+    expect(a.changedElsewhere(ROOT)).toBeUndefined();
   });
 });

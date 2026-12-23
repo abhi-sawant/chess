@@ -1,4 +1,4 @@
-const GLYPH: Record<string, string> = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟︎' };
+import { pieceUrl } from '../review/pieces';
 
 /** Small static board for a FEN. `from`/`to` are highlighted; `bad` marks the destination red (a mistake). */
 export default function MiniBoard({
@@ -29,7 +29,7 @@ export default function MiniBoard({
       .join(' ');
     cells.push(
       <i key={sq} className={cls || undefined}>
-        {c !== '.' && <span className={c === c.toUpperCase() ? 'pw' : 'pb'}>{GLYPH[c.toLowerCase()]}</span>}
+        {c !== '.' && <img src={pieceUrl(c)} alt="" draggable={false} />}
       </i>,
     );
   }

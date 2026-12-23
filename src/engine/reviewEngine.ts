@@ -10,7 +10,7 @@ export const DEFAULT_POOL_MODE: PoolMode = 'maximum';
 /** Only guards the memory of machines with dozens of cores. */
 const MAX_POOL = 16;
 
-function isPhoneOrTablet(): boolean {
+export function isPhoneOrTablet(): boolean {
   const n = navigator as Navigator & { userAgentData?: { mobile?: boolean } };
   return (
     n.userAgentData?.mobile === true ||

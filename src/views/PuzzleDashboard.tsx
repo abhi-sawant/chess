@@ -22,7 +22,7 @@ import {
 } from '../puzzles/stats';
 import { themeInfo } from '../puzzles/themes';
 import type { PuzzleAttempt } from '../puzzles/types';
-import { PuzzleNav } from '../puzzles/ui/common';
+import { PUZZLE_HEADER, PuzzleNav } from '../puzzles/ui/common';
 import Icon from '../ui/Icon';
 import MiniBoard from '../ui/MiniBoard';
 import { Chess } from 'chess.js';
@@ -135,8 +135,7 @@ export default function PuzzleDashboard() {
     <>
       <PageHeader
         title="Puzzles"
-        // two selects don't fit beside the tabs on a small desktop: they go below, as on a phone
-        className="min-[961px]:max-[1360px]:[&>nav]:basis-[calc(100%-8rem)]"
+        className={PUZZLE_HEADER}
         end={
           <>
             <Select value={scope} onValueChange={(v) => setScope(v as StatScope)}>
@@ -268,6 +267,15 @@ const MODE_LABEL: Record<PuzzleAttempt['mode'], string> = {
   daily: 'Daily',
 };
 
+type Result = 'solved' | 'hint' | 'failed';
+const RESULT = {
+  solved: { label: 'Solved', variant: 'win' },
+  hint: { label: 'With hint', variant: 'draw' },
+  failed: { label: 'Failed', variant: 'loss' },
+} as const;
+/** Solved with a hint doesn't count as solved, but it isn't a wrong move either. */
+const resultOf = (a: PuzzleAttempt): Result => (!a.solved ? 'failed' : a.hinted ? 'hint' : 'solved');
+
 function afterSetup(fen: string, uci: string): string {
   try {
     const c = new Chess(fen);
@@ -280,16 +288,17 @@ function afterSetup(fen: string, uci: string): string {
 
 export function PuzzleHistory() {
   const attempts = useAttempts();
-  const [filter, setFilter] = useState<'all' | 'solved' | 'failed'>('all');
+  const [filter, setFilter] = useState<Result | 'all'>('all');
   const [limit, setLimit] = useState(60);
-  const rows = (attempts ?? []).filter((a) => filter === 'all' || (filter === 'solved') === (a.solved && !a.hinted));
+  const rows = (attempts ?? []).filter((a) => filter === 'all' || filter === resultOf(a));
   return (
     <>
       <PageHeader
         title="Puzzles"
+        className={PUZZLE_HEADER}
         end={
           <>
-            <span className="text-xs text-muted-foreground min-[961px]:max-[1360px]:hidden">
+            <span className="text-xs text-muted-foreground min-[961px]:max-[1400px]:hidden">
               {rows.length.toLocaleString()} puzzles
             </span>
             <Select value={filter} onValueChange={(v) => setFilter(v as typeof filter)}>
@@ -299,6 +308,7 @@ export function PuzzleHistory() {
               <SelectContent>
                 <SelectItem value="all">All results</SelectItem>
                 <SelectItem value="solved">Solved</SelectItem>
+                <SelectItem value="hint">With hint</SelectItem>
                 <SelectItem value="failed">Failed</SelectItem>
               </SelectContent>
             </Select>
@@ -323,7 +333,7 @@ export function PuzzleHistory() {
       <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3.5">
         {rows.slice(0, limit).map((a) => {
           const fen = afterSetup(a.fen, a.firstMove);
-          const ok = a.solved && !a.hinted;
+          const result = RESULT[resultOf(a)];
           const delta =
             a.ratingAfter !== undefined && a.ratingBefore !== undefined ? a.ratingAfter - a.ratingBefore : undefined;
           return (
@@ -339,7 +349,7 @@ export function PuzzleHistory() {
                 to={a.firstMove.slice(2, 4)}
               />
               <div className="flex flex-wrap items-center justify-between gap-2.5">
-                <Badge variant={ok ? 'win' : 'loss'}>{ok ? 'Solved' : 'Failed'}</Badge>
+                <Badge variant={result.variant}>{result.label}</Badge>
                 <span className="text-xs text-muted-foreground">
                   {a.puzzleRating}
                   {delta !== undefined ? ` · ${delta >= 0 ? '+' : ''}${delta}` : ''}

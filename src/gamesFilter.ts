@@ -22,6 +22,7 @@ const text = (param: string): Field<string> => ({ param, none: '', parse: (raw) 
 
 const FIELDS: { [K in keyof GamesFilter]: Field<GamesFilter[K]> } = {
   search: text('q'),
+  opponent: text('vs'),
   review: choice('review', ['reviewed', 'unreviewed', 'todo']),
   timeClass: choice('time', TIME_CLASSES),
   result: choice('result', ['win', 'loss', 'draw']),
@@ -62,8 +63,9 @@ export function writeGamesUrl(
   return next;
 }
 
-/** Filters in use, for the count on the phone's Filters button. The search has its own box. */
-export const filterCount = (f: GamesFilter) => KEYS.filter((k) => k !== 'search' && f[k] !== FIELDS[k].none).length;
+/** Filters in use, for the count on the phone's Filters button. The search and the opponent are shown beside it. */
+export const filterCount = (f: GamesFilter) =>
+  KEYS.filter((k) => k !== 'search' && k !== 'opponent' && f[k] !== FIELDS[k].none).length;
 
 /** What the list really shows. To review is a list of its own: the filters its page hides must not thin it out. */
 export const effectiveFilter = (f: GamesFilter): GamesFilter =>

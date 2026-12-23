@@ -1,8 +1,16 @@
-import type { Game } from '../db/schema';
+import type { Game, SavedBulkQueue } from '../db/schema';
 import { describe, expect, it } from 'vitest';
 import type { Analyser } from '../engine/uci';
 import { gameFens } from './analyzeGame';
-import { bulkProgress, bulkTimeLeft, createBulkRunner, type BulkDeps } from './bulkReview';
+import {
+  bulkProgress,
+  bulkTimeLeft,
+  createBulkRunner,
+  savedCount,
+  type BulkDeps,
+  type BulkRunner,
+  type BulkState,
+} from './bulkReview';
 import { REVIEW_VERSION, SCORES_VERSION, type StoredReview } from './types';
 
 const GAMES: Record<string, string[]> = {
@@ -35,8 +43,16 @@ function setup(
     engineFails?: boolean;
     /** this many engines fail to start, the rest start */
     failStarts?: number;
+    /** saving a review fails once this many are stored */
+    room?: number;
+    /** the queue can't be saved either */
+    queueFails?: boolean;
+    /** another tab has the lock */
+    elsewhere?: boolean;
+    saved?: SavedBulkQueue;
   } = {},
 ) {
+  const disk: { queue: SavedBulkQueue | null; held: number } = { queue: opts.saved ?? null, held: 0 };
   const stored = new Map<string, StoredReview>();
   for (const [id, version] of Object.entries(opts.reviews ?? {})) {
     stored.set(id, { gameId: id, version, engine: 'lite', depth: 12, multipv: 3, createdAt: '', plies: [] });
@@ -50,7 +66,20 @@ function setup(
     getGame: async (id) => (GAMES[id] ? { id, moves: GAMES[id], opening: { plies: 0 } as Game['opening'] } : undefined),
     upToDate: async (ids) => new Set(ids.filter((id) => (stored.get(id)?.version ?? 0) >= REVIEW_VERSION)),
     putReview: async (r) => {
+      if (stored.size >= (opts.room ?? Infinity)) {
+        throw Object.assign(new Error('AbortError'), { inner: new DOMException('full', 'QuotaExceededError') });
+      }
       stored.set(r.gameId, r);
+    },
+    saveQueue: async (q) => {
+      if (opts.queueFails) throw new Error('full');
+      disk.queue = q && structuredClone(q);
+    },
+    loadQueue: async () => disk.queue,
+    hold: async () => {
+      if (opts.elsewhere) return null;
+      disk.held++;
+      return () => disk.held--;
     },
     makeEngine: async () => {
       if (opts.engineFails) throw new Error('no engine');
@@ -62,8 +91,18 @@ function setup(
     sizes: async (ids) => new Map(ids.filter((id) => GAMES[id]).map((id) => [id, GAMES[id].length + 1])),
     recordSpeed: (_e, _d, _m, positions) => recorded.push(positions),
   };
-  return { runner: createBulkRunner(deps), stored, recorded, engines: () => engines };
+  return { runner: createBulkRunner(deps), stored, recorded, engines: () => engines, disk, opts };
 }
+
+/** Resolves when the runner's state satisfies `test`. */
+const until = (runner: BulkRunner, test: (s: BulkState) => boolean) =>
+  new Promise<void>((res) => {
+    const off = runner.subscribe(() => {
+      if (!test(runner.getState())) return;
+      off();
+      res();
+    });
+  });
 
 describe('bulk review runner', () => {
   it('reviews every queued game with a pool of engines', async () => {
@@ -197,6 +236,152 @@ describe('bulk review runner', () => {
     await runner.whenIdle();
     expect(stored.size).toBe(2);
     expect(engines()).toBe(3);
+  });
+});
+
+describe('pausing, resuming and one run at a time', () => {
+  const LITE = { engine: 'lite', depth: 12 } as const;
+
+  it('pause keeps the unfinished games, resume goes on counting', async () => {
+    const { runner, stored, disk } = setup({ pool: 1, delayMs: 3 });
+    await runner.enqueue(['c', 'a', 'b'], LITE);
+    await until(runner, (s) => s.done === 1);
+    runner.pause();
+    await runner.whenIdle();
+    expect(runner.getState().finished?.left?.ids).toEqual(['a', 'b']);
+    expect(disk.queue?.ids).toEqual(['a', 'b']);
+    expect(disk.held).toBe(0);
+    expect(await runner.resume()).toEqual({ queued: 2, skipped: 0 });
+    expect(runner.getState()).toMatchObject({ done: 1, total: 3 });
+    await runner.whenIdle();
+    expect(runner.getState()).toMatchObject({ done: 3, posLeft: 0 });
+    expect([...stored.keys()].sort()).toEqual(['a', 'b', 'c']);
+    expect(disk.queue).toBeNull();
+  });
+
+  it('cancel drops the rest', async () => {
+    const { runner, disk } = setup({ pool: 1, delayMs: 3 });
+    await runner.enqueue(['c', 'a', 'b'], LITE);
+    runner.cancel();
+    await runner.whenIdle();
+    expect(disk.queue).toBeNull();
+    expect(runner.getState().finished).toMatchObject({ cancelled: true, left: undefined });
+    runner.dismiss();
+    expect(runner.getState().finished).toBeUndefined();
+  });
+
+  it('a resumed re-run analyses its games again', async () => {
+    const reviews = { a: REVIEW_VERSION, b: REVIEW_VERSION };
+    const saved = { ids: ['a', 'b'], ...LITE, savedAt: '' };
+    const again = setup({ reviews, saved: { ...saved, rerun: true } });
+    expect(await again.runner.resume()).toEqual({ queued: 2, skipped: 0 });
+    await again.runner.whenIdle();
+    expect(again.stored.get('a')?.plies).toHaveLength(4);
+    // a plain queue skips what was reviewed meanwhile, and is gone when that is everything
+    const plain = setup({ reviews, saved });
+    expect(await plain.runner.resume()).toEqual({ queued: 0, skipped: 2 });
+    expect(plain.disk.queue).toBeNull();
+  });
+
+  it('saves that a run is a re-run', async () => {
+    const { runner, disk } = setup({ reviews: { a: REVIEW_VERSION }, delayMs: 3 });
+    await runner.enqueue(['a'], { ...LITE, rerun: true });
+    expect(disk.queue).toMatchObject({ ids: ['a'], rerun: true });
+    await runner.whenIdle();
+  });
+
+  it('pauses when storage is full, with the unsaved game still to do', async () => {
+    const { runner, stored, disk, opts } = setup({ pool: 1, room: 1 });
+    await runner.enqueue(['c', 'a', 'b'], LITE);
+    await runner.whenIdle();
+    const s = runner.getState();
+    expect(s.error).toMatch(/storage is full/i);
+    expect(s.failed).toEqual([]);
+    expect(stored.size).toBe(1);
+    expect(disk.queue?.ids).toEqual(['a', 'b']);
+    opts.room = undefined;
+    await runner.resume();
+    await runner.whenIdle();
+    expect(stored.size).toBe(3);
+  });
+
+  it('keeps the queue when the engine cannot start', async () => {
+    const { runner, disk } = setup({ engineFails: true });
+    await runner.enqueue(['a', 'b'], LITE);
+    await runner.whenIdle();
+    expect(disk.queue?.ids.sort()).toEqual(['a', 'b']);
+  });
+
+  it('does not start while another tab runs a review', async () => {
+    const saved = { ids: ['a'], ...LITE, savedAt: '' };
+    const { runner, disk } = setup({ elsewhere: true, saved });
+    expect(await runner.enqueue(['b'], LITE)).toEqual({ queued: 0, skipped: 0, elsewhere: true });
+    expect(await runner.resume()).toMatchObject({ queued: 0, elsewhere: true });
+    expect(runner.getState().status).toBe('idle');
+    expect(disk.queue).toEqual(saved);
+  });
+
+  it('forgets a paused queue that another tab finished', async () => {
+    const { runner, stored, disk } = setup({ pool: 1, delayMs: 3 });
+    await runner.enqueue(['a', 'b'], { ...LITE, rerun: true });
+    runner.pause();
+    await runner.whenIdle();
+    expect(disk.queue?.ids).toEqual(['a', 'b']);
+    disk.queue = null;
+    expect(await runner.resume()).toEqual({ queued: 0, skipped: 0 });
+    await runner.enqueue(['c'], LITE);
+    await runner.whenIdle();
+    expect([...stored.keys()]).toEqual(['c']);
+    expect(disk.queue).toBeNull();
+  });
+
+  it('resumes what is left when the queue could not be saved', async () => {
+    const { runner, disk, opts } = setup({ pool: 1, delayMs: 3 });
+    await runner.enqueue(['c', 'a', 'b'], { ...LITE, rerun: true });
+    opts.queueFails = true;
+    await until(runner, (s) => s.done === 1);
+    runner.pause();
+    await runner.whenIdle();
+    expect(disk.queue?.ids).toEqual(['c', 'a', 'b']);
+    expect(await runner.resume()).toEqual({ queued: 2, skipped: 0 });
+    await runner.whenIdle();
+    expect(runner.getState().done).toBe(3);
+  });
+
+  it('takes a game to the front, whether it was waiting or not', async () => {
+    const { runner } = setup({ pool: 1, delayMs: 3 });
+    await runner.enqueue(['long', 'b', 'c'], LITE);
+    expect(runner.getState().queue).toEqual(['b', 'c']);
+    expect(await runner.enqueue(['c'], { ...LITE, rerun: true, front: true })).toEqual({ queued: 1, skipped: 0 });
+    expect(runner.getState()).toMatchObject({ queue: ['c', 'b'], total: 3 });
+    await runner.enqueue(['a'], { ...LITE, front: true });
+    expect(runner.getState()).toMatchObject({ queue: ['a', 'c', 'b'], total: 4 });
+    runner.cancel();
+    await runner.whenIdle();
+  });
+
+  it('a new run leaves a paused queue waiting', async () => {
+    const saved = { ids: ['a', 'b', 'c'], engine: 'lite', depth: 20, savedAt: '' };
+    const { runner, disk } = setup({ saved, delayMs: 3 });
+    await runner.enqueue(['c'], { ...LITE, rerun: true, front: true });
+    expect(runner.getState().single).toBe('c');
+    expect(disk.queue).toMatchObject({ ids: ['c'], depth: 12, parked: { ids: ['a', 'b'], depth: 20 } });
+    expect(savedCount(disk.queue!)).toBe(3);
+    await runner.whenIdle();
+    expect(disk.queue).toMatchObject({ ids: ['a', 'b'], depth: 20 });
+  });
+
+  it('retries the failed games', async () => {
+    const { runner, stored } = setup({ pool: 1 });
+    await runner.enqueue(['late', 'a'], LITE);
+    await runner.whenIdle();
+    expect(runner.getState().failed).toHaveLength(1);
+    GAMES.late = ['e4'];
+    expect(await runner.retryFailed()).toEqual({ queued: 1, skipped: 0 });
+    await runner.whenIdle();
+    delete GAMES.late;
+    expect(runner.getState()).toMatchObject({ done: 1, failed: [] });
+    expect(stored.has('late')).toBe(true);
   });
 });
 

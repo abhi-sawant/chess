@@ -141,6 +141,9 @@ describe('filling review facts', () => {
     // a fact from an older version is rebuilt
     await db.reviewFacts.update('a', { v: 0 });
     expect((await reviewFactsWork(db)).build).toEqual(['a']);
+    // one from a newer version is not: this tab may be the old one
+    await db.reviewFacts.update('a', { v: REVIEW_FACTS_VERSION + 1 });
+    expect((await reviewFactsWork(db)).build).toEqual([]);
     db.close();
   });
 });

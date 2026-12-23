@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { cn } from '@/lib/utils';
 import { Chess } from 'chess.js';
 import { useEffect, useEffectEvent, useState } from 'react';
 import {
@@ -21,6 +22,9 @@ interface Props {
   onEnable: () => void;
   onMove: (uci: string) => void;
 }
+
+/** holding an arrow key asks for the position it stops at, not for each one on the way */
+const SETTLE_MS = 120;
 
 const LABEL: Record<ExplorerSource, string> = { mine: 'My games', masters: 'Masters', lichess: 'Lichess' };
 
@@ -47,7 +51,13 @@ function Bar({ w, d, b }: { w: number; d: number; b: number }) {
 export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEnable, onMove }: Props) {
   const [source, setSource] = useState<ExplorerSource>('mine');
   const [mineOnly, setMineOnly] = useState(true);
-  const [res, setRes] = useState<{ key: string; data?: ExplorerResult; error?: string; auth?: boolean } | null>(null);
+  const [res, setRes] = useState<{
+    key: string;
+    source: ExplorerSource;
+    data?: ExplorerResult;
+    error?: string;
+    auth?: boolean;
+  } | null>(null);
   const key = `${source}|${fen}|${mineOnly}`;
   const remote = source !== 'mine';
 
@@ -63,17 +73,21 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
       return;
     }
     const ctrl = new AbortController();
-    setRes({ key });
-    load(ctrl.signal).then(
-      (data) => {
-        if (!ctrl.signal.aborted) setRes({ key, data });
-      },
-      (e: Error) => {
-        if (!ctrl.signal.aborted) setRes({ key, error: e.message, auth: e instanceof ExplorerAuthError });
-      },
-    );
-    return () => ctrl.abort();
-  }, [key, remote, enabled, token]);
+    const wait = setTimeout(() => {
+      load(ctrl.signal).then(
+        (data) => {
+          if (!ctrl.signal.aborted) setRes({ key, source, data });
+        },
+        (e: Error) => {
+          if (!ctrl.signal.aborted) setRes({ key, source, error: e.message, auth: e instanceof ExplorerAuthError });
+        },
+      );
+    }, SETTLE_MS);
+    return () => {
+      clearTimeout(wait);
+      ctrl.abort();
+    };
+  }, [key, source, remote, enabled, token]);
 
   const play = (san: string) => {
     try {
@@ -84,9 +98,12 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
     }
   };
 
-  const data = res?.key === key ? res.data : undefined;
+  // the last position's numbers stay, greyed, until the new ones are in
+  const shown = res?.source === source && (!remote || enabled) ? res : null;
+  const data = shown?.data;
+  const stale = shown?.key !== key;
   return (
-    <div>
+    <div aria-busy={stale}>
       <div className="flex flex-wrap items-center gap-2.5 justify-between">
         <h2 className="m-0">Opening explorer</h2>
         <Tabs value={source} onValueChange={(v) => setSource(v as ExplorerSource)} className="block gap-0">
@@ -121,13 +138,15 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
           </Button>
         </div>
       )}
-      {res?.error && <p className="mt-1.5 text-destructive">{res.error}</p>}
-      {res && !data && !res.error && <p className="text-sm text-muted-foreground">Loading…</p>}
+      {shown?.error && !stale && <p className="mt-1.5 text-destructive">{shown.error}</p>}
+      {stale && !data && (!remote || enabled) && <p className="text-sm text-muted-foreground">Loading…</p>}
       {data &&
         (data.moves.length === 0 ? (
-          <p className="mt-1.5 text-sm text-muted-foreground">No games reached this position.</p>
+          <p className={cn('mt-1.5 text-sm text-muted-foreground', stale && 'opacity-60')}>
+            No games reached this position.
+          </p>
         ) : (
-          <table>
+          <table className={stale ? 'pointer-events-none opacity-60' : undefined}>
             <thead>
               <tr>
                 <th>Move</th>
@@ -139,9 +158,16 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
               {data.moves.map((m) => {
                 const n = m.white + m.draws + m.black;
                 return (
-                  <tr key={m.san} onClick={() => play(m.san)} className="cursor-pointer hover:*:bg-muted">
+                  <tr key={m.san} className="relative hover:*:bg-muted">
                     <td>
-                      <strong>{m.san}</strong>
+                      {/* stretched over the row */}
+                      <button
+                        className="cursor-pointer border-0 bg-transparent p-0 font-bold text-foreground after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
+                        aria-label={`Play ${m.san}`}
+                        onClick={() => play(m.san)}
+                      >
+                        {m.san}
+                      </button>
                     </td>
                     <td>
                       {n.toLocaleString()}

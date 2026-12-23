@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { db } from '../db/schema';
 import { foldText, hasWords, searchWords } from '../searchText';
@@ -39,11 +39,29 @@ export default function Search({ onClose }: { onClose?: () => void }) {
 
   // Scanned on demand (debounced) over the slim facts rows (no PGN or moves are read), so the search never keeps the
   // whole library in memory and a keystroke costs a cursor walk over small rows.
-  const [hits, setHits] = useState<Hit[]>([]);
+  // null while the search for the current text runs, so an old result can't be opened
+  const [found, setFound] = useState<{ q: string; hits: Hit[] } | null>(null);
+  const hits = found?.q === q ? found.hits : null;
+  const go = (h: Hit) => {
+    void nav(h.to);
+    setQ('');
+    setOpen(false);
+    ref.current?.blur();
+  };
+
+  /** Enter was pressed before the results arrived: open the first one when they do */
+  const pending = useRef(false);
+  const show = useEffectEvent((next: Hit[]) => {
+    setFound({ q, hits: next });
+    if (pending.current && next.length) go(next[0]);
+    pending.current = false;
+  });
   useEffect(() => {
     const words = searchWords(q);
-    if (q.trim().length < 2 || !words.length) {
-      setHits([]);
+    pending.current = false;
+    if (q.trim().length < 2) return;
+    if (!words.length) {
+      show([]);
       return;
     }
     let stale = false;
@@ -65,12 +83,12 @@ export default function Search({ onClose }: { onClose?: () => void }) {
       });
       if (stale) return;
       const top = (m: Map<string, number>, n: number) => [...m].sort((x, y) => y[1] - x[1]).slice(0, n);
-      setHits([
+      show([
         ...top(opp, 4).map(([label, count]) => ({
           kind: 'opponent' as const,
           label,
           count,
-          to: `/games?q=${encodeURIComponent(label)}`,
+          to: `/games?vs=${encodeURIComponent(label)}`,
         })),
         ...top(ops, 5).map(([label, count]) => ({
           kind: 'opening' as const,
@@ -86,14 +104,8 @@ export default function Search({ onClose }: { onClose?: () => void }) {
     };
   }, [q]);
 
-  const go = (h: Hit) => {
-    void nav(h.to);
-    setQ('');
-    setOpen(false);
-    ref.current?.blur();
-  };
-
   const close = () => {
+    pending.current = false;
     setOpen(false);
     ref.current?.blur();
     onClose?.();
@@ -119,16 +131,21 @@ export default function Search({ onClose }: { onClose?: () => void }) {
               setOpen(true);
             }}
             onFocus={() => setOpen(true)}
-            onBlur={() => setTimeout(() => setOpen(false), 120)}
+            onBlur={() => {
+              pending.current = false;
+              setTimeout(() => setOpen(false), 120);
+            }}
             onKeyDown={(e) => {
               if (e.key === 'ArrowDown') {
                 e.preventDefault();
-                setIdx((i) => Math.min(i + 1, hits.length - 1));
+                setIdx((i) => Math.max(0, Math.min(i + 1, (hits?.length ?? 0) - 1)));
               } else if (e.key === 'ArrowUp') {
                 e.preventDefault();
                 setIdx((i) => Math.max(i - 1, 0));
-              } else if (e.key === 'Enter' && hits[idx]) go(hits[idx]);
-              else if (e.key === 'Escape') close();
+              } else if (e.key === 'Enter') {
+                if (hits?.[idx]) go(hits[idx]);
+                else if (!hits) pending.current = true;
+              } else if (e.key === 'Escape') close();
             }}
           />
           {onClose ? (
@@ -155,12 +172,13 @@ export default function Search({ onClose }: { onClose?: () => void }) {
         onCloseAutoFocus={(e) => e.preventDefault()}
       >
         <div className="grid max-h-[min(60dvh,360px)] overflow-auto" role="listbox" aria-label="Search results">
-          {hits.length === 0 && (
+          {!hits && <p className="p-3.5 text-center text-sm text-muted-foreground">Searching…</p>}
+          {hits?.length === 0 && (
             <p className="p-3.5 text-center text-sm text-muted-foreground">
               No opponent or opening matches “{q.trim()}”.
             </p>
           )}
-          {hits.map((h, i) => (
+          {hits?.map((h, i) => (
             <Link
               key={h.kind + h.label}
               to={h.to}

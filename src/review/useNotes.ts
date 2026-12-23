@@ -83,7 +83,10 @@ export function useNotes(
       // the page can come back from the back/forward cache
       closing.current = false;
     };
-    const onHide = () => document.visibilityState === 'hidden' && flush();
+    // on a phone being hidden can be the last thing a page hears (iOS may never fire the two events above)
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') onLeave();
+    };
     // beforeunload too: by pagehide Dexie's own listener may have closed the database
     window.addEventListener('beforeunload', onLeave);
     window.addEventListener('pagehide', onLeave);

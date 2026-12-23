@@ -1,10 +1,12 @@
 import type { ApiGame } from './normalizeGame';
 
-export type ImportKind = 'pgn' | 'chesscom-month' | 'chesscom-bulk' | 'chesscom-sync' | 'lichess-sync';
+export type ImportKind = 'pgn' | 'chesscom-month' | 'chesscom-bulk' | 'chesscom-sync' | 'lichess-sync' | 'mixed';
 export interface ImportItem {
   label: string;
   pgn: string;
   api?: ApiGame;
+  /** the site's rated flag, when it isn't in `api` */
+  rated?: boolean;
 }
 export interface Extracted {
   kind: ImportKind;
@@ -67,4 +69,32 @@ export function extract(text: string): Extracted {
 
   const items = splitPgn(t).map((pgn, i) => ({ label: `PGN game ${i + 1}`, pgn }));
   return { kind: 'pgn', items, errors };
+}
+
+/**
+ * Several files, each read on its own: they need not be of one kind, and one that can't be read doesn't stop the others.
+ * An Error as the text is a file the browser couldn't read (a folder, a deleted file).
+ * Problems name their file. Throws when none of them has a game.
+ */
+export function extractFiles(files: { name: string; text: string | Error }[]): Extracted {
+  const read = (text: string | Error) => {
+    if (typeof text !== 'string') throw text;
+    return extract(text);
+  };
+  if (files.length === 1) return read(files[0].text);
+  const items: ImportItem[] = [];
+  const errors: string[] = [];
+  const kinds = new Set<ImportKind>();
+  for (const { name, text } of files) {
+    try {
+      const one = read(text);
+      for (const item of one.items) items.push({ ...item, label: `${name}: ${item.label}` });
+      for (const e of one.errors) errors.push(`${name}: ${e}`);
+      kinds.add(one.kind);
+    } catch (e) {
+      errors.push(`${name}: ${(e as Error).message}`);
+    }
+  }
+  if (!items.length) throw new Error(errors.join(' ') || 'There are no games in these files.');
+  return { kind: kinds.size === 1 ? [...kinds][0] : 'mixed', items, errors };
 }

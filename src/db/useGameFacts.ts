@@ -1,7 +1,7 @@
 import Dexie from 'dexie';
 import { useEffect, useSyncExternalStore } from 'react';
-import { ensureFacts, type GameFact } from './gameFacts';
-import { db } from './schema';
+import { ensureFacts, FACTS_VERSION, type GameFact } from './gameFacts';
+import { db, type ChessDB } from './schema';
 
 /**
  * Facts of every game (oldest first), for the whole-library stats pages. A shared store rather than a live query:
@@ -18,6 +18,19 @@ let again = false;
 let stale = true;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let started = false;
+let settled = true;
+
+/**
+ * Every fact, oldest first. While `refreshFacts` is still rewriting the facts of an older version (minutes for a large
+ * library), only some of them know their account, and one account would show as two. Until it is done none of them does.
+ */
+export async function readFacts(from: ChessDB): Promise<{ facts: GameFact[]; settled: boolean }> {
+  const row = await from.settings.get('factsVersion');
+  const done = row?.key === 'factsVersion' && row.value >= FACTS_VERSION;
+  const all = await from.gameFacts.orderBy('playedAt').toArray();
+  if (!done) for (const f of all) f.account = undefined;
+  return { facts: all, settled: done };
+}
 
 async function load() {
   if (loading) {
@@ -29,7 +42,7 @@ async function load() {
     do {
       again = false;
       stale = false;
-      facts = await db.gameFacts.orderBy('playedAt').toArray();
+      ({ facts, settled } = await readFacts(db));
       for (const s of [...subs]) s();
     } while (again);
   } finally {
@@ -50,7 +63,8 @@ function start() {
   if (started) return;
   started = true;
   Dexie.on('storagemutated', (parts) => {
-    if (Object.keys(parts).some((k) => /\/gameFacts\//.test(k))) schedule();
+    // the settings hold the facts' version, which tells when the rewrite is done
+    if (Object.keys(parts).some((k) => /\/gameFacts\//.test(k) || (!settled && /\/settings\//.test(k)))) schedule();
   });
 }
 

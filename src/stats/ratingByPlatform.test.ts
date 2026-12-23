@@ -57,6 +57,45 @@ describe('ratingByPlatform', () => {
     expect(ratingByPlatform(white, 'blitz', [], [...all, lichess])[0].summary.peak).toBe(1260);
   });
 
+  it('uses the rating after each game, also where the site gives the one before', () => {
+    const games = [
+      { ...g('lichess', '2026-01-01', 1500), ratingAfter: 1508 },
+      { ...g('lichess', '2026-01-02', 1508), ratingAfter: 1501 },
+    ];
+    const [p] = ratingByPlatform(games, 'blitz', preGameRatings(games));
+    expect(p.series.map((x) => x.rating)).toEqual([1508, 1501]);
+    expect(p.summary).toEqual({ now: 1501, start: 1500, change: 1, peak: 1508, belowPeak: -7 });
+  });
+
+  it('keeps two accounts on one site apart', () => {
+    const by = (account: string, day: number, rating: number) => ({
+      ...g('chesscom', `2026-01-0${day}`, rating),
+      id: `${account}${day}`,
+      account,
+    });
+    const games = [
+      by('Main', 1, 1500),
+      by('Alt', 2, 1100),
+      by('main', 3, 1510),
+      by('Main', 4, 1504),
+      by('Alt', 5, 1090),
+    ];
+    const out = ratingByPlatform(games, 'blitz', preGameRatings(games));
+    expect(out.map((p) => [p.account, p.series.map((x) => x.rating), p.summary.peak])).toEqual([
+      ['Main', [1500, 1510, 1504], 1510],
+      ['Alt', [1100, 1090], 1100],
+    ]);
+    // one account needs no name
+    expect(ratingByPlatform([games[0]], 'blitz')[0].account).toBeUndefined();
+  });
+
+  it('leaves casual games out', () => {
+    const casual = { ...g('lichess', '2026-01-02', 1900), rated: false };
+    const [p] = ratingByPlatform([g('lichess', '2026-01-01', 1500), casual], 'blitz');
+    expect(p.summary).toMatchObject({ now: 1500, peak: 1500 });
+    expect(p.games).toBe(1);
+  });
+
   it('ignores other time classes and unrated games', () => {
     const out = ratingByPlatform([g('chesscom', '2026-01-01', 1200, 'rapid'), g('lichess', '2026-01-01', 0)], 'blitz');
     expect(out).toEqual([]);

@@ -137,6 +137,8 @@ describe('reviewed flag on the facts', () => {
   });
 
   it('stores search text and move count', async () => {
-    expect(toFact(game(3))).toMatchObject({ q: 'me opp3 kings pawn game c20', plies: 2, reviewed: 0 });
+    expect(toFact(game(3))).toMatchObject({ q: 'opp3 kings pawn game c20', plies: 2, reviewed: 0 });
+    // a game that isn't yours is found by either player
+    expect(toFact(game(3, { opponent: undefined })).q).toBe('me opp3 kings pawn game c20');
   });
 });

@@ -17,6 +17,8 @@ export interface SavedAnalysis {
 }
 
 const KEY = 'chess-stats:analysis';
+/** the position the board was left at, apart from the moves: stepping never writes them */
+const AT_KEY = 'chess-stats:analysis-at';
 
 /** An analysis without moves, from the start of a game or from the given position. */
 export const emptyAnalysis = (fen?: string): SavedAnalysis => ({
@@ -39,22 +41,52 @@ export const addedSince = (before: SavedAnalysis, now: SavedAnalysis) =>
     return (n.id !== ROOT && old?.fen !== n.fen) || (!!n.comment && old?.comment !== n.comment);
   });
 
+/** The analysis this tab last read or wrote: as stored, and its parts to tell a change by. */
+let synced: { raw: string | null; tree?: MoveTree; shapes?: SavedAnalysis['shapes'] } = { raw: null };
+
 export function loadAnalysis(): SavedAnalysis {
+  let out: SavedAnalysis | undefined;
+  let raw: string | null = null;
   try {
-    const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as SavedAnalysis | null;
-    if (s?.tree.nodes[ROOT] && s.tree.nodes[s.nodeId]) return { ...s, shapes: s.shapes ?? {} };
+    raw = localStorage.getItem(KEY);
+    const s = JSON.parse(raw ?? 'null') as SavedAnalysis | null;
+    if (s?.tree.nodes[ROOT]) {
+      const at = [localStorage.getItem(AT_KEY), s.nodeId].find((id) => !!id && id in s.tree.nodes);
+      out = { tree: s.tree, nodeId: at ?? ROOT, shapes: s.shapes ?? {} };
+    }
   } catch {
     /* unreadable: start empty */
   }
-  return emptyAnalysis();
+  out ??= emptyAnalysis();
+  synced = { raw, tree: out.tree, shapes: out.shapes };
+  return out;
 }
 
+/**
+ * Saves the analysis. The moves are written only when they or the drawings changed, so a tab that is only stepping
+ * through an older copy can't put it over what another tab has saved since.
+ */
 export function saveAnalysis(a: SavedAnalysis) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(a));
+    localStorage.setItem(AT_KEY, a.nodeId);
+    if (a.tree === synced.tree && a.shapes === synced.shapes) return;
+    const raw = JSON.stringify(a);
+    localStorage.setItem(KEY, raw);
+    synced = { raw, tree: a.tree, shapes: a.shapes };
   } catch {
     /* storage full: the board still works, it just isn't remembered */
   }
+}
+
+/** The analysis another tab has saved since this one last read or wrote it, at this tab's position if it still exists. */
+export function changedElsewhere(nodeId: string): SavedAnalysis | undefined {
+  try {
+    if (localStorage.getItem(KEY) === synced.raw) return undefined;
+  } catch {
+    return undefined;
+  }
+  const a = loadAnalysis();
+  return a.tree.nodes[nodeId] ? { ...a, nodeId } : a;
 }
 
 /**

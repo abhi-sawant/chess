@@ -5,7 +5,7 @@ The visual system for Chess Stats. Mode: **Operate**. People use it to study the
 Approved reference mock: `.impeccable/mocks/v2/board.tpl.html` (light and dark builds sit next to it).
 
 ## Shell
-All of it is Tailwind utilities in `src/App.tsx` and `src/ui/Search.tsx`.
+All of it is Tailwind utilities in `src/App.tsx`, `src/ui/Sidebar.tsx` and `src/ui/Search.tsx`.
 - **Floating sidebar** (236 px): a sticky card with a gap around it. It holds the brand (3×3 checker logo), global search (`Ctrl K`, matches opponents and openings), the main nav (Overview, Games, Openings, Insights, To review), the **Train** (Puzzles, Opening trainer, Analysis board) and **Data** groups, and at the bottom the bulk-review status, a small green **Private by design** card that links to the backup section, and a row with the theme toggle, sync status and version.
   - Nav items have a `Tile`. The active item's tile fills with the accent colour. Counts are muted; the unreviewed-loss count is a red pill.
   - At ≤960 px the sidebar becomes an off-canvas drawer: the menu button (`aria-expanded`) opens it, and the scrim, Escape or a route change closes it.
@@ -23,6 +23,7 @@ Tokens live in `src/styles.css`. Light values are on `:root` and dark values on 
 | Accent `--accent` | #127A55 | #38C98F (with dark text `--onaccent`) |
 | Hero card `--hero` | #0F5C42 | #0E3B2C |
 | Win / loss / draw | `--ok` / `--bad` / `--draw` | brighter versions in dark |
+| The same as text | `--ok-text` / `--bad-text` / `--warn-text` | darker in light, for 4.5:1 contrast |
 
 - There is one filled green hero per screen at most (the rating card on Overview). Everything else is a white or near-black card on a tinted page.
 - Win, loss and draw colours are used only for results data, never for decoration.

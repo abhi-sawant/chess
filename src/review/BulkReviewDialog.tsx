@@ -117,9 +117,11 @@ export default function BulkReviewDialog({ ids, onClose, onQueued }: Props) {
     setBusy(false);
     if (r.queued === 0) {
       setMsg(
-        bulk.status === 'cancelling'
-          ? 'The current run is still stopping. Try again in a moment.'
-          : 'Nothing to do: these games are already reviewed or queued.',
+        r.elsewhere
+          ? 'A review is running in another tab. Add these games there, or wait until it is done.'
+          : bulk.status === 'cancelling'
+            ? 'The current run is still stopping. Try again in a moment.'
+            : 'Nothing to do: these games are already reviewed or queued.',
       );
       return;
     }

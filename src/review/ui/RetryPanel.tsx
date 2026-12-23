@@ -24,6 +24,82 @@ interface Props {
   onExit: () => void;
 }
 
+function Message({ state, m, names }: Pick<Props, 'state' | 'names'> & { m: MoveReview }) {
+  const side = m.color === 'w' ? 'White' : 'Black';
+  const moveName = `${Math.ceil(m.ply / 2)}${m.color === 'w' ? '.' : '...'} ${m.san}`;
+  return (
+    <p className="mt-2 text-base review-stacked:text-sm" role="status">
+      {state.status === 'try' && (
+        <>
+          You played <ClsDot cls={m.cls} /> <strong>{moveName}</strong>. Find a better move for {side} ({names[m.color]}
+          ).
+        </>
+      )}
+      {state.status === 'checking' && (
+        <>
+          Checking <strong>{state.attempt?.san}</strong>…
+        </>
+      )}
+      {state.status === 'right' && (
+        <span className="text-ok">
+          <Icon name="check" /> <strong>{state.attempt?.san}</strong>: {state.feedback ?? 'Correct!'}
+        </span>
+      )}
+      {state.status === 'wrong' && (
+        <span className="text-destructive">
+          <Icon name="x" /> <strong>{state.attempt?.san}</strong>: {state.feedback ?? "That's not it."}
+        </span>
+      )}
+      {state.status === 'solution' && (
+        <>
+          The best move was <strong>{m.bestSan}</strong>.
+        </>
+      )}
+    </p>
+  );
+}
+
+function Buttons({ state, onSolution, onAgain, onNext, onPrev, onExit }: Omit<Props, 'names'>) {
+  const over = state.status === 'right' || state.status === 'solution';
+  const last = state.idx + 1 === state.list.length;
+  return (
+    <div className="mt-2.5 flex flex-wrap items-center gap-2.5 review-stacked:mt-1.5 review-stacked:gap-1.5">
+      {state.status === 'wrong' && <Button onClick={onAgain}>Try again</Button>}
+      {(state.status === 'try' || state.status === 'wrong') && (
+        <Button variant="outline" onClick={onSolution}>
+          Show solution
+        </Button>
+      )}
+      <Button variant="outline" onClick={onPrev} disabled={state.idx === 0} aria-label="Previous mistake">
+        <Icon name="prev" />
+        <span className="review-stacked:hidden">Previous</span>
+      </Button>
+      <Button variant={over ? 'default' : 'outline'} onClick={onNext}>
+        {last ? 'Finish' : over ? 'Next' : 'Skip'}
+        {!last && <Icon name="next" />}
+      </Button>
+      <Button variant="outline" onClick={onExit} className="review-stacked:ml-auto">
+        Exit
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * The task and its buttons right under the board, in place of the stepping row, where the page is stacked: the panel
+ * starts below the edge of a phone's screen.
+ */
+export function RetryBar(p: Props) {
+  const m = p.state.list[p.state.idx];
+  if (!m) return null;
+  return (
+    <div className="review-wide:hidden">
+      <Message state={p.state} m={m} names={p.names} />
+      <Buttons {...p} />
+    </div>
+  );
+}
+
 export default function RetryPanel({ state, names, onSolution, onAgain, onNext, onPrev, onExit }: Props) {
   const m = state.list[state.idx];
   const done = Object.values(state.results);
@@ -41,8 +117,6 @@ export default function RetryPanel({ state, names, onSolution, onAgain, onNext, 
       </section>
     );
   }
-  const side = m.color === 'w' ? 'White' : 'Black';
-  const moveName = `${Math.ceil(m.ply / 2)}${m.color === 'w' ? '.' : '...'} ${m.san}`;
   return (
     <section className="bg-accent px-4 py-3.5" aria-label="Learn from your mistakes">
       <div className="flex flex-wrap items-center gap-2.5 justify-between">
@@ -66,59 +140,16 @@ export default function RetryPanel({ state, names, onSolution, onAgain, onNext, 
           />
         ))}
       </div>
-      <p className="mt-2 text-base">
-        {state.status === 'try' && (
-          <>
-            You played <ClsDot cls={m.cls} /> <strong>{moveName}</strong>. Find a better move for {side} (
-            {names[m.color]}).
-          </>
-        )}
-        {state.status === 'checking' && (
-          <>
-            Checking <strong>{state.attempt?.san}</strong>…
-          </>
-        )}
-        {state.status === 'right' && (
-          <span className="text-ok">
-            <Icon name="check" /> <strong>{state.attempt?.san}</strong>: {state.feedback ?? 'Correct!'}
-          </span>
-        )}
-        {state.status === 'wrong' && (
-          <span className="text-destructive">
-            <Icon name="x" /> <strong>{state.attempt?.san}</strong>: {state.feedback ?? "That's not it."}
-          </span>
-        )}
-        {state.status === 'solution' && (
-          <>
-            The best move was <strong>{m.bestSan}</strong>.
-          </>
-        )}
-      </p>
-      <div className="flex flex-wrap items-center gap-2.5 mt-2.5">
-        {state.status === 'wrong' && <Button onClick={onAgain}>Try again</Button>}
-        {(state.status === 'try' || state.status === 'wrong') && (
-          <Button variant="outline" onClick={onSolution}>
-            Show solution
-          </Button>
-        )}
-        <Button variant="outline" onClick={onPrev} disabled={state.idx === 0}>
-          <Icon name="prev" />
-          Previous
-        </Button>
-        <Button
-          variant={state.status === 'right' || state.status === 'solution' ? 'default' : 'outline'}
-          onClick={onNext}
-        >
-          {state.idx + 1 === state.list.length
-            ? 'Finish'
-            : state.status === 'right' || state.status === 'solution'
-              ? 'Next'
-              : 'Skip'}
-          {state.idx + 1 < state.list.length && <Icon name="next" />}
-        </Button>
-        <Button variant="outline" onClick={onExit}>
-          Exit
-        </Button>
+      <div className="review-stacked:hidden">
+        <Message state={state} m={m} names={names} />
+        <Buttons
+          state={state}
+          onSolution={onSolution}
+          onAgain={onAgain}
+          onNext={onNext}
+          onPrev={onPrev}
+          onExit={onExit}
+        />
       </div>
     </section>
   );

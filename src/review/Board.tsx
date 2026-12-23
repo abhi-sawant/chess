@@ -185,6 +185,15 @@ export default function Board({
     return () => cancelAnimationFrame(t);
   }, [fen]);
 
+  useEffect(() => {
+    if (!promo) return;
+    const fn = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPromo(null);
+    };
+    window.addEventListener('keydown', fn);
+    return () => window.removeEventListener('keydown', fn);
+  }, [promo]);
+
   // native listener so the page doesn't scroll while stepping through moves
   const wheelStep = useEffectEvent((dir: 1 | -1) => onWheelStep?.(dir));
   const hasWheel = Boolean(onWheelStep);
@@ -235,6 +244,22 @@ export default function Board({
     for (const mv of chess.moves({ square: selected as Square, verbose: true })) m.set(mv.to, Boolean(mv.captured));
     return m;
   }, [selected, chess]);
+
+  // A finger on a piece that can move, or on a square it can go to, plays; anywhere else it scrolls the page.
+  const grabs = useEffectEvent((t: Touch) => {
+    const p = toBoard(t.clientX, t.clientY);
+    const sq = squareAt(p.x, p.y);
+    return !!promo || (!!sq && (canMove(sq) || targets.has(sq)));
+  });
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el) return;
+    const fn = (e: TouchEvent) => {
+      if (e.touches.length === 1 && grabs(e.touches[0])) e.preventDefault();
+    };
+    el.addEventListener('touchstart', fn, { passive: false });
+    return () => el.removeEventListener('touchstart', fn);
+  }, []);
 
   const tryMove = (from: string, to: string) => {
     if (!chess || !onMove) return false;
@@ -552,7 +577,7 @@ export default function Board({
         width: '100%',
         display: 'block',
         borderRadius: 4,
-        touchAction: 'none',
+        touchAction: 'pan-y pinch-zoom',
         userSelect: 'none',
         WebkitUserSelect: 'none',
         cursor: onMove ? 'pointer' : undefined,
@@ -564,6 +589,10 @@ export default function Board({
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
+      onPointerCancel={() => {
+        setDrag(null);
+        setDrawing(null);
+      }}
       onContextMenu={(e) => e.preventDefault()}
     >
       {cells}

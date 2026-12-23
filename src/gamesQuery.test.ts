@@ -27,6 +27,7 @@ function game(i: number): Game {
     pgn: '',
     opening: { eco: 'C20', name: i % 5 === 0 ? 'Sicilian Defense' : 'Italian Game', family: 'x', plies: 3 },
     myResult: RESULTS[i % 4],
+    opponent: i % 9 === 0 ? undefined : i % 7 === 3 ? 'opp3-fan' : `opp${i % 7}`,
   };
 }
 
@@ -47,8 +48,9 @@ function expected(f: GamesFilter): Game[] {
     .filter((g) => f.platform === 'all' || g.platform === f.platform)
     .filter((g) => f.result === 'all' || g.myResult === f.result)
     .filter((g) => f.review === 'all' || (f.review === 'reviewed') === reviewed.has(g.id))
+    .filter((g) => !f.opponent || g.opponent?.toLowerCase() === f.opponent.toLowerCase())
     .filter((g) => {
-      const text = `${g.white} ${g.black} ${g.opening.name} ${g.opening.eco}`.toLowerCase();
+      const text = `${g.opponent ?? `${g.white} ${g.black}`} ${g.opening.name} ${g.opening.eco}`.toLowerCase();
       return words.every((w) => text.includes(w));
     })
     .sort((a, b) => b.playedAt.localeCompare(a.playedAt));
@@ -76,6 +78,9 @@ describe('gamesQuery', () => {
     ['platform with reviewed', { platform: 'chesscom', review: 'reviewed' }],
     ['search', { search: 'sicilian' }],
     ['search in another order, with the ECO code', { search: 'Défense, SICILIAN c20' }],
+    ['your own name, which is in every game', { search: 'me' }],
+    ['one opponent', { opponent: 'OPP2' }],
+    ['one opponent with result and search', { opponent: 'opp4', result: 'win', search: 'italian' }],
     ['search and result', { search: 'opp3', result: 'draw' }],
     ['reviewed', { review: 'reviewed' }],
     ['reviewed with filters', { review: 'reviewed', timeClass: 'bullet', result: 'win' }],

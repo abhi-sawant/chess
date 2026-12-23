@@ -5,6 +5,7 @@ import { EmptyState } from '@/components/page-header';
 import type { GameFact } from '../../db/gameFacts';
 import { useReviewFacts } from '../../db/useReviewFacts';
 import { loadPrefs } from '../../engine/prefs';
+import { dayLabel } from '../../import/dates';
 import { joinReviews } from '../../stats/reviewInsights';
 import {
   clockLeadScores,
@@ -18,7 +19,6 @@ import {
 import { fmtPct } from '../../ui/format';
 import { Head, SubHead } from '../../ui/InsightParts';
 import { Kpi } from '../../ui/Kpi';
-import { shortDate } from '../../ui/reviewQueue';
 import { ScoreBars, ScoreKey } from '../../ui/ScoreBars';
 
 const GRID2 = 'grid grid-cols-[minmax(0,1fr)] gap-5 min-[1181px]:grid-cols-2 max-sm:gap-3';
@@ -189,8 +189,7 @@ export default function TimeTab({ games }: { games: GameFact[] }) {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">Lost to {g.opponent}</span>
                     <span className="block truncate text-xs text-muted-foreground">
-                      {g.opening.name} · <span className="capitalize">{g.timeClass}</span> · {shortDate(g.playedAt)}{' '}
-                      {g.playedAt.slice(0, 4)}
+                      {g.opening.name} · <span className="capitalize">{g.timeClass}</span> · {dayLabel(g)}
                     </span>
                   </span>
                   <span className="shrink-0 text-sm font-semibold text-ok" title="Your winning chances at the end">

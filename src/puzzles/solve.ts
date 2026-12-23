@@ -82,17 +82,12 @@ export function solutionFens(p: Puzzle): { fen: string; uci: string; san: string
   });
 }
 
-/** Solve to the end: shows the whole line, marks it as failed. */
-export function giveUp(s: SolveState): SolveState {
-  const line = solutionFens(s.puzzle);
-  const lastIdx = line.length - 1;
-  return {
-    ...s,
-    fen: line[lastIdx].fen,
-    ply: line.length,
-    status: 'solved',
-    last: line[lastIdx].uci,
-    pending: undefined,
-    failed: true,
-  };
+/** A puzzle that is over, at the end of its line. */
+export function finishedState(puzzle: Puzzle, failed: boolean): SolveState {
+  const line = solutionFens(puzzle);
+  const end = line[line.length - 1];
+  return { ...startSolve(puzzle), fen: end.fen, ply: line.length, status: 'solved', last: end.uci, failed };
 }
+
+/** Solve to the end: shows the whole line, marks it as failed. */
+export const giveUp = (s: SolveState): SolveState => finishedState(s.puzzle, true);

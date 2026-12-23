@@ -1,0 +1,43 @@
+name: Check
+
+# Checks work before it reaches master: pull requests, and pushes to any other branch. The same steps as the web job
+# of deploy.yml, which checks master itself, minus the upload.
+on:
+  pull_request:
+  push:
+    branches-ignore: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: check-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    # a branch with an open pull request here is already checked by its push
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+
+      # postinstall copies the Stockfish builds into public/engines/.
+      - run: npm ci
+
+      - run: npm run format:check
+
+      - run: npm run lint
+
+      # `tsc --noEmit && vite build`
+      - run: npm run build
+
+      # Includes the full games-data.json import (about 100 s).
+      - run: npm test

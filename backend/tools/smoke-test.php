@@ -65,6 +65,14 @@ function latestCode(string $email): ?string
     return preg_match('/sign-in code is: (\d{6})/', substr($log, $pos), $m) ? $m[1] : null;
 }
 
+/** Signs in again with a new code. */
+function signIn(string $email): string
+{
+    call('POST', '/auth/request-code', ['email' => $email]);
+    $r = call('POST', '/auth/verify', ['email' => $email, 'code' => latestCode($email)]);
+    return $r['body']['token'] ?? '';
+}
+
 function item(string $kind, string $key, string $stamp, mixed $value): array
 {
     return ['kind' => $kind, 'key' => $key, 'stamp' => $stamp, 'deleted' => false, 'data' => base64_encode(gzencode(json_encode($value)))];
@@ -148,8 +156,19 @@ $big = base64_encode(random_bytes(3 * 1024 * 1024));
 $r = call('POST', '/sync/push', ['epoch' => $epoch, 'items' => [['kind' => 'review', 'key' => 'big', 'stamp' => '1', 'data' => $big]]], $token);
 check('Oversized item is rejected with 413', $r['status'] === 413, $r['body']);
 
+$other = signIn($email); // a second device
+$r = call('GET', '/me', null, $other);
+check('A second device can sign in to the same account', $r['status'] === 200 && $other !== $token, $r['body']);
+
 $r = call('DELETE', '/sync/data', null, $token);
 check('Wipe cloud data', $r['status'] === 200, $r['body']);
+$r = call('GET', '/me', null, $token);
+$r2 = call('POST', '/sync/push', ['epoch' => $epoch + 1, 'items' => [item('game', 'g1', '1', $game)]], $other);
+check('The wipe ends every sign-in, so no device can upload its copy again', $r['status'] === 401 && $r2['status'] === 401, [$r['body'], $r2['body']]);
+$r = call('POST', '/auth/logout', null, $token);
+check('An older app that logs out after the wipe gets an ok', $r['status'] === 200, $r['body']);
+
+$token = signIn($email);
 $r = call('GET', "/sync/pull?since=4&epoch=$epoch", null, $token);
 check('After a wipe, pull reports reset with a new epoch and no items', $r['body']['reset'] === true && $r['body']['epoch'] === $epoch + 1 && $r['body']['items'] === [], $r['body']);
 
@@ -158,9 +177,7 @@ $r2 = call('GET', '/me', null, $token);
 check('Logout ends the session', $r['status'] === 200 && $r2['status'] === 401, $r2['body']);
 
 // sign in again to delete the account
-call('POST', '/auth/request-code', ['email' => $email]);
-$r = call('POST', '/auth/verify', ['email' => $email, 'code' => latestCode($email)]);
-$token = $r['body']['token'] ?? '';
+$token = signIn($email);
 $r = call('DELETE', '/account', null, $token);
 $r2 = call('GET', '/me', null, $token);
 check('Delete account removes it and its sessions', $r['status'] === 200 && $r2['status'] === 401, $r2['body']);

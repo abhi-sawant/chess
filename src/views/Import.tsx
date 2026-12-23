@@ -1,88 +1,23 @@
 import { Tile } from '@/components/ui/tile';
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, getUsernames } from '../db/schema';
-import { rederiveAll, type ImportSummary } from '../import/importer';
-import { endImportWorker, newImportWorker } from '../import/worker';
-import type { WorkerIn, WorkerOut } from '../import/import.worker';
-import type { SyncProgress, SyncResult } from '../import/chesscomSync';
-import type { LichessProgress, LichessSyncResult } from '../import/lichessSync';
+import { db } from '../db/schema';
+import { importRunner, useImport } from '../import/runner';
 import { cn } from '@/lib/utils';
 import { useUiPrefs } from '../review/uiPrefs';
-import { useUsernames } from '../useGames';
+import { useAccount } from '../sync/account';
 import Icon from '../ui/Icon';
-import { KeepDataNote } from '../ui/BackupCard';
-import { protectImportedData } from '../pwa/pwa';
+import ImportResult from '../ui/ImportResult';
+import SyncForm, { TaskStatus } from '../ui/SyncForm';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
 import { PageHeader } from '@/components/page-header';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 
-function syncLabel(p: SyncProgress): string {
-  if (p.phase === 'archives') return 'Looking up your monthly archives…';
-  if (p.phase === 'months')
-    return p.month
-      ? `Downloading ${p.month} (${p.done + 1} of ${p.total} months)`
-      : `Downloaded ${p.done} of ${p.total} months`;
-  if (p.phase === 'import') return `Importing ${p.done.toLocaleString()} / ${p.total.toLocaleString()} games`;
-  return 'Fetching your Chess.com ratings…';
-}
-
 /** Downloads a player's public games from api.chess.com and imports them. Only the username is sent. */
-function ChesscomSync({ onSummary }: { onSummary: (s: ImportSummary | null) => void }) {
-  const usernames = useUsernames();
-  const saved = usernames?.filter((u) => u.platform === 'chesscom').map((u) => u.name) ?? [];
-  const [typed, setTyped] = useState<string | null>(null);
-  const name = typed ?? saved[0] ?? '';
-  const key = name.trim().replace(/^@/, '').toLowerCase();
-  const [progress, setProgress] = useState<SyncProgress | null>(null);
-  const [result, setResult] = useState<SyncResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const workerRef = useRef<Worker | null>(null);
-  const months = useLiveQuery(() => (key ? db.chesscomMonths.where('username').equals(key).toArray() : []), [key]);
-  const lastSync = months?.reduce((a, m) => (m.fetchedAt > a ? m.fetchedAt : a), '');
-
-  function sync(full = false) {
-    if (!name.trim()) return;
-    setProgress({ phase: 'archives', done: 0, total: 1 });
-    setResult(null);
-    setError(null);
-    onSummary(null);
-    const worker = newImportWorker();
-    workerRef.current = worker;
-    const end = () => {
-      setProgress(null);
-      endImportWorker(worker);
-      workerRef.current = null;
-    };
-    worker.onmessage = (e: MessageEvent<WorkerOut>) => {
-      const m = e.data;
-      if (m.type === 'sync-progress') setProgress(m.progress);
-      else if (m.type === 'sync-done') {
-        setResult(m.result);
-        onSummary(m.result.summary ?? null);
-        end();
-      } else if (m.type === 'error') {
-        setError(m.message);
-        end();
-      }
-    };
-    worker.onerror = (e) => {
-      setError(e.message || 'The sync crashed.');
-      end();
-    };
-    worker.postMessage({ chesscom: name.trim(), full } satisfies WorkerIn);
-  }
-  function cancel() {
-    if (workerRef.current) endImportWorker(workerRef.current);
-    workerRef.current = null;
-    setProgress(null);
-    setError('Sync cancelled. Games already imported are kept; sync again to finish.');
-  }
-
-  const busy = !!progress;
+function ChesscomSync() {
+  const months = useLiveQuery(() => db.chesscomMonths.toArray(), []);
   return (
     <Card className="flex flex-col">
       <h2>Sync from Chess.com</h2>
@@ -90,127 +25,28 @@ function ChesscomSync({ onSummary }: { onSummary: (s: ImportSummary | null) => v
         Downloads your public games and current ratings. Only your username is sent, to api.chess.com. Later syncs fetch
         only months that can have new games.
       </p>
-      <div className="mt-auto flex flex-wrap items-center gap-2.5">
-        <Input
-          placeholder="Chess.com username"
-          value={name}
-          list="cc-users"
-          disabled={busy}
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(e) => setTyped(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && !busy && sync()}
-        />
-        <datalist id="cc-users">
-          {saved.map((n) => (
-            <option key={n} value={n} />
-          ))}
-        </datalist>
-        {busy ? (
-          <Button variant="outline" onClick={cancel}>
-            Cancel
-          </Button>
-        ) : (
-          <Button disabled={!name.trim()} onClick={() => sync()}>
-            <Icon name="retry" />
-            Sync games
-          </Button>
-        )}
-        {!busy && lastSync && (
-          <span className="text-xs text-muted-foreground">
-            Last synced {new Date(lastSync).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} ·{' '}
-            {months!.length} months ·{' '}
-            <Button variant="link" onClick={() => sync(true)} title="Download every month again, not only recent ones">
-              re-download all
-            </Button>
-          </span>
-        )}
-      </div>
-      {progress && (
-        <>
-          <p className="mt-2.5 text-sm text-muted-foreground">{syncLabel(progress)}</p>
-          <progress
-            className="mt-1 w-full"
-            value={progress.phase === 'archives' || progress.phase === 'stats' ? undefined : progress.done}
-            max={progress.total || 1}
-          />
-        </>
-      )}
-      {result && !result.error && (
-        <p className="mt-2.5 text-ok">
-          {result.upToDate
-            ? `Already up to date: ${result.archives} months checked, nothing new to download.`
-            : `Downloaded ${result.fetched.length} month${result.fetched.length === 1 ? '' : 's'}, ${(result.summary?.added ?? 0).toLocaleString()} new games.`}
-          {!result.statsOk && ' Ratings could not be fetched this time.'}
-        </p>
-      )}
-      {result?.error && (
-        <p className="mt-2.5 text-destructive">
-          {result.error}
-          {result.summary ? ` ${result.summary.added.toLocaleString()} games from earlier months were imported.` : ''}
-        </p>
-      )}
-      {error && <p className="mt-2.5 text-destructive">{error}</p>}
+      <SyncForm
+        platform="chesscom"
+        ready={!!months}
+        synced={(name) => {
+          const own = months?.filter((m) => m.username === name) ?? [];
+          const at = own.reduce((a, m) => (m.fetchedAt > a ? m.fetchedAt : a), '');
+          return at ? { at, detail: own.length === 1 ? '1 month' : `${own.length} months` } : undefined;
+        }}
+        onSync={(name, mine, full) => importRunner().start({ chesscom: name, mine, full })}
+      />
     </Card>
   );
 }
 
 /** Downloads a player's public games from lichess.org and imports them. Sends the username and the API token. */
-function LichessSync({ onSummary }: { onSummary: (s: ImportSummary | null) => void }) {
-  const usernames = useUsernames();
+function LichessSync() {
   const [ui, setUi] = useUiPrefs();
   const token = ui.lichessToken;
-  const saved = usernames?.filter((u) => u.platform === 'lichess').map((u) => u.name) ?? [];
-  const [typed, setTyped] = useState<string | null>(null);
-  const name = typed ?? saved[0] ?? '';
-  const key = name.trim().replace(/^@/, '').toLowerCase();
-  const [progress, setProgress] = useState<LichessProgress | null>(null);
-  const [result, setResult] = useState<LichessSyncResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const workerRef = useRef<Worker | null>(null);
-  const last = useLiveQuery(() => (key ? db.lichessSync.get(key) : undefined), [key]);
-
-  function sync(full = false) {
-    if (!name.trim() || !token) return;
-    setProgress({ phase: 'download', done: 0 });
-    setResult(null);
-    setError(null);
-    onSummary(null);
-    const worker = newImportWorker();
-    workerRef.current = worker;
-    const end = () => {
-      setProgress(null);
-      endImportWorker(worker);
-      workerRef.current = null;
-    };
-    worker.onmessage = (e: MessageEvent<WorkerOut>) => {
-      const m = e.data;
-      if (m.type === 'lichess-progress') setProgress(m.progress);
-      else if (m.type === 'lichess-done') {
-        setResult(m.result);
-        onSummary(m.result.summary ?? null);
-        end();
-      } else if (m.type === 'error') {
-        setError(m.message);
-        end();
-      }
-    };
-    worker.onerror = (e) => {
-      setError(e.message || 'The sync crashed.');
-      end();
-    };
-    worker.postMessage({ lichess: name.trim(), token, full } satisfies WorkerIn);
-  }
-  function cancel() {
-    if (workerRef.current) endImportWorker(workerRef.current);
-    workerRef.current = null;
-    setProgress(null);
-    setError('Sync cancelled. Games already imported are kept; sync again to finish.');
-  }
-
-  const busy = !!progress;
+  const { running } = useImport();
+  const rows = useLiveQuery(() => db.lichessSync.toArray(), []);
   return (
-    <Card>
+    <Card className="flex flex-col">
       <h2>Sync from Lichess</h2>
       <p className="mb-3 text-sm text-muted-foreground">
         Downloads your public games. Lichess needs a personal API token for this. Only your username and the token are
@@ -223,7 +59,7 @@ function LichessSync({ onSummary }: { onSummary: (s: ImportSummary | null) => vo
           spellCheck={false}
           placeholder="Lichess API token (lip_…)"
           value={token}
-          disabled={busy}
+          disabled={running}
           onChange={(e) => setUi({ lichessToken: e.target.value.trim() })}
           aria-label="Lichess API token"
           className="min-w-65"
@@ -235,158 +71,73 @@ function LichessSync({ onSummary }: { onSummary: (s: ImportSummary | null) => vo
           with no boxes ticked. Stored only in this browser; the opening explorer uses it too.
         </span>
       </div>
-      <div className="flex flex-wrap items-center gap-2.5">
-        <Input
-          placeholder="Lichess username"
-          value={name}
-          list="li-users"
-          disabled={busy}
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(e) => setTyped(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && !busy && sync()}
-        />
-        <datalist id="li-users">
-          {saved.map((n) => (
-            <option key={n} value={n} />
-          ))}
-        </datalist>
-        {busy ? (
-          <Button variant="outline" onClick={cancel}>
-            Cancel
-          </Button>
-        ) : (
-          <Button disabled={!name.trim() || !token} onClick={() => sync()}>
-            <Icon name="retry" />
-            Sync games
-          </Button>
-        )}
-        {!busy && last && (
-          <span className="text-xs text-muted-foreground">
-            Last synced{' '}
-            {new Date(last.fetchedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} ·{' '}
-            {last.games.toLocaleString()} games ·{' '}
-            <Button variant="link" onClick={() => sync(true)} title="Download your whole history again">
-              re-download all
-            </Button>
-          </span>
-        )}
-      </div>
-      {progress && (
-        <>
-          <p className="mt-2.5 text-sm text-muted-foreground">
-            {progress.phase === 'download'
-              ? `Downloaded ${progress.done.toLocaleString()} games…`
-              : `Importing ${progress.done.toLocaleString()} / ${(progress.total ?? 0).toLocaleString()} games`}
-          </p>
-          <progress
-            className="mt-1 w-full"
-            value={progress.phase === 'download' ? undefined : progress.done}
-            max={progress.total || 1}
-          />
-        </>
-      )}
-      {result && !result.error && (
-        <p className="mt-2.5 text-ok">
-          {result.upToDate
-            ? 'Already up to date: no games newer than your last sync.'
-            : `Downloaded ${result.downloaded.toLocaleString()} games, ${(result.summary?.added ?? 0).toLocaleString()} new.`}
-        </p>
-      )}
-      {result?.error && (
-        <p className="mt-2.5 text-destructive">
-          {result.error}
-          {result.summary ? ` ${result.summary.added.toLocaleString()} games were imported.` : ''}
-        </p>
-      )}
-      {error && <p className="mt-2.5 text-destructive">{error}</p>}
+      <SyncForm
+        platform="lichess"
+        ready={!!token && !!rows}
+        synced={(name) => {
+          const row = rows?.find((r) => r.username === name);
+          return row && { at: row.fetchedAt, detail: `${row.games.toLocaleString()} games` };
+        }}
+        onSync={(name, mine, full) => importRunner().start({ lichess: name, mine, token, full })}
+      />
     </Card>
   );
 }
 
 export default function ImportView() {
+  const account = useAccount();
   const [text, setText] = useState('');
-  const [source, setSource] = useState('Pasted text');
-  const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState<[number, number] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [summary, setSummary] = useState<ImportSummary | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
   const [over, setOver] = useState(false);
-  const [showRows, setShowRows] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const added = summary?.added ?? 0;
-  useEffect(() => {
-    if (added > 0) void protectImportedData();
-  }, [added]);
+  const { running, task, summary, seen } = useImport();
   const history = useLiveQuery(() => db.imports.orderBy('at').reverse().limit(10).toArray(), []);
+  // a result card marks itself, once it has scrolled into view
+  useEffect(() => {
+    if (!running && !summary && !seen) importRunner().markSeen();
+  }, [running, summary, seen]);
 
-  async function readFiles(files: FileList | File[]) {
-    const list = Array.from(files);
-    if (!list.length) return;
-    const parts = await Promise.all(list.map((f) => f.text()));
-    setText(parts.join('\n\n'));
-    setSource(list.length === 1 ? list[0].name : `${list.length} files`);
-  }
+  // the text or files stay until their games are in, so a failed or cancelled import can be tried again
+  const imported = task === 'file' && summary?.added ? summary.id : undefined;
+  useEffect(() => {
+    if (imported === undefined) return;
+    setFiles([]);
+    setText('');
+  }, [imported]);
 
+  const pick = (list: FileList | null) => {
+    if (!list?.length) return;
+    setFiles(Array.from(list));
+    setText('');
+  };
+  const clear = () => {
+    setFiles([]);
+    setText('');
+  };
   function run() {
-    setBusy(true);
-    setError(null);
-    setSummary(null);
-    setProgress(null);
-    setShowRows(false);
-    const worker = newImportWorker();
-    worker.onmessage = (e: MessageEvent<WorkerOut>) => {
-      const m = e.data;
-      if (m.type === 'progress') setProgress([m.done, m.total]);
-      else if (m.type === 'done') {
-        setSummary(m.summary);
-        setBusy(false);
-        endImportWorker(worker);
-        if (m.summary.added > 0) setText('');
-      } else if (m.type === 'error') {
-        setError(m.message);
-        setBusy(false);
-        endImportWorker(worker);
-      }
-    };
-    worker.onerror = (e) => {
-      setError(e.message || 'The import crashed.');
-      setBusy(false);
-      endImportWorker(worker);
-    };
-    worker.postMessage({ text, source } satisfies WorkerIn);
-  }
-
-  async function addUsername(platform: 'chesscom' | 'lichess' | 'other', name: string) {
-    const cur = await getUsernames();
-    const next = [
-      ...cur.filter((u) => !(u.platform === platform && u.name.toLowerCase() === name.toLowerCase())),
-      { platform, name },
-    ];
-    await db.settings.put({ key: 'usernames', value: next });
-    await rederiveAll(next);
-    setSummary((s) => (s ? { ...s, unmatched: 0, suggestions: [] } : s));
+    if (files.length) {
+      importRunner().start({ files, source: files.length === 1 ? files[0].name : `${files.length} files` });
+    } else {
+      importRunner().start({ text, source: 'Pasted text' });
+    }
   }
 
   return (
     <>
-      <PageHeader title="Import games" note="Games are read and stored in this browser. Nothing is uploaded." />
+      <PageHeader
+        title="Import games"
+        note={
+          account
+            ? 'Games are read in this browser, stored here and synced to your account.'
+            : 'Games are read and stored in this browser. Nothing is uploaded.'
+        }
+      />
       <div className="grid gap-4 md:grid-cols-2">
-        <ChesscomSync
-          onSummary={(s) => {
-            setSummary(s);
-            setShowRows(false);
-          }}
-        />
-        <LichessSync
-          onSummary={(s) => {
-            setSummary(s);
-            setShowRows(false);
-          }}
-        />
+        <ChesscomSync />
+        <LichessSync />
       </div>
       <Card>
-        <h2>Import a file or text</h2>
+        <h2 id="file">Import a file or text</h2>
         <p className="mb-3.5 text-sm text-muted-foreground">
           PGN from any site (one game or many), a Chess.com month (<code>{'{"games":[…]}'}</code>) or a full Chess.com
           export. Games already in your library are skipped.
@@ -407,7 +158,7 @@ export default function ImportView() {
             onDrop={(e) => {
               e.preventDefault();
               setOver(false);
-              void readFiles(e.dataTransfer.files);
+              pick(e.dataTransfer.files);
             }}
           >
             <Tile size="lg" tone="soft" className="mx-auto mb-2.5">
@@ -425,140 +176,56 @@ export default function ImportView() {
               accept=".pgn,.json,.txt"
               multiple
               hidden
-              onChange={(e) => e.target.files && void readFiles(e.target.files)}
-            />
-          </div>
-          <div className="flex flex-col">
-            <p className="mb-1.5 text-sm text-muted-foreground">
-              Or paste text{text && ` (${(text.length / 1024).toFixed(0)} KB from ${source})`}
-            </p>
-            <Textarea
-              className="min-h-35 flex-1 resize-y font-mono text-xs"
-              value={
-                text.length > 200_000
-                  ? `${text.slice(0, 2000)}\n…(${(text.length / 1024).toFixed(0)} KB loaded, preview truncated)`
-                  : text
-              }
-              readOnly={text.length > 200_000}
               onChange={(e) => {
-                setText(e.target.value);
-                setSource('Pasted text');
+                pick(e.target.files);
+                e.target.value = ''; // so the same file can be picked again
               }}
-              placeholder="Paste a PGN, a Chess.com month JSON, or the full multi-month JSON"
             />
           </div>
+          {files.length ? (
+            <div className="flex min-w-0 flex-col">
+              <p className="mb-1.5 text-sm text-muted-foreground">
+                {files.length === 1 ? '1 file' : `${files.length} files`} to import
+              </p>
+              <ul className="m-0 grid max-h-44 list-none gap-1 overflow-auto rounded-xl border p-3 text-sm">
+                {files.map((file, i) => (
+                  <li key={i} className="flex justify-between gap-3">
+                    <span className="truncate">{file.name}</span>
+                    <span className="shrink-0 text-muted-foreground tabular-nums">
+                      {Math.max(1, Math.round(file.size / 1024)).toLocaleString()} KB
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <div className="flex flex-col">
+              <p className="mb-1.5 text-sm text-muted-foreground">Or paste text</p>
+              <Textarea
+                className="min-h-35 flex-1 resize-y font-mono text-xs"
+                aria-label="Games as text"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder="Paste a PGN, a Chess.com month JSON, or the full multi-month JSON"
+              />
+            </div>
+          )}
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2.5">
-          <Button disabled={busy || !text.trim()} onClick={run}>
+          <Button disabled={running || (!files.length && !text.trim())} onClick={run}>
             <Icon name="import" />
-            {busy ? 'Importing…' : 'Import games'}
+            {running && task === 'file' ? 'Importing…' : 'Import games'}
           </Button>
-          {text && !busy && (
-            <Button
-              variant="outline"
-              onClick={() => {
-                setText('');
-                setSummary(null);
-              }}
-            >
+          {(files.length > 0 || text) && (
+            <Button variant="outline" onClick={clear}>
               Clear
             </Button>
           )}
-          {busy && progress && (
-            <span className="text-xs text-muted-foreground">
-              {progress[0].toLocaleString()} / {progress[1].toLocaleString()} games
-            </span>
-          )}
         </div>
-        {busy && <progress className="mt-2 w-full" value={progress?.[0] ?? 0} max={progress?.[1] ?? 1} />}
-        {error && <p className="mt-2.5 text-destructive">{error}</p>}
+        <TaskStatus task="file" />
       </Card>
 
-      {summary && (
-        <Card>
-          <h2>
-            {summary.kind === 'chesscom-sync' || summary.kind === 'lichess-sync' ? 'Sync finished' : 'Import finished'}
-          </h2>
-          <div className="stat3">
-            <div>
-              <div className="big text-ok">{summary.added.toLocaleString()}</div>
-              <div className="text-xs text-muted-foreground">added</div>
-            </div>
-            <div>
-              <div className="big">{summary.duplicates.toLocaleString()}</div>
-              <div className="text-xs text-muted-foreground">already in library</div>
-            </div>
-            <div>
-              <div className={cn('big', summary.failed && 'text-destructive')}>{summary.failed.toLocaleString()}</div>
-              <div className="text-xs text-muted-foreground">could not be read</div>
-            </div>
-          </div>
-          {summary.added > 0 && summary.unmatched > 0 && (
-            <div className="mb-2.5 rounded-xl bg-accent px-3.5 py-3">
-              <p>
-                {summary.unmatched.toLocaleString()} added games don't match any of your usernames, so they're left out
-                of your stats.
-              </p>
-              {summary.suggestions.length > 0 && (
-                <p className="my-1 text-sm text-muted-foreground">Is one of these you?</p>
-              )}
-              <div className="flex flex-wrap items-center gap-2.5">
-                {summary.suggestions.map((s) => (
-                  <Button
-                    variant="outline"
-                    key={`${s.platform}:${s.name}`}
-                    onClick={() => void addUsername(s.platform, s.name)}
-                  >
-                    {s.name} ({s.platform}, {s.count} games)
-                  </Button>
-                ))}
-                <Link to="/settings">Edit usernames</Link>
-              </div>
-            </div>
-          )}
-          {added > 0 && <KeepDataNote />}
-          {summary.rows.length > 0 && (
-            <>
-              <Button variant="link" onClick={() => setShowRows((v) => !v)}>
-                {showRows ? 'Hide' : 'Show'} skipped games ({summary.rows.length}
-                {summary.rows.length >= 2000 ? '+' : ''})
-              </Button>
-              {showRows && (
-                <div className="tw max-h-80 overflow-auto">
-                  <table className="cards">
-                    <thead>
-                      <tr>
-                        <th>Game</th>
-                        <th>Reason</th>
-                        <th>Detail</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {summary.rows.map((r, i) => (
-                        <tr key={i}>
-                          <td className="c-main c-full">{r.label}</td>
-                          <td className="c-meta" data-label="Reason">
-                            {r.reason}
-                          </td>
-                          <td className="c-meta whitespace-normal">{r.detail}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </>
-          )}
-          <div className="mt-3 flex flex-wrap items-center gap-2.5">
-            <Button asChild>
-              <Link to="/">Go to overview</Link>
-            </Button>
-            <Button asChild variant="outline">
-              <Link to="/games">Browse games</Link>
-            </Button>
-          </div>
-        </Card>
-      )}
+      {summary && <ImportResult key={summary.id} summary={summary} />}
 
       {history && history.length > 0 && (
         <Card flush>

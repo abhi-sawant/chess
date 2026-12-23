@@ -12,6 +12,8 @@ interface BeforeInstallPromptEvent extends Event {
 export interface PwaState {
   /** a new version is downloaded and waiting; applyUpdate() activates it and reloads */
   needRefresh: boolean;
+  /** another tab switched to the new version: this one still runs the old one and reloads when the user says so */
+  updated: boolean;
   /** the app shell was just cached for the first time */
   offlineReady: boolean;
   /** the browser offered an install prompt we can show (Chromium) */
@@ -34,6 +36,7 @@ const isIos = () =>
 
 let state: PwaState = {
   needRefresh: false,
+  updated: false,
   offlineReady: false,
   canInstall: false,
   installed: false,
@@ -49,6 +52,8 @@ const set = (patch: Partial<PwaState>) => {
 let deferred: BeforeInstallPromptEvent | null = null;
 let updateSW: ((reload?: boolean) => Promise<void>) | null = null;
 let started = false;
+/** Reload was pressed in this tab */
+let asked = false;
 
 export function startPwa() {
   if (started) return;
@@ -58,6 +63,12 @@ export function startPwa() {
 
   updateSW = registerSW({
     onNeedRefresh: () => set({ needRefresh: true }),
+    // Every open tab gets the new service worker. Only the one that asked reloads: another may be busy importing or
+    // in a timed puzzle run.
+    onNeedReload: () => {
+      if (asked) location.reload();
+      else set({ needRefresh: false, updated: true });
+    },
     onOfflineReady: () => set({ offlineReady: true }),
     onRegisteredSW(_url, reg) {
       if (!reg) return;
@@ -114,13 +125,23 @@ export async function protectImportedData(): Promise<void> {
   if (state.persisted === false && !asksForStorage()) await requestPersistentStorage();
 }
 
-/** Activates the waiting service worker and reloads into the new version. */
-export function applyUpdate() {
+/** Activates the waiting service worker and reloads this tab into the new version. */
+export async function applyUpdate() {
+  if (state.updated) {
+    location.reload();
+    return;
+  }
+  asked = true;
+  // On the very first visit no service worker controls the page yet, and then onNeedReload never comes.
+  if (!navigator.serviceWorker.controller) {
+    const next = (await navigator.serviceWorker.getRegistration())?.waiting;
+    next?.addEventListener('statechange', () => next.state === 'activated' && location.reload());
+  }
   void updateSW?.(true);
 }
 
 export function dismissUpdate() {
-  set({ needRefresh: false });
+  set({ needRefresh: false, updated: false });
 }
 export function dismissOfflineReady() {
   set({ offlineReady: false });

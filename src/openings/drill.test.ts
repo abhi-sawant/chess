@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  carriedMisses,
   dueLabel,
+  errorsOf,
   gradeOf,
   isDue,
   practiceDone,
@@ -13,6 +15,7 @@ import {
   userMoves,
   userTurn,
 } from './drill';
+import { foldOldCard, isOldDrillId, withSideId } from './drillCard';
 
 const ITALIAN = ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4'];
 
@@ -41,23 +44,55 @@ describe('practice', () => {
     let r = tryMove(p, 'd2d4');
     expect(r.right).toBe(false);
     p = tryMove(r.p, 'c2c4').p;
-    expect(p.errors).toBe(1);
+    expect(errorsOf(p)).toBe(1);
     expect(p.misses).toBe(2);
     expect(p.ply).toBe(0);
     p = showMove(p);
-    expect(p.errors).toBe(1);
+    expect(errorsOf(p)).toBe(1);
     r = tryMove(p, 'e2e4');
     expect(r.right).toBe(true);
     expect(r.p.misses).toBe(0);
     // a shown move counts too
-    expect(showMove(reply(r.p)).errors).toBe(2);
+    expect(errorsOf(showMove(reply(r.p)))).toBe(2);
+  });
+
+  it('takes back another book move without counting it', () => {
+    const p = startPractice(ITALIAN, 'white');
+    const r = tryMove(p, 'd2d4', new Set(['e2e4', 'd2d4']));
+    expect(r).toMatchObject({ right: false, p: { other: 'd2d4', ply: 0, misses: 0 } });
+    expect(errorsOf(r.p)).toBe(0);
+    // a move the book doesn't have still counts, and the note goes away
+    const bad = tryMove(r.p, 'a2a4', new Set(['e2e4', 'd2d4'])).p;
+    expect(errorsOf(bad)).toBe(1);
+    expect(bad.other).toBeUndefined();
+    expect(tryMove(r.p, 'e2e4').p.other).toBeUndefined();
+  });
+
+  it('keeps the mistakes over a restart, each move once', () => {
+    const first = tryMove(startPractice(ITALIAN, 'white'), 'd2d4').p;
+    let p = startPractice(ITALIAN, 'white', { missed: first.missed });
+    expect(errorsOf(p)).toBe(1);
+    p = tryMove(p, 'd2d4').p;
+    expect(errorsOf(p)).toBe(1);
+    for (const u of ['e2e4', 'g1f3', 'f1c4']) p = reply(tryMove(p, u).p);
+    expect(practiceDone(p)).toBe(true);
+    expect(errorsOf(p)).toBe(1);
+  });
+
+  it('shows every move of a guided run and counts nothing', () => {
+    let p = startPractice(ITALIAN, 'white', { guided: true });
+    expect(p.shown).toBe(true);
+    p = tryMove(p, 'd2d4').p;
+    p = reply(tryMove(p, 'e2e4').p);
+    expect(p.shown).toBe(true);
+    expect(errorsOf(p)).toBe(0);
   });
 
   it('finishes at the end of the line', () => {
     let p = startPractice(ITALIAN, 'white');
     for (const u of ['e2e4', 'g1f3', 'f1c4']) p = reply(tryMove(p, u).p);
     expect(practiceDone(p)).toBe(true);
-    expect(p.errors).toBe(0);
+    expect(errorsOf(p)).toBe(0);
   });
 });
 
@@ -66,13 +101,48 @@ describe('spaced repetition', () => {
   const now = new Date('2026-12-21T12:00:00Z');
   const day = 86_400_000;
 
-  it('grades by mistakes', () => {
-    expect([0, 1, 2, 5].map(gradeOf)).toEqual(['good', 'hard', 'again', 'again']);
+  it('keeps the mistakes of an unfinished run over another look at the moves', () => {
+    const run = tryMove(startPractice(ITALIAN, 'white'), 'd2d4').p;
+    let look = startPractice(ITALIAN, 'white', { guided: true, missed: carriedMisses(run) });
+    while (!practiceDone(look)) look = userTurn(look) ? tryMove(look, look.moves[look.ply].uci).p : reply(look);
+    expect(carriedMisses(look)).toEqual([0]);
+    let last = startPractice(ITALIAN, 'white', { missed: carriedMisses(look) });
+    while (!practiceDone(last)) last = userTurn(last) ? tryMove(last, last.moves[last.ply].uci).p : reply(last);
+    expect(errorsOf(last)).toBe(1);
+    expect(carriedMisses(last)).toEqual([]);
+  });
+
+  it('grades by the share of moves missed', () => {
+    expect([0, 1, 2, 3].map((e) => gradeOf(e, 8))).toEqual(['good', 'hard', 'hard', 'again']);
+    // one mistake in a short line: too little of it was known
+    expect(gradeOf(1, 3)).toBe('again');
+  });
+
+  it('keeps a card for each side', () => {
+    const white = schedule(undefined, line, 0, now);
+    const black = schedule(undefined, { ...line, side: 'black' }, 0, now);
+    expect(white.id).not.toBe(black.id);
+  });
+
+  it('a mistake halves the wait and ends the clean streak', () => {
+    const long = { ...line, sans: [...ITALIAN, 'Bc5', 'c3', 'Nf6'] };
+    let card = schedule(undefined, long, 0, now);
+    for (let i = 0; i < 2; i++) card = schedule(card, long, 0, new Date(card.due));
+    expect(card.interval).toBeGreaterThan(6);
+    const hard = schedule(card, long, 1, new Date(card.due));
+    expect(hard).toMatchObject({ interval: Math.floor(card.interval / 2), reps: 0, lapses: 0 });
+    // the wait grows from there again, not from the start
+    const next = schedule(hard, long, 0, new Date(hard.due));
+    expect(next.interval).toBeGreaterThan(hard.interval);
+    expect(next.reps).toBe(1);
+    // an early run with a mistake leaves the date but isn't clean either
+    const early = schedule(next, long, 1, new Date(hard.due));
+    expect(early).toMatchObject({ due: next.due, interval: next.interval, reps: 0 });
   });
 
   it('spaces clean runs further and further apart', () => {
     const a = schedule(undefined, line, 0, now);
-    expect(a.id).toBe('italian-game|e4 e5 Nf3 Nc6 Bc4');
+    expect(a.id).toBe('italian-game|white|e4 e5 Nf3 Nc6 Bc4');
     expect(a.interval).toBe(1);
     const b = schedule(a, line, 0, new Date(a.due));
     expect(b.interval).toBe(3);
@@ -85,7 +155,6 @@ describe('spaced repetition', () => {
     let card = schedule(undefined, line, 0, now);
     for (let i = 0; i < 12; i++) card = schedule(card, line, 0, new Date(card.due));
     expect(card.interval).toBe(90);
-    expect(schedule(card, line, 1, new Date(card.due)).interval).toBe(90);
   });
 
   it('repeating a line in one sitting does not move its review', () => {
@@ -95,8 +164,9 @@ describe('spaced repetition', () => {
     expect(card).toMatchObject({ due: first.due, interval: 1, reps: 1, ease: first.ease });
     // the run itself is recorded
     expect(card.lastAt > first.lastAt).toBe(true);
-    // one mistake in an early run doesn't move it either
-    expect(schedule(card, line, 1, new Date(now.getTime() + 3_600_000)).due).toBe(first.due);
+    // one mistake in an early run of a longer line doesn't move it either
+    const long = { ...line, sans: [...ITALIAN, 'Bc5', 'c3', 'Nf6'] };
+    expect(schedule({ ...card, sans: long.sans }, long, 1, new Date(now.getTime() + 3_600_000)).due).toBe(first.due);
   });
 
   it('a failed early run brings the review forward, once', () => {
@@ -116,9 +186,6 @@ describe('spaced repetition', () => {
 
   it('brings a line back soon after mistakes', () => {
     const b = { ...schedule(undefined, line, 0, now), reps: 2, interval: 3, due: now.toISOString() };
-    const hard = schedule(b, line, 1, now);
-    expect(hard.interval).toBe(4);
-    expect(hard.ease).toBeLessThan(b.ease);
     const again = schedule(b, line, 3, now);
     expect(again.reps).toBe(0);
     expect(again.lapses).toBe(1);
@@ -127,5 +194,38 @@ describe('spaced repetition', () => {
     expect(dueLabel(again, now)).toBe('in 10 min');
     expect(dueLabel({ due: new Date(now.getTime() + 3 * day).toISOString() }, now)).toBe('in 3 days');
     expect(dueLabel({ due: new Date(now.getTime() + day - 5000).toISOString() }, now)).toBe('in 1 day');
+  });
+});
+
+describe('one card for each side', () => {
+  const now = new Date('2026-12-21T12:00:00Z');
+  const line = { slug: 'italian-game', name: 'Italian Game', sans: ITALIAN, side: 'black' as const };
+  const card = schedule(undefined, line, 0, now);
+  const old = { ...card, id: 'italian-game|e4 e5 Nf3 Nc6 Bc4' };
+
+  it('tells old ids from new ones', () => {
+    expect(isOldDrillId(old.id)).toBe(true);
+    expect(isOldDrillId(card.id)).toBe(false);
+    expect(withSideId(old)).toEqual(card);
+    expect(withSideId(card)).toBe(card);
+  });
+
+  it('folds a card of an older app into the one of its side', () => {
+    expect(foldOldCard(undefined, old)).toEqual(card);
+    const mine = { ...card, interval: 20, reps: 4, due: '2027-01-10T00:00:00Z' };
+    expect(foldOldCard(mine, old)).toBe(mine);
+    const later = '2026-12-25T00:00:00.000Z';
+    // practised there later, from an outdated copy: the progress here stays
+    expect(foldOldCard(mine, { ...old, interval: 3, reps: 2, updatedAt: later, lastAt: later })).toEqual({
+      ...mine,
+      updatedAt: later,
+      lastAt: later,
+    });
+    // failed there later: that counts
+    expect(foldOldCard(mine, { ...old, interval: 0, reps: 0, updatedAt: later })).toMatchObject({
+      id: card.id,
+      interval: 0,
+    });
+    expect(foldOldCard(mine, { ...old, interval: 40, updatedAt: later }).interval).toBe(40);
   });
 });

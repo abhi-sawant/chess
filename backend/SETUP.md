@@ -413,7 +413,9 @@ sent. It never touches the puzzle shards, `config/config.php` or `storage/`.
    first time (the Full engine is about 94 MB); later runs send only what changed.
 
 If a push changes `backend/database/`, the backend upload stops on purpose: import that release's
-`database/migrate-X.Y.Z.sql` in phpMyAdmin (4.5), then run **Deploy** by hand with target `backend`.
+`database/migrate-X.Y.Z.sql` in phpMyAdmin (4.5), then run **Deploy** by hand with target
+`both`. When a push changes the app and the API, the app is uploaded only after the API upload succeeded, so a new app
+never meets an older API; a stopped or failed API upload holds the app back too.
 
 Releases: pushing a new `VERSION` (matching `package.json`, with a `CHANGELOG.md` section) to `master` also publishes a GitHub
 Release with the web zip and, when the API changed, a backend zip, for manual deployment.
@@ -510,7 +512,7 @@ Authenticated endpoints need `Authorization: Bearer <token>`.
 | `GET /me` | yes | | `{user:{id,email,createdAt}, usage:{kinds, bytes}}` (item counts and stored size, used to size a new device's first download; the quota is not exposed) |
 | `GET /sync/pull` | yes | `?since=<cursor>&epoch=<epoch>&limit=<1..1000>` | `{items:[{kind,key,stamp,deleted,data}], cursor, more, epoch, head, reset}` |
 | `POST /sync/push` | yes | `{epoch, items:[{kind,key,stamp,deleted,data}]}` | `{cursor, epoch}`; `409 epoch_changed` if the cloud copy was wiped meanwhile |
-| `DELETE /sync/data` | yes | | `{ok:true}`: deletes the cloud copy, starts a new epoch |
+| `DELETE /sync/data` | yes | | `{ok:true}`: deletes the cloud copy, starts a new epoch and ends every sign-in of the account, this one included |
 | `DELETE /account` | yes | | `{ok:true}`: deletes the account, its data and sessions |
 
 - `kind` is one of `game`, `review`, `annotation`, `setting`, `puzzleAttempt`, `puzzleRun`, `openingDrill`. `key` identifies the item

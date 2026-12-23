@@ -16,6 +16,10 @@ export interface StreamOptions {
   multipv?: number;
   /** called with the latest lines (best first) whenever the engine reports */
   onUpdate: (lines: PvLine[]) => void;
+  /** stop at this depth or after this time, whichever comes first; without a limit it searches until stopped */
+  limit?: { depth: number; ms: number };
+  /** the search ended by itself, at its limit */
+  onDone?: () => void;
 }
 
 export interface StreamHandle {
@@ -190,10 +194,11 @@ export class UciEngine implements Analyser {
     return nodes;
   }
 
-  /** Open-ended search (`go infinite`) for live analysis. Queued behind any running search. */
+  /** Streaming search for live analysis, open-ended (`go infinite`) without a `limit`. Queued behind any running search. */
   analyseStream(fen: string, opts: StreamOptions): StreamHandle {
     let cancelled = false;
     let started = false;
+    let ended = false;
     let finished!: () => void;
     const done = new Promise<void>((r) => {
       finished = r;
@@ -212,6 +217,7 @@ export class UciEngine implements Analyser {
       const white = sideToMove(fen) === 'w';
       const byRank = new Map<number, PvLine>();
       const end = () => {
+        ended = true;
         this.listeners.delete(fn);
         this.errorListeners.delete(onErr);
         finished();
@@ -226,12 +232,15 @@ export class UciEngine implements Analyser {
           if (!cancelled) opts.onUpdate([...byRank.values()].sort((a, b) => a.multipv - b.multipv));
           return;
         }
-        if (parseBestmove(line) !== undefined) end();
+        if (parseBestmove(line) !== undefined) {
+          end();
+          if (!cancelled) opts.onDone?.();
+        }
       };
       this.listeners.add(fn);
       this.errorListeners.add(onErr);
       this.send(`position fen ${fen}`);
-      this.send('go infinite');
+      this.send(opts.limit ? `go depth ${opts.limit.depth} movetime ${opts.limit.ms}` : 'go infinite');
       if (cancelled) this.send('stop');
       return done;
     };
@@ -240,8 +249,9 @@ export class UciEngine implements Analyser {
       stop: () => {
         if (!cancelled) {
           cancelled = true;
-          if (started) this.send('stop');
-          else finished();
+          // a search that ended by itself must not stop the one that came after it
+          if (!started) finished();
+          else if (!ended) this.send('stop');
         }
         return done;
       },

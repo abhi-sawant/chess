@@ -11,7 +11,7 @@ const BAR = cn(
   'animate-in duration-200 fade-in slide-in-from-bottom-2 motion-reduce:animate-none',
 );
 
-/** Bottom pill for service worker events: a new version waiting, or the app becoming available offline. */
+/** Bottom pill for service worker events: a new version waiting, one started from another tab, or the app becoming available offline. */
 export default function PwaPrompt() {
   const pwa = usePwa();
   const bulk = useBulkReview();
@@ -23,12 +23,12 @@ export default function PwaPrompt() {
     return () => clearTimeout(t);
   }, [pwa.offlineReady]);
 
-  if (pwa.needRefresh) {
+  if (pwa.needRefresh || pwa.updated) {
     return (
       <div className={BAR} role="status">
         <Icon name="retry" className="flex-none text-primary" />
         <span className="grid font-medium">
-          A new version is ready.
+          {pwa.updated ? 'Updated in another tab. Reload when ready.' : 'A new version is ready.'}
           {busy && (
             <small className="font-normal text-muted-foreground">Reloading stops the bulk review in progress.</small>
           )}
@@ -36,7 +36,7 @@ export default function PwaPrompt() {
         <Button variant="outline" className="rounded-full" onClick={dismissUpdate}>
           Later
         </Button>
-        <Button className="rounded-full" onClick={applyUpdate}>
+        <Button className="rounded-full" onClick={() => void applyUpdate()}>
           Reload
         </Button>
       </div>

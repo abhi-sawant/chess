@@ -18,6 +18,7 @@ describe('Games page URL', () => {
       timeClass: 'blitz',
       result: 'loss',
       platform: 'lichess',
+      opponent: 'Some_One',
     } as const;
     const url = write('', { ...filter, page: 3 });
     expect(read(url)).toEqual({ filter, page: 3 });

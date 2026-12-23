@@ -1,4 +1,5 @@
 // Timed / survival runs: Storm, Streak and Rush. Pure reducer; the view feeds it `now` (ms).
+import type { IconName } from '../ui/Icon';
 import type { Puzzle, PuzzleRun, RunMode } from './types';
 
 export interface RunConfig {
@@ -69,6 +70,14 @@ export const RUNS: Record<RunMode, RunConfig> = {
   },
 };
 
+export const RUN_ICON: Record<RunMode, IconName> = {
+  storm: 'bolt',
+  streak: 'flame',
+  rush3: 'clock',
+  rush5: 'clock',
+  survival: 'clock',
+};
+
 export interface RunState {
   mode: RunMode;
   /** clock starts on the first move */
@@ -76,6 +85,8 @@ export interface RunState {
   /** timed runs: when the clock hits zero */
   deadline?: number;
   endedAt?: number;
+  /** waiting for the next puzzle to load since then: the clock stands still */
+  waitingSince?: number;
   over: boolean;
   score: number;
   moves: number;
@@ -95,6 +106,8 @@ export type RunEvent =
   | { type: 'wrong'; now: number; id: string; rating: number }
   | { type: 'skip'; now: number; id: string; rating: number }
   | { type: 'tick'; now: number }
+  | { type: 'wait'; now: number } // the next puzzle is needed but not here yet
+  | { type: 'go'; now: number } // it is on the board
   | { type: 'end'; now: number };
 
 export function newRun(mode: RunMode): RunState {
@@ -135,7 +148,7 @@ export function remainingMs(s: RunState, now: number): number {
   if (!cfg.timeMs) return Infinity;
   if (s.endedAt !== undefined && s.deadline !== undefined) return Math.max(0, s.deadline - s.endedAt);
   if (s.deadline === undefined) return cfg.timeMs;
-  return Math.max(0, s.deadline - now);
+  return Math.max(0, s.deadline - (s.waitingSince ?? now));
 }
 
 const finish = (s: RunState, now: number): RunState => ({ ...s, over: true, endedAt: now });
@@ -143,17 +156,31 @@ const finish = (s: RunState, now: number): RunState => ({ ...s, over: true, ende
 export function runReducer(s: RunState, e: RunEvent): RunState {
   if (s.over) return s;
   const cfg = RUNS[s.mode];
+  if (e.type === 'wait') {
+    return s.startedAt === undefined || s.waitingSince !== undefined ? s : { ...s, waitingSince: e.now };
+  }
+  if (e.type === 'go') {
+    if (s.waitingSince === undefined) return s;
+    const waited = e.now - s.waitingSince;
+    return {
+      ...s,
+      waitingSince: undefined,
+      startedAt: s.startedAt! + waited,
+      deadline: s.deadline !== undefined ? s.deadline + waited : undefined,
+    };
+  }
+  const now = s.waitingSince ?? e.now;
   // the clock starts on the first event
   if (s.startedAt === undefined && e.type !== 'tick') {
     s = { ...s, startedAt: e.now, deadline: cfg.timeMs ? e.now + cfg.timeMs : undefined };
   }
-  if (s.deadline !== undefined && e.now >= s.deadline) return finish({ ...s, endedAt: s.deadline }, s.deadline);
+  if (s.deadline !== undefined && now >= s.deadline) return finish({ ...s, endedAt: s.deadline }, s.deadline);
 
   switch (e.type) {
     case 'tick':
       return s;
     case 'end':
-      return finish(s, e.now);
+      return finish(s, now);
     case 'move': {
       const combo = s.combo + 1;
       const bonus = cfg.combo ? comboBonus(combo) : 0;
@@ -208,11 +235,27 @@ export function toRun(s: RunState, at: string, now: number, current?: Puzzle): P
     errors: s.errors,
     bestCombo: s.bestCombo,
     highest: s.highest,
-    ms: s.startedAt === undefined ? 0 : Math.round((s.endedAt ?? now) - s.startedAt),
+    ms: s.startedAt === undefined ? 0 : Math.round((s.endedAt ?? s.waitingSince ?? now) - s.startedAt),
     puzzles: s.puzzles,
     ...(open && { open, ...(current && { current }) }),
   };
 }
+
+/**
+ * A saved run's own page. `mode` and `at` identify a run on every device (the row's id doesn't), so the address uses
+ * them.
+ */
+export const runPath = (r: Pick<PuzzleRun, 'mode' | 'at'>) => `/puzzles/runs/${r.mode}-${Date.parse(r.at)}`;
+
+export function parseRunId(id: string): Pick<PuzzleRun, 'mode' | 'at'> | undefined {
+  const [, mode, ms] = /^(\w+)-(\d{1,14})$/.exec(id) ?? [];
+  if (!mode || !(mode in RUNS)) return undefined;
+  return { mode: mode as RunMode, at: new Date(Number(ms)).toISOString() };
+}
+
+/** The page a mode is played on. */
+export const runHome = (mode: RunMode) =>
+  mode === 'storm' || mode === 'streak' ? `/puzzles/${mode}` : '/puzzles/rush';
 
 /** Picks a stored open run up where it was left. */
 export function resumeRun(r: PuzzleRun, now: number): RunState {

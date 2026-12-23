@@ -2,12 +2,15 @@
 // can move to another host (it must then send CORS and Cross-Origin-Resource-Policy headers, since the app
 // runs cross-origin isolated).
 import { BAND, bandOf, decodeShard, type PuzzleMeta, type ShardInfo } from './codec';
+import { isPhoneOrTablet } from '../engine/reviewEngine';
 import type { Puzzle, PuzzleAttempt } from './types';
 
 export const PUZZLE_BASE: string =
   (import.meta.env?.VITE_PUZZLES_BASE as string | undefined) ?? `${import.meta.env?.BASE_URL ?? '/'}puzzles/`;
 const CACHE = 'puzzles-v1';
-const MAX_SHARDS = 16;
+/** Unpacked files kept in memory: about 12 MB each, and a phone kills a tab that takes too much. */
+const MAX_SHARDS = 4;
+const MAX_SHARDS_PHONE = 2;
 
 const META_URL = `${PUZZLE_BASE}meta.json`;
 
@@ -54,13 +57,16 @@ async function gunzipText(buf: ArrayBuffer): Promise<string> {
 
 const shardKey = (file: string, meta: PuzzleMeta) => `${PUZZLE_BASE}${file}?v=${meta.builtAt}`;
 
-/** `meta` with only the shards saved on this device: what can still be played without a connection. */
-export async function savedMeta(meta: PuzzleMeta): Promise<PuzzleMeta> {
+/** The files saved on this device. */
+export async function savedFiles(meta: PuzzleMeta): Promise<Set<string>> {
   const cache = await openCache();
-  const saved = new Set((await cache?.keys())?.map((r) => r.url));
-  const here = (file: string) => saved.has(new URL(shardKey(file, meta), self.location.href).href);
-  return { ...meta, shards: meta.shards.filter((s) => here(s.file)) };
+  const urls = new Set((await cache?.keys())?.map((r) => r.url));
+  const here = (file: string) => urls.has(new URL(shardKey(file, meta), self.location.href).href);
+  return new Set(meta.shards.map((s) => s.file).filter(here));
 }
+
+/** The files unpacked in memory. */
+export const loadedFiles = (): Set<string> => new Set(shards.keys());
 
 async function fetchShard(file: string, meta: PuzzleMeta): Promise<Puzzle[]> {
   const url = `${PUZZLE_BASE}${file}`;
@@ -87,21 +93,35 @@ export function loadShard(file: string, meta: PuzzleMeta): Promise<Puzzle[]> {
   p = fetchShard(file, meta);
   shards.set(file, p);
   p.catch(() => shards.delete(file));
-  while (shards.size > MAX_SHARDS) shards.delete(shards.keys().next().value!);
+  const max = isPhoneOrTablet() ? MAX_SHARDS_PHONE : MAX_SHARDS;
+  while (shards.size > max) shards.delete(shards.keys().next().value!);
   return p;
 }
 
 /** files of other bands to try when a puzzle isn't in its own (its rating moved in a newer build of the database) */
 const NEARBY = 12;
 
+export interface FindOpts {
+  ratingHint?: number;
+  /** go through the whole database, which downloads all of it: only when the user asked for that */
+  everywhere?: boolean;
+  /** the page was left: stop before the next file */
+  signal?: AbortSignal;
+  onProgress?: (done: number, of: number) => void;
+}
+
 /**
  * Find one puzzle by id. Ids carry no rating, so this scans shards. With `ratingHint` it goes through every shard of
- * that rating's band, the ones already on this device first, then the nearest few of the other bands.
+ * that rating's band, the ones already on this device first, then the nearest few of the other bands. Without one it
+ * only looks at the shards on this device, unless `everywhere` is set.
  */
-export async function findPuzzle(id: string, meta: PuzzleMeta, ratingHint?: number): Promise<Puzzle | undefined> {
-  let order = meta.shards;
-  if (ratingHint !== undefined) {
-    const saved = new Set((await savedMeta(meta)).shards.map((s) => s.file));
+export async function findPuzzle(id: string, meta: PuzzleMeta, o: FindOpts = {}): Promise<Puzzle | undefined> {
+  const { ratingHint } = o;
+  const saved = await savedFiles(meta);
+  let order = meta.shards.filter((s) => saved.has(s.file));
+  if (o.everywhere) {
+    order = [...order, ...meta.shards.filter((s) => !saved.has(s.file))];
+  } else if (ratingHint !== undefined) {
     const dist = (s: ShardInfo) => Math.abs(s.band + BAND / 2 - ratingHint);
     const own = meta.shards.filter((s) => s.band === bandOf(ratingHint));
     const others = meta.shards.filter((s) => s.band !== bandOf(ratingHint)).sort((a, b) => dist(a) - dist(b));
@@ -111,7 +131,9 @@ export async function findPuzzle(id: string, meta: PuzzleMeta, ratingHint?: numb
       ...others.slice(0, NEARBY),
     ];
   }
-  for (const s of order) {
+  for (const [i, s] of order.entries()) {
+    if (o.signal?.aborted) return undefined;
+    o.onProgress?.(i, order.length);
     const hit = (await loadShard(s.file, meta)).find((p) => p.id === id);
     if (hit) return hit;
   }

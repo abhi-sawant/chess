@@ -75,23 +75,54 @@ describe('finding a puzzle by id', () => {
 
   it("goes through every file of the puzzle's own band before any other", async () => {
     const s = await reload();
-    expect((await s.findPuzzle('p1100-13', meta, 1140))?.id).toBe('p1100-13');
+    expect((await s.findPuzzle('p1100-13', meta, { ratingHint: 1140 }))?.id).toBe('p1100-13');
     expect(fetched).toEqual(Array.from({ length: 14 }, (_, i) => `1100-${i}`));
   });
 
   it('starts with the files already on this device', async () => {
     await (await reload()).loadShard('r1100-9.tsv.gz', meta);
     fetched = [];
-    expect((await (await reload()).findPuzzle('p1100-9', meta, 1149))?.id).toBe('p1100-9');
+    expect((await (await reload()).findPuzzle('p1100-9', meta, { ratingHint: 1149 }))?.id).toBe('p1100-9');
     expect(fetched).toEqual([]);
   });
 
   it('then tries a few files of the nearest bands, and gives up', async () => {
     const s = await reload();
-    expect((await s.findPuzzle('p1150-3', meta, 1140))?.id).toBe('p1150-3');
+    expect((await s.findPuzzle('p1150-3', meta, { ratingHint: 1140 }))?.id).toBe('p1150-3');
     fetched = [];
-    expect(await (await reload()).findPuzzle('nope', { ...meta, builtAt: 'b2' }, 1140)).toBeUndefined();
+    expect(await (await reload()).findPuzzle('nope', { ...meta, builtAt: 'b2' }, { ratingHint: 1140 })).toBeUndefined();
     expect(fetched).toHaveLength(14 + 12);
+  });
+
+  it('looks only at the files on this device without a rating, and everywhere when asked', async () => {
+    const s = await reload();
+    expect(await s.findPuzzle('p1200-4', meta)).toBeUndefined();
+    expect(fetched).toEqual([]);
+    await s.loadShard('r1200-4.tsv.gz', meta);
+    expect((await s.findPuzzle('p1200-4', meta))?.id).toBe('p1200-4');
+    const progress: number[] = [];
+    const o = { everywhere: true, onProgress: (n: number) => progress.push(n) };
+    expect((await s.findPuzzle('p1000-3', meta, o))?.id).toBe('p1000-3');
+    expect(progress).toEqual([0, 1, 2, 3, 4]); // the saved file, then the others in order
+  });
+
+  it('stops between files when the page is left', async () => {
+    const s = await reload();
+    const left = new AbortController();
+    const o = { everywhere: true, signal: left.signal, onProgress: (n: number) => void (n === 2 && left.abort()) };
+    expect(await s.findPuzzle('nope', meta, o)).toBeUndefined();
+    expect(fetched).toHaveLength(3);
+  });
+
+  it('keeps few files unpacked, fewer on a phone', async () => {
+    const keep = async () => {
+      const s = await reload();
+      for (let i = 0; i < 8; i++) await s.loadShard(`r1200-${i}.tsv.gz`, meta);
+      return [...s.loadedFiles()];
+    };
+    expect(await keep()).toEqual([4, 5, 6, 7].map((i) => `r1200-${i}.tsv.gz`));
+    vi.stubGlobal('navigator', { userAgent: 'Android' });
+    expect(await keep()).toHaveLength(2);
   });
 
   it('rebuilds a puzzle from its attempt', async () => {
@@ -139,9 +170,9 @@ describe('puzzle source offline', () => {
 
   it('knows which shards are saved, for this build of the database only', async () => {
     const s = await reload();
-    expect((await s.savedMeta(META)).shards).toEqual([]);
+    expect([...(await s.savedFiles(META))]).toEqual([]);
     await s.loadShard('1500-0.tsv.gz', META);
-    expect((await s.savedMeta(META)).shards.map((x) => x.file)).toEqual(['1500-0.tsv.gz']);
-    expect((await s.savedMeta({ ...META, builtAt: 'b2' })).shards).toEqual([]);
+    expect([...(await s.savedFiles(META))]).toEqual(['1500-0.tsv.gz']);
+    expect([...(await s.savedFiles({ ...META, builtAt: 'b2' }))]).toEqual([]);
   });
 });

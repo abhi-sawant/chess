@@ -73,6 +73,7 @@ export function useTreeBoard(opts: {
     // a 2nd line tells an only move from a best move
     liveOn ? Math.max(2, ui.liveLines) : ui.arrows ? 2 : 1,
     prefs.engine,
+    !liveOn,
   );
   const liveTop = !showThreat && boardFen && live.fen === boardFen ? live.lines[0] : undefined;
   const stored = boardFen ? evals.get(boardFen) : undefined;

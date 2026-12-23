@@ -5,6 +5,8 @@ import { Link, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import Icon from '../../ui/Icon';
+import { parseRunId, runHome } from '../run';
+import { useDailyAttempt } from '../store';
 
 export function NotInstalled() {
   const offline = !navigator.onLine;
@@ -51,13 +53,21 @@ function tabOf(pathname: string): string {
   if (LINKS.some(([to]) => to === pathname)) return pathname;
   if (pathname.startsWith('/puzzles/train/opening:')) return '/puzzles/openings';
   if (pathname === '/puzzles/train/mix') return '/puzzles/train';
+  if (pathname.startsWith('/puzzles/runs/')) {
+    const run = parseRunId(pathname.slice(14));
+    return run ? runHome(run.mode) : '';
+  }
   return pathname.startsWith('/puzzles/train/') ? '/puzzles/themes' : '';
 }
+
+/** For the header row of every puzzle page: on a small desktop the title gives its room to the tabs and the filters. */
+export const PUZZLE_HEADER = 'min-[961px]:max-[1400px]:[&>h1]:sr-only';
 
 /** Sub-navigation shared by the puzzle pages; it sits in the page header, after the title. */
 export function PuzzleNav() {
   const nav = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
+  const daily = useDailyAttempt();
   const current = tabOf(decodeURIComponent(pathname));
   // The strip scrolls sideways when it runs out of room: bring the current page's chip into view.
   useEffect(() => {
@@ -83,9 +93,15 @@ export function PuzzleNav() {
     >
       <ButtonGroup className="w-max">
         {LINKS.map(([to, label]) => (
-          <ButtonGroupItem key={to} asChild active={to === current} className="min-[961px]:max-[1360px]:px-2.5">
+          <ButtonGroupItem key={to} asChild active={to === current} className="min-[961px]:max-[1400px]:px-2.5">
             <Link to={to} aria-current={to === current ? 'page' : undefined}>
               {label}
+              {to === '/puzzles/daily' && daily && (
+                <>
+                  <Icon name="check" size="sm" className="text-ok" />
+                  <span className="sr-only">done today</span>
+                </>
+              )}
             </Link>
           </ButtonGroupItem>
         ))}

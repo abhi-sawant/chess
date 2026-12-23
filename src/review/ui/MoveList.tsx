@@ -1,12 +1,12 @@
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ClockData } from '../clocks';
 import { formatSpent } from '../clocks';
 import { CLS_STYLE } from '../clsStyle';
 import { pvToSan, type LineMove } from '../lines';
 import { GLYPH } from '../pgnExport';
-import { gameNodeId, lineInTree, ROOT, type MoveTree, type TreeNode } from '../tree';
+import { gameNodeId, lineInTree, promoteTarget, ROOT, type MoveTree, type TreeNode } from '../tree';
 import { CLS_LABEL, ERROR_CLS, type GameReview, type MoveReview } from '../types';
 import { formatScore } from '../winProbability';
 import Icon from '../../ui/Icon';
@@ -28,13 +28,16 @@ interface Props {
   compact: boolean;
   /** show the engine's better line under each inaccuracy, mistake, miss and blunder */
   bestLines: boolean;
+  /** while mistakes are retried: the positions still to solve, whose variations would give the answer away */
+  hidden?: ReadonlySet<string>;
   orientation: 'white' | 'black';
   onSelect: (id: string) => void;
   /** add `ucis` after `parentId` and go to the i-th one */
   onLine: (parentId: string, ucis: string[], i: number) => void;
   onPromote: (id: string) => void;
   onDelete: (id: string) => void;
-  onComment: (id: string) => void;
+  /** left out where comments can't be saved */
+  onComment?: (id: string) => void;
 }
 
 /** Five moves for each side, as on lichess. */
@@ -51,6 +54,201 @@ const SIDE =
 const NOTE = 'my-0.5 ml-9 rounded-lg bg-muted px-3 py-2 text-sm leading-relaxed';
 const DIM = 'text-xs font-normal text-muted-foreground tabular-nums';
 
+interface Actions {
+  select: (id: string) => void;
+  line: Props['onLine'];
+  menu: (id: string, x: number, y: number) => void;
+}
+
+/** What every row needs besides the moves it shows. The same object as long as nothing in it changed. */
+interface Shared {
+  tree: MoveTree;
+  judged: (n: TreeNode) => MoveReview | undefined;
+  analysis: boolean;
+  marks?: ReadonlyMap<string, string>;
+  clocks: ClockData | null;
+  compact: boolean;
+  orientation: 'white' | 'black';
+  act: Actions;
+}
+
+/** The engine's better move under an error, and how much of it the tree already holds. */
+interface Better {
+  m: MoveReview;
+  moves: LineMove[];
+  parentId: string;
+  /** tree nodes of its first moves */
+  ids: string[];
+  /** those nodes are drawn as this line, not as a variation of their own */
+  whole: boolean;
+}
+
+/**
+ * One line of the list. `ids` are the moves in it: only the blocks that hold the old or the new current move are drawn
+ * again when stepping, which keeps a long game quick on a phone.
+ */
+type Block = { key: string; ids: ReadonlySet<string> } & (
+  | { kind: 'row'; no: number; w?: TreeNode; b?: TreeNode; more: boolean }
+  | { kind: 'note'; comment?: TreeNode; best?: Better; alts: string[] }
+);
+
+function MoveButton({
+  s,
+  n,
+  label,
+  main,
+  active,
+}: {
+  s: Shared;
+  n: TreeNode;
+  label: string;
+  main: boolean;
+  active: boolean;
+}) {
+  const { compact, clocks, act } = s;
+  const m = s.judged(n);
+  const glyph = m ? GLYPH[m.cls] : undefined;
+  const mark = s.marks?.get(n.id);
+  const spent = clocks?.spent[n.ply - 1];
+  return (
+    <button
+      data-active={active || undefined}
+      aria-current={active || undefined}
+      className={main ? MAIN : SIDE}
+      title={m && (main ? CLS_LABEL[m.cls] : `${CLS_LABEL[m.cls]} (${formatScore(m.scoreAfter)})`)}
+      onClick={() => act.select(n.id)}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        act.menu(n.id, e.clientX, e.clientY);
+      }}
+    >
+      {label && <span className={DIM}>{label}</span>}
+      {main && m && <ClsDot cls={m.cls} small />}
+      <span
+        className={cn(glyph && 'font-semibold')}
+        // the class colours are made for badges; mixed with the text colour they stay readable as text
+        style={glyph ? { color: `color-mix(in oklab, ${CLS_STYLE[m!.cls].color} 60%, var(--fg))` } : undefined}
+      >
+        {n.san}
+        {glyph ?? ''}
+      </span>
+      {mark && (
+        <span role="img" aria-label={mark} title={mark} className="inline-flex shrink-0 self-center text-warn">
+          <Icon name="warn" size="sm" />
+        </span>
+      )}
+      {!main && !compact && s.analysis && m && <span className={cn(DIM, 'ml-0.5')}>{formatScore(m.scoreAfter)}</span>}
+      {main && !compact && (m || spent !== undefined) && (
+        <span className={cn(DIM, 'ml-auto flex gap-2', !s.analysis && 'max-[420px]:hidden')}>
+          {m && <span>{formatScore(m.scoreAfter)}</span>}
+          {spent !== undefined && <span className="min-w-8 text-right max-xl:hidden">{formatSpent(spent)}</span>}
+        </span>
+      )}
+    </button>
+  );
+}
+
+const Comment = ({ n }: { n: TreeNode }) => <span className="mx-1 text-xs text-primary italic">{n.comment}</span>;
+
+const moveNo = (n: TreeNode, force: boolean) => (white(n) ? `${num(n)}.` : force ? `${num(n)}...` : '');
+
+/** inline variation starting at `id`: main continuation, alternatives in parentheses right after the move they replace */
+function variation(s: Shared, id: string, current: string | undefined): ReactNode[] {
+  const withComment = (n: TreeNode, force: boolean) => [
+    <MoveButton key={n.id} s={s} n={n} label={moveNo(n, force)} main={false} active={n.id === current} />,
+    n.comment ? <Comment key={`c${n.id}`} n={n} /> : null,
+  ];
+  let n = s.tree.nodes[id];
+  const out: ReactNode[] = [...withComment(n, true)];
+  let force = false;
+  while (n.children.length) {
+    const [mainId, ...alts] = n.children;
+    const main = s.tree.nodes[mainId];
+    out.push(...withComment(main, force));
+    force = false;
+    for (const alt of alts)
+      out.push(
+        <span key={`p${alt}`} className="text-muted-foreground">
+          ({variation(s, alt, current)})
+        </span>,
+      );
+    if (alts.length) force = true;
+    n = main;
+  }
+  return out;
+}
+
+function BetterLine({ s, best, current }: { s: Shared; best: Better; current: string | undefined }) {
+  const { m, moves, parentId, ids, whole } = best;
+  const ucis = moves.map((x) => x.uci);
+  // Stepping along the engine line stores it as a variation: don't show it twice. Once the user branches off it or
+  // comments on it, the variation below is the fuller version.
+  const inVariation = !whole && ids.length === ucis.length;
+  const at = whole && current ? ids.indexOf(current) : -1;
+  return (
+    <div>
+      <div className="flex items-center gap-1.5">
+        <ClsDot cls={m.cls} small />
+        <span>
+          {CLS_LABEL[m.cls]}. <b className="font-semibold">{moves[0].san}</b> was best.
+        </span>
+      </div>
+      {!inVariation && (
+        <LineView
+          moves={moves}
+          orientation={s.orientation}
+          active={at >= 0 ? at : undefined}
+          onPick={(i) => s.act.line(parentId, ucis, i)}
+          onMenu={(i, x, y) => {
+            if (ids[i]) s.act.menu(ids[i], x, y);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+const DOTS = <span className="px-2 text-sm text-muted-foreground">…</span>;
+
+const BlockView = memo(function BlockView({ s, block, current }: { s: Shared; block: Block; current?: string }) {
+  if (block.kind === 'row') {
+    const cell = (n: TreeNode) => <MoveButton s={s} n={n} label="" main active={n.id === current} />;
+    return (
+      <div className={ROW}>
+        <span className={cn(DIM, 'pl-2')}>{block.no}</span>
+        {block.w ? cell(block.w) : DOTS}
+        {block.b ? cell(block.b) : block.more ? DOTS : <span />}
+      </div>
+    );
+  }
+  return (
+    <div className={cn(NOTE, 'grid gap-1.5')}>
+      {block.comment && (
+        <div>
+          <Comment n={block.comment} />
+        </div>
+      )}
+      {block.best && <BetterLine s={s} best={block.best} current={current} />}
+      {block.alts.length > 0 && (
+        <div>
+          {block.alts.map((a) => (
+            <div key={a} className="[&+&]:mt-1 [&+&]:border-t [&+&]:border-border [&+&]:pt-1">
+              {variation(s, a, current)}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+});
+
+/** `ids` and every move after them. */
+function subtree(tree: MoveTree, ids: string[]): string[] {
+  const out = [...ids];
+  for (let i = 0; i < out.length; i++) out.push(...tree.nodes[out[i]].children);
+  return out;
+}
+
 export default function MoveList({
   tree,
   current,
@@ -60,6 +258,7 @@ export default function MoveList({
   clocks,
   compact,
   bestLines,
+  hidden,
   orientation,
   onSelect,
   onLine,
@@ -102,8 +301,11 @@ export default function MoveList({
     return out;
   }, [tree, analysis]);
 
-  const judged = (n: TreeNode): MoveReview | undefined =>
-    analysis ? analysis.get(n.id) : n.game ? review?.moves[n.ply - 1] : undefined;
+  const judged = useCallback(
+    (n: TreeNode): MoveReview | undefined =>
+      analysis ? analysis.get(n.id) : n.game ? review?.moves[n.ply - 1] : undefined,
+    [analysis, review],
+  );
 
   /** by ply: what the engine would have played instead of each error */
   const better = useMemo(() => {
@@ -117,193 +319,135 @@ export default function MoveList({
     return out;
   }, [review, analysis, line]);
 
-  const moveBtn = (n: TreeNode, label: string, main: boolean) => {
-    const m = judged(n);
-    const active = n.id === current;
-    const glyph = m ? GLYPH[m.cls] : undefined;
-    const mark = marks?.get(n.id);
-    const spent = clocks?.spent[n.ply - 1];
-    return (
-      <button
-        key={n.id}
-        data-active={active || undefined}
-        aria-current={active || undefined}
-        className={main ? MAIN : SIDE}
-        title={m && (main ? CLS_LABEL[m.cls] : `${CLS_LABEL[m.cls]} (${formatScore(m.scoreAfter)})`)}
-        onClick={() => onSelect(n.id)}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          setMenu({ id: n.id, x: e.clientX, y: e.clientY });
-        }}
-      >
-        {label && <span className={DIM}>{label}</span>}
-        {main && m && <ClsDot cls={m.cls} small />}
-        <span
-          className={cn(glyph && 'font-semibold')}
-          // the class colours are made for badges; mixed with the text colour they stay readable as text
-          style={glyph ? { color: `color-mix(in oklab, ${CLS_STYLE[m!.cls].color} 60%, var(--fg))` } : undefined}
-        >
-          {n.san}
-          {glyph ?? ''}
-        </span>
-        {mark && (
-          <span role="img" aria-label={mark} title={mark} className="inline-flex shrink-0 self-center text-warn">
-            <Icon name="warn" size="sm" />
-          </span>
-        )}
-        {!main && !compact && analysis && m && <span className={cn(DIM, 'ml-0.5')}>{formatScore(m.scoreAfter)}</span>}
-        {main && !compact && (m || spent !== undefined) && (
-          <span className={cn(DIM, 'ml-auto flex gap-2', !analysis && 'max-[420px]:hidden')}>
-            {m && <span>{formatScore(m.scoreAfter)}</span>}
-            {spent !== undefined && <span className="min-w-8 text-right max-xl:hidden">{formatSpent(spent)}</span>}
-          </span>
-        )}
-      </button>
-    );
-  };
-
-  const comment = (n: TreeNode) => <span className="mx-1 text-xs text-primary italic">{n.comment}</span>;
-
-  const label = (n: TreeNode, force: boolean) => (white(n) ? `${num(n)}.` : force ? `${num(n)}...` : '');
-  const withComment = (n: TreeNode, force: boolean) => [
-    moveBtn(n, label(n, force), false),
-    n.comment ? <span key={`c${n.id}`}>{comment(n)}</span> : null,
-  ];
-
-  /** inline variation starting at `id`: main continuation, alternatives in parentheses right after the move they replace */
-  const variation = (id: string): ReactNode[] => {
-    let n = tree.nodes[id];
-    const out: ReactNode[] = [...withComment(n, true)];
-    let force = false;
-    while (n.children.length) {
-      const [mainId, ...alts] = n.children;
-      const main = tree.nodes[mainId];
-      out.push(...withComment(main, force));
-      force = false;
-      for (const alt of alts)
-        out.push(
-          <span key={`p${alt}`} className="text-muted-foreground">
-            ({variation(alt)})
-          </span>,
-        );
-      if (alts.length) force = true;
-      n = main;
-    }
-    return out;
-  };
-
-  const variations = (ids: string[]) =>
-    ids.map((a) => (
-      <div key={a} className="[&+&]:mt-1 [&+&]:border-t [&+&]:border-border [&+&]:pt-1">
-        {variation(a)}
-      </div>
-    ));
-
   // mainline rows; notes, the engine's better line and variations go right after the move they belong to
-  const blocks: ReactNode[] = [];
-  let row: { no: number; w?: ReactNode; b?: ReactNode } | null = null;
-  const dots = <span className="px-2 text-sm text-muted-foreground">…</span>;
-  const flush = () => {
-    if (!row) return;
-    blocks.push(
-      <div key={`r${row.no}-${blocks.length}`} className={ROW}>
-        <span className={cn(DIM, 'pl-2')}>{row.no}</span>
-        {row.w ?? dots}
-        {row.b ?? (line[row.no * 2 - line[0].ply] ? dots : <span />)}
-      </div>,
-    );
-    row = null;
-  };
-  for (const n of line) {
-    const parentId = n.parent!;
-    let alts = tree.nodes[parentId].children.filter((c) => c !== n.id);
-    if (white(n)) {
-      flush();
-      row = { no: num(n), w: moveBtn(n, '', true) };
-    } else {
-      if (!row) row = { no: num(n) };
-      row.b = moveBtn(n, '', true);
-    }
+  const blocks = useMemo(() => {
+    const out: Block[] = [];
+    type Row = { no: number; w?: TreeNode; b?: TreeNode };
+    let row = undefined as Row | undefined;
+    const flush = () => {
+      if (!row) return;
+      const { no, w, b } = row;
+      out.push({
+        kind: 'row',
+        key: `r${(w ?? b)!.id}`,
+        ids: new Set([w?.id, b?.id].filter((x) => x !== undefined)),
+        no,
+        w,
+        b,
+        more: !!line[no * 2 - line[0].ply],
+      });
+      row = undefined;
+    };
+    for (const n of line) {
+      const parentId = n.parent!;
+      const secret = hidden?.has(parentId);
+      let alts = secret ? [] : tree.nodes[parentId].children.filter((c) => c !== n.id);
+      if (white(n)) {
+        flush();
+        row = { no: num(n), w: n };
+      } else row = { no: num(n), w: row?.w, b: n };
 
-    const best = bestLines ? better.get(n.ply) : undefined;
-    let bestNote: ReactNode = null;
-    if (best) {
-      const ucis = best.moves.map((x) => x.uci);
-      const stored = lineInTree(tree, parentId, ucis);
-      // Stepping along the engine line stores it as a variation: don't show it twice. Once the user branches off it or
-      // comments on it, the variation below is the fuller version.
-      const inVariation = !stored.whole && stored.ids.length === ucis.length;
-      if (stored.whole) alts = alts.filter((a) => a !== stored.ids[0]);
-      const at = stored.whole ? stored.ids.indexOf(current) : -1;
-      bestNote = (
-        <div>
-          <div className="flex items-center gap-1.5">
-            <ClsDot cls={best.m.cls} small />
-            <span>
-              {CLS_LABEL[best.m.cls]}. <b className="font-semibold">{best.moves[0].san}</b> was best.
-            </span>
-          </div>
-          {!inVariation && (
-            <LineView
-              moves={best.moves}
-              orientation={orientation}
-              active={at >= 0 ? at : undefined}
-              onPick={(i) => onLine(parentId, ucis, i)}
-              onMenu={(i, x, y) => {
-                if (stored.ids[i]) setMenu({ id: stored.ids[i], x, y });
-              }}
-            />
-          )}
-        </div>
-      );
+      const found = bestLines && !secret ? better.get(n.ply) : undefined;
+      let best: Better | undefined;
+      if (found) {
+        const stored = lineInTree(
+          tree,
+          parentId,
+          found.moves.map((x) => x.uci),
+        );
+        if (stored.whole) alts = alts.filter((a) => a !== stored.ids[0]);
+        best = { ...found, ...stored, parentId };
+      }
+      if (alts.length || n.comment || best) {
+        flush();
+        const ids = new Set([...subtree(tree, alts), ...(best?.whole ? best.ids : [])]);
+        out.push({ kind: 'note', key: `v${n.id}`, ids, comment: n.comment ? n : undefined, best, alts });
+      }
     }
-    if (alts.length || n.comment || bestNote) {
-      flush();
-      blocks.push(
-        <div key={`v${n.id}`} className={cn(NOTE, 'grid gap-1.5')}>
-          {n.comment && <div>{comment(n)}</div>}
-          {bestNote}
-          {alts.length > 0 && <div>{variations(alts)}</div>}
-        </div>,
-      );
-    }
-  }
-  flush();
-  // variations from the start position after the last game move, or in a game without moves
-  const after = (line.at(-1) ?? tree.nodes[ROOT]).children;
-  if (after.length) {
-    blocks.push(
-      <div key="vend" className={NOTE}>
-        {variations(after)}
-      </div>,
-    );
-  }
+    flush();
+    // variations from the start position after the last game move, or in a game without moves
+    const after = (line.at(-1) ?? tree.nodes[ROOT]).children;
+    if (after.length) out.push({ kind: 'note', key: 'vend', ids: new Set(subtree(tree, after)), alts: after });
+    return out;
+  }, [tree, line, better, bestLines, hidden]);
 
-  const menuNode = menu ? tree.nodes[menu.id] : undefined;
-  const item = (text: string, act: (id: string) => void) => (
-    <Button
-      variant="ghost"
-      className="justify-start"
-      onClick={() => {
-        if (menu) act(menu.id);
-        setMenu(null);
-      }}
-    >
-      {text}
-    </Button>
+  // the page passes new functions every time: the rows call the latest ones through this
+  const latest = useRef({ onSelect, onLine });
+  useLayoutEffect(() => {
+    latest.current = { onSelect, onLine };
+  });
+  const select = useCallback((id: string) => latest.current.onSelect(id), []);
+  const addLine = useCallback((id: string, ucis: string[], i: number) => latest.current.onLine(id, ucis, i), []);
+  const openMenu = useCallback((id: string, x: number, y: number) => setMenu({ id, x, y }), []);
+  const shared = useMemo<Shared>(
+    () => ({
+      tree,
+      judged,
+      analysis: !!analysis,
+      marks,
+      clocks,
+      compact,
+      orientation,
+      act: { select, line: addLine, menu: openMenu },
+    }),
+    [tree, judged, analysis, marks, clocks, compact, orientation, select, addLine, openMenu],
   );
+
+  /** what can be done with a move, in the menu and in the bar under the list */
+  const actions = (id: string) => {
+    const n = tree.nodes[id];
+    if (!n || id === ROOT) return [];
+    const up = promoteTarget(tree, id);
+    return [
+      onComment && { text: n.comment ? 'Edit comment' : 'Add comment', run: () => onComment(id) },
+      up && { text: 'Promote', title: 'Promote this variation', run: () => onPromote(up) },
+      !n.game && { text: 'Delete', title: 'Delete from here', run: () => onDelete(id) },
+    ].filter((x) => !!x);
+  };
+  const at = tree.nodes[current];
+
   return (
-    <div ref={boxRef} className="min-h-40 flex-1 overflow-y-auto overscroll-contain p-2 review-stacked:max-h-104">
-      {blocks}
-      {menu && menuNode && (
+    <div className="flex min-h-40 flex-1 flex-col">
+      <div ref={boxRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 review-stacked:max-h-104">
+        {blocks.map((b) => (
+          <BlockView key={b.key} s={shared} block={b} current={b.ids.has(current) ? current : undefined} />
+        ))}
+      </div>
+      {!hidden && line.length > 0 && (
+        <div
+          role="group"
+          aria-label="Current move"
+          className="flex min-h-10 shrink-0 items-center gap-1 border-t border-border px-2"
+        >
+          <span className="mr-auto truncate px-2 text-xs text-muted-foreground">
+            {at && current !== ROOT ? `${moveNo(at, true)} ${at.san}` : 'Start position'}
+          </span>
+          {actions(current).map((x) => (
+            <Button key={x.text} variant="ghost" size="sm" title={x.title} onClick={x.run}>
+              {x.text}
+            </Button>
+          ))}
+        </div>
+      )}
+      {menu && tree.nodes[menu.id] && (
         <div
           className="fixed z-30 grid rounded-xl border border-border bg-card p-1 shadow-pop"
           style={{ left: Math.min(menu.x, window.innerWidth - 180), top: Math.min(menu.y, window.innerHeight - 130) }}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          {item(menuNode.comment ? 'Edit comment' : 'Add comment', onComment)}
-          {!menuNode.game && !line.includes(menuNode) && item('Promote variation', onPromote)}
-          {!menuNode.game && item('Delete from here', onDelete)}
+          {actions(menu.id).map((x) => (
+            <Button
+              key={x.text}
+              variant="ghost"
+              className="justify-start"
+              onClick={() => {
+                x.run();
+                setMenu(null);
+              }}
+            >
+              {x.title ?? x.text}
+            </Button>
+          ))}
         </div>
       )}
     </div>

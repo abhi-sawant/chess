@@ -1,23 +1,42 @@
 // Runs account sync in the background, outside React (like review/bulkReview.ts): shortly after local
 // changes, on start, every few minutes while the tab is visible and when the connection comes back.
-// Does nothing while signed out.
+// Does nothing while signed out. `createScheduler` takes everything it touches, so tests run it with fakes;
+// the app uses the one instance at the end of this file.
 import Dexie from 'dexie';
 import { useSyncExternalStore } from 'react';
-import { db } from '../db/schema';
-import { getAccount, setAccount, subscribeAccount } from './account';
-import { api, ApiError, syncApi, type SyncKind, type Usage } from './api';
-import { loadSyncState, resetSyncState, runSync, type SyncProgress } from './engine';
+import { db as appDb, type ChessDB } from '../db/schema';
+import {
+  getAccount,
+  getSignedOutNotice,
+  setAccount,
+  setSignedOutNotice,
+  subscribeAccount,
+  type Account,
+} from './account';
+import { api as httpApi, ApiError, syncApi, type AccountApi, type SyncKind, type SyncApi, type Usage } from './api';
+import {
+  countUnsynced,
+  loadSyncState,
+  localItems,
+  mergeQuestion,
+  resetSyncState,
+  runSync,
+  type SyncProgress,
+} from './engine';
 import { connectionMbps, estimateSeconds } from './eta';
 
 export interface SyncStatus {
-  state: 'off' | 'idle' | 'syncing' | 'error';
+  /** 'offline': the server could not be reached. It is tried again, and nothing is wrong with the data. */
+  state: 'off' | 'idle' | 'syncing' | 'offline' | 'error';
   lastSyncedAt?: string;
   progress?: SyncProgress;
   error?: string;
-  /** why the account was signed out, shown once in Settings */
+  /** why the account was signed out: kept until it is dismissed or someone signs in */
   notice?: string;
   /** a large first download into this browser, shown in ui/FirstSyncDialog.tsx */
   firstSync?: FirstSync;
+  /** a sign-in that waits for the user to agree to combine two libraries, shown in ui/MergeDialog.tsx */
+  merge?: PendingMerge;
 }
 
 export interface FirstSync {
@@ -32,12 +51,24 @@ export interface FirstSync {
   open: boolean;
 }
 
+export interface PendingMerge {
+  account: Account;
+  reason: 'other' | 'both';
+  local: Usage['kinds'];
+  /** undefined when the server could not say */
+  remote?: Usage['kinds'];
+}
+
 /** A first download smaller than this finishes in a blink: no dialog, just the top-bar indicator. */
 export const FIRST_SYNC_MIN_ITEMS = 300;
 
-const AFTER_CHANGE_MS = 15_000;
-const PERIOD_MS = 5 * 60_000;
-const WATCHED = /\/(games|reviews|annotations|settings|puzzleAttempts|puzzleRuns|openingDrills)\//;
+export const AFTER_CHANGE_MS = 15_000;
+/** An edit saved this soon after the page was hidden was saved because of that (review/useNotes.ts). */
+const HIDING_MS = 2000;
+export const PERIOD_MS = 5 * 60_000;
+/** After a failure that may pass (no connection, a server hiccup); then every PERIOD_MS, as always. */
+export const RETRY_MS = [15_000, 30_000, 60_000];
+
 /** Which sync kind each watched table feeds. */
 const KIND_OF: Record<string, SyncKind> = {
   games: 'game',
@@ -48,207 +79,413 @@ const KIND_OF: Record<string, SyncKind> = {
   puzzleRuns: 'puzzleRun',
   openingDrills: 'openingDrill',
 };
-/**
- * Kinds written locally since the last successful run. Only these are diffed for the push (diffing 50k game keys
- * every few minutes for nothing is wasted work). Everything is dirty at start, as nothing is known yet.
- */
-const dirty = new Set<SyncKind>(Object.values(KIND_OF));
+const WATCHED = /\/(games|reviews|annotations|settings|puzzleAttempts|puzzleRuns|openingDrills)\//;
 
-let status: SyncStatus = { state: getAccount() ? 'idle' : 'off' };
-const subs = new Set<() => void>();
-let running: Promise<void> | null = null;
-let again = false;
-let timer: ReturnType<typeof setTimeout> | null = null;
-let quietUntil = 0;
-let started = false;
+type Timer = ReturnType<typeof setTimeout>;
 
-function set(patch: Partial<SyncStatus>) {
-  status = { ...status, ...patch };
-  for (const s of [...subs]) s();
+export interface SchedulerDeps {
+  db: ChessDB;
+  api: AccountApi;
+  syncApi: (token: string) => SyncApi;
+  account: {
+    get(): Account | null;
+    set(a: Account | null): void;
+    subscribe(fn: () => void): () => void;
+    notice(): string | undefined;
+    setNotice(text: string | undefined): void;
+  };
+  clock: {
+    now(): number;
+    setTimeout(fn: () => void, ms: number): Timer;
+    clearTimeout(t: Timer): void;
+    setInterval(fn: () => void, ms: number): unknown;
+  };
+  page: {
+    visible(): boolean;
+    onVisibility(fn: () => void): void;
+    onOnline(fn: () => void): void;
+  };
+  /** runs fn while no other tab syncs this browser's data */
+  exclusive: (fn: () => Promise<void>) => Promise<void>;
 }
 
-export function getSyncStatus() {
-  return status;
-}
+const mayPass = (e: unknown) => e instanceof ApiError && (e.offline || e.status === 429 || e.status >= 500);
 
-export function useSyncStatus(): SyncStatus {
-  return useSyncExternalStore(
-    (fn) => {
-      subs.add(fn);
-      return () => subs.delete(fn);
-    },
-    getSyncStatus,
-    getSyncStatus,
-  );
-}
+const OFF = {
+  state: 'off',
+  lastSyncedAt: undefined,
+  progress: undefined,
+  error: undefined,
+  firstSync: undefined,
+} as const;
 
-/** Syncs now (or joins the run in progress, then runs once more). */
-export function syncNow(): Promise<void> {
-  if (!getAccount()) return Promise.resolve();
-  if (running) {
-    again = true;
-    return running;
+export function createScheduler({ db, api, syncApi, account, clock, page, exclusive }: SchedulerDeps) {
+  /**
+   * Kinds written locally since the last successful run. Only these are diffed for the push (diffing 50k game keys
+   * every few minutes for nothing is wasted work). Everything is dirty at start, as nothing is known yet.
+   */
+  const dirty = new Set<SyncKind>(Object.values(KIND_OF));
+  const allDirty = () => Object.values(KIND_OF).forEach((k) => dirty.add(k));
+
+  let status: SyncStatus = { state: account.get() ? 'idle' : 'off', notice: account.notice() };
+  const subs = new Set<() => void>();
+  let running: Promise<void> | null = null;
+  let again = false;
+  /** a watched table was written since the last run began: by the user, or by the run itself storing what it pulled */
+  let written = false;
+  /** failures in a row that may pass by themselves */
+  let failures = 0;
+  let timer: { id: Timer; at: number } | null = null;
+  let started = false;
+  let hiddenAt = -Infinity;
+
+  function set(patch: Partial<SyncStatus>) {
+    status = { ...status, ...patch };
+    for (const s of [...subs]) s();
   }
-  running = (async () => {
-    let retries = 0;
-    do {
-      again = false;
-      let taken = new Set<SyncKind>();
-      const account = getAccount();
-      if (!account) break;
+
+  /** Syncs now (or joins the run in progress, then runs once more). */
+  function syncNow(): Promise<void> {
+    if (!account.get()) return Promise.resolve();
+    if (running) {
+      again = true;
+      return running;
+    }
+    unschedule();
+    running = (async () => {
+      let retryIn: number | undefined;
       set({ state: 'syncing', progress: undefined, error: undefined });
       try {
-        await prepareFirstSync(account.token, account.userId);
+        await exclusive(async () => {
+          retryIn = await runs();
+        });
+      } finally {
+        running = null;
+        if (!account.get()) set(OFF);
+        else if (retryIn !== undefined) scheduleSync(retryIn);
+        // Written during the run, so maybe too late for it. What the run itself stored looks the same, and costs one
+        // more run that finds nothing to do.
+        else if (written) scheduleSync(AFTER_CHANGE_MS);
+      }
+    })();
+    return running;
+  }
+
+  /** Runs until nobody asked for another one. Returns when to try again after a failure, if soon. */
+  async function runs(): Promise<number | undefined> {
+    let epochRetries = 0;
+    let retryIn: number | undefined;
+    do {
+      again = false;
+      retryIn = undefined;
+      const a = account.get(); // may have gone while another tab was syncing
+      if (!a) break;
+      set({ state: 'syncing', progress: undefined, error: undefined });
+      let taken = new Set<SyncKind>();
+      try {
+        await prepareFirstSync(a.token, a.userId);
         // taken before the run: a write that lands during it stays dirty for the next one
         taken = new Set(dirty);
         dirty.clear();
+        written = false;
         const r = await runSync({
           kinds: taken,
           db,
-          api: syncApi(account.token),
-          userId: account.userId,
+          api: syncApi(a.token),
+          userId: a.userId,
           onProgress: (progress) => set({ progress }),
         });
+        failures = 0;
         set({
           state: 'idle',
           lastSyncedAt: r.at,
           progress: undefined,
-          firstSync: status.firstSync && { ...status.firstSync, finishedAt: status.firstSync.finishedAt ?? Date.now() },
+          firstSync: status.firstSync && {
+            ...status.firstSync,
+            finishedAt: status.firstSync.finishedAt ?? clock.now(),
+          },
         });
       } catch (e) {
         taken.forEach((k) => dirty.add(k)); // the run did not finish: nothing it covered is known to be pushed
         const err = e instanceof ApiError ? e : null;
         if (err?.status === 401) {
-          await forget('Your sign-in expired or was removed. Sign in again to keep syncing.');
+          // signed out in another tab meanwhile: nothing to explain
+          const removed = account.get()?.token === a.token;
+          if (removed) await forget('Your sign-in expired or was removed. Sign in again to keep syncing.');
           break;
         }
-        if (err?.code === 'epoch_changed' && retries++ < 1) {
+        if (err?.code === 'epoch_changed' && epochRetries++ < 1) {
           again = true;
           continue;
         }
-        set({ state: 'error', progress: undefined, error: (e as Error).message || 'Sync failed.' });
+        if (mayPass(e)) retryIn = RETRY_MS[failures++];
+        set({
+          state: err?.offline ? 'offline' : 'error',
+          progress: undefined,
+          error: (e as Error).message || 'Sync failed.',
+        });
       }
     } while (again);
-  })().finally(() => {
-    running = null;
-    quietUntil = Date.now() + 2000; // our own writes during the run are not "local changes"
-  });
-  return running;
-}
+    return retryIn;
+  }
 
-/** Resolves when no run is still downloading: a delete made meanwhile would miss the games yet to come. */
-export async function downloadsDone() {
-  while (status.state === 'syncing' && status.progress?.phase !== 'push') await new Promise((r) => setTimeout(r, 200));
-}
+  /** Resolves when no run is still downloading: a delete made meanwhile would miss the games yet to come. */
+  async function downloadsDone() {
+    while (status.state === 'syncing' && status.progress?.phase !== 'push')
+      await new Promise<void>((r) => clock.setTimeout(r, 200));
+  }
 
-/** Before this browser's first completed sync for the account, sizes the download so a large one can be shown. */
-async function prepareFirstSync(token: string, userId: number) {
-  if (status.firstSync && !status.firstSync.finishedAt) return; // a retry of the same first download
-  const s = await loadSyncState(db);
-  if (s?.userId === userId && s.lastSyncedAt) return;
-  const me = await api.me(token).catch(() => null);
-  if (!me) return;
-  const items = Object.values(me.usage.kinds).reduce((a, n) => a + (n ?? 0), 0);
-  if (items < FIRST_SYNC_MIN_ITEMS) return;
-  const mbps = connectionMbps();
-  set({
-    firstSync: { usage: me.usage, mbps, estimate: estimateSeconds(me.usage, mbps), startedAt: Date.now(), open: true },
-  });
-}
+  /** Before this browser's first completed sync for the account, sizes the download so a large one can be shown. */
+  async function prepareFirstSync(token: string, userId: number) {
+    if (status.firstSync && !status.firstSync.finishedAt) return; // a retry of the same first download
+    const s = await loadSyncState(db);
+    if (s?.userId === userId && s.lastSyncedAt) return;
+    const me = await api.me(token).catch(() => null);
+    if (!me) return;
+    const items = Object.values(me.usage.kinds).reduce((a, n) => a + (n ?? 0), 0);
+    if (items < FIRST_SYNC_MIN_ITEMS) return;
+    const mbps = connectionMbps();
+    set({
+      firstSync: {
+        usage: me.usage,
+        mbps,
+        estimate: estimateSeconds(me.usage, mbps),
+        startedAt: clock.now(),
+        open: true,
+      },
+    });
+  }
 
-/** Hides the first-sync dialog (the download continues), or reopens it from the top bar. */
-export function showFirstSync(open: boolean) {
-  if (!status.firstSync) return;
-  // closing a finished download forgets it
-  set({ firstSync: !open && status.firstSync.finishedAt ? undefined : { ...status.firstSync, open } });
-}
+  /** Hides the first-sync dialog (the download continues), or reopens it from the top bar. */
+  function showFirstSync(open: boolean) {
+    if (!status.firstSync) return;
+    // closing a finished download forgets it
+    set({ firstSync: !open && status.firstSync.finishedAt ? undefined : { ...status.firstSync, open } });
+  }
 
-/** Schedules a sync in `ms` unless one is already scheduled sooner (never postponed, so a stream of
- * changes, e.g. a bulk review, still syncs every AFTER_CHANGE_MS). */
-export function scheduleSync(ms: number) {
-  if (!getAccount() || timer) return;
-  timer = setTimeout(() => {
-    timer = null;
-    void syncNow();
-  }, ms);
-}
-
-/** Installs the triggers. Called once from main.tsx. */
-export function startSync() {
-  if (started || typeof window === 'undefined') return;
-  started = true;
-  Dexie.on('storagemutated', (parts) => {
-    let watched = false;
-    for (const k of Object.keys(parts)) {
-      const t = WATCHED.exec(k)?.[1];
-      if (t) {
-        dirty.add(KIND_OF[t]);
-        watched = true;
-      }
-    }
-    if (watched && !running && Date.now() >= quietUntil) scheduleSync(AFTER_CHANGE_MS);
-  });
-  window.addEventListener('online', () => scheduleSync(1000));
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible') return;
-    const last = status.lastSyncedAt ? Date.parse(status.lastSyncedAt) : 0;
-    if (Date.now() - last > PERIOD_MS) scheduleSync(1000);
-  });
-  setInterval(() => {
-    if (document.visibilityState === 'visible') scheduleSync(0);
-  }, PERIOD_MS);
-  subscribeAccount(() => {
-    if (getAccount()) {
-      if (status.state === 'off') set({ state: 'idle' });
-      scheduleSync(0);
-    } else set({ state: 'off', progress: undefined, error: undefined, firstSync: undefined });
-  });
-  void loadSyncState(db).then((s) => {
-    if (s?.lastSyncedAt) set({ lastSyncedAt: s.lastSyncedAt });
-  });
-  scheduleSync(1500);
-}
-
-/** Signs out locally and forgets sync state. Local data stays. */
-async function forget(notice?: string) {
-  if (timer) {
-    clearTimeout(timer);
+  function unschedule() {
+    if (timer) clock.clearTimeout(timer.id);
     timer = null;
   }
-  setAccount(null);
-  await resetSyncState(db);
-  set({ state: 'off', lastSyncedAt: undefined, progress: undefined, error: undefined, notice, firstSync: undefined });
+
+  /** Schedules a sync in `ms`, unless one is already due sooner. */
+  function scheduleSync(ms: number) {
+    const at = clock.now() + ms;
+    if (!account.get() || (timer && timer.at <= at)) return;
+    unschedule();
+    const id = clock.setTimeout(() => {
+      timer = null;
+      void syncNow();
+    }, ms);
+    timer = { id, at };
+  }
+
+  async function showLastSync() {
+    const a = account.get();
+    const s = a && (await loadSyncState(db));
+    if (s?.lastSyncedAt && s.userId === a?.userId && !status.lastSyncedAt) set({ lastSyncedAt: s.lastSyncedAt });
+  }
+
+  /** Installs the triggers. Called once from main.tsx. */
+  function startSync() {
+    if (started) return;
+    started = true;
+    const mine = `idb://${db.name}/`;
+    Dexie.on('storagemutated', (parts) => {
+      let watched = false;
+      for (const k of Object.keys(parts)) {
+        const t = k.startsWith(mine) && WATCHED.exec(k)?.[1];
+        if (t) {
+          dirty.add(KIND_OF[t]);
+          watched = true;
+        }
+      }
+      if (!watched) return;
+      written = true;
+      // not while a retry is waiting: every write of a bulk review would cut its delay short
+      const hiding = !page.visible() && clock.now() - hiddenAt < HIDING_MS;
+      if (!running && (!timer || hiding)) scheduleSync(hiding ? 0 : AFTER_CHANGE_MS);
+    });
+    page.onOnline(() => scheduleSync(1000));
+    page.onVisibility(() => {
+      if (!page.visible()) {
+        // the page may not come back: send what is waiting now
+        hiddenAt = clock.now();
+        if (written && !running) void syncNow();
+        return;
+      }
+      const last = status.lastSyncedAt ? Date.parse(status.lastSyncedAt) : 0;
+      if (clock.now() - last > PERIOD_MS) scheduleSync(1000);
+    });
+    clock.setInterval(() => {
+      if (page.visible()) scheduleSync(0);
+    }, PERIOD_MS);
+    account.subscribe(() => {
+      if (account.get()) {
+        failures = 0;
+        allDirty(); // whatever changed while signed out
+        set({ state: status.state === 'off' ? 'idle' : status.state, notice: undefined });
+        void showLastSync();
+        scheduleSync(0);
+      } else {
+        unschedule();
+        set({ ...OFF, notice: account.notice() }); // also when another tab signed out
+      }
+    });
+    void showLastSync();
+    scheduleSync(1500);
+  }
+
+  /**
+   * Signs out locally. Local data stays, and so does the record of what was synced: signing in to the same account
+   * again carries on from there, deletions included.
+   */
+  async function forget(notice?: string, cloudGone = false) {
+    unschedule();
+    if (cloudGone) await resetSyncState(db);
+    account.setNotice(notice); // first: other tabs read it when they see the account go
+    account.set(null);
+    set({ ...OFF, notice });
+  }
+
+  function dismissNotice() {
+    account.setNotice(undefined);
+    set({ notice: undefined });
+  }
+
+  // ---- account actions used by the Settings page
+
+  /**
+   * Trades the emailed code for a sign-in. When that would combine two libraries, it stops at `status.merge` until
+   * `answerMerge`; nothing is uploaded or downloaded before that.
+   */
+  async function signIn(email: string, code: string) {
+    const r = await api.verify(email, code);
+    const a: Account = { token: r.token, email: r.user.email, userId: r.user.id };
+    const [state, local, me] = await Promise.all([
+      loadSyncState(db),
+      localItems(db),
+      api.me(a.token).catch(() => undefined),
+    ]);
+    const remote = me?.usage.kinds;
+    const reason = mergeQuestion(a.userId, state?.userId, local, remote);
+    if (reason) set({ merge: { account: a, reason, local, remote } });
+    else enter(a);
+  }
+
+  function enter(a: Account) {
+    account.setNotice(undefined);
+    account.set(a); // the listener starts a sync
+  }
+
+  async function answerMerge(combine: boolean) {
+    const a = status.merge?.account;
+    if (!a) return;
+    set({ merge: undefined });
+    if (combine) enter(a);
+    else await api.logout(a.token).catch(() => undefined);
+  }
+
+  /**
+   * Uploads what is waiting, then signs out. When that upload fails it returns how many changes the account does not
+   * have yet and stays signed in, unless the sign-in had expired; `force` signs out all the same.
+   */
+  async function signOut(force = false): Promise<number> {
+    const a = account.get();
+    if (!a) return 0;
+    if (force) await running;
+    else {
+      await syncNow();
+      const waiting = status.state === 'idle' ? 0 : await countUnsynced(db);
+      if (waiting || !account.get()) return waiting;
+    }
+    await api.logout(a.token).catch(() => undefined);
+    await forget();
+    return 0;
+  }
+
+  /** Deletes the cloud copy, which ends every sign-in of the account (or the others would upload theirs again). */
+  async function wipeCloud() {
+    const a = account.get();
+    if (!a) return;
+    unschedule();
+    await running;
+    await api.wipe(a.token);
+    await api.logout(a.token).catch(() => undefined); // for a server from before 3.0.0, which keeps the sign-ins
+    await forget(undefined, true);
+  }
+
+  async function deleteAccount() {
+    const a = account.get();
+    if (!a) return;
+    unschedule();
+    await running;
+    await api.deleteAccount(a.token);
+    await forget(undefined, true);
+  }
+
+  return {
+    getSyncStatus: () => status,
+    subscribe: (fn: () => void) => {
+      subs.add(fn);
+      return () => {
+        subs.delete(fn);
+      };
+    },
+    syncNow,
+    scheduleSync,
+    startSync,
+    showFirstSync,
+    downloadsDone,
+    dismissNotice,
+    signIn,
+    answerMerge,
+    signOut,
+    wipeCloud,
+    deleteAccount,
+  };
 }
 
-// ---- account actions used by the Settings page
+const app = createScheduler({
+  db: appDb,
+  api: httpApi,
+  syncApi,
+  account: {
+    get: getAccount,
+    set: setAccount,
+    subscribe: subscribeAccount,
+    notice: getSignedOutNotice,
+    setNotice: setSignedOutNotice,
+  },
+  clock: {
+    now: () => Date.now(),
+    setTimeout: (fn, ms) => setTimeout(fn, ms),
+    clearTimeout: (t) => clearTimeout(t),
+    setInterval: (fn, ms) => setInterval(fn, ms),
+  },
+  page: {
+    visible: () => document.visibilityState === 'visible',
+    onVisibility: (fn) => document.addEventListener('visibilitychange', fn),
+    onOnline: (fn) => window.addEventListener('online', fn),
+  },
+  // without Web Locks (an old browser) tabs may sync at the same time, which is only wasteful
+  exclusive: (fn) => (navigator.locks ? navigator.locks.request('chess-stats:sync', fn) : fn()),
+});
 
-export async function signIn(email: string, code: string) {
-  const r = await api.verify(email, code);
-  set({ notice: undefined });
-  setAccount({ token: r.token, email: r.user.email, userId: r.user.id }); // the account listener starts a sync
-}
+export const {
+  getSyncStatus,
+  syncNow,
+  startSync,
+  showFirstSync,
+  downloadsDone,
+  dismissNotice,
+  signIn,
+  answerMerge,
+  signOut,
+  wipeCloud,
+  deleteAccount,
+} = app;
 
-export async function signOut() {
-  const a = getAccount();
-  if (running) await running.catch(() => undefined);
-  if (a) await api.logout(a.token).catch(() => undefined);
-  await forget();
-}
-
-/** Deletes the cloud copy and signs this browser out (otherwise it would upload everything again). */
-export async function wipeCloud() {
-  const a = getAccount();
-  if (!a) return;
-  if (running) await running.catch(() => undefined);
-  await api.wipe(a.token);
-  await api.logout(a.token).catch(() => undefined);
-  await forget();
-}
-
-export async function deleteAccount() {
-  const a = getAccount();
-  if (!a) return;
-  if (running) await running.catch(() => undefined);
-  await api.deleteAccount(a.token);
-  await forget();
+export function useSyncStatus(): SyncStatus {
+  return useSyncExternalStore(app.subscribe, getSyncStatus, getSyncStatus);
 }

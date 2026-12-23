@@ -26,6 +26,13 @@ export default function Insights() {
   const [params] = useSearchParams();
   const tab: Tab = TABS.find(([t]) => t === params.get('tab'))?.[0] ?? 'results';
   const { f, reset } = useStatsFilters();
+  /** The same filters on another tab. */
+  const tabLink = (t: Tab) => {
+    const p = new URLSearchParams(params);
+    if (t === 'results') p.delete('tab');
+    else p.set('tab', t);
+    return { search: p.toString() };
+  };
   const mine = useMemo(() => applyFilters(all ?? [], {}), [all]);
   // ratings from before each game (Chess.com reports them after) and each game's place in its sitting, both worked out
   // over all your games before filtering
@@ -64,10 +71,7 @@ export default function Insights() {
         <ButtonGroup aria-label="Insights">
           {TABS.map(([t, label]) => (
             <ButtonGroupItem key={t} asChild active={t === tab}>
-              <Link
-                to={t === 'results' ? '/insights' : `/insights?tab=${t}`}
-                aria-current={t === tab ? 'page' : undefined}
-              >
+              <Link to={tabLink(t)} aria-current={t === tab ? 'page' : undefined}>
                 {label}
               </Link>
             </ButtonGroupItem>

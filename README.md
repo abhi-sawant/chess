@@ -58,26 +58,28 @@ developers who want to host their own copy.
 
 1. Open **[chess.slowatcoding.com](https://chess.slowatcoding.com)**. There is nothing to install and no sign-up.
 2. Open **Import**. Sync your Chess.com or Lichess account, or paste/drop PGN or Chess.com JSON.
-3. A sync adds your username for you. If you pasted or dropped games, add your username(s) in **Settings**: stats only
-   count games where one of your usernames played.
+3. Say which player is you when the app asks (or add your usernames in **Settings**): stats only count games where one of
+   your usernames played.
 4. Browse **Overview**, **Games**, **Openings** and **Insights**, and open any game's **Review**.
 5. Try **Puzzles** or the **Opening trainer**, or **To review** in the sidebar for your recent unreviewed losses.
 
 ## Importing games
 
-The Import page has three ways in.
+The Import page has three ways in. An import keeps running while you use the rest of the app: the sidebar (the top bar on
+small screens) shows its progress and a **Cancel** button. Games are saved as they arrive, so cancelling keeps what was
+imported and the next sync carries on from there. The first time you sync a name, the app asks whether it is you; other
+players' games are kept but don't count in your statistics.
 
 **Sync from Chess.com.** Enter a username. The app downloads every public game and your current ratings from the
 Chess.com Published-Data API. Only the username is sent. Later syncs fetch only the months that can have new games;
-**re-download all** fetches everything again. Games are imported once the download finishes, so cancelling during the
-download adds none of them. Synced ratings appear on the Overview.
+**re-download all** fetches everything again. Synced ratings appear on the Overview.
 
 **Sync from Lichess.** Enter a username. The app downloads your public games from the Lichess API. Lichess only allows
 the game export with a personal API token (no scopes needed; create one at lichess.org/account/oauth/token and paste it
 on the Import page), so the username and the token are sent to lichess.org. Later syncs fetch only games newer than the last
-one. **re-download all** and cancelling work as for Chess.com.
+one, plus correspondence games from recent weeks, which can finish late. **re-download all** works as for Chess.com.
 
-**Paste or drop a file.** One box auto-detects:
+**Paste text or drop files.** You can drop several files of different kinds at once. The app detects:
 1. Single or multi-game **PGN** from any site (for Lichess, export your games as PGN).
 2. One **Chess.com month**: `{"games":[...]}`, the shape the API returns for a monthly archive, or just its list of
    games.
@@ -86,27 +88,30 @@ one. **re-download all** and cancelling work as for Chess.com.
 Import details:
 - Large files import in the background, so the page doesn't freeze.
 - **Duplicates** are skipped using a fingerprint of players, start time and moves. So the Chess.com API form and the
-  bare PGN of the same game count as one game.
+  bare PGN of the same game count as one game. So do two copies with the same link and moves.
+- A game that only has a month or year keeps just that, and one without a date shows **No date**.
 - **Openings** are detected from the moves by position (the lichess CC0 opening set), not read from site metadata.
   The site's own label is kept only for comparison.
 - Variants, games from a custom position, and games with no moves or no result are not imported and count as failed.
-- When added games match none of your usernames, the summary says how many and suggests names to add.
+- When added games match none of your usernames, the summary says how many and asks whether the most common player is you.
 - **Recent imports** lists your last 10 imports with counts of added, duplicate and failed games.
 
 ## Overview, Games and Openings
 
 **Overview** (the Dashboard):
-- A rating card with your rating history, one time control at a time and one line per site.
+- A rating card with your rating history, one time control at a time and one line per site (and per account, if you have
+  more than one on a site).
 - Your last review with its accuracies and biggest mistake, or your latest loss to review.
 - Win/draw/loss summary and KPIs.
 - Win rate by colour and opponent.
 - How games end (checkmate, resignation, timeout, ...).
 - Games per month.
-- Top openings.
+- Top openings by score (a draw counts half).
 - Chess.com ratings from the last sync.
 - A **To review** card.
 
-You can filter by platform, time control, colour and date range.
+You can filter by platform, time control, colour and date range (or your own dates), and leave out casual games. The
+filters are part of the page's address, so a reload or a bookmark keeps them.
 
 **Games**:
 - A table you can search by opponent or opening, and filter by review status, time control, result and platform.
@@ -116,7 +121,7 @@ You can filter by platform, time control, colour and date range.
 - **To review** in the sidebar is a shortcut to your unreviewed losses from the 30 days before your newest game. Its
   badge shows how many there are.
 
-**Openings**: an opening tree of families and variations with your results in each, by colour and time control. Pick one
+**Openings**: an opening tree of families and variations with your results in each, with the same filters as Overview and Insights. Pick one
 to see its moves and your games in it.
 
 **Search** (`Ctrl K` / `⌘ K`) in the sidebar (a search button at the top on small screens) jumps to an opponent's games or to an opening.
@@ -147,7 +152,7 @@ as hints all the same.
 
 **Play quality** (the second tab) reads your engine reviews, judged by your default review method. It covers the
 reviewed games in view, so review more games (in bulk from **Games**) for sharper numbers. If you
-reviewed mostly losses, accuracy and the winning and lost position figures are left out, and a button offers the games
+reviewed mostly losses, every accuracy figure and the winning and lost position figures are left out, and a button offers the games
 that would even out the mix.
 - **Accuracy**, blunders per game, and how often you won a winning position (about +4 or better) or saved a lost one.
 - **By phase**: accuracy and errors per 10 moves in the opening, middlegame and endgame, next to your opponents',
@@ -215,7 +220,7 @@ the board on the left, the move list on the right. The back button (or your brow
 - Drag or click moves to build variations. They show inline, like lichess.
 - The evaluation bar follows you into variations, and works on unreviewed games too.
 - The best-move arrow follows you into variations as well, even with the live engine off.
-- Right-click a move to comment on it, promote it or delete it.
+- Comment on the current move, promote it or delete it with the buttons under the move list, or right-click any move.
 - Draw arrows and circles with right-click. Shift, Alt and Shift+Alt change the colour. Draw one again to remove it, or
   use **Clear all drawings** in the board options.
 - Live Stockfish arrows (1–5 moves) and a threat mode, in the board options or with `L` and `X`.
@@ -232,10 +237,11 @@ the board on the left, the move list on the right. The back button (or your brow
 | `←` / `→` | Previous / next move |
 | `Home` / `End` | Start / end of the line |
 | `↑` / `↓` | Switch between variations |
-| Mouse wheel on board | Step through moves |
-| `Space` | Play the best engine move |
+| Mouse wheel on board | Step through moves (when the moves are beside the board) |
+| `Space` | Play the best engine move (or press the button you reached with Tab) |
 | `L` / `X` | Toggle live engine / show opponent threat |
 | `F` / `A` | Flip board / autoplay |
+| `M` | Type a move, such as `Nf3` (on every board; also reachable with Tab) |
 | `R` | Learn from your mistakes |
 | `N` / `P` | Next / previous key moment |
 | `Esc` | Close help, leave retry mode, close key moments |
@@ -258,14 +264,17 @@ difference.
 
 Games are analysed in the background with a pool of engines. The run keeps going while you move around the app, and
 its progress shows in the sidebar (at the top on small screens). Games that already have an up-to-date review are skipped unless you ask to re-run
-them. The browser warns you before you close the tab mid-run, and an interrupted run can be resumed. The screen stays
+them. You can pause a run and resume it later, discard the rest, or retry games that failed. Analysing a single game works
+the same way, so you can leave its page; during a bulk run, **Analyse next** puts a game at the front. Only one tab
+reviews at a time. If browser storage fills up, the run pauses and keeps the games that are left.
+The browser warns you before you close the tab mid-run, and an interrupted run can be resumed. The screen stays
 on during a bulk review while the tab is showing. On a phone, switching to another app can pause the run until you
 come back.
 
 ## Opening trainer
 
 **Opening trainer** in the sidebar has every opening, not only the ones you play: 141 families and their 3,865 named
-lines from the lichess opening database. Find one by name (a variation name like "Najdorf" works too), by first move,
+lines from the lichess opening database. Find one by name (a variation name like "Najdorf" works too), ECO code or moves, by first move,
 or among the ones you have played. Each opening opens on the board with its main line already in the move list:
 press next (or the right arrow) to step through it, with the name of each variation shown where it starts. The board
 faces the side that chooses the opening.
@@ -278,12 +287,13 @@ faces the side that chooses the opening.
   how those players scored. Lines named after a known trap (Noah's Ark, the Lasker Trap and others) are listed below.
 - **Explorer** is the opening explorer of the game review.
 
-**Practice** tests you on the line you are looking at. You play your side from the first move (switch between White
-and Black at the top) and the app plays the other. A move that isn't the line's is taken back and counted; after two
+**Practice** tests you on the line you are looking at. The first time, you play it through once with the moves shown;
+then you play it from memory, and only that run counts. White and Black are scheduled separately. You play your side from the first move (switch between White
+and Black at the top) and the app plays the other. A move that isn't the line's is taken back and counted (another book move is taken back but not counted); after two
 tries the piece to move is highlighted, and **Show move** gives the answer. When you finish, the line is scheduled for
 review: a clean run pushes the next review further out (1 day, 3 days, then longer), and a run with mistakes brings it
 back sooner. Practising a line again before it is due never pushes its review away. Lines due for review are listed at the
-top of the trainer page and counted on the opening's page.
+top of the trainer page and on Overview, and counted in the sidebar and on the opening's page.
 
 A warning sign in the move list marks a position where a mistake is common on the next move. The numbers come from
 Lichess blitz, rapid and classical games of players rated about 1200 to 1800; a move counts as a pitfall when at least
@@ -318,20 +328,24 @@ puzzles).
   **Previous puzzle** goes back.
 - A solved puzzle stays on the board: play your own moves from any point of the line, or turn on the engine. **Reset**
   returns to the solution and **Next puzzle** goes on.
-- **Hint** marks the piece, then the move. A puzzle solved with a hint or the solution doesn't count as solved.
+- **Hint** marks the piece, then the move. A puzzle solved with a hint or the solution doesn't count as solved; **History** shows it as "With hint".
+- Keys: `N` or `Enter` for the next puzzle, `H` for a hint, `M` to type a move, and the arrow keys to step.
 - **View solution** shows the line and an arrow for the next move; step through it with the buttons under the board.
 - **Themes** in categories, with your success rate on each.
-- **Puzzles by opening**.
+- **Puzzles by opening**, the ones you play most first.
 - **Puzzle Storm**: 3 minutes. Combos add time and a mistake costs 10 seconds.
 - **Puzzle Streak**: no clock, one mistake ends it, and you can skip one puzzle.
 - **Puzzle Rush**: 3 min, 5 min or Survival, with three strikes.
-- Runs are saved after every puzzle. You can leave a Streak or Survival run and resume it later.
-- **Daily puzzle**.
-- **My games**: puzzles made from the mistakes, misses and blunders in your 300 newest reviewed games.
+- Runs are saved after every puzzle. You can leave a Streak or Survival run and resume it later. Every run
+  keeps its own page, where you can go through the puzzles you missed. The clock stops while a puzzle loads.
+- **Daily puzzle**: your first try is the one that counts; **Replay** it as often as you like.
+- **My games**: puzzles made from the mistakes, misses and blunders in your 300 newest reviewed games, mixed
+  across games, with the opponent, the date and the move you played. Filter them by kind of mistake or game phase.
 - **Dashboard**: rating history, performance, and the themes where you solve clearly more or fewer puzzles than their ratings
   predict. It counts rated training; switch to **All puzzles** to include runs and replays. **History** lists every puzzle you tried.
 
-Puzzles load in batches as you play, and fetched batches are cached. Without a connection you train on the batches you
+Puzzles load in batches as you play. Fetched batches are cached and used first, so a new one (about 1.2 MB) is only needed
+now and then. Without a connection you train on the batches you
 already have; puzzles from your own games always work offline.
 
 ## Settings and backups
@@ -371,14 +385,18 @@ no passwords.
   Storm/Streak/Rush runs) and opening practice. Theme and review preferences stay per browser.
 - **When**: automatically a few seconds after changes, when the app opens, every few minutes and when you come back
   online, plus a **Sync now** button. A cloud icon at the foot of the sidebar (at the top on small screens) shows the state.
+  Offline, changes wait in the browser. If sync ever stops by itself (an expired sign-in), the icon says **Sync off**
+  until you sign in again or dismiss the note in Settings.
 - **Signing in on a new browser** downloads your whole cloud copy. When there is a lot of it, a dialog shows what is
   coming (games, reviews, annotations, puzzle results, practised opening lines), the download size and an estimated time, then live progress
   with the time left. You can keep using the app meanwhile: **Continue in background** hides it, and the sync indicator shows
   the percentage until it finishes. An interrupted download resumes where it stopped.
-- **Signing in on a browser that already has games** merges both libraries. Deleting games while signed in deletes
-  them everywhere; **Sign out** keeps everything in that browser.
-- **Delete cloud copy** and **Delete account** remove your data from the server and sign this browser out. Sign out your
-  other browsers before deleting the cloud copy, or they will upload theirs again.
+- **Signing in on a browser that already has data** asks first, then merges both libraries. Signing in to the same account
+  again just carries on: what you deleted while signed out is deleted everywhere.
+- **Sign out** uploads what is waiting and keeps everything in that browser. While signed in, **Delete all games** asks
+  whether to delete them everywhere (all signed-in devices) or only in this browser, which signs it out first.
+- **Delete cloud copy** and **Delete account** remove your data from the server and sign out every browser that uses the
+  account. Each browser keeps its own data.
 - Analysis still runs only on your device. The server stores compressed data and never analyses it.
 
 ## Install and offline
@@ -474,12 +492,14 @@ the backend's `config.php`.
 
 ## Continuous deployment and releases
 
+Pull requests and other branches are checked (format, lint, types, build, tests) by `.github/workflows/check.yml`.
 The repo's GitHub Actions deploy and release from `master`. To use them for your own host:
 
 - **Deploy** (`.github/workflows/deploy.yml`): a push that touches the app lints and tests it, builds it and uploads
   `dist/` to the web host over FTPS. A push that touches `backend/` runs the API smoke test against MySQL and uploads
   the API. Only changed files are uploaded. Puzzle shards, the server's `config.php` and `storage/` are never touched. If the
-  database schema changed, the backend upload waits until you import the migration and run Deploy by hand. Set these
+  database schema changed, the backend upload waits until you import the migration and run Deploy by hand. When a push changes both, the app goes
+  live only after the API upload succeeded. Set these
   repository secrets: `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD`, `FTP_WEB_DIR` and `FTP_API_DIR` (the two target
   folders as the FTP account sees them, ending in `/`).
 - **Release** (`.github/workflows/release.yml`): when a push to `master` changes the `VERSION` file (it must match

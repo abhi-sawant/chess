@@ -1,8 +1,10 @@
 import Dexie from 'dexie';
-import { withRealDate } from '../import/dates';
+import { withRealDate, type PartialDate } from '../import/dates';
+import { gameLink } from '../import/gameLink';
 import type { StoredReview } from '../review/types';
 import { foldText } from '../searchText';
 import { clockFact, type ClockFact } from './clockFacts';
+import { accountOf, isRated, ratingAfter } from './ratingFacts';
 import type { ChessDB, Game } from './schema';
 
 /**
@@ -14,6 +16,8 @@ export interface GameFact {
   id: string;
   platform: Game['platform'];
   playedAt: string;
+  /** set when only part of the date is known (import/dates.ts): `playedAt` is then the start of that month or year */
+  partialDate?: PartialDate;
   timeClass: Game['timeClass'];
   termination: Game['termination'];
   myColor?: Game['myColor'];
@@ -21,28 +25,41 @@ export interface GameFact {
   myRating?: number;
   oppRating?: number;
   opponent?: string;
+  /** Your rating after the game, where the site gives the one before (Lichess); see `currentRating` in stats. */
+  ratingAfter?: number;
+  /** The username you played under: two accounts on one site are two rating pools. */
+  account?: string;
+  /** false for a casual game; undefined when the source doesn't say, which counts as rated. */
+  rated?: boolean;
   opening: { eco: string; name: string; family: string };
   /** 1 when the game has a stored engine review (kept in step with `db.reviews` by the helpers below). Indexed. */
   reviewed?: 0 | 1;
-  /** Folded "white black opening eco" (searchText.ts), what the Games search matches against. */
+  /**
+   * What the Games search matches against, folded (searchText.ts): the opponent (both players when the game isn't
+   * yours), the opening and its ECO code. Your own name would match every game.
+   */
   q?: string;
   /** Moves in the game, for bulk-review time estimates. */
   plies?: number;
+  /** which game its web address is about (import/gameLink.ts); indexed, to find a second copy of a game */
+  link?: string;
   /** Both sides' clock summary, when the PGN has clock comments and a base time (db/clockFacts.ts). */
   clk?: ClockFact;
 }
 
 /**
  * Bump when `toFact` starts writing a new field: `refreshFacts` then rewrites every stored fact from its game, once,
- * in the background (1: `clk`, 2: `q` without accents and punctuation, with the ECO code).
+ * in the background (1: `clk`, 2: `q` without accents and punctuation, with the ECO code,
+ * 3: `ratingAfter`, `account`, `rated`, `partialDate`, `link`, `q` without your own name).
  */
-export const FACTS_VERSION = 2;
+export const FACTS_VERSION = 3;
 
 export function toFact(g: Game, reviewed: 0 | 1 = 0): GameFact {
   return {
     id: g.id,
     platform: g.platform,
     playedAt: g.playedAt,
+    partialDate: g.partialDate,
     timeClass: g.timeClass,
     termination: g.termination,
     myColor: g.myColor,
@@ -50,11 +67,17 @@ export function toFact(g: Game, reviewed: 0 | 1 = 0): GameFact {
     myRating: g.myRating,
     oppRating: g.oppRating,
     opponent: g.opponent,
+    ratingAfter: ratingAfter(g),
+    account: accountOf(g),
+    rated: isRated(g),
     // tolerant of hand-made rows (a very old or test database): a missing field must not abort a whole upgrade
     opening: { eco: g.opening?.eco ?? '', name: g.opening?.name ?? '', family: g.opening?.family ?? '' },
     reviewed,
-    q: foldText(`${g.white ?? ''} ${g.black ?? ''} ${g.opening?.name ?? ''} ${g.opening?.eco ?? ''}`),
+    q: foldText(
+      `${g.opponent ?? `${g.white ?? ''} ${g.black ?? ''}`} ${g.opening?.name ?? ''} ${g.opening?.eco ?? ''}`,
+    ),
     plies: g.moves?.length ?? 0,
+    link: gameLink(g.url),
     clk: clockFact(g),
   };
 }
@@ -72,6 +95,10 @@ async function writeFacts(db: ChessDB, games: Game[]) {
     games.map((g) => g.id),
   );
   await db.gameFacts.bulkPut(games.map((g) => toFact(g, have.has(g.id) ? 1 : 0)));
+  // A tab still open after an update (pwa.ts) runs the older `toFact`: have `refreshFacts` write these again.
+  const row = await db.settings.get('factsVersion');
+  if (row?.key === 'factsVersion' && row.value > FACTS_VERSION)
+    await db.settings.put({ key: 'factsVersion', value: FACTS_VERSION });
 }
 
 /**
@@ -81,7 +108,7 @@ async function writeFacts(db: ChessDB, games: Game[]) {
  */
 export async function addGames(db: ChessDB, input: Game[]): Promise<void> {
   const games = input.map(withRealDate);
-  await db.transaction('rw', db.games, db.gameFacts, db.reviews, async () => {
+  await db.transaction('rw', db.games, db.gameFacts, db.reviews, db.settings, async () => {
     await db.games.bulkAdd(games);
     await writeFacts(db, games);
   });
@@ -89,7 +116,7 @@ export async function addGames(db: ChessDB, input: Game[]): Promise<void> {
 
 export async function putGames(db: ChessDB, input: Game[]): Promise<void> {
   const games = input.map(withRealDate);
-  await db.transaction('rw', db.games, db.gameFacts, db.reviews, async () => {
+  await db.transaction('rw', db.games, db.gameFacts, db.reviews, db.settings, async () => {
     await db.games.bulkPut(games);
     await writeFacts(db, games);
   });
@@ -213,6 +240,9 @@ export function ensureFacts(db: ChessDB): Promise<void> {
 export async function refreshFacts(db: ChessDB, signal?: AbortSignal): Promise<number> {
   const row = await db.settings.get('factsVersion');
   if (row?.key === 'factsVersion' && row.value >= FACTS_VERSION) return 0;
+  // already above any older version, so that games written meanwhile by an old tab show (see `writeFacts`)
+  const running = FACTS_VERSION - 0.5;
+  await db.settings.put({ key: 'factsVersion', value: running });
   let last: string | undefined;
   let done = 0;
   for (;;) {
@@ -230,6 +260,10 @@ export async function refreshFacts(db: ChessDB, signal?: AbortSignal): Promise<n
     if (!n) break;
     done += n;
   }
-  await db.settings.put({ key: 'factsVersion', value: FACTS_VERSION });
+  await db.transaction('rw', db.settings, async () => {
+    const now = await db.settings.get('factsVersion');
+    if (now?.key === 'factsVersion' && now.value >= running)
+      await db.settings.put({ key: 'factsVersion', value: FACTS_VERSION });
+  });
   return done;
 }

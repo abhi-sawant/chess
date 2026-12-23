@@ -1,22 +1,25 @@
 import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
 import { Tile } from '@/components/ui/tile';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import Board from '../../review/Board';
-import Icon, { type IconName } from '../../ui/Icon';
-import { requestPuzzle } from '../client';
+import TypedMove from '../../review/ui/TypedMove';
+import Icon from '../../ui/Icon';
+import { requestPuzzle, requestReady } from '../client';
 import { usePuzzlePrefs } from '../prefs';
 import {
+  RUN_ICON,
   RUNS,
   fmtClock,
   newRun,
   nextComboAt,
   remainingMs,
   resumeRun,
+  runPath,
   runReducer,
   toRun,
   type RunEvent,
@@ -27,32 +30,35 @@ import { puzzleStore, useRuns } from '../store';
 import type { Puzzle, PuzzleAttempt, PuzzleMode, PuzzleRun, RunMode } from '../types';
 import { NotInstalled } from './common';
 import { useFlash, usePuzzleMeta, useSolver } from './hooks';
+import { PUZZLE_BOARD, PUZZLE_GRID, PUZZLE_PANEL } from './layout';
 import { LoadingBoard } from './Loading';
+import { RunPuzzles } from './RunResult';
 
 const EMPTY_FEN = '8/8/8/8/8/8/8/8 w - - 0 1';
 
 export type RunKind = 'storm' | 'streak' | 'rush';
 
-const INFO: Record<RunKind, { icon: IconName; title: string; blurb: string }> = {
+const INFO: Record<RunKind, { title: string; blurb: string }> = {
   storm: {
-    icon: 'bolt',
     title: 'Puzzle Storm',
     blurb:
       'Solve as many puzzles as you can in 3 minutes. They get harder as you go. Every 5, 12, 20 and 30 correct moves in a row add time; a wrong move costs 10 seconds and moves on.',
   },
   streak: {
-    icon: 'flame',
     title: 'Puzzle Streak',
     blurb:
       'Puzzles of rising difficulty with no clock. One wrong move ends the streak. You can skip one puzzle per run.',
   },
   rush: {
-    icon: 'clock',
     title: 'Puzzle Rush',
     blurb:
       'Rising difficulty against the clock (3 or 5 minutes) or with no clock in Survival. Three mistakes and the run is over.',
   },
 };
+
+/** Files for the first puzzles are on the device before a run starts; those for the next ones follow meanwhile. */
+const READY_FIRST = [0, 5];
+const READY_LATER = [10, 15, 20, 25];
 
 const attemptMode = (m: RunMode): PuzzleMode => (m === 'storm' ? 'storm' : m === 'streak' ? 'streak' : 'rush');
 
@@ -62,17 +68,19 @@ export default function RunView({ kind }: { kind: RunKind }) {
   const mode: RunMode = kind === 'rush' ? prefs.rushMode : kind;
   const cfg = RUNS[mode];
   const history = useRuns(mode);
+  const navigate = useNavigate();
+  const location = useLocation();
   const best = history?.reduce((b, r) => Math.max(b, r.score), 0) ?? 0;
   const unfinished = history?.find((r) => r.open);
 
-  const [phase, setPhase] = useState<'intro' | 'play' | 'over'>('intro');
+  const [phase, setPhase] = useState<'intro' | 'play'>('intro');
   const [run, setRun] = useState<RunState>(() => newRun(mode));
   const runRef = useRef(run);
   const [puzzle, setPuzzle] = useState<Puzzle>();
   const [now, setNow] = useState(() => performance.now());
-  const [prevBest, setPrevBest] = useState(0);
   const [flash, showFlash] = useFlash(500);
-  const [err, setErr] = useState('');
+  /** why the run ended early */
+  const note = useRef<string>(undefined);
   /** the next puzzle is on its way */
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -97,7 +105,7 @@ export default function RunView({ kind }: { kind: RunKind }) {
   const save = useCallback((o: { attempt?: PuzzleAttempt; current?: Puzzle } = {}) => {
     const s = runRef.current;
     saved.current = s;
-    void puzzleStore.saveRun(toRun(s, runAt.current, performance.now(), o.current), o.attempt);
+    return puzzleStore.saveRun(toRun(s, runAt.current, performance.now(), o.current), o.attempt);
   }, []);
 
   useEffect(() => {
@@ -118,6 +126,7 @@ export default function RunView({ kind }: { kind: RunKind }) {
           target: cfg.target(i),
           exclude,
           maxMoves: cfg.maxMoves,
+          sparing: true,
         }).then((x) => {
           if (x) used.current.add(x.id);
           return x;
@@ -135,6 +144,7 @@ export default function RunView({ kind }: { kind: RunKind }) {
       const requests = prefetch.current; // a new run starts a new map
       setFailed(false);
       setLoading(true);
+      dispatch({ type: 'wait', now: performance.now() }); // the clock doesn't run while a puzzle loads
       let p: Puzzle | undefined;
       try {
         p = await fetchAt(i);
@@ -149,14 +159,15 @@ export default function RunView({ kind }: { kind: RunKind }) {
       setLoading(false);
       if (runRef.current.over) return;
       if (!p) {
-        setErr('Ran out of puzzles.');
+        note.current = 'There were no puzzles left for this run.';
         dispatch({ type: 'end', now: performance.now() });
         return;
       }
       setPuzzle(p);
+      dispatch({ type: 'go', now: performance.now() });
       shownAt.current = performance.now();
       // an open run keeps the puzzle on the board, so coming back doesn't swap it for another
-      if (i > 0 && !cfg.timeMs) save({ current: p });
+      if (i > 0 && !cfg.timeMs) void save({ current: p });
       // a failure shows when that puzzle is needed
       fetchAt(i + 1).catch(() => undefined);
       fetchAt(i + 2).catch(() => undefined);
@@ -170,9 +181,9 @@ export default function RunView({ kind }: { kind: RunKind }) {
     void show(idx.current);
   }, [show]);
 
-  const note = useCallback(
+  const record = useCallback(
     (p: Puzzle, solved: boolean) => {
-      save({
+      void save({
         attempt: {
           puzzleId: p.id,
           at: new Date().toISOString(),
@@ -199,15 +210,15 @@ export default function RunView({ kind }: { kind: RunKind }) {
       else if (r === 'solved') {
         dispatch({ type: 'move', now: t });
         dispatch({ type: 'solved', now: t, id: p.id, rating: p.rating });
-        note(p, true);
+        record(p, true);
         window.setTimeout(advance, 150);
       } else {
         dispatch({ type: 'wrong', now: t, id: p.id, rating: p.rating });
-        note(p, false);
+        record(p, false);
         window.setTimeout(advance, 450);
       }
     },
-    [dispatch, note, advance],
+    [dispatch, record, advance],
   );
 
   const solver = useSolver(phase === 'play' ? puzzle : undefined, {
@@ -218,7 +229,7 @@ export default function RunView({ kind }: { kind: RunKind }) {
   });
 
   const start = async (resume?: PuzzleRun) => {
-    setErr('');
+    note.current = undefined;
     if (!resume) await puzzleStore.closeOpenRuns(mode);
     seen.current = await puzzleStore.seenIds();
     runRef.current = resume ? resumeRun(resume, performance.now()) : newRun(mode);
@@ -232,11 +243,30 @@ export default function RunView({ kind }: { kind: RunKind }) {
       used.current.add(resume.current.id);
       prefetch.current.set(idx.current, Promise.resolve(resume.current));
     }
-    setPrevBest(history?.reduce((b, r) => (r.at === resume?.at ? b : Math.max(b, r.score)), 0) ?? 0);
     setPuzzle(undefined);
+    setLoading(true);
     setPhase('play');
+    const requests = prefetch.current;
+    const targets = (ahead: number[]) => ahead.map((n) => cfg.target(idx.current + n));
+    dispatch({ type: 'wait', now: performance.now() }); // a resumed run's time doesn't include this
+    // a failure shows when the puzzle itself can't be loaded
+    await requestReady(targets(READY_FIRST)).catch(() => undefined);
+    if (requests !== prefetch.current || !mounted.current || runRef.current.over) return;
     void show(idx.current);
+    requestReady(targets(READY_LATER)).catch(() => undefined);
   };
+
+  // "Play again" on a run's own page
+  const again = (location.state as { start?: boolean } | null)?.start === true;
+  const ready = Boolean(meta && history);
+  const startAgain = useEffectEvent(() => {
+    if (!again || !ready || phase !== 'intro') return;
+    void navigate(location.pathname, { replace: true }); // so a reload or Back doesn't start another
+    void start();
+  });
+  useEffect(() => {
+    startAgain();
+  }, [again, ready]);
 
   // clock
   useEffect(() => {
@@ -250,11 +280,15 @@ export default function RunView({ kind }: { kind: RunKind }) {
   }, [phase, dispatch]);
 
   // The run is over. The last puzzle's result was saved with it, but a clock running out or End run was not.
+  // Its page has an address of its own, so Back returns to it from one of its puzzles.
+  const finish = useEffectEvent(async () => {
+    if (saved.current !== runRef.current) await save();
+    if (!mounted.current) return;
+    void navigate(runPath({ mode, at: runAt.current }), { replace: true, state: { note: note.current } });
+  });
   useEffect(() => {
-    if (phase !== 'play' || !run.over) return;
-    setPhase('over');
-    if (saved.current !== runRef.current) save();
-  }, [run.over, phase, save]);
+    if (phase === 'play' && run.over) void finish();
+  }, [run.over, phase]);
 
   if (meta === null) return <NotInstalled />;
   const info = INFO[kind];
@@ -265,7 +299,7 @@ export default function RunView({ kind }: { kind: RunKind }) {
         <Card>
           <div className="flex items-center gap-3">
             <Tile tone="soft">
-              <Icon name={info.icon} />
+              <Icon name={RUN_ICON[mode]} />
             </Tile>
             <div>
               <b className="block text-lg font-semibold">{info.title}</b>
@@ -315,92 +349,13 @@ export default function RunView({ kind }: { kind: RunKind }) {
     : [];
   const st = solver.state;
   const lastUci = st?.last;
-
-  if (phase === 'over') {
-    const acc = run.moves + run.errors ? Math.round((run.moves / (run.moves + run.errors)) * 100) : 0;
-    const secs = ((run.endedAt ?? 0) - (run.startedAt ?? 0)) / 1000;
-    return (
-      <div className="grid2">
-        <Card>
-          <div className="flex items-center gap-3">
-            <Tile tone="soft">
-              <Icon name={info.icon} />
-            </Tile>
-            <div>
-              <b className="block font-semibold">{cfg.label}</b>
-              <small className="block text-xs text-muted-foreground">
-                {run.score > prevBest ? 'New personal best!' : `Personal best: ${Math.max(prevBest, run.score)}`}
-              </small>
-            </div>
-          </div>
-          <div className="my-3 text-5xl leading-none font-bold tracking-tight max-sm:text-4xl">
-            {run.score}
-            <small className="ml-2 text-sm font-medium tracking-normal text-muted-foreground">puzzles solved</small>
-          </div>
-          <div className="my-2.5 grid grid-cols-3 gap-3 max-sm:flex max-sm:flex-wrap max-sm:gap-2 [&>div]:rounded-xl [&>div]:bg-muted [&>div]:px-3.5 [&>div]:py-3 max-sm:[&>div]:flex-auto max-sm:[&>div]:px-2.5">
-            <div>
-              <small className="text-xs text-muted-foreground">Moves</small>
-              <b className="my-1 block text-xl leading-[1.1] font-bold tracking-tight">{run.moves}</b>
-            </div>
-            <div>
-              <small className="text-xs text-muted-foreground">Accuracy</small>
-              <b className="my-1 block text-xl leading-[1.1] font-bold tracking-tight">{acc}%</b>
-            </div>
-            <div>
-              <small className="text-xs text-muted-foreground">Mistakes</small>
-              <b className="my-1 block text-xl leading-[1.1] font-bold tracking-tight">{run.errors}</b>
-            </div>
-            {cfg.combo && (
-              <div>
-                <small className="text-xs text-muted-foreground">Best combo</small>
-                <b className="my-1 block text-xl leading-[1.1] font-bold tracking-tight">{run.bestCombo}</b>
-              </div>
-            )}
-            <div>
-              <small className="text-xs text-muted-foreground">Highest solved</small>
-              <b className="my-1 block text-xl leading-[1.1] font-bold tracking-tight">{run.highest || '—'}</b>
-            </div>
-            <div>
-              <small className="text-xs text-muted-foreground">Time per puzzle</small>
-              <b className="my-1 block text-xl leading-[1.1] font-bold tracking-tight">
-                {run.puzzles.length ? `${(secs / run.puzzles.length).toFixed(1)}s` : '—'}
-              </b>
-            </div>
-          </div>
-          {err && <p className="text-sm text-muted-foreground">{err}</p>}
-          <div className="mt-3 flex flex-wrap items-center gap-2.5">
-            <Button onClick={() => void start()}>
-              <Icon name="retry" />
-              Play again
-            </Button>
-            <Button variant="outline" onClick={() => setPhase('intro')}>
-              Back
-            </Button>
-          </div>
-        </Card>
-        <Card>
-          <h2>Puzzles in this run</h2>
-          <p className="mb-2.5 text-sm text-muted-foreground">Open one to replay it at your own pace.</p>
-          <div className="flex flex-wrap gap-1.5">
-            {run.puzzles.map((p, i) => (
-              <Link
-                key={i}
-                to={`/puzzles/p/${p.id}?r=${p.rating}`}
-                className={cn(
-                  'inline-flex items-center gap-1 rounded-full py-0.5 pr-2 pl-1.5 text-xs font-semibold no-underline',
-                  p.solved ? 'bg-ok/15 text-ok' : 'bg-destructive/15 text-destructive',
-                )}
-                title={p.solved ? 'Solved' : 'Missed'}
-              >
-                <Icon name={p.solved ? 'check' : 'x'} size="sm" />
-                {p.rating}
-              </Link>
-            ))}
-          </div>
-        </Card>
-      </div>
-    );
-  }
+  // not while the next one loads: a skipped puzzle stays up until then
+  const onMove =
+    !loading && st?.status === 'play' && !st.pending
+      ? (u: string) => {
+          if (solver.play(u) === 'wrong') showFlash(u);
+        }
+      : undefined;
 
   const combo = run.combo;
   const nextAt = nextComboAt(combo);
@@ -408,8 +363,8 @@ export default function RunView({ kind }: { kind: RunKind }) {
   const bonusFresh = run.bonus && now - run.bonus.at < 1200;
 
   return (
-    <div className="review puzzle flex-1">
-      <div className="boardcol">
+    <div className={PUZZLE_GRID}>
+      <Card className={PUZZLE_BOARD}>
         <LoadingBoard
           busy={loading || (!puzzle && !failed)}
           hasPuzzle={Boolean(puzzle)}
@@ -419,19 +374,20 @@ export default function RunView({ kind }: { kind: RunKind }) {
             fen={puzzle ? solver.fen : EMPTY_FEN}
             orientation={color === 'w' ? 'white' : 'black'}
             lastMove={lastUci ? { from: lastUci.slice(0, 2), to: lastUci.slice(2, 4) } : undefined}
-            onMove={
-              st?.status === 'play' && !st.pending
-                ? (u) => {
-                    if (solver.play(u) === 'wrong') showFlash(u);
-                  }
-                : undefined
-            }
+            onMove={onMove}
             movable={color}
             marks={marks}
           />
         </LoadingBoard>
-      </div>
-      <div className="sidecol">
+        {/* outside the loader, so the field keeps the focus from one puzzle to the next */}
+        <TypedMove
+          fen={puzzle ? solver.fen : EMPTY_FEN}
+          lastMove={lastUci ? { from: lastUci.slice(0, 2), to: lastUci.slice(2, 4) } : undefined}
+          onMove={onMove}
+          movable={color}
+        />
+      </Card>
+      <div className={PUZZLE_PANEL}>
         <Card>
           <div className="flex items-end justify-between gap-3">
             <div className="my-3 text-5xl leading-none font-bold tracking-tight max-sm:text-4xl">
@@ -455,7 +411,7 @@ export default function RunView({ kind }: { kind: RunKind }) {
           {!run.startedAt && (
             <p className="text-sm text-muted-foreground">
               {timed
-                ? 'The clock starts with your first move.'
+                ? 'The clock starts with your first move and stops while a puzzle loads.'
                 : 'Take your time. You can leave and resume this run later.'}
             </p>
           )}
@@ -506,7 +462,7 @@ export default function RunView({ kind }: { kind: RunKind }) {
                 onClick={() => {
                   if (!puzzle) return;
                   dispatch({ type: 'skip', now: performance.now(), id: puzzle.id, rating: puzzle.rating });
-                  save();
+                  void save();
                   advance();
                 }}
               >
@@ -521,24 +477,11 @@ export default function RunView({ kind }: { kind: RunKind }) {
         </Card>
         <Card>
           <h2>This run</h2>
-          <div className="flex flex-wrap gap-1.5">
-            {run.puzzles.length ? (
-              run.puzzles.map((p, i) => (
-                <span
-                  key={i}
-                  className={cn(
-                    'inline-flex items-center gap-1 rounded-full py-0.5 pr-2 pl-1.5 text-xs font-semibold no-underline',
-                    p.solved ? 'bg-ok/15 text-ok' : 'bg-destructive/15 text-destructive',
-                  )}
-                >
-                  <Icon name={p.solved ? 'check' : 'x'} size="sm" />
-                  {p.rating}
-                </span>
-              ))
-            ) : (
-              <span className="text-xs text-muted-foreground">Solved puzzles show up here.</span>
-            )}
-          </div>
+          {run.puzzles.length ? (
+            <RunPuzzles puzzles={run.puzzles} />
+          ) : (
+            <span className="text-xs text-muted-foreground">Solved puzzles show up here.</span>
+          )}
         </Card>
       </div>
     </div>
@@ -566,12 +509,14 @@ function RecentRuns({ runs }: { runs?: PuzzleRun[] }) {
             {recent.map((r) => (
               <tr key={r.id}>
                 <td className="left">
-                  {new Date(r.at).toLocaleString(undefined, {
-                    day: 'numeric',
-                    month: 'short',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
+                  <Link to={runPath(r)}>
+                    {new Date(r.at).toLocaleString(undefined, {
+                      day: 'numeric',
+                      month: 'short',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </Link>
                   {r.open && <span className="text-muted-foreground"> · not finished</span>}
                 </td>
                 <td>

@@ -40,7 +40,7 @@ export function shardOrder(
   let win = 100;
   let pool = withCount;
   for (; win <= 3000; win += 100) {
-    pool = withCount.filter((x) => Math.abs(x.s.band + BAND / 2 - target) <= win);
+    pool = withCount.filter((x) => Math.abs(middle(x.s) - target) <= win);
     if (pool.reduce((a, x) => a + x.n, 0) >= need) break;
   }
   if (!pool.length) pool = withCount;
@@ -60,6 +60,11 @@ export interface ChooseOpts {
   maxMoves?: number;
   /** only puzzles solved by this side */
   color?: 'w' | 'b';
+  /**
+   * Storm, Streak and Rush: use any file on the device within the window, never a new one while those have puzzles, so
+   * a run rarely waits for a download. Training stays closer to the target and takes a new file now and then.
+   */
+  sparing?: boolean;
 }
 
 /** The solver's colour: the side NOT to move in the starting FEN (the opponent plays moves[0]). */
@@ -90,9 +95,57 @@ export function chooseFrom(puzzles: Puzzle[], o: ChooseOpts): Puzzle | undefined
 
 export type ShardLoader = (file: string, meta: PuzzleMeta) => Promise<Puzzle[]>;
 
+/** Files already here: unpacked in memory, or saved on this device. */
+export interface OnDevice {
+  loaded: ReadonlySet<string>;
+  saved: ReadonlySet<string>;
+}
+
+/** Training takes a new file this often although the ones here still have puzzles, for variety. */
+const FRESH = 0.05;
+/** ... and otherwise uses the files here whose middle is this close to the target; runs accept the whole window. */
+const NEAR = 75;
+const NEAR_RUN = 100;
+
+const middle = (s: ShardInfo) => s.band + BAND / 2;
+
+/**
+ * Puts the files already on the device before the ones to download (a file is about 1.2 MB and holds up to 20,000
+ * puzzles), unpacked ones first. Files here but further from the target keep their place among the rest, so a player
+ * whose rating moves gets a new file instead of puzzles that are always too easy or too hard. For a rare theme, whose
+ * window had to widen, every file in the window counts as near.
+ */
+export function preferOnDevice(order: ShardInfo[], here: OnDevice, o: Pick<ChooseOpts, 'target' | 'rand' | 'sparing'>) {
+  if (!o.sparing && o.rand() < FRESH) return order;
+  const dist = (s: ShardInfo) => Math.abs(middle(s) - o.target);
+  const wide = order.some((s) => dist(s) > 100);
+  const near = (s: ShardInfo) => wide || dist(s) <= (o.sparing ? NEAR_RUN : NEAR);
+  // unpacked files count even when they couldn't be saved (no room, or a browser that keeps none)
+  const rank = (s: ShardInfo) => (!near(s) ? 2 : here.loaded.has(s.file) ? 0 : here.saved.has(s.file) ? 1 : 2);
+  return [...order].sort((a, b) => rank(a) - rank(b));
+}
+
+/** The files a run will need for puzzles around `targets` that aren't on the device: the nearest one for each. */
+export function missingFor(meta: PuzzleMeta, targets: number[], saved: ReadonlySet<string>): string[] {
+  const out = new Set<string>();
+  for (const t of targets) {
+    const dist = (s: ShardInfo) => Math.abs(middle(s) - t);
+    const near = meta.shards.filter((s) => dist(s) <= NEAR_RUN).sort((a, b) => dist(a) - dist(b));
+    if (near.length && !near.some((s) => saved.has(s.file) || out.has(s.file))) out.add(near[0].file);
+  }
+  return [...out];
+}
+
+const NOTHING: OnDevice = { loaded: new Set(), saved: new Set() };
+
 /** Pick the next puzzle, loading shards as needed. */
-export async function pickPuzzle(meta: PuzzleMeta, load: ShardLoader, o: ChooseOpts): Promise<Puzzle | undefined> {
-  const order = shardOrder(meta, o.angle, o.target, o.rand);
+export async function pickPuzzle(
+  meta: PuzzleMeta,
+  load: ShardLoader,
+  o: ChooseOpts,
+  here = NOTHING,
+): Promise<Puzzle | undefined> {
+  const order = preferOnDevice(shardOrder(meta, o.angle, o.target, o.rand), here, o);
   let fallback: Puzzle | undefined;
   for (const s of order.slice(0, 6)) {
     const p = chooseFrom(await load(s.file, meta), o);

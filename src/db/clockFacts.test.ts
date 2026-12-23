@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { clockFact, troubleAt } from './clockFacts';
-import { FACTS_VERSION, refreshFacts, toFact } from './gameFacts';
+import { FACTS_VERSION, putGames, refreshFacts, toFact } from './gameFacts';
 import { ChessDB, type Game } from './schema';
 
 /** A PGN body with one clock comment per ply. */
@@ -63,6 +63,16 @@ describe('refreshing facts', () => {
     expect(f.clk?.w.end).toBe(57);
     expect((await db.settings.get('factsVersion'))?.value).toBe(FACTS_VERSION);
     expect(await refreshFacts(db)).toBe(0);
+
+    // a newer version of the app wrote the facts, then this one, still open in another tab, wrote a game
+    const version = async () => (await db.settings.get('factsVersion'))?.value;
+    for (const newer of [FACTS_VERSION + 1, FACTS_VERSION + 0.5]) {
+      await db.settings.put({ key: 'factsVersion', value: newer });
+      expect(await refreshFacts(db)).toBe(0);
+      expect(await version()).toBe(newer);
+      await putGames(db, [game]);
+      expect(await version()).toBe(FACTS_VERSION);
+    }
     db.close();
   });
 });

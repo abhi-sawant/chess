@@ -5,28 +5,36 @@ import Dexie from 'dexie';
 import type { ChessDB, Game } from '../db/schema';
 import { chesscomRating, moveWins, uciToSan, type ReviewGame } from '../review/buildReview';
 import { SCORERS } from '../review/methods';
+import { lichessDivision } from '../review/methods/lichess';
 import { chesscomMayBeError } from '../review/methods/chesscom';
 import { judgeLichess } from '../review/methods/lichessReview';
 import type { JudgedMove, MoveInput } from '../review/methods/types';
+import { detectPhases, phaseOf } from '../review/phases';
 import { judgeByWin } from '../review/retry';
-import type { ReviewMethod, StoredReview } from '../review/types';
+import type { Phases, ReviewMethod, StoredReview } from '../review/types';
 import { moverPct, winPct } from '../review/winProbability';
+import { MY_PUZZLE_GAMES } from './mine';
 import type { Puzzle } from './types';
 
 const KINDS = new Set(['mistake', 'miss', 'blunder']);
 
-/** How many of the newest reviewed games feed the "from your games" puzzles. */
-const MY_PUZZLE_GAMES = 300;
-
 /** The original method calls a move a mistake only past this win% loss against the best line. */
 const MIN_LOSS = 10;
+
+/** The game's phases as the review with this method shows them. */
+function phasesOf(plies: StoredReview['plies'], bookPlies: number, method: ReviewMethod): Phases {
+  const fens = plies.map((p) => p.fen);
+  if (method !== 'lichess') return detectPhases(fens, bookPlies);
+  const { middle, end } = lichessDivision(fens);
+  return { middlegame: middle, endgame: end };
+}
 
 /**
  * Gives the same mistakes as `buildReview` with `method` (the default from Settings), about 9x faster: the stored evals alone rule
  * out most moves, so legal moves and SAN are only worked out for the few that lost enough to count.
  */
 export function puzzlesFromGame(
-  game: Pick<Game, 'id' | 'moves' | 'opening' | 'myColor' | 'myRating' | 'playedAt'> & ReviewGame,
+  game: Pick<Game, 'id' | 'moves' | 'opening' | 'myColor' | 'myRating' | 'opponent' | 'playedAt'> & ReviewGame,
   stored: Pick<StoredReview, 'plies'>,
   method: ReviewMethod,
 ): Puzzle[] {
@@ -38,6 +46,8 @@ export function puzzlesFromGame(
   const out: Puzzle[] = [];
   let uci = '';
   let setupSan = '';
+  /** worked out for the first mistake */
+  let phases: Phases | undefined;
   for (let ply = 1; ply <= n; ply++) {
     const setup = uci;
     const prevSan = setupSan;
@@ -80,6 +90,7 @@ export function puzzlesFromGame(
     }
     if (!KINDS.has(cls)) continue;
 
+    phases ??= phasesOf(plies, game.opening.plies, method);
     const alsoOk = before.lines
       .filter((l) => judgeByWin(winBest, moverPct(winPct(l), me)) === 'best')
       .map((l) => l.pv[0])
@@ -92,11 +103,12 @@ export function puzzlesFromGame(
       rd: 0,
       popularity: 0,
       plays: 0,
-      themes: ['mine', cls, ply <= 20 ? 'opening' : 'middlegame'],
+      themes: ['mine', cls, phaseOf(ply, phases)],
       openings: game.opening.family ? [game.opening.family.replace(/ /g, '_')] : [],
       source: 'mine',
       gameId: game.id,
       ply,
+      from: { opponent: game.opponent, playedAt: game.playedAt, played: m.san },
       alsoOk,
     });
   }
@@ -127,7 +139,7 @@ export async function buildMyPuzzles(db: ChessDB, cache: MineCache, method: Revi
     const r = reviews[i];
     const g = games[i];
     if (!r || !g) return;
-    const stamp = `${r.createdAt}|${g.myColor}|${g.myRating}|${method}`;
+    const stamp = `${r.createdAt}|${g.myColor}|${g.myRating}|${g.opponent}|${method}`;
     let hit = old.get(id);
     if (hit?.stamp !== stamp) {
       hit = { stamp, puzzles: [] };

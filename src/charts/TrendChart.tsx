@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import * as d3 from 'd3';
-import { hideTip, showTip, useWidth } from './useWidth';
+import { dataMonthTicks } from './ticks';
+import { bindTip, hideTip, showTip, useWidth } from './useWidth';
 
 export interface TrendLine {
   key: string;
@@ -15,22 +16,20 @@ export interface TrendLine {
 const AXIS_LINE = 'color-mix(in srgb, var(--muted) 22%, transparent)';
 
 /**
- * A few lines over time on one value axis (accuracy by month, ...). `format` writes a value in the tooltip, and
- * `period` the date ("%b %Y" for months). Lines and the tooltip only; the legend is the caller's.
+ * A few lines of monthly values on one axis (accuracy by month, ...), each month as its first day. `format` writes a
+ * value in the tooltip. Lines and the tooltip only; the legend is the caller's.
  */
 export function TrendChart({
   lines,
   label,
   height = 220,
   format = (v) => String(v),
-  period = '%b %Y',
 }: {
   lines: TrendLine[];
   /** what is plotted, for screen readers */
   label: string;
   height?: number;
   format?: (v: number) => string;
-  period?: string;
 }) {
   const [ref, w] = useWidth<HTMLDivElement>();
   useEffect(() => {
@@ -62,14 +61,18 @@ export function TrendChart({
       .domain([v0 - pad, v1 + pad])
       .nice()
       .range([h - m.b, m.t]);
+    const ticks = dataMonthTicks(
+      [...new Set(flat.map((r) => +r.d))].map((t) => new Date(t)),
+      x,
+    );
     svg
       .append('g')
       .attr('transform', `translate(0,${h - m.b})`)
       .call(
         d3
           .axisBottom(x)
-          .ticks(Math.max(2, Math.floor(w / 110)))
-          .tickFormat(d3.utcFormat('%b %Y') as never)
+          .tickValues(ticks.values)
+          .tickFormat(ticks.format as never)
           .tickSizeOuter(0),
       )
       .call((a) => {
@@ -126,15 +129,17 @@ export function TrendChart({
         .attr('display', 'none'),
     );
     const bis = d3.bisector((r: { d: Date }) => r.d);
-    const fd = d3.utcFormat(period);
-    svg
+    const target = svg
       .append('rect')
       .attr('x', m.l)
       .attr('y', m.t)
       .attr('width', w - m.l - m.r)
       .attr('height', h - m.t - m.b)
-      .attr('fill', 'transparent')
-      .on('pointermove', (ev) => {
+      .attr('fill', 'transparent');
+    return bindTip(
+      el,
+      target,
+      (ev) => {
         const [px] = d3.pointer(ev);
         const at = x.invert(px);
         const hits = all.map((l) => l.rows[bis.center(l.rows, at)]);
@@ -146,15 +151,16 @@ export function TrendChart({
             .attr('cy', y(r.v)),
         );
         showTip(el, x(nearest.d), y(nearest.v), [
-          fd(nearest.d),
+          ticks.format(nearest.d),
           ...all.flatMap((l, i) => (+hits[i].d === +nearest.d ? [`${l.label} ${format(hits[i].v)}`] : [])),
         ]);
-      })
-      .on('pointerleave', () => {
+      },
+      () => {
         dots.forEach((d) => d.attr('display', 'none'));
         hideTip(el);
-      });
-  }, [lines, w, label, ref, height, format, period]);
+      },
+    );
+  }, [lines, w, label, ref, height, format]);
   return <div className="chart" ref={ref} />;
 }
 

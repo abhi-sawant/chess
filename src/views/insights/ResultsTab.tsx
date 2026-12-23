@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Card } from '@/components/ui/card';
+import { dayLabel } from '../../import/dates';
 import Findings from './Findings';
 import { Head, SubHead } from '../../ui/InsightParts';
 import { cn } from '@/lib/utils';
@@ -23,10 +24,10 @@ import {
   type ScoreRow,
   type Upset,
 } from '../../stats/insights';
-import { useStatsFilters } from '../../ui/filterStore';
+import { useStatsFilters, writeStatsUrl } from '../../ui/filterStore';
 import Icon from '../../ui/Icon';
 import { Kpi } from '../../ui/Kpi';
-import { PLATFORM_LABEL, shortDate } from '../../ui/reviewQueue';
+import { PLATFORM_LABEL, poolLabel } from '../../ui/reviewQueue';
 import { Diff, ScoreBars, ScoreKey } from '../../ui/ScoreBars';
 import { WeekHeatmap } from '../../ui/WeekHeatmap';
 import { fmtDiff, fmtPct } from '../../ui/format';
@@ -53,8 +54,7 @@ function UpsetList({ items, won }: { items: Upset[]; won: boolean }) {
               {won ? 'Beat' : 'Lost to'} {g.opponent} ({g.oppRating})
             </span>
             <span className="block truncate text-xs text-muted-foreground">
-              {g.opening.name} · <span className="capitalize">{g.timeClass}</span> · {shortDate(g.playedAt)}{' '}
-              {g.playedAt.slice(0, 4)}
+              {g.opening.name} · <span className="capitalize">{g.timeClass}</span> · {dayLabel(g)}
             </span>
           </span>
           <span
@@ -74,6 +74,10 @@ function UpsetList({ items, won }: { items: Upset[]; won: boolean }) {
 /** Opening families with one colour: games, score and score against the ratings. */
 function RepertoireTable({ rows, color }: { rows: ScoreRow[]; color: 'White' | 'Black' }) {
   const nav = useNavigate();
+  const { state } = useStatsFilters();
+  /** the opening with this table's colour and the page's filters, so it shows the same games */
+  const hrefOf = (family: string) =>
+    `/openings?${writeStatsUrl(new URLSearchParams({ sel: family }), { ...state, color: color === 'White' ? 'white' : 'black' })}`;
   const usual = `Score compared with your usual as ${color}, allowing for your opponents' ratings, in percentage points`;
   return (
     <Card flush>
@@ -96,7 +100,7 @@ function RepertoireTable({ rows, color }: { rows: ScoreRow[]; color: 'White' | '
                 <tr
                   key={r.key}
                   className={r.games < MIN_GAMES ? 'clickrow opacity-60' : 'clickrow'}
-                  onClick={() => void nav(`/openings?sel=${encodeURIComponent(r.label)}`)}
+                  onClick={() => void nav(hrefOf(r.label))}
                 >
                   <td className="left">{r.label}</td>
                   <td>{int(r.games)}</td>
@@ -167,8 +171,7 @@ export default function ResultsTab({ games }: { games: InsightGame[] }) {
           sub={
             main ? (
               <>
-                {PLATFORM_LABEL[main.platform]} <span className="capitalize">{main.timeClass}</span> · rated{' '}
-                {int(main.rating)}
+                {poolLabel(main)} <span className="capitalize">{main.timeClass}</span> · rated {int(main.rating)}
               </>
             ) : (
               'No rated games'
@@ -211,9 +214,9 @@ export default function ResultsTab({ games }: { games: InsightGame[] }) {
                 {s.pools.map((p) => {
                   const d = p.performance - p.rating;
                   return (
-                    <tr key={`${p.platform}${p.timeClass}`} className={p.games < MIN_GAMES ? 'opacity-60' : ''}>
+                    <tr key={`${poolLabel(p)}${p.timeClass}`} className={p.games < MIN_GAMES ? 'opacity-60' : ''}>
                       <td className="left">
-                        {PLATFORM_LABEL[p.platform]} <span className="capitalize">{p.timeClass}</span>
+                        {poolLabel(p)} <span className="capitalize">{p.timeClass}</span>
                       </td>
                       <td>{int(p.games)}</td>
                       <td>{int(p.rating)}</td>
@@ -272,7 +275,7 @@ export default function ResultsTab({ games }: { games: InsightGame[] }) {
       <Card>
         <Head
           title="When you play"
-          note={`Shade is how many games you played, in your time zone (${Intl.DateTimeFormat().resolvedOptions().timeZone}). Hover a square for its score.`}
+          note={`Shade is how many games you played, in your time zone (${Intl.DateTimeFormat().resolvedOptions().timeZone}).`}
         />
         <WeekHeatmap grid={s.grid} />
         <div className="mt-6 grid gap-6 min-[1181px]:grid-cols-2">
@@ -350,7 +353,7 @@ export default function ResultsTab({ games }: { games: InsightGame[] }) {
                 {s.opponents.map((o) => (
                   <tr key={o.key}>
                     <td className="left">
-                      <Link to={`/games?q=${encodeURIComponent(o.label)}`} className="link">
+                      <Link to={`/games?vs=${encodeURIComponent(o.label)}&site=${o.platform}`} className="link">
                         {o.label}
                       </Link>{' '}
                       <span className="text-xs text-muted-foreground">{PLATFORM_LABEL[o.platform]}</span>
@@ -360,9 +363,7 @@ export default function ResultsTab({ games }: { games: InsightGame[] }) {
                     <td className="hide-sm">{int(o.draws)}</td>
                     <td className="hide-sm">{int(o.losses)}</td>
                     <td>{fmtPct(o.pct)}</td>
-                    <td className="hide-sm">
-                      {shortDate(o.last)} {o.last.slice(0, 4)}
-                    </td>
+                    <td className="hide-sm">{dayLabel(o.last)}</td>
                   </tr>
                 ))}
               </tbody>

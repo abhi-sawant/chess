@@ -1,7 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { putReviews } from '../db/gameFacts';
 import { db, type Game, type SavedBulkQueue } from '../db/schema';
+import { isStorageFull } from '../db/storageFull';
 import type { EngineId } from '../engine/engines';
 import {
   createReviewEngine,
@@ -17,7 +18,7 @@ import { makeStoredReview, type ReviewGame } from './buildReview';
 import { REVIEW_MULTIPV, REVIEW_VERSION, type StoredReview } from './types';
 import { screenWakeLock } from './wakeLock';
 
-/** Reviews many games in the background, outside React, so a run survives navigation inside the app. */
+/** Reviews games (one or many) in the background, outside React, so a run survives navigation inside the app. */
 
 export interface BulkState {
   status: 'idle' | 'running' | 'cancelling';
@@ -41,8 +42,16 @@ export interface BulkState {
   mode: PoolMode;
   notice?: string;
   error?: string;
-  /** set when a run ends; cleared by dismiss() or a new run */
-  finished?: { at: string; cancelled: boolean };
+  /** the game of a run started for one game from its review page; absent once others join */
+  single?: string;
+  /** set when a run ends; cleared by dismiss() or a new run. `left`: it was paused, or stopped by an error, with these to do */
+  finished?: {
+    at: string;
+    cancelled: boolean;
+    left?: SavedBulkQueue;
+    /** `left` could not be saved, so only this tab has it */
+    unsaved?: boolean;
+  };
 }
 
 export interface EnqueueOptions {
@@ -52,6 +61,15 @@ export interface EnqueueOptions {
   mode?: PoolMode;
   /** also re-analyse games that already have an up-to-date review */
   rerun?: boolean;
+  /** analyse these before the games already waiting */
+  front?: boolean;
+}
+
+export interface EnqueueResult {
+  queued: number;
+  skipped: number;
+  /** nothing was queued: another tab is running a review */
+  elsewhere?: boolean;
 }
 
 interface CreatedEngine {
@@ -76,9 +94,15 @@ export interface BulkDeps {
   poolSize(id: EngineId, mode: PoolMode): number;
   /** keeps what is left of the queue so a reload can offer to resume it; null clears it */
   saveQueue?(q: SavedBulkQueue | null): Promise<unknown>;
+  loadQueue?(): Promise<SavedBulkQueue | null | undefined>;
+  /** one run at a time across all tabs: resolves with the way to end the hold, or null when another tab has it */
+  hold?(): Promise<(() => void) | null>;
 }
 
 const SAVE_EVERY_MS = 15_000;
+
+const STORAGE_FULL_ONE = 'Browser storage is full, so the review could not be saved. Free up some space first.';
+const STORAGE_FULL_RUN = 'Browser storage is full, so the review was paused. Free up some space, then resume.';
 
 const TYPICAL_POSITIONS = 70;
 /** longer gaps between two finished positions mean the computer slept, not that the engine was slow */
@@ -105,6 +129,17 @@ interface OpenGame {
   work: GameWork;
 }
 
+/** Games left in a saved queue, those of older paused runs included. */
+export const savedCount = (q: SavedBulkQueue): number => q.ids.length + (q.parked ? savedCount(q.parked) : 0);
+
+/** A saved queue without `ids`; undefined when nothing is left. */
+function without(q: SavedBulkQueue | null | undefined, ids: ReadonlySet<string>): SavedBulkQueue | undefined {
+  if (!q) return undefined;
+  const parked = without(q.parked, ids);
+  const left = q.ids.filter((id) => !ids.has(id));
+  return left.length ? { ...q, ids: left, parked } : parked;
+}
+
 interface Claim {
   g: OpenGame;
   part: [number, number];
@@ -126,25 +161,27 @@ export function createBulkRunner(deps: BulkDeps) {
   };
   /** replace state; progress-only updates are batched so the UI isn't re-rendered for every position */
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
+  /** What this run still has to do, unless it was discarded. */
+  const unfinished = (): SavedBulkQueue | undefined => {
+    const ids = stopping === 'discard' ? [] : [...Object.keys(state.active), ...state.queue];
+    if (!ids.length) return undefined;
+    const { engine, depth, mode } = state;
+    return { ids, engine, depth, mode, rerun, savedAt: new Date().toISOString(), parked };
+  };
   /** Throttled: a 50k-id queue is rewritten at most every SAVE_EVERY_MS, not once per game. */
-  const persist = (now = false) => {
-    if (!deps.saveQueue) return;
-    const write = () => {
+  const persist = (now = false): Promise<unknown> => {
+    const write = async () => {
       saveTimer = null;
       learn();
-      const ids = [...Object.keys(state.active), ...state.queue];
-      void deps
-        .saveQueue?.(
-          state.status === 'running' && ids.length
-            ? { ids, engine: state.engine, depth: state.depth, mode: state.mode, savedAt: new Date().toISOString() }
-            : null,
-        )
-        .catch(() => undefined);
+      // full storage keeps the row saved before, which holds at least as many games
+      await deps.saveQueue?.(unfinished() ?? parked ?? null).catch(() => undefined);
     };
     if (now) {
       if (saveTimer) clearTimeout(saveTimer);
-      write();
-    } else saveTimer ??= setTimeout(write, SAVE_EVERY_MS);
+      return write();
+    }
+    saveTimer ??= setTimeout(() => void write(), SAVE_EVERY_MS);
+    return Promise.resolve();
   };
   const set = (patch: Partial<BulkState>, lazy = false) => {
     state = { ...state, ...patch };
@@ -164,11 +201,26 @@ export function createBulkRunner(deps: BulkDeps) {
   let claims: Promise<unknown> = Promise.resolve();
   let lastAt = 0;
   let recorded = { positions: 0, busyMs: 0 };
+  /** the queue holds games to review again, so a resumed run must not skip them as already reviewed */
+  let rerun = false;
+  /** a queue paused earlier with settings of its own: it waits until this run is over */
+  let parked: SavedBulkQueue | undefined;
+  /** why the run is being stopped: keep what is left for later, or drop it */
+  let stopping: 'pause' | 'discard' | undefined;
+  /**
+   * The queue paused earlier. The saved one counts, not what this tab remembers: another tab may have finished it or
+   * thrown it away since.
+   */
+  const paused = async (): Promise<SavedBulkQueue | null | undefined> =>
+    state.finished?.unsaved ? state.finished.left : deps.loadQueue?.();
+  /** calls to enqueue take turns, so two of them can't both start a run */
+  let turn: Promise<unknown> = Promise.resolve();
 
   /** hand the speed of this run so far to the estimates; small leftovers wait for the next call */
   const learn = () => {
     const positions = state.posDone - recorded.positions;
-    if (positions < 100) return;
+    // one game says little: most of its time goes to starting engines and waiting for the last one
+    if (positions < 100 || state.single) return;
     deps.recordSpeed?.(state.engine, state.depth, state.mode, positions, state.busyMs - recorded.busyMs);
     recorded = { positions: state.posDone, busyMs: state.busyMs };
   };
@@ -187,6 +239,14 @@ export function createBulkRunner(deps: BulkDeps) {
       posLeft: state.posLeft - left,
       failed: [...state.failed, { id: g.id, error: (e as Error).message || 'Review failed' }],
     });
+  };
+
+  /** End the run: `pause` keeps the unfinished games for later. */
+  const stop = (how: 'pause' | 'discard', error?: string) => {
+    if (state.status !== 'running') return;
+    stopping = how;
+    set({ status: 'cancelling', ...(how === 'discard' && { queue: [] }), ...(error && { error }) });
+    ctrl?.abort();
   };
 
   /** Next run of positions: from a game already started if it has any left, else from the next waiting game. */
@@ -264,9 +324,7 @@ export function createBulkRunner(deps: BulkDeps) {
             // not the game's fault: hand its positions to an engine that did start
             g.work.release(part);
             // the last engine is gone with work left: give up on the whole run
-            if (live === 0 && !signal.aborted) {
-              set({ error: (e as Error).message || 'The engine could not start.', queue: [] });
-            }
+            if (live === 0) stop('pause', (e as Error).message || 'The engine could not start.');
             return;
           }
         }
@@ -289,9 +347,11 @@ export function createBulkRunner(deps: BulkDeps) {
         try {
           await deps.putReview(makeStoredReview(g.game, g.work.result(), created.used, state.depth));
           close(g, { done: state.done + 1 });
-          persist();
+          void persist();
         } catch (e) {
-          fail(g, e);
+          // the next games could not be saved either: stop, with this one still to do
+          if (isStorageFull(e)) stop('pause', state.single ? STORAGE_FULL_ONE : STORAGE_FULL_RUN);
+          else fail(g, e);
         }
       }
     } finally {
@@ -309,18 +369,19 @@ export function createBulkRunner(deps: BulkDeps) {
     }
   }
 
-  async function run() {
+  async function run(release: () => void) {
     ctrl = new AbortController();
     const signal = ctrl.signal;
     open = [];
     live = 0;
     lastAt = 0;
-    recorded = { positions: 0, busyMs: 0 };
+    recorded = { positions: state.posDone, busyMs: state.busyMs };
     fillPool(signal);
     while (slots.size) await Promise.all(slots);
+    // a single game that failed says so on its page, where it can be started again
+    const left = state.single && state.error ? undefined : unfinished();
     learn();
     ctrl = null;
-    running = null;
     open = [];
     sizes.clear();
     set({
@@ -328,10 +389,115 @@ export function createBulkRunner(deps: BulkDeps) {
       queue: [],
       active: {},
       posLeft: 0,
-      finished: { at: new Date().toISOString(), cancelled: signal.aborted },
+      finished: { at: new Date().toISOString(), cancelled: signal.aborted, left },
     });
-    persist(true);
+    if (state.single && stopping === 'discard') dismiss(); // nothing to tell about it
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = null;
+    try {
+      await deps.saveQueue?.(left ?? parked ?? null);
+    } catch {
+      if (left && state.finished?.left === left) set({ finished: { ...state.finished, unsaved: true } });
+    }
+    release();
   }
+
+  interface Start extends EnqueueOptions {
+    /** the saved queue these games come from: the run goes on counting where it was paused */
+    resume?: SavedBulkQueue;
+  }
+
+  async function add(ids: string[], opts: Start): Promise<EnqueueResult> {
+    if (opts.front && state.status === 'running') {
+      // already waiting: only its place changes
+      const waiting = new Set(state.queue);
+      const move = ids.filter((id) => waiting.has(id));
+      for (const id of move) state.queue.splice(state.queue.indexOf(id), 1);
+      state.queue.unshift(...move);
+      if (move.length) set({ queue: state.queue });
+      if (move.length === ids.length) return { queued: move.length, skipped: 0 };
+    }
+    const taken = new Set([...state.queue, ...Object.keys(state.active)]);
+    const fresh = [...new Set(ids)].filter((id) => !taken.has(id));
+    const done = opts.rerun ? new Set<string>() : await deps.upToDate(fresh);
+    const todo = fresh.filter((id) => !done.has(id));
+    const skipped = ids.length - todo.length;
+    if (!todo.length) return { queued: 0, skipped };
+    const found = await deps.sizes?.(todo);
+    const positions = todo.reduce((a, id) => a + (found?.get(id) ?? TYPICAL_POSITIONS), 0);
+    const addSizes = () => {
+      for (const id of todo) sizes.set(id, found?.get(id) ?? TYPICAL_POSITIONS);
+    };
+    /** the last run may still be saving what it left */
+    const settle = async () => {
+      if (state.status === 'idle') await running;
+    };
+    await settle();
+    // checked only now: the run may have ended while the lookups above were going on
+    if (state.status === 'running' && ctrl) {
+      addSizes();
+      if (opts.front) state.queue.unshift(...todo);
+      else for (const id of todo) state.queue.push(id);
+      rerun ||= !!opts.rerun;
+      const again = new Set(todo);
+      const failed = state.failed.filter((f) => !again.has(f.id));
+      set({
+        queue: state.queue,
+        failed,
+        total: state.total + todo.length - (state.failed.length - failed.length),
+        posLeft: state.posLeft + positions,
+        single: undefined,
+      });
+      void persist(true);
+      fillPool(ctrl.signal); // engines that had already run out of work
+      return { queued: todo.length, skipped };
+    }
+    if (state.status !== 'idle') return { queued: 0, skipped: ids.length };
+    const release = deps.hold ? await deps.hold() : () => undefined;
+    if (!release) return { queued: 0, skipped, elsewhere: true };
+    const { resume } = opts;
+    const before = resume ? resume.parked : await paused();
+    parked = without(before, new Set(todo));
+    addSizes();
+    rerun = !!opts.rerun;
+    stopping = undefined;
+    const mode = opts.mode ?? DEFAULT_POOL_MODE;
+    const goOn = resume && state.finished?.left ? state : IDLE;
+    set({
+      status: 'running',
+      queue: todo,
+      active: {},
+      done: goOn.done,
+      failed: goOn.failed,
+      total: goOn.done + goOn.failed.length + todo.length,
+      engine: opts.engine,
+      depth: opts.depth,
+      mode,
+      posDone: goOn.posDone,
+      posLeft: positions,
+      busyMs: goOn.busyMs,
+      expectedMs: deps.expectedMs?.(opts.engine, opts.depth, mode),
+      single: opts.front && todo.length === 1 ? todo[0] : undefined,
+      notice: undefined,
+      error: undefined,
+      finished: undefined,
+    });
+    void persist(true);
+    running = run(release);
+    return { queued: todo.length, skipped };
+  }
+
+  const inTurn = <T>(job: () => Promise<T>): Promise<T> => {
+    const p = turn.then(job);
+    turn = p.catch(() => undefined);
+    return p;
+  };
+  const dismiss = () => {
+    if (state.status !== 'idle') return;
+    const { engine, depth, mode } = state;
+    const gone = { single: undefined, finished: undefined, error: undefined, notice: undefined };
+    set({ ...IDLE, ...gone, engine, depth, mode });
+  };
 
   return {
     getState: () => state,
@@ -344,62 +510,52 @@ export function createBulkRunner(deps: BulkDeps) {
 
     /**
      * Queue games for review. While a run is going, new games join it with that run's engine, depth and mode.
-     * Resolves with how many were queued and how many were skipped as already reviewed.
+     * Resolves with how many were queued and how many were skipped as already reviewed. A queue paused earlier waits
+     * until the new run is over.
      */
-    async enqueue(ids: string[], opts: EnqueueOptions): Promise<{ queued: number; skipped: number }> {
-      const taken = new Set([...state.queue, ...Object.keys(state.active)]);
-      const fresh = [...new Set(ids)].filter((id) => !taken.has(id));
-      const done = opts.rerun ? new Set<string>() : await deps.upToDate(fresh);
-      const todo = fresh.filter((id) => !done.has(id));
-      const skipped = ids.length - todo.length;
-      if (!todo.length) return { queued: 0, skipped };
-      const found = await deps.sizes?.(todo);
-      const positions = todo.reduce((a, id) => a + (found?.get(id) ?? TYPICAL_POSITIONS), 0);
-      const addSizes = () => {
-        for (const id of todo) sizes.set(id, found?.get(id) ?? TYPICAL_POSITIONS);
-      };
-      // checked only now: the run may have ended while the lookups above were going on
-      if (state.status === 'running' && ctrl) {
-        addSizes();
-        for (const id of todo) state.queue.push(id);
-        set({ queue: state.queue, total: state.total + todo.length, posLeft: state.posLeft + positions });
-        persist(true);
-        fillPool(ctrl.signal); // engines that had already run out of work
-      } else if (state.status === 'idle') {
-        addSizes();
-        const mode = opts.mode ?? DEFAULT_POOL_MODE;
-        set({
-          status: 'running',
-          queue: todo,
-          active: {},
-          done: 0,
-          failed: [],
-          total: todo.length,
-          engine: opts.engine,
-          depth: opts.depth,
-          mode,
-          posDone: 0,
-          posLeft: positions,
-          busyMs: 0,
-          expectedMs: deps.expectedMs?.(opts.engine, opts.depth, mode),
-          notice: undefined,
-          error: undefined,
-          finished: undefined,
-        });
-        persist(true);
-        running = run();
-      } else {
-        return { queued: 0, skipped: ids.length };
-      }
-      return { queued: todo.length, skipped };
+    enqueue: (ids: string[], opts: EnqueueOptions): Promise<EnqueueResult> => inTurn(() => add(ids, opts)),
+
+    /** Carry on with a queue that was paused or interrupted. */
+    resume: (): Promise<EnqueueResult> =>
+      inTurn(async () => {
+        if (state.status === 'idle') await running; // it may still be saving what it left
+        const q = await paused();
+        if (!q || state.status !== 'idle') return { queued: 0, skipped: 0 };
+        const { engine, depth, mode, rerun: again } = q;
+        const r = await add(q.ids, { engine: engine as EngineId, depth, mode, rerun: again, resume: q });
+        if (!r.queued && !r.elsewhere) {
+          // nothing of it is left to do
+          await deps.saveQueue?.(q.parked ?? null);
+          dismiss();
+        }
+        return r;
+      }),
+
+    /** Stop for now. What is left stays saved, for `resume`. */
+    pause: () => stop('pause'),
+
+    /** Stop the run and drop what is left of it. Games already finished stay saved. */
+    cancel() {
+      if (state.status === 'idle') dismiss();
+      else stop('discard');
     },
 
-    /** Stop the run. Games already finished stay saved. */
-    cancel() {
-      if (state.status !== 'running') return;
-      set({ status: 'cancelling', queue: [] });
-      ctrl?.abort();
-      persist(true);
+    /** Drop a paused queue. */
+    async discardSaved() {
+      if (state.status !== 'idle') return;
+      dismiss();
+      await deps.saveQueue?.(null);
+    },
+
+    /** Analyse the failed games of this run once more, with its settings. */
+    retryFailed: (): Promise<EnqueueResult> => {
+      const { failed, engine, depth, mode } = state;
+      return inTurn(() =>
+        add(
+          failed.map((f) => f.id),
+          { engine, depth, mode, rerun: true },
+        ),
+      );
     },
 
     /** Take one waiting game out of the queue. */
@@ -411,13 +567,11 @@ export function createBulkRunner(deps: BulkDeps) {
         posLeft: state.posLeft - sizeOf(id),
       });
       sizes.delete(id);
-      persist();
+      void persist();
     },
 
     /** Clear the finished summary. */
-    dismiss() {
-      if (state.status === 'idle') set({ ...IDLE, engine: state.engine, depth: state.depth, mode: state.mode });
-    },
+    dismiss,
 
     /** for tests: resolves when the current run has ended */
     whenIdle: () => running ?? Promise.resolve(),
@@ -459,6 +613,62 @@ export function useSavedBulkQueue(): SavedBulkQueue | null | undefined {
   }, []);
 }
 
+const LOCK = 'chess-stats:bulk-review';
+
+/** this tab has the lock */
+let holding = false;
+
+/** Taken for as long as a run lasts, and freed by the browser if the tab goes away. */
+async function holdLock(): Promise<(() => void) | null> {
+  if (!navigator.locks) return () => undefined;
+  // the lock of a run that has just ended takes a moment to come free: ask again before blaming another tab
+  return (await askLock()) ?? (await new Promise((r) => setTimeout(r, 200)), askLock());
+}
+
+function askLock(): Promise<(() => void) | null> {
+  return new Promise((resolve) => {
+    navigator.locks
+      .request(LOCK, { ifAvailable: true }, async (lock) => {
+        if (!lock) {
+          resolve(null);
+          return;
+        }
+        holding = true;
+        await new Promise<void>((release) => resolve(release));
+      })
+      .catch(() => resolve(() => undefined))
+      .finally(() => (holding = false));
+  });
+}
+
+/** True while another tab runs a review. */
+export function useBulkElsewhere(): boolean {
+  const mine = useBulkReview().status !== 'idle';
+  // a run saves its queue when it starts, which is what tells the other tabs to look
+  const savedAt = useSavedBulkQueue()?.savedAt;
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    const locks = navigator.locks as LockManager | undefined;
+    if (mine || !locks) {
+      setHeld(false);
+      return;
+    }
+    const ctrl = new AbortController();
+    const watch = async () => {
+      const { held: now } = await locks.query();
+      if (ctrl.signal.aborted) return;
+      // our own is let go a moment after the run ends
+      const on = !holding && !!now?.some((l) => l.name === LOCK);
+      setHeld(on);
+      // granted when the run is over
+      if (on) await locks.request(LOCK, { mode: 'shared', signal: ctrl.signal }, () => setHeld(false));
+    };
+    watch().catch(() => undefined);
+    return () => ctrl.abort();
+  }, [mine, savedAt]);
+  return held && !mine;
+}
+
 let singleton: BulkRunner | null = null;
 
 /** The app-wide runner, backed by IndexedDB and Stockfish workers. Created on first use. */
@@ -472,6 +682,11 @@ export function bulkReview(): BulkRunner {
       if (await db.games.where('id').equals(r.gameId).count()) await putReviews(db, [r]);
     },
     saveQueue: (q) => (q ? db.settings.put({ key: 'bulkQueue', value: q }) : db.settings.delete('bulkQueue')),
+    loadQueue: async () => {
+      const row = await db.settings.get('bulkQueue');
+      return row?.key === 'bulkQueue' ? row.value : null;
+    },
+    hold: holdLock,
     sizes: positionsOf,
     expectedMs: (engine, depth, mode) => knownSpeed(engine, depth, mode)?.ms,
     recordSpeed,

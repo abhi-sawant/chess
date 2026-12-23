@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameFact } from '../db/gameFacts';
+import { applyFilters } from './index';
 import {
   byLength,
   byRatingGap,
@@ -175,6 +176,8 @@ describe('groups', () => {
     expect(repertoire(games, 'white').map((r) => [r.label, r.games])).toEqual([['Italian Game', 4]]);
     expect(repertoire(games, 'black')).toEqual([]);
     expect(opponents(games).map((r) => [r.label, r.games])).toEqual([['opp', 4]]);
+    const undated = games.map((g) => ({ ...g, playedAt: '1970-01-01T00:00:00Z', partialDate: 'none' as const }));
+    expect(opponents(undated)[0].last).toEqual({ playedAt: '1970-01-01T00:00:00Z', partialDate: 'none' });
   });
 });
 
@@ -203,5 +206,34 @@ describe('weekHourGrid', () => {
   it('leaves out a game with an impossible date', () => {
     const grid = weekHourGrid([g(), g({ playedAt: '2026-31-12T10:00:00Z' })]);
     expect(grid.flat().reduce((a, c) => a + c.games, 0)).toBe(1);
+  });
+});
+
+describe('accounts and casual games', () => {
+  it('takes the rating before a game from the same account', () => {
+    const [, , c, d] = preGameRatings([
+      g({ account: 'Main', myRating: 1260, oppRating: 1255 }),
+      g({ account: 'Alt', myRating: 1200, oppRating: 1210 }),
+      g({ account: 'main', myRating: 1268, oppRating: 1252 }),
+      g({ account: 'Alt', myRating: 1192, oppRating: 1218, myResult: 'loss' }),
+    ]);
+    expect(c).toMatchObject({ myRating: 1260, oppRating: 1260 });
+    expect(d).toMatchObject({ myRating: 1200, oppRating: 1210 });
+  });
+
+  it('gives each account its own performance', () => {
+    const pools = performanceByPool([g({ account: 'Main' }), g({ account: 'Main' }), g({ account: 'Alt' })]);
+    expect(pools.map((p) => [p.account, p.games])).toEqual([
+      ['Main', 2],
+      ['Alt', 1],
+    ]);
+    expect(performanceByPool([g({ account: 'Main' })])[0].account).toBeUndefined();
+  });
+
+  it('counts a casual game in the score but not in the expectation', () => {
+    const row = scoreRow('', '', [g(), g({ rated: true }), g({ rated: false, oppRating: 2400 })]);
+    expect(row).toMatchObject({ games: 3, ratedGames: 2, expPct: 50 });
+    expect(upsets([g({ rated: false, oppRating: 2400 })]).wins).toEqual([]);
+    expect(applyFilters([g(), g({ rated: false })], { rated: true })).toHaveLength(1);
   });
 });

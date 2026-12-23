@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
-import { familyOf } from './detectOpening';
-import { sharesAt, type OpeningData } from './pitfalls';
+import { familyOf } from './family';
+import { lineMistakes, sharesAt, type OpeningData } from './pitfalls';
 
 /**
  * The opening trainer's courses: one per opening family, built from every named line of the CC0 lichess-org
@@ -141,59 +141,92 @@ export function sideOf(family: string, root: readonly string[]): 'white' | 'blac
   return root.length % 2 === 1 ? 'white' : 'black';
 }
 
+/** Traps whose moves end on the mistake (a move the pitfall data doesn't list), by the side that profits from it. */
+const TRAP_SIDE: Record<string, 'white' | 'black'> = {
+  'Ruy Lopez: Berlin Defense, Tarrasch Trap': 'white',
+  "Kádas Opening: Beginner's Trap": 'black',
+  'Ware Opening: Meadow Hay Trap': 'black',
+};
+
+/** The side that springs a named trap: not the one that makes the line's last known mistake, else the last to move. */
+export function trapSide(line: Pick<OpeningLine, 'name' | 'sans'>, data: OpeningData): 'white' | 'black' {
+  const known = TRAP_SIDE[line.name] as 'white' | 'black' | undefined;
+  if (known) return known;
+  const last = lineMistakes(data, line.sans).at(-1);
+  const whiteMoved = (ply: number) => ply % 2 === 0;
+  if (last) return whiteMoved(last.ply) ? 'black' : 'white';
+  return whiteMoved(line.sans.length - 1) ? 'white' : 'black';
+}
+
 let loaded: Promise<CourseInfo[]> | undefined;
 
 let data: OpeningData = { played: {}, pitfalls: {} };
 /** Move popularity and common mistakes; filled once `loadCourses` resolves. */
 export const openingData = () => data;
 
-/** All courses; the line and move data are separate chunks, loaded on first use. */
+/**
+ * All courses; the line and move data are separate chunks, loaded on first use. A failed load is forgotten, so the next
+ * call tries again.
+ */
 export function loadCourses(): Promise<CourseInfo[]> {
-  loaded ??= Promise.all([import('./lines.json'), import('./opening-data.json')]).then(([lines, moves]) => {
-    data = moves.default as unknown as OpeningData;
-    return buildCourses(lines.default as unknown as LineRow[]);
-  });
+  loaded ??= Promise.all([import('./lines.json'), import('./opening-data.json')])
+    .then(([lines, moves]) => {
+      data = moves.default as unknown as OpeningData;
+      return buildCourses(lines.default as unknown as LineRow[]);
+    })
+    .catch((e: unknown) => {
+      loaded = undefined;
+      throw e;
+    });
   return loaded;
 }
 
+/** The order moves are offered in: a common mistake last, then by popularity, then by named lines behind them. */
+function bookOrder(played: OpeningData | undefined, epd: string) {
+  const shares = played && sharesAt(played, epd);
+  const bad = new Set(played?.pitfalls[epd]?.map((r) => r[0]));
+  return (a: { san: string; size: number }, b: { san: string; size: number }) =>
+    Number(bad.has(a.san)) - Number(bad.has(b.san)) ||
+    (shares?.get(b.san) ?? 0) - (shares?.get(a.san) ?? 0) ||
+    b.size - a.size;
+}
+
 /**
- * A course's lines as a move tree from the starting position. Lines are replayed once here (chess.js). With `played`,
- * continuations are ordered by popularity (a common mistake after the sound moves), then by named lines.
+ * A course's lines as a move tree from the starting position. The tree is built first and then walked once with
+ * chess.js, so moves shared by many lines are played only once. With `played`, continuations are ordered by popularity
+ * (a common mistake after the sound moves), then by named lines.
  */
 export function buildBook(course: Pick<CourseInfo, 'lines'>, played?: OpeningData): BookNode {
   const chess = new Chess();
   const root: BookNode = { san: '', uci: '', epd: epdOf(chess.fen()), children: [], size: 0 };
   for (const line of course.lines) {
-    chess.reset();
     let at = root;
     for (const san of line.sans) {
       let next = at.children.find((c) => c.san === san);
-      if (!next) {
-        const m = chess.move(san);
-        next = { san: m.san, uci: m.from + m.to + (m.promotion ?? ''), epd: epdOf(chess.fen()), children: [], size: 0 };
-        at.children.push(next);
-      } else chess.move(san);
+      if (!next) at.children.push((next = { san, uci: '', epd: '', children: [], size: 0 }));
       at = next;
     }
     at.line = line;
   }
-  const count = (n: BookNode): number => {
-    n.size = (n.line ? 1 : 0) + n.children.reduce((s, c) => s + count(c), 0);
-    const shares = played && n.children.length > 1 ? sharesAt(played, n.epd) : undefined;
-    const bad = new Set(played?.pitfalls[n.epd]?.map((r) => r[0]));
-    n.children.sort(
-      (a, b) =>
-        Number(bad.has(a.san)) - Number(bad.has(b.san)) ||
-        (shares?.get(b.san) ?? 0) - (shares?.get(a.san) ?? 0) ||
-        b.size - a.size,
-    );
+  const fill = (n: BookNode): number => {
+    n.size = n.line ? 1 : 0;
+    for (const c of n.children) {
+      const m = chess.move(c.san);
+      c.uci = m.from + m.to + (m.promotion ?? '');
+      c.epd = epdOf(chess.fen());
+      n.size += fill(c);
+      chess.undo();
+    }
+    if (n.children.length > 1) n.children.sort(bookOrder(played, n.epd));
     return n.size;
   };
-  count(root);
+  fill(root);
   return root;
 }
 
 const books = new WeakMap<CourseInfo, BookNode>();
+
+export const hasBook = (course: CourseInfo) => books.has(course);
 
 /** `buildBook`, built once per course. */
 export function bookOf(course: CourseInfo): BookNode {
@@ -205,18 +238,34 @@ export function bookOf(course: CourseInfo): BookNode {
 /**
  * The line a course opens on. `m` from an address (SAN joined by `_`), if it is a legal move order, extended along the
  * main line; otherwise the course's default line, which goes through the opening's own position (`root`): following the
- * most popular move from move 1 would lead into a transposition from another opening.
+ * most popular move from move 1 would lead into a transposition from another opening. Another move order goes on from
+ * the position it reaches. With `learner`, the line stops before a move that side is told not to play.
  */
-export function bookLine(book: BookNode, m: string, root: readonly string[]): string[] {
+export function bookLine(
+  book: BookNode,
+  m: string,
+  root: readonly string[],
+  learner?: { side: 'white' | 'black'; data: OpeningData },
+): string[] {
+  const stop = learner && ((at: BookNode, ply: number) => ownMistake(learner.data, learner.side, at, ply));
   const prefix = m ? m.split('_') : [];
+  const c = new Chess();
   try {
-    const c = new Chess();
     for (const san of prefix) c.move(san);
   } catch {
-    return mainLine(book, root);
+    return mainLine(book, root, stop);
   }
-  return mainLine(book, prefix.every((san, i) => root[i] === san) ? root : prefix);
+  if (prefix.every((san, i) => root[i] === san)) return mainLine(book, root, stop);
+  if (nodeAt(book, prefix)) return mainLine(book, prefix, stop);
+  const other = bookPositions(book).get(epdOf(c.fen()));
+  if (!other) return prefix;
+  // positions in a book can't repeat along a line, so this ends
+  return [...prefix, ...mainLine(book, other, stop).slice(other.length)];
 }
+
+/** The book's next move at `at` (after `ply` moves) is the learner's and a common mistake. */
+const ownMistake = (data: OpeningData, side: 'white' | 'black', at: BookNode, ply: number) =>
+  (ply % 2 === 0) === (side === 'white') && !!data.pitfalls[at.epd]?.some((r) => r[0] === at.children[0].san);
 
 /** The node reached by `sans` from the root, if the book holds that move order. */
 export function nodeAt(book: BookNode, sans: readonly string[]): BookNode | undefined {
@@ -239,12 +288,71 @@ export function bookPositions(book: BookNode): Map<string, string[]> {
   return out;
 }
 
-/** `prefix`, then the first continuation (`buildBook`'s order) at each position, to the end of the book. */
-export function mainLine(book: BookNode, prefix: readonly string[] = []): string[] {
-  const at = nodeAt(book, prefix);
-  if (!at) return [...prefix];
+/** Where a position stands in the book: once for each move order the book reaches it by. */
+export interface BookPlace {
+  node: BookNode;
+  path: string[];
+}
+
+export function bookPlaces(book: BookNode): Map<string, BookPlace[]> {
+  const out = new Map<string, BookPlace[]>();
+  const walk = (node: BookNode, path: string[]) => {
+    const list = out.get(node.epd);
+    if (list) list.push({ node, path });
+    else out.set(node.epd, [{ node, path }]);
+    for (const c of node.children) walk(c, [...path, c.san]);
+  };
+  walk(book, []);
+  return out;
+}
+
+/** The places of a position with the user's own move order (`sans`) first, if the book has it. */
+export function ownFirst(places: readonly BookPlace[], sans: readonly string[]): BookPlace[] {
+  const own = (p: BookPlace) => p.path.length === sans.length && p.path.every((s, i) => s === sans[i]);
+  return [...places].sort((a, b) => Number(own(b)) - Number(own(a)));
+}
+
+export interface BookMove {
+  san: string;
+  uci: string;
+  /** named lines that go on with it */
+  size: number;
+  /** the line it leads to */
+  ahead?: OpeningLine;
+  trap: boolean;
+}
+
+/** The book's continuations at a position, from every move order that reaches it. */
+export function bookMoves(places: readonly BookPlace[], played?: OpeningData): BookMove[] {
+  const out = new Map<string, BookMove>();
+  for (const { node } of places)
+    for (const c of node.children) {
+      const m = out.get(c.uci);
+      if (!m) out.set(c.uci, { san: c.san, uci: c.uci, size: c.size, ahead: nameAhead(c), trap: hasTrap(c) });
+      else {
+        m.size += c.size;
+        m.ahead ??= nameAhead(c);
+        m.trap ||= hasTrap(c);
+      }
+    }
+  return [...out.values()].sort(bookOrder(played, places[0]?.node.epd ?? ''));
+}
+
+/**
+ * `prefix`, then the first continuation (`buildBook`'s order) at each position, to the end of the book or where `stop`
+ * says so (asked with the position and the number of moves before it).
+ */
+export function mainLine(
+  book: BookNode,
+  prefix: readonly string[] = [],
+  stop?: (at: BookNode, ply: number) => boolean,
+): string[] {
   const out = [...prefix];
-  for (let n = at.children[0]; n; n = n.children[0]) out.push(n.san);
+  let at = nodeAt(book, prefix);
+  while (at?.children.length && !stop?.(at, out.length)) {
+    at = at.children[0];
+    out.push(at.san);
+  }
   return out;
 }
 

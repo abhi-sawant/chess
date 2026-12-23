@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import Icon from '../../ui/Icon';
+import { PUZZLE_BOARD, PUZZLE_GRID, PUZZLE_PANEL } from './layout';
 
 /** Loads shorter than this show no loader, so a cached puzzle does not flash one. */
 const SHOW_AFTER = 200;
@@ -59,13 +60,14 @@ export function LoadingBoard({
   busy: boolean;
   hasPuzzle?: boolean;
   label: string;
-  slowLabel?: string;
+  /** null keeps `label`, when it already says how far along it is */
+  slowLabel?: string | null;
   children?: ReactNode;
 }) {
   const late = useDelayed(busy, SHOW_AFTER);
   const slow = useDelayed(busy, SLOW_AFTER);
   const show = busy && (late || !hasPuzzle);
-  const text = slow ? slowLabel : label;
+  const text = slow && slowLabel ? slowLabel : label;
   return (
     <div className="relative" aria-busy={show}>
       {/* always mounted, so screen readers announce the change */}
@@ -108,13 +110,13 @@ export function SolveSkeleton() {
 }
 
 /** A whole puzzle page while its one puzzle loads (daily, replay). */
-export function PuzzleLoading({ label }: { label: string }) {
+export function PuzzleLoading({ label, slowLabel }: { label: string; slowLabel?: string | null }) {
   return (
-    <div className="review puzzle flex-1">
-      <div className="boardcol">
-        <LoadingBoard busy label={label} />
-      </div>
-      <div className="sidecol">
+    <div className={PUZZLE_GRID}>
+      <Card className={PUZZLE_BOARD}>
+        <LoadingBoard busy label={label} slowLabel={slowLabel} />
+      </Card>
+      <div className={PUZZLE_PANEL}>
         <Card>
           <SolveSkeleton />
         </Card>

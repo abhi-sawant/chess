@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { margin, MIN_GAMES, type ScoreRow } from '../stats/insights';
 import { diffTone, fmtDiff, fmtPct, games_ } from './format';
@@ -21,7 +22,8 @@ export function Diff({
 
 /**
  * One bar per group: the score (draws count half), a tick where the ratings predicted it would be, and the difference.
- * Groups with fewer than `min` games are dimmed and say so, so a handful of games never reads as a finding.
+ * Groups with fewer than `min` games are dimmed and say so, so a handful of games never reads as a finding. Pressing a
+ * row opens a line with its won, drawn and lost games.
  */
 export function ScoreBars({
   rows,
@@ -35,16 +37,21 @@ export function ScoreBars({
   expected?: boolean;
   className?: string;
 }) {
+  const [open, setOpen] = useState<string>();
   return (
     <div className={cn('grid gap-2.5', className)}>
       {rows.map((r) => {
         const few = r.games < min;
         const showExp = expected && !few && r.expPct !== undefined;
         return (
-          <div
+          <button
             key={r.key}
+            type="button"
+            aria-expanded={open === r.key}
+            onClick={() => setOpen(open === r.key ? undefined : r.key)}
             className={cn(
-              'grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_5.5rem] items-center gap-x-3 max-sm:grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)_5rem]',
+              'grid h-auto w-full cursor-pointer rounded-md border-0 bg-transparent p-0 text-left font-normal text-foreground outline-none hover:bg-transparent focus-visible:ring-[3px] focus-visible:ring-ring/25',
+              'grid-cols-[minmax(0,9rem)_minmax(0,1fr)_5.5rem] items-center gap-x-3 max-sm:grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)_5rem]',
               few && 'opacity-55',
             )}
           >
@@ -75,7 +82,15 @@ export function ScoreBars({
               </div>
               {showExp && <Diff value={r.diff} />}
             </div>
-          </div>
+            {open === r.key && (
+              <span className="col-span-full mt-1 text-xs text-muted-foreground">
+                {r.games
+                  ? `${r.wins} won · ${r.draws} drawn · ${r.losses} lost · give or take ${margin(r.pct, r.games)} points`
+                  : 'No games'}
+                {showExp && ` · expected ${fmtPct(r.expPct!)}`}
+              </span>
+            )}
+          </button>
         );
       })}
     </div>

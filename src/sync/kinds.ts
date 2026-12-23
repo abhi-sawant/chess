@@ -2,7 +2,8 @@
 // when both this browser and the server changed it since the last sync.
 import type { Annotation, ChessDB, Game, OpeningDrill, SettingsRow, UsernameEntry } from '../db/schema';
 import { deleteGames, deleteReviews, putGames, putReviews } from '../db/gameFacts';
-import { deriveMine } from '../import/normalizeGame';
+import { deriveMine } from '../import/deriveMine';
+import { foldOldCard, isOldDrillId, withSideId } from '../openings/drillCard';
 import { rederiveGames } from '../import/rederive';
 import type { Glicko, PuzzleAttempt, PuzzleRun } from '../puzzles/types';
 import type { StoredReview } from '../review/types';
@@ -21,6 +22,14 @@ export interface Adapter<T = unknown> {
    * from before that sends everything back with its old stamp, which must not look like a change (or like none).
    */
   wireStamp?(wire: unknown): string;
+  /**
+   * For a kind whose key changed: keys that older apps still send. The cloud copies stay as they are (those apps read
+   * them) and `putOld` folds what they hold into the rows with today's keys.
+   */
+  isOldKey?(key: string): boolean;
+  putOld?(wires: unknown[]): Promise<void>;
+  /** false for a key of this kind that only a newer app understands: it is left for that version to pull */
+  knows?(key: string): boolean;
   /** the JSON that is uploaded for a local value */
   toWire(v: T): Promise<unknown>;
   /** stores values that came from the server (wire form) */
@@ -71,6 +80,11 @@ function gameAdapter(db: ChessDB): Adapter<Game> {
     },
     async remove(keys) {
       await chunked(keys, (part) => deleteGames(db, part));
+      // "Delete all games" on another device: like `clearGames`, the next site sync has to fetch everything again
+      if (keys.length && (await db.games.count()) === 0) {
+        await db.chesscomMonths.clear();
+        await db.lichessSync.clear();
+      }
     },
     resolve: () => 'remote',
   };
@@ -142,7 +156,7 @@ function annotationAdapter(db: ChessDB): Adapter<Annotation> {
   };
 }
 
-/** Opening trainer practice progress, one card per line; the most recent practice wins. */
+/** Opening trainer practice progress, one card per line and side; the most recent practice wins. */
 function drillAdapter(db: ChessDB): Adapter<OpeningDrill> {
   return {
     kind: 'openingDrill',
@@ -166,6 +180,17 @@ function drillAdapter(db: ChessDB): Adapter<OpeningDrill> {
         (part) => db.openingDrills.bulkPut(part),
       );
     },
+    // versions before 3.0.0 have one card for both sides of a line
+    isOldKey: isOldDrillId,
+    async putOld(wires) {
+      await db.transaction('rw', db.openingDrills, async () => {
+        for (const old of wires as OpeningDrill[]) {
+          const mine = await db.openingDrills.get(withSideId(old).id);
+          const card = foldOldCard(mine, old);
+          if (card !== mine) await db.openingDrills.put(card);
+        }
+      });
+    },
     async remove(keys) {
       await chunked(keys, (part) => db.openingDrills.bulkDelete(part));
     },
@@ -179,6 +204,7 @@ type SyncedSetting = Extract<SettingsRow, { key: (typeof SETTING_KEYS)[number] }
 function settingAdapter(db: ChessDB): Adapter<SyncedSetting> {
   return {
     kind: 'setting',
+    knows: (key) => (SETTING_KEYS as readonly string[]).includes(key),
     async stamps() {
       const rows = await db.settings.bulkGet([...SETTING_KEYS]);
       return new Map(rows.filter(Boolean).map((r) => [r!.key, hashValue(r!.value)]));
@@ -348,3 +374,9 @@ export function makeAdapters(db: ChessDB): Adapter[] {
     drillAdapter(db),
   ] as Adapter[];
 }
+
+/** Everything this version of the app can store: each kind, and each synced setting (a kind that grows by key). */
+export const KNOWN: string[] = [
+  ...(['setting', 'game', 'review', 'annotation', 'puzzleRun', 'puzzleAttempt', 'openingDrill'] satisfies SyncKind[]),
+  ...SETTING_KEYS.map((k) => `setting:${k}`),
+];

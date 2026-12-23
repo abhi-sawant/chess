@@ -1,6 +1,6 @@
 import { putGames } from '../db/gameFacts';
-import type { ChessDB, Game, UsernameEntry } from '../db/schema';
-import { deriveMine } from './normalizeGame';
+import { db as appDb, type ChessDB, type Game, type UsernameEntry } from '../db/schema';
+import { deriveMine } from './deriveMine';
 
 const PAGE = 500;
 
@@ -36,4 +36,9 @@ export async function rederiveGames(db: ChessDB, usernames: UsernameEntry[]): Pr
     }
   }
   return changedTotal;
+}
+
+/** `rederiveGames` over the app's own database. */
+export async function rederiveAll(usernames: UsernameEntry[]): Promise<void> {
+  await rederiveGames(appDb, usernames);
 }

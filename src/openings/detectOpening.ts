@@ -1,16 +1,11 @@
 import { Chess } from 'chess.js';
 import raw from './openings.json';
 import type { OpeningInfo } from '../db/schema';
+import { familyOf, UNCLASSIFIED } from './family';
 
+// This module holds the whole opening table (about 480 KB): import names from `family.ts` where that is all you need.
 const table = raw as unknown as Record<string, [string, string, number]>;
-const MAX_PLIES = 36; // deepest line in the dataset
-
-export const UNCLASSIFIED: OpeningInfo = { eco: '', name: 'Unclassified', family: 'Unclassified', plies: 0 };
-
-export function familyOf(name: string): string {
-  const i = name.indexOf(':');
-  return (i === -1 ? name : name.slice(0, i)).trim();
-}
+export const MAX_PLIES = 36; // deepest line in the dataset
 
 /** The named opening of exactly this position, if it has one. */
 export function openingAt(fen: string): { eco: string; name: string } | undefined {

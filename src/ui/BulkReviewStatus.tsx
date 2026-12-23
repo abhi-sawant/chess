@@ -2,9 +2,15 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { db } from '../db/schema';
-import type { EngineId } from '../engine/engines';
-import { loadPrefs } from '../engine/prefs';
-import { bulkProgress, bulkReview, bulkTimeLeft, useBulkReview, useSavedBulkQueue } from '../review/bulkReview';
+import {
+  bulkProgress,
+  bulkReview,
+  bulkTimeLeft,
+  savedCount,
+  useBulkElsewhere,
+  useBulkReview,
+  useSavedBulkQueue,
+} from '../review/bulkReview';
 import Icon from './Icon';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -19,12 +25,14 @@ function etaText(ms: number): string {
 }
 
 /**
- * A running (or just finished) bulk review, with details and cancel in a popover. It sits in the sidebar; `compact` is the
- * short form for the top bar on small screens.
+ * A running, paused or just finished review, with its details and controls in a popover. It sits in the sidebar;
+ * `compact` is the short form for the top bar on small screens.
  */
 export default function BulkReviewStatus({ compact = false }: { compact?: boolean }) {
   const s = useBulkReview();
-  const saved = useSavedBulkQueue();
+  const stored = useSavedBulkQueue();
+  const saved = s.finished?.unsaved ? s.finished.left : stored;
+  const elsewhere = useBulkElsewhere();
   const [open, setOpen] = useState(false);
   const activeIds = Object.keys(s.active);
   const failedIds = s.failed.map((f) => f.id);
@@ -36,28 +44,33 @@ export default function BulkReviewStatus({ compact = false }: { compact?: boolea
       return Object.fromEntries(gs.filter(Boolean).map((g) => [g!.id, g!.opponent ?? `${g!.white} vs ${g!.black}`]));
     }, [activeIds.join(), failedIds.join()]) ?? {};
 
-  if (s.status === 'idle' && !s.finished) {
-    if (!saved) return null;
-    // a bulk review was interrupted (tab closed or reloaded): offer to carry on with what was left
-    const resume = async () => {
-      const r = await bulkReview().enqueue(saved.ids, {
-        engine: saved.engine as EngineId,
-        depth: saved.depth,
-        mode: saved.mode ?? loadPrefs().mode,
-      });
-      if (r.queued === 0) await db.settings.delete('bulkQueue');
-    };
+  const waiting = saved ? savedCount(saved) : 0;
+  if (elsewhere) {
+    return (
+      <p
+        role="status"
+        className={cn('text-muted-foreground', compact ? 'max-w-32 text-xs leading-tight' : 'px-2.5 text-sm')}
+        title="A review is running in another tab of this browser"
+      >
+        Review running in another tab
+      </p>
+    );
+  }
+  // paused, or interrupted (tab closed or reloaded), with nothing else to tell: one click carries on
+  const paused = !!saved && s.status === 'idle' && (!s.finished || !!s.finished.left);
+  if (s.status === 'idle' && (!s.finished || (paused && !s.error && !s.failed.length))) {
+    if (!paused) return null;
     return (
       <div className="relative flex items-center">
         <Button
           variant="outline"
           className={cn('whitespace-nowrap', compact ? 'h-10 rounded-xl px-3' : 'min-w-0 flex-1 justify-start px-2.5')}
-          onClick={() => void resume()}
-          title="Continue the bulk review that was interrupted"
-          aria-label={`Resume review, ${saved.ids.length.toLocaleString()} left`}
+          onClick={() => void bulkReview().resume()}
+          title="Continue the paused review"
+          aria-label={`Resume review, ${waiting.toLocaleString()} left`}
         >
           <Icon name="cpu" />
-          {compact ? 'Resume' : `Resume · ${saved.ids.length.toLocaleString()} left`}
+          {compact ? 'Resume' : `Resume · ${waiting.toLocaleString()} left`}
         </Button>
         <Button
           variant="ghost"
@@ -65,7 +78,7 @@ export default function BulkReviewStatus({ compact = false }: { compact?: boolea
           className="size-8 text-muted-foreground"
           aria-label="Discard the unfinished review"
           title="Discard the unfinished review"
-          onClick={() => void db.settings.delete('bulkQueue')}
+          onClick={() => void bulkReview().discardSaved()}
         >
           <Icon name="x" />
         </Button>
@@ -81,22 +94,30 @@ export default function BulkReviewStatus({ compact = false }: { compact?: boolea
   const label = running
     ? s.status === 'cancelling'
       ? 'Stopping…'
-      : `Reviewing ${Math.min(finished + 1, s.total)} / ${s.total}`
-    : s.error
-      ? 'Bulk review failed'
-      : s.finished?.cancelled
-        ? `Stopped · ${s.done} reviewed`
-        : `${s.done} reviewed${s.failed.length ? ` · ${s.failed.length} failed` : ''}`;
+      : s.single
+        ? 'Reviewing a game'
+        : `Reviewing ${Math.min(finished + 1, s.total)} / ${s.total}`
+    : paused
+      ? `Paused · ${waiting.toLocaleString()} left`
+      : s.error
+        ? 'Review failed'
+        : s.single && s.done
+          ? 'Review ready'
+          : s.finished?.cancelled
+            ? `Stopped · ${s.done} reviewed`
+            : `${s.done} reviewed${s.failed.length ? ` · ${s.failed.length} failed` : ''}`;
   // compact: just the number that changes, so the page title keeps its room in the top bar
   const short = running
     ? s.status === 'cancelling'
       ? 'Stopping'
       : `${pct}%`
-    : s.error
-      ? 'Failed'
-      : s.finished?.cancelled
-        ? 'Stopped'
-        : 'Done';
+    : paused
+      ? 'Paused'
+      : s.error
+        ? 'Failed'
+        : s.finished?.cancelled
+          ? 'Stopped'
+          : 'Done';
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -108,8 +129,8 @@ export default function BulkReviewStatus({ compact = false }: { compact?: boolea
               'whitespace-nowrap tabular-nums',
               compact ? 'h-10 rounded-xl px-3' : 'h-auto w-full flex-wrap justify-start gap-y-1.5 px-2.5 py-2',
             )}
-            title="Bulk review progress"
-            aria-label={`Bulk review: ${label}${running ? `, ${pct}%` : ''}`}
+            title="Review progress"
+            aria-label={`Review: ${label}${running ? `, ${pct}%` : ''}`}
           >
             <Icon name="cpu" />
             {compact ? short : label}
@@ -124,11 +145,17 @@ export default function BulkReviewStatus({ compact = false }: { compact?: boolea
           side={compact ? 'bottom' : 'right'}
           align="end"
           sideOffset={compact ? 6 : 12}
-          aria-label="Bulk review"
+          aria-label="Review"
           className="grid w-80 max-w-[calc(100vw-24px)] gap-2 rounded-xl p-3.5 text-sm shadow-pop"
         >
           <b>
-            {running ? `Bulk review · ${pct}%` : s.finished?.cancelled ? 'Bulk review stopped' : 'Bulk review finished'}
+            {running
+              ? `Review · ${pct}%`
+              : paused
+                ? 'Review paused'
+                : s.finished?.cancelled
+                  ? 'Review stopped'
+                  : 'Review finished'}
           </b>
           <span className="text-muted-foreground">
             {s.done} of {s.total} done{s.queue.length ? ` · ${s.queue.length} waiting` : ''} · depth {s.depth}
@@ -170,25 +197,62 @@ export default function BulkReviewStatus({ compact = false }: { compact?: boolea
           )}
           <div className="flex flex-wrap items-center justify-end gap-2.5">
             {running ? (
-              <Button variant="outline" onClick={() => bulkReview().cancel()} disabled={s.status === 'cancelling'}>
-                Stop
-              </Button>
-            ) : (
               <>
-                <Button asChild variant="outline">
-                  <Link to="/games?review=reviewed" onClick={() => setOpen(false)}>
-                    Reviewed games
-                  </Link>
-                </Button>
                 <Button
                   variant="outline"
-                  onClick={() => {
-                    bulkReview().dismiss();
-                    setOpen(false);
-                  }}
+                  onClick={() => bulkReview().cancel()}
+                  disabled={s.status === 'cancelling'}
+                  title="Stop and drop the games that are left. Finished reviews are kept."
                 >
-                  Dismiss
+                  {s.single ? 'Cancel' : 'Discard the rest'}
                 </Button>
+                {!s.single && (
+                  <Button onClick={() => bulkReview().pause()} disabled={s.status === 'cancelling'}>
+                    Pause
+                  </Button>
+                )}
+              </>
+            ) : (
+              <>
+                {s.failed.length > 0 && (
+                  <Button variant="outline" onClick={() => void bulkReview().retryFailed()}>
+                    Retry failed games
+                  </Button>
+                )}
+                {paused ? (
+                  <>
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        void bulkReview().discardSaved();
+                        setOpen(false);
+                      }}
+                    >
+                      Discard the rest
+                    </Button>
+                    <Button onClick={() => void bulkReview().resume()}>Resume</Button>
+                  </>
+                ) : (
+                  <>
+                    <Button asChild variant="outline">
+                      <Link
+                        to={s.single && s.done ? `/game/${s.single}/review` : '/games?review=reviewed'}
+                        onClick={() => setOpen(false)}
+                      >
+                        {s.single && s.done ? 'Open the review' : 'Reviewed games'}
+                      </Link>
+                    </Button>
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        bulkReview().dismiss();
+                        setOpen(false);
+                      }}
+                    >
+                      Dismiss
+                    </Button>
+                  </>
+                )}
               </>
             )}
           </div>

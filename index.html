@@ -28,7 +28,10 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- shown until the app's script runs, which replaces it -->
+      <p style="padding: 40vh 16px 0; text-align: center; color: var(--muted)">Loading Chess Stats…</p>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

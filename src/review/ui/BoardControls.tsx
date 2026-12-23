@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -8,6 +9,7 @@ import type { UiPrefs } from '../uiPrefs';
 import StepControls, { STEP } from './StepControls';
 
 interface Props {
+  className?: string;
   /** stepping is off while a mistake is being retried */
   locked: boolean;
   atStart: boolean;
@@ -56,7 +58,7 @@ function Count({ n }: { n: number }) {
 export default function BoardControls(p: Props) {
   const m = p.modes;
   return (
-    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+    <div className={cn('mt-2 flex flex-wrap items-center justify-between gap-2', p.className)}>
       <StepControls
         locked={p.locked}
         atStart={p.atStart}

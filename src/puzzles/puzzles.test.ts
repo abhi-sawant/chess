@@ -6,17 +6,31 @@ import { putGames, putReviews } from '../db/gameFacts';
 import { ChessDB, type Game } from '../db/schema';
 import type { Analyser } from '../engine/uci';
 import { analyzeGame, gameFens } from '../review/analyzeGame';
+import { phaseOf } from '../review/phases';
 import type { PlyAnalysis } from '../review/types';
 import { decodeRow, decodeShard, encodeRow, parseCsvLine, rng32, type PuzzleMeta, type ShardInfo } from './codec';
 import { buildReview } from '../review/buildReview';
 import { REVIEW_METHODS } from '../review/methods';
 import { buildMyPuzzles, puzzlesFromGame, type MineCache } from './fromGames';
 import { glickoUpdate, ratePuzzle, DEFAULT_GLICKO } from './glicko';
-import { chooseFrom, pickPuzzle, shardOrder, solverColor } from './picker';
-import { comboBonus, newRun, remainingMs, resumeRun, runReducer, toRun, type RunEvent, type RunState } from './run';
-import { giveUp, playMove, playReply, retry, solutionFens, startSolve } from './solve';
+import { APART, fitsMine, pickMine } from './mine';
+import { chooseFrom, missingFor, pickPuzzle, preferOnDevice, shardOrder, solverColor } from './picker';
+import {
+  comboBonus,
+  newRun,
+  parseRunId,
+  remainingMs,
+  resumeRun,
+  runPath,
+  runReducer,
+  toRun,
+  type RunEvent,
+  type RunState,
+} from './run';
+import { finishedState, giveUp, playMove, playReply, retry, solutionFens, startSolve } from './solve';
 import { expectedScore, inScope, performance, ratingSeries, strengths, summary, themeStats } from './stats';
-import { closeOpenRuns, saveRun } from './store';
+import { closeOpenRuns, dailyAttempt, saveRun } from './store';
+import { yourOpenings } from './themes';
 import type { Puzzle, PuzzleAttempt } from './types';
 
 const CSV =
@@ -132,6 +146,11 @@ describe('solve', () => {
     expect(g.status).toBe('solved');
     expect(g.failed).toBe(true);
   });
+  it('opens a puzzle that is over', () => {
+    const s = finishedState(twoMates, false);
+    expect(s).toMatchObject({ status: 'solved', failed: false, color: 'w', ply: twoMates.moves.length });
+    expect(s.fen).toBe(giveUp(startSolve(twoMates)).fen);
+  });
   it('knows the solver colour from the FEN', () => expect(solverColor(twoMates)).toBe('w'));
 });
 
@@ -212,6 +231,139 @@ describe('picker', () => {
   });
 });
 
+describe('picker: files on the device first', () => {
+  const shard = (band: number, i: number) =>
+    ({ file: `${band}-${i}`, band, count: 1000, themes: { 0: 1 }, openings: {} }) as unknown as ShardInfo;
+  const bands = [1300, 1350, 1400, 1450, 1500, 1550, 1600, 1650];
+  const meta = {
+    themes: ['rare'],
+    openings: [],
+    shards: bands.flatMap((b) => Array.from({ length: 5 }, (_, i) => shard(b, i))),
+  } as unknown as PuzzleMeta;
+  /** a device that keeps every file it downloads; each file holds 1000 puzzles of its band */
+  const device = () => {
+    const saved = new Set<string>();
+    const load = async (f: string) => {
+      saved.add(f);
+      const band = Number(f.split('-')[0]);
+      return Array.from({ length: 1000 }, (_, i) => puzzle({ id: `${f}-${i}`, rating: band + (i % 50) }));
+    };
+    return { saved, load, here: () => ({ loaded: new Set<string>(), saved }) };
+  };
+
+  it('trains on a few files instead of a new one for almost every puzzle', async () => {
+    const d = device();
+    const rand = rng32(5);
+    const exclude = new Set<string>();
+    for (let i = 0; i < 100; i++) {
+      const o = { angle: 'mix', target: 1525, exclude, rand };
+      const p = (await pickPuzzle(meta, d.load, o, d.here()))!;
+      expect(Math.abs(p.rating - 1525)).toBeLessThanOrEqual(100);
+      exclude.add(p.id);
+    }
+    expect(d.saved.size).toBeGreaterThan(1); // still a new one now and then
+    expect(d.saved.size).toBeLessThan(10);
+  });
+
+  it('gets a new file when the target has moved away or the ones here are used up', () => {
+    const order = [shard(1600, 0), shard(1400, 0), shard(1500, 0)];
+    const o = { target: 1525, rand: () => 0.5 };
+    const first = (saved: string[], sparing = false) =>
+      preferOnDevice(order, { loaded: new Set(), saved: new Set(saved) }, { ...o, sparing })[0].file;
+    expect(first(['1500-0'])).toBe('1500-0');
+    expect(first(['1400-0'])).toBe('1600-0');
+    // a run takes anything in the window
+    expect(first(['1400-0'], true)).toBe('1400-0');
+    // unpacked but not saved (no room, or a browser that keeps no files): still no download
+    const noSave = { loaded: new Set(['1500-0']), saved: new Set<string>() };
+    expect(preferOnDevice(order, noSave, o)[0].file).toBe('1500-0');
+    // for a rare theme the window is wider, and so is what counts as near
+    const wide = preferOnDevice([shard(1300, 0), shard(1650, 0)], { loaded: new Set(), saved: new Set(['1650-0']) }, o);
+    expect(wide[0].file).toBe('1650-0');
+  });
+
+  it('lists what a run still has to download', () => {
+    const targets = [1325, 1425, 1525];
+    expect(missingFor(meta, targets, new Set())).toEqual(['1300-0', '1500-0']);
+    expect(missingFor(meta, targets, new Set(['1350-3', '1450-2']))).toEqual([]);
+  });
+});
+
+describe('choosing among my puzzles', () => {
+  const mine = Array.from({ length: 12 }, (_, i) =>
+    puzzle({
+      id: `g-${i}`,
+      gameId: `game${Math.floor(i / 4)}`,
+      themes: ['mine', i % 2 ? 'blunder' : 'mistake', 'endgame'],
+    }),
+  );
+  it('goes to another game while one has puzzles left, and starts over when all were tried', () => {
+    const rand = rng32(2);
+    const tried = new Set<string>();
+    const games: (string | undefined)[] = [];
+    let last: string | undefined;
+    for (let i = 0; i < 12; i++) {
+      const p = pickMine(mine, { tried, recent: games.slice(-1), last, rand })!;
+      expect(tried.has(p.id)).toBe(false);
+      if (i < 9) expect(p.gameId).not.toBe(games.at(-1));
+      tried.add(p.id);
+      games.push(p.gameId);
+      last = p.id;
+    }
+    for (let i = 0; i < 20; i++)
+      expect(pickMine(mine, { tried, recent: ['game0', 'game1', 'game2'], last, rand })?.id).not.toBe(last);
+    expect(pickMine([], { tried, recent: [] })).toBeUndefined();
+    expect(APART).toBeGreaterThan(1);
+  });
+  it('filters by kind and phase', () => {
+    expect(mine.filter((p) => fitsMine(p, { kind: 'blunder', phase: 'all' }))).toHaveLength(6);
+    expect(mine.filter((p) => fitsMine(p, { kind: 'all', phase: 'opening' }))).toHaveLength(0);
+  });
+});
+
+describe('your openings', () => {
+  it('ranks the families you play by games and keeps those with puzzles', () => {
+    const played = ["King's Pawn Game", 'Italian Game', "King's Pawn Game", 'London System, with Bd3', 'Unclassified'];
+    expect(yourOpenings(played, ['Kings_Pawn_Game', 'London_System', 'Italian_Game'], 2)).toEqual([
+      { tag: 'Kings_Pawn_Game', games: 2 },
+      { tag: 'Italian_Game', games: 1 },
+    ]);
+  });
+});
+
+describe('daily puzzle', () => {
+  it("finds today's first try, by the local day", async () => {
+    const db = new ChessDB('daily-test');
+    const now = new Date(2026, 2, 5, 14);
+    const at = (d: number, h: number) => new Date(2026, 2, d, h).toISOString();
+    const a = {
+      puzzleId: 'p',
+      solved: false,
+      hinted: false,
+      ms: 1,
+      puzzleRating: 1,
+      themes: [],
+      fen: '',
+      firstMove: '',
+    };
+    await db.puzzleAttempts.bulkAdd([
+      { ...a, mode: 'daily', at: at(4, 23) },
+      { ...a, mode: 'casual', at: at(5, 0) },
+    ]);
+    expect(await dailyAttempt(db, now)).toBeUndefined();
+    await db.puzzleAttempts.bulkAdd([
+      { ...a, mode: 'daily', at: at(5, 13), solved: true },
+      { ...a, mode: 'daily', at: at(5, 1) },
+    ]);
+    expect(await dailyAttempt(db, now)).toMatchObject({ at: at(5, 1), solved: false });
+    // yesterday's puzzle finished after midnight is not a try at today's
+    await db.puzzleAttempts.add({ ...a, puzzleId: 'today', mode: 'daily', at: at(5, 13) });
+    expect(await dailyAttempt(db, now, 'today')).toMatchObject({ puzzleId: 'today', at: at(5, 13) });
+    expect(await dailyAttempt(db, now, 'other')).toBeUndefined();
+    db.close();
+  });
+});
+
 describe('runs', () => {
   const play = (s: RunState, es: RunEvent[]) => es.reduce(runReducer, s);
   it('storm: combo bonuses and wrong-move penalty', () => {
@@ -233,6 +385,36 @@ describe('runs', () => {
     ]);
     expect(s.over).toBe(true);
     expect(remainingMs(s, 999_999)).toBe(0);
+  });
+  it('the clock stands still while a puzzle loads', () => {
+    let s = play(newRun('storm'), [
+      { type: 'wait', now: 0 }, // before the first move there is no clock yet
+      { type: 'go', now: 500 },
+      { type: 'move', now: 1000 },
+      { type: 'wait', now: 11_000 },
+      { type: 'tick', now: 400_000 },
+    ]);
+    expect(s.over).toBe(false);
+    expect(remainingMs(s, 400_000)).toBe(170_000);
+    s = play(s, [
+      { type: 'wait', now: 401_000 }, // asked for again after a failure
+      { type: 'go', now: 411_000 },
+    ]);
+    expect(remainingMs(s, 412_000)).toBe(169_000);
+    expect(toRun(s, 't', 412_000).ms).toBe(11_000);
+    // time was already up when the wait began
+    const late = play(newRun('storm'), [
+      { type: 'move', now: 0 },
+      { type: 'wait', now: 180_100 },
+      { type: 'tick', now: 180_200 },
+    ]);
+    expect(late.over).toBe(true);
+  });
+  it('gives every run an address that works on any device', () => {
+    const run = { mode: 'rush5' as const, at: '2026-03-05T10:11:12.345Z' };
+    expect(parseRunId(runPath(run).split('/').pop()!)).toEqual(run);
+    for (const bad of ['', 'storm', 'storm-', 'nope-123', 'storm-99999999999999999'])
+      expect(parseRunId(bad)).toBeUndefined();
   });
   it('streak: one skip, first mistake ends it', () => {
     let s = runReducer(newRun('streak'), { type: 'skip', now: 0, id: 'a', rating: 900 });
@@ -451,6 +633,25 @@ describe('puzzles from my games', () => {
     expect(p.themes).toContain('mine');
     expect(puzzlesFromGame({ ...game, myColor: undefined }, { plies }, 'custom')).toEqual([]);
   });
+
+  it('tags the phase as the review divides the game, and says where the puzzle comes from', () => {
+    const rand = rng32(11);
+    const seen = new Set<string>();
+    for (let g = 0; g < 8; g++) {
+      const { moves, plies } = randomReviewed(rand, 160);
+      const opening = { eco: 'A00', name: '', family: '', plies: 0 };
+      for (const method of ['lichess', 'custom'] as const) {
+        const { phases } = buildReview({ moves, opening }, plies, method);
+        const game = { id: 'g', moves, opening, myColor: 'white' as const, opponent: 'Bo', playedAt: '2026-01-01' };
+        for (const p of puzzlesFromGame(game, { plies }, method)) {
+          expect(p.themes[2]).toBe(phaseOf(p.ply!, phases));
+          expect(p.from).toEqual({ opponent: 'Bo', playedAt: '2026-01-01', played: moves[p.ply! - 1] });
+          seen.add(p.themes[2]);
+        }
+      }
+    }
+    expect(seen).toContain('endgame');
+  }, 60000);
 
   // puzzlesFromGame rules most moves out without a full review, so it must still find exactly the review's mistakes
   it('finds the same mistakes as the full review', () => {

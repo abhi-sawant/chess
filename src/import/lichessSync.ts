@@ -1,18 +1,19 @@
 import { db, getUsernames } from '../db/schema';
 import type { ImportItem } from './detect';
-import { rederiveAll, runImport, type ImportSummary } from './importer';
-import { LichessError, normalizeUsername, streamGames, type LichessFetchOpts } from './lichess';
+import { openImport, type ImportSummary } from './importer';
+import { LichessError, normalizeUsername, streamGames, type LichessFetchOpts, type LichessPool } from './lichess';
+import { rederiveAll } from './rederive';
 
 export interface LichessProgress {
-  phase: 'download' | 'import';
+  /** games received; Lichess doesn't say how many the stream holds */
   done: number;
-  /** unknown while downloading (Lichess doesn't say how many games the stream holds) */
-  total?: number;
+  /** new games stored so far */
+  added: number;
 }
 
 export interface LichessSyncResult {
   username: string;
-  /** games received this time (before the importer drops ones already stored) */
+  /** games received this time that earlier syncs had not */
   downloaded: number;
   upToDate: boolean;
   summary?: ImportSummary; // absent when nothing was downloaded
@@ -26,77 +27,122 @@ export interface LichessSyncOptions extends LichessFetchOpts {
   onProgress?: (p: LichessProgress) => void;
   /** Download the whole history again instead of continuing from the last sync. */
   full?: boolean;
+  /** false: these are someone else's games, so the name is not added to the user's own. */
+  mine?: boolean;
 }
+
+/** Games stored at a time, each time moving the resume point. */
+const BATCH = 200;
+/**
+ * A correspondence game appears in the export once it ends, but under its start date, which can be months back. So every
+ * sync asks for them from this long before the last one; games already stored are recognised.
+ */
+export const CORRESPONDENCE_OVERLAP = 12 * 7 * 86_400_000;
 
 /**
  * Downloads a Lichess player's games and imports the new ones. The export streams oldest first, so the newest
- * `createdAt` received is a safe resume point (db.lichessSync); it only moves after the games are stored.
- * Adds the username to Settings if it isn't there.
+ * `createdAt` stored is a safe resume point (db.lichessSync); it moves after every batch, so stopping loses nothing.
+ * Correspondence games are asked for separately (see CORRESPONDENCE_OVERLAP).
+ * Adds the username to Settings if it isn't there, unless `mine` is false.
  */
 export async function runLichessSync(rawName: string, opts: LichessSyncOptions): Promise<LichessSyncResult> {
   const username = normalizeUsername(rawName);
-  const report = opts.onProgress ?? (() => {});
   const prev = opts.full ? undefined : await db.lichessSync.get(username);
+  const started = Date.now();
+  const session = openImport('lichess-sync', { source: `Lichess sync: ${username}` });
 
-  const items: ImportItem[] = [];
-  const errors: string[] = [];
-  let newest = 0;
-  let opened = false;
+  let received = 0;
+  let known = 0; // of those, correspondence games that an earlier sync had received too
+  let badLines = 0;
+  let since = prev?.since ?? 0;
+  let correspondence = prev?.correspondence;
   let error: string | undefined;
-  const startedAt = new Date().toISOString();
+  const report = () => opts.onProgress?.({ done: received, added: session.log.added });
+  const save = () =>
+    db.lichessSync.put({
+      username,
+      since,
+      correspondence,
+      fetchedAt: new Date(started).toISOString(),
+      games: (prev?.games ?? 0) + received - known,
+    });
 
-  report({ phase: 'download', done: 0 });
-  try {
-    await streamGames(
-      rawName,
-      {
-        ...opts,
-        since: prev?.since,
-        onOpen: () => {
-          opened = true;
-        },
-        onBad: (l) => errors.push(`Unreadable line from Lichess: ${l}`),
-      },
-      (g) => {
-        items.push({ label: `https://lichess.org/${g.id}`, pgn: g.pgn });
-        if (g.createdAt > newest) newest = g.createdAt;
-        if (items.length % 50 === 0) report({ phase: 'download', done: items.length });
-      },
-    );
-  } catch (e) {
-    // Nothing usable yet (bad token, unknown player, no connection): there is nothing to import.
-    if (opts.signal?.aborted || !opened || !(e instanceof LichessError)) throw e;
-    error = e.message;
-  }
-  report({ phase: 'download', done: items.length });
-
-  // So the imported games count as yours.
-  const names = await getUsernames();
-  if (!names.some((u) => u.platform === 'lichess' && u.name.toLowerCase() === username)) {
+  /** So the imported games count as yours. Only once Lichess has accepted the name. */
+  const addName = async () => {
+    const names = await getUsernames();
+    if (opts.mine === false || names.some((u) => u.platform === 'lichess' && u.name.toLowerCase() === username)) return;
     const next = [...names, { platform: 'lichess' as const, name: rawName.trim().replace(/^@/, '') }];
     await db.settings.put({ key: 'usernames', value: next });
     await rederiveAll(next);
+  };
+
+  /** Streams and stores one pool. Returns false when it was cut short. */
+  const run = async (pool: LichessPool, from: number | undefined): Promise<boolean> => {
+    let items: ImportItem[] = [];
+    let errors: string[] = [];
+    let newest = 0;
+    let opened = false;
+    const flush = async () => {
+      if (!items.length && !errors.length) return;
+      if (pool === 'live') await addName();
+      const before = session.log.added;
+      const count = items.length;
+      await session.add(items, errors);
+      items = [];
+      errors = [];
+      if (pool === 'live') since = Math.max(since, newest && newest + 1);
+      else {
+        if (prev) known += count - (session.log.added - before);
+        correspondence = Math.max(correspondence ?? 0, newest);
+      }
+      // Recorded only after the games are stored, so a failed import is retried next time.
+      await save();
+      report();
+    };
+    try {
+      await streamGames(
+        rawName,
+        {
+          ...opts,
+          pool,
+          since: from,
+          onOpen: () => {
+            opened = true;
+          },
+          onBad: (l) => {
+            badLines++;
+            errors.push(`Unreadable line from Lichess: ${l}`);
+          },
+        },
+        async (g) => {
+          items.push({ label: `https://lichess.org/${g.id}`, pgn: g.pgn, rated: g.rated });
+          if (g.createdAt > newest) newest = g.createdAt;
+          if (++received % 50 === 0) report();
+          if (items.length >= BATCH) await flush();
+        },
+      );
+    } catch (e) {
+      // Refused at once (bad token, unknown player, no connection): there is nothing to keep.
+      if (opts.signal?.aborted || !(e instanceof LichessError) || (!opened && pool === 'live')) throw e;
+      error = e.message;
+    }
+    await flush();
+    return !error;
+  };
+
+  report();
+  if (await run('live', prev?.since)) {
+    await addName();
+    // The first time from the beginning, which also finds the games that earlier versions missed.
+    if (await run('correspondence', correspondence && Math.max(1, correspondence - CORRESPONDENCE_OVERLAP)))
+      correspondence = started;
+    await save();
   }
 
-  let summary: ImportSummary | undefined;
-  if (items.length) {
-    summary = await runImport(
-      { kind: 'lichess-sync', items, errors },
-      {
-        source: `Lichess sync: ${username}`,
-        onProgress: (done, total) => report({ phase: 'import', done, total }),
-      },
-    );
-  }
-  // Recorded only after the games are stored, so a failed import is retried next time.
-  if (!error || items.length) {
-    await db.lichessSync.put({
-      username,
-      since: items.length ? newest + 1 : (prev?.since ?? 0),
-      fetchedAt: startedAt,
-      games: (prev?.games ?? 0) + items.length,
-    });
-  }
-
-  return { username, downloaded: items.length, upToDate: !error && items.length === 0, summary, error };
+  const downloaded = received - known;
+  // A sync that only saw the overlap again is not worth a line in the import history.
+  const idle = !downloaded && !badLines;
+  if (idle && session.log.id !== undefined) await db.imports.delete(session.log.id);
+  const summary = idle ? undefined : await session.finish();
+  return { username, downloaded, upToDate: !error && !downloaded, summary, error };
 }

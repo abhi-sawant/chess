@@ -1,5 +1,6 @@
 // Theme catalogue for the lichess puzzle tags. Keys come from the database; anything not listed here
 // still shows up (group "Other") with a name made from its key.
+import { courseFamily, puzzleTag } from '../openings/courses';
 
 export interface ThemeInfo {
   key: string;
@@ -155,6 +156,23 @@ export function groupsFor(keys: string[]): ThemeGroup[] {
   );
   const other = keys.filter((k) => !BY_KEY.has(k)).map(themeInfo);
   return other.length ? [...groups, { name: 'Other', themes: other }] : groups;
+}
+
+/**
+ * The openings a player plays most, as puzzle opening tags with how many games had them. `families` holds one entry
+ * per game; only tags that have puzzles (`tags`) are kept.
+ */
+export function yourOpenings(families: string[], tags: string[], limit = 8): { tag: string; games: number }[] {
+  const known = new Set(tags);
+  const by = new Map<string, number>();
+  for (const f of families) {
+    const tag = puzzleTag(courseFamily(f));
+    if (known.has(tag)) by.set(tag, (by.get(tag) ?? 0) + 1);
+  }
+  return [...by]
+    .map(([tag, games]) => ({ tag, games }))
+    .sort((a, b) => b.games - a.games)
+    .slice(0, limit);
 }
 
 /** "Sicilian_Defense_Najdorf_Variation" -> "Sicilian Defense Najdorf Variation" */

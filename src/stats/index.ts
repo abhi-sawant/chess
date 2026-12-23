@@ -1,24 +1,32 @@
 import type { GameFact } from '../db/gameFacts';
 import type { Platform, TimeClass, Termination } from '../db/schema';
+import { dayStart, hasDate, hasDay, hasMonth, inDays, localDay, localMonth } from './dates';
 
 export interface Filters {
   platform?: Platform;
   timeClass?: TimeClass;
   color?: 'white' | 'black';
-  from?: string; // YYYY-MM-DD
+  from?: string; // YYYY-MM-DD, a day in the browser's time zone
   to?: string;
+  /** Leave casual games out. */
+  rated?: boolean;
 }
+
+/** Played for rating. A source that doesn't say (a PGN file, an older import) counts as rated. */
+export const isRatedGame = (g: Pick<GameFact, 'rated'>) => g.rated !== false;
 
 /** Games where one of your usernames matched, narrowed by the filters. */
 export function applyFilters<G extends GameFact>(games: G[], f: Filters): G[] {
+  const from = f.from ? dayStart(f.from) : '';
+  const end = f.to ? dayStart(f.to, 1) : '';
   return games.filter(
     (g) =>
       g.myResult &&
       (!f.platform || g.platform === f.platform) &&
       (!f.timeClass || g.timeClass === f.timeClass) &&
       (!f.color || g.myColor === f.color) &&
-      (!f.from || g.playedAt.slice(0, 10) >= f.from) &&
-      (!f.to || g.playedAt.slice(0, 10) <= f.to),
+      (!f.rated || isRatedGame(g)) &&
+      ((!from && !end) || (hasDate(g) && inDays(g.playedAt, from, end))),
   );
 }
 
@@ -37,6 +45,7 @@ export interface Summary {
   losses: number;
   draws: number;
   winPct: number;
+  /** When the first and the last game were played (ISO). */
   first?: string;
   last?: string;
 }
@@ -48,6 +57,7 @@ export function summary(games: GameFact[]): Summary {
   for (const g of games) {
     if (g.myResult === 'win') wins++;
     else if (g.myResult === 'loss') losses++;
+    if (!hasDate(g)) continue;
     if (first === undefined || g.playedAt < first) first = g.playedAt;
     if (last === undefined || g.playedAt > last) last = g.playedAt;
   }
@@ -57,8 +67,8 @@ export function summary(games: GameFact[]): Summary {
     losses,
     draws: games.length - wins - losses,
     winPct: pct(wins, games.length),
-    first: first?.slice(0, 10),
-    last: last?.slice(0, 10),
+    first,
+    last,
   };
 }
 
@@ -73,23 +83,43 @@ export interface RatingPoint {
   date: string;
   rating: number;
 }
+/** Your rating once the game was over: Lichess gives the one before it, the other sources the one after. */
+export const currentRating = (g: GameFact) => g.ratingAfter ?? g.myRating;
+
 /** Last rating of each day, for one time class (ratings of different pools are not comparable). */
 export function ratingDaily(games: GameFact[], timeClass: TimeClass): RatingPoint[] {
   const m = new Map<string, number>();
   for (const g of chrono(games))
-    if (g.timeClass === timeClass && g.myRating) m.set(g.playedAt.slice(0, 10), g.myRating);
+    if (g.timeClass === timeClass && g.myRating && hasDay(g)) m.set(localDay(g.playedAt), currentRating(g)!);
   return [...m].map(([date, rating]) => ({ date, rating }));
+}
+
+/** Two accounts on one site have a rating each, so a rating belongs to a site and an account. */
+export const accountKey = (g: GameFact) => `${g.platform}|${g.account?.toLowerCase() ?? ''}`;
+
+/** Sites on which more than one of your accounts played these games: only there does an account need naming. */
+export function sharedSites(games: GameFact[]): Set<Platform> {
+  const seen = new Map<Platform, string>();
+  const shared = new Set<Platform>();
+  for (const g of games) {
+    const k = accountKey(g);
+    if ((seen.get(g.platform) ?? k) !== k) shared.add(g.platform);
+    seen.set(g.platform, k);
+  }
+  return shared;
 }
 
 export interface PlatformRating {
   platform: Platform;
+  /** The username, when more than one account played on this site. */
+  account?: string;
   series: RatingPoint[];
   /** Rated games behind the series. */
   games: number;
   summary: RatingSummary;
 }
 /**
- * One rating series per site for a time class, most-played site first. Chess.com, Lichess and PGN ratings are
+ * One rating series per site and account for a time class, most-played first. Casual games are left out. Chess.com, Lichess and PGN ratings are
  * different pools (Glicko variants, different populations), so they are never merged into one line. `pre` is the same
  * games with their pre-game ratings (`preGameRatings`), so the change counts from before the first game in view.
  * `pool` is the same games in both colours: a rating belongs to no colour, so a colour filter must not hide the peak.
@@ -100,25 +130,30 @@ export function ratingByPlatform(
   pre: GameFact[] = [],
   pool: GameFact[] = games,
 ): PlatformRating[] {
-  // one pass: the rated games of this time class, grouped by site (input order is kept, so a sorted input stays sorted)
-  const groups = new Map<Platform, GameFact[]>();
+  // one pass: the rated games of this time class, grouped by account (input order is kept, so a sorted input stays sorted)
+  const groups = new Map<string, GameFact[]>();
   for (const g of games) {
-    if (g.timeClass !== timeClass || !g.myRating) continue;
-    const arr = groups.get(g.platform);
+    if (g.timeClass !== timeClass || !g.myRating || !isRatedGame(g)) continue;
+    const k = accountKey(g);
+    const arr = groups.get(k);
     if (arr) arr.push(g);
-    else groups.set(g.platform, [g]);
+    else groups.set(k, [g]);
   }
+  const shared = sharedSites([...groups.values()].map((group) => group[0]));
   return [...groups]
     .sort((a, b) => b[1].length - a[1].length)
-    .map(([platform, group]) => {
+    .map(([key, group]) => {
       const rated = chrono(group);
       const start = pre.find((g) => g.id === rated[0].id)?.myRating;
       const peak = pool.reduce(
-        (a, g) => (g.platform === platform && g.timeClass === timeClass ? Math.max(a, g.myRating ?? 0) : a),
+        (a, g) =>
+          g.timeClass === timeClass && isRatedGame(g) && accountKey(g) === key ? Math.max(a, currentRating(g) ?? 0) : a,
         0,
       );
+      const { platform, account } = rated[rated.length - 1];
       return {
         platform,
+        account: shared.has(platform) ? account : undefined,
         games: rated.length,
         series: ratingDaily(rated, timeClass),
         summary: ratingSummary(rated, start, peak)!,
@@ -134,15 +169,16 @@ export interface RatingSummary {
   belowPeak: number;
 }
 /**
- * Every rated game of one pool, oldest first (a peak in the middle of a day counts, unlike in the daily series).
+ * Every rated game of one pool with your rating after each, oldest first (a peak in the middle of a day counts, unlike
+ * in the daily series).
  * `before` is your rating before the first of them; without it the change starts from the first game's own rating.
  * `poolPeak` is a peak from games the list leaves out.
  */
 export function ratingSummary(rated: GameFact[], before?: number, poolPeak = 0): RatingSummary | undefined {
   if (!rated.length) return undefined;
-  const now = rated[rated.length - 1].myRating!;
+  const now = currentRating(rated[rated.length - 1])!;
   const start = before ?? rated[0].myRating!;
-  const peak = rated.reduce((a, g) => Math.max(a, g.myRating!), poolPeak);
+  const peak = rated.reduce((a, g) => Math.max(a, currentRating(g)!), poolPeak);
   return { now, start, change: now - start, peak, belowPeak: now - peak };
 }
 
@@ -155,8 +191,8 @@ export interface MonthRow {
 }
 export function monthly(games: GameFact[]): MonthRow[] {
   const m = new Map<string, MonthRow>();
-  games.forEach((g) => {
-    const k = g.playedAt.slice(0, 7);
+  games.filter(hasMonth).forEach((g) => {
+    const k = localMonth(g.playedAt);
     const o = m.get(k) ?? { month: k, games: 0, wins: 0, draws: 0, losses: 0 };
     o.games++;
     if (g.myResult === 'win') o.wins++;
@@ -194,7 +230,7 @@ export function splits(games: GameFact[]): SplitRow[] {
     games: arr.length,
     winPct: pct(arr.filter((g) => g.myResult === 'win').length, arr.length),
   });
-  const rated = games.filter((g) => g.myRating && g.oppRating);
+  const rated = games.filter((g) => g.myRating && g.oppRating && isRatedGame(g));
   const gap = (g: GameFact) => g.oppRating! - g.myRating!;
   return [
     mk(
@@ -272,14 +308,17 @@ export interface OpeningRow {
   losses: number;
   draws: number;
   winPct: number;
+  /** Score in percent, a draw counting half. */
+  scorePct: number;
 }
 function tally(map: Map<string, OpeningRow>, key: string, eco: string, g: GameFact) {
-  const o = map.get(key) ?? { name: key, eco, games: 0, wins: 0, losses: 0, draws: 0, winPct: 0 };
+  const o = map.get(key) ?? { name: key, eco, games: 0, wins: 0, losses: 0, draws: 0, winPct: 0, scorePct: 0 };
   o.games++;
   if (g.myResult === 'win') o.wins++;
   else if (g.myResult === 'loss') o.losses++;
   else o.draws++;
   o.winPct = pct(o.wins, o.games);
+  o.scorePct = pct(o.wins + o.draws / 2, o.games);
   map.set(key, o);
 }
 

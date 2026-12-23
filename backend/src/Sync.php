@@ -142,12 +142,17 @@ final class Sync
         return ['kinds' => (object) $kinds, 'bytes' => $total];
     }
 
-    /** Deletes the cloud copy and starts a new epoch, so devices know their sync state is gone. */
+    /**
+     * Deletes the cloud copy and starts a new epoch, so devices know their sync state is gone. Every sign-in of the
+     * account ends too, this one included: any device still signed in would upload its own copy again.
+     */
     public static function wipe(array $user): array
     {
         Db::tx(static function () use ($user): void {
-            Db::run('DELETE FROM items WHERE user_id = ?', [$user['id']]);
+            // the user row first, as in push(), so the two wait for each other instead of deadlocking
             Db::run('UPDATE users SET epoch = epoch + 1, seq = 0 WHERE id = ?', [$user['id']]);
+            Db::run('DELETE FROM items WHERE user_id = ?', [$user['id']]);
+            Db::run('DELETE FROM sessions WHERE user_id = ?', [$user['id']]);
         });
         return ['ok' => true];
     }

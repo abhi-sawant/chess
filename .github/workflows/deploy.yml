@@ -5,6 +5,8 @@ name: Deploy
 # - backend: tests the PHP API (backend-test.yml), uploads backend/ to the folder of api.chess.slowatcoding.com
 #   (the one that holds public/, src/, config/; see backend/SETUP.md section 4.6).
 # Each part runs only when a push touches it. A manual run (Actions → Deploy → Run workflow) picks the parts.
+# When a run covers both parts, web waits for backend: a new app must not go live before the API it needs. If the
+# backend tests or upload fail, or the schema guard stops them, web is not deployed either.
 #
 # Secrets: FTP_SERVER, FTP_USERNAME, FTP_PASSWORD, plus the target folders as the FTP account sees them, each ending
 # in `/`: FTP_WEB_DIR (e.g. `/chess.slowatcoding.com/`) and FTP_API_DIR (e.g. `/api.chess.slowatcoding.com/`).
@@ -98,8 +100,12 @@ jobs:
           echo "web=${WEB:-false} backend=${BACKEND:-false}"
 
   web:
-    needs: changes
-    if: needs.changes.outputs.web == 'true'
+    needs: [changes, backend]
+    # !cancelled() replaces the implied success(): with only web to deploy, backend is skipped and web still runs.
+    # Skipped is not good enough when backend was asked for (its tests failed).
+    if: >-
+      !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.web == 'true' &&
+      (needs.changes.outputs.backend != 'true' || needs.backend.result == 'success')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -173,7 +179,7 @@ jobs:
       - name: Schema guard
         if: github.event_name == 'push' && needs.changes.outputs.schema == 'true'
         run: |
-          echo "::error::backend/database/ changed. Import the migration SQL on the host (phpMyAdmin), then run Deploy manually with target 'backend'."
+          echo "::error::backend/database/ changed. Import the migration SQL on the host (phpMyAdmin), then run Deploy manually with target 'both' (the web app was held back too)."
           exit 1
 
       - uses: actions/checkout@v4

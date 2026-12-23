@@ -18,6 +18,8 @@ export interface GamesFilter {
   result: MyResult | 'all';
   review: 'all' | 'reviewed' | 'unreviewed' | 'todo';
   platform: Platform | 'all';
+  /** exactly this opponent, for links from a list of opponents; '' for anyone */
+  opponent: string;
   search: string;
 }
 
@@ -58,11 +60,16 @@ function matching(f: GamesFilter, cutoff?: string): Facts {
   }
   c = c.reverse();
   const words = searchWords(f.search);
+  const vs = f.opponent.toLowerCase();
   const wantTc = tc !== 'all' && !tcDone;
   const wantPf = pf !== 'all' && !pfDone;
-  if (!wantTc && !wantPf && !words.length) return c;
+  if (!wantTc && !wantPf && !vs && !words.length) return c;
   return c.filter(
-    (g) => (!wantTc || g.timeClass === tc) && (!wantPf || g.platform === pf) && hasWords(g.q ?? '', words),
+    (g) =>
+      (!wantTc || g.timeClass === tc) &&
+      (!wantPf || g.platform === pf) &&
+      (!vs || g.opponent?.toLowerCase() === vs) &&
+      hasWords(g.q ?? '', words),
   );
 }
 
@@ -70,7 +77,7 @@ async function queueCutoff(): Promise<string | undefined> {
   const newest = await db.gameFacts
     .orderBy('playedAt')
     .reverse()
-    .filter((g) => !!g.myResult && isRealDate(g.playedAt))
+    .filter((g) => !!g.myResult && !g.partialDate && isRealDate(g.playedAt))
     .first();
   return newest ? new Date(Date.parse(newest.playedAt) - QUEUE_DAYS * 86_400_000).toISOString() : undefined;
 }

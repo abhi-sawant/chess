@@ -1,6 +1,7 @@
 import type { GameFact } from '../db/gameFacts';
 import type { ReviewFact, SideFacts } from '../review/reviewFacts';
 import type { ReviewMethod } from '../review/types';
+import { hasMonth, localMonth } from './dates';
 import { MIN_GAMES, points } from './insights';
 
 type Result = 'win' | 'draw' | 'loss';
@@ -142,7 +143,8 @@ export interface AccuracyPoint {
 export function accuracyByMonth(rs: MyReview[], min = 3): AccuracyPoint[] {
   const m = new Map<string, MyReview[]>();
   for (const r of rs) {
-    const k = r.game.playedAt.slice(0, 7);
+    if (!hasMonth(r.game)) continue;
+    const k = localMonth(r.game.playedAt);
     const arr = m.get(k);
     if (arr) arr.push(r);
     else m.set(k, [r]);

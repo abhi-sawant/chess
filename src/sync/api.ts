@@ -73,11 +73,19 @@ async function request<T>(method: string, path: string, opts: { token?: string; 
   } catch {
     throw new ApiError(0, 'offline', 'Could not reach the sync server. Check your connection.');
   }
+  let text: string;
+  try {
+    text = await res.text();
+  } catch {
+    // lost halfway through the answer
+    throw new ApiError(0, 'offline', 'The connection to the sync server was lost.');
+  }
   let data: unknown = null;
   try {
-    data = await res.json();
+    data = JSON.parse(text);
   } catch {
-    /* non-JSON error page */
+    // an error page of the host; as a good answer it would be taken for an empty one
+    if (res.ok) throw new ApiError(502, 'bad_answer', 'The sync server sent an answer that could not be read.');
   }
   if (!res.ok) {
     const d = (data ?? {}) as { error?: string; message?: string };
@@ -95,6 +103,8 @@ export const api = {
   wipe: (token: string) => request<{ ok: true }>('DELETE', '/sync/data', { token }),
   deleteAccount: (token: string) => request<{ ok: true }>('DELETE', '/account', { token }),
 };
+
+export type AccountApi = typeof api;
 
 export function syncApi(token: string): SyncApi {
   return {

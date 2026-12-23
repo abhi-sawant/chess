@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { OpeningDrill } from '../db/schema';
-import { loadCourses, type CourseInfo, type OpeningLine } from './courses';
+import { bookOf, hasBook, loadCourses, type BookNode, type CourseInfo, type OpeningLine } from './courses';
 import type { CoursePitfall } from './pitfalls';
 
 /** Where a line opens in the trainer: at the end of its moves. */
@@ -11,18 +11,39 @@ export const lineHref = (c: Pick<CourseInfo, 'slug'>, line: Pick<OpeningLine, 's
 export const pitfallHref = (c: Pick<CourseInfo, 'slug'>, p: Pick<CoursePitfall, 'path' | 'san'>) =>
   `/openings/learn/${c.slug}?m=${encodeURIComponent(p.path.join('_'))}&ply=${p.path.length}&pit=${encodeURIComponent(p.san)}`;
 
-/** Where a practised line opens: in practice mode. */
-export const drillHref = (d: Pick<OpeningDrill, 'slug' | 'sans'>) =>
-  `/openings/learn/${d.slug}?m=${encodeURIComponent(d.sans.join('_'))}&practice=1`;
+/** Where a practised line opens: in practice mode, from the side of its card. */
+export const drillHref = (d: Pick<OpeningDrill, 'slug' | 'sans' | 'side'>) =>
+  `/openings/learn/${d.slug}?m=${encodeURIComponent(d.sans.join('_'))}&practice=1&side=${d.side}`;
 
-export function useCourses(): CourseInfo[] | undefined {
+/** The courses, once loaded. `failed`: they could not be; `retry` loads them again (`failed` stays until it works). */
+export function useCourses(): { courses?: CourseInfo[]; failed: boolean; retry: () => void } {
   const [courses, setCourses] = useState<CourseInfo[]>();
-  useEffect(() => {
-    let live = true;
-    void loadCourses().then((c) => live && setCourses(c));
-    return () => {
-      live = false;
-    };
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => {
+    loadCourses().then(
+      (c) => {
+        setCourses(c);
+        setFailed(false);
+      },
+      () => setFailed(true),
+    );
   }, []);
-  return courses;
+  useEffect(load, [load]);
+  return { courses, failed, retry: load };
+}
+
+/** A course's book. The first build of a big one takes a moment: undefined until then, so a placeholder can be shown. */
+export function useBook(course: CourseInfo): BookNode | undefined {
+  const [, built] = useState<CourseInfo>();
+  const ready = hasBook(course);
+  useEffect(() => {
+    if (ready) return;
+    // after the placeholder has been painted
+    const h = setTimeout(() => {
+      bookOf(course);
+      built(course);
+    }, 20);
+    return () => clearTimeout(h);
+  }, [course, ready]);
+  return ready ? bookOf(course) : undefined;
 }

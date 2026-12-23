@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { MineFilter } from './mine';
 
 export const DIFFICULTIES = [
   { k: 'easiest', label: 'Easiest', offset: -600 },
@@ -16,6 +17,9 @@ export interface PuzzlePrefs {
   rated: boolean;
   sounds: boolean;
   rushMode: 'rush3' | 'rush5' | 'survival';
+  /** which puzzles from your own games */
+  mineKind: MineFilter['kind'];
+  minePhase: MineFilter['phase'];
 }
 
 const KEY = 'chess-stats:puzzles';
@@ -25,6 +29,8 @@ export const DEFAULT_PUZZLE_PREFS: PuzzlePrefs = {
   rated: true,
   sounds: true,
   rushMode: 'rush3',
+  mineKind: 'all',
+  minePhase: 'all',
 };
 
 export function loadPuzzlePrefs(): PuzzlePrefs {

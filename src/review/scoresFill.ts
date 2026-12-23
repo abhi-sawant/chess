@@ -6,9 +6,10 @@ import { SCORES_VERSION, type StoredReview } from './types';
 /** Reviews scored per transaction: small, so a bulk review or a sync writing meanwhile never waits long. */
 const BATCH = 20;
 
-/** Ids of the reviews whose `scores` are missing or out of date: two key-only index reads, no review is loaded. */
+/** Ids of the reviews whose `scores` are missing or out of date: two key-only index reads, no review is loaded.
+ * Scores of a newer version are left alone: this may be an old tab, still open after an update. */
 export async function unscoredIds(db: ChessDB): Promise<string[]> {
-  const done = new Set(await db.reviews.where('scored').equals(SCORES_VERSION).primaryKeys());
+  const done = new Set(await db.reviews.where('scored').aboveOrEqual(SCORES_VERSION).primaryKeys());
   return (await db.reviews.toCollection().primaryKeys()).filter((id) => !done.has(id));
 }
 
@@ -38,7 +39,7 @@ export async function fillScores(db: ChessDB, signal?: AbortSignal): Promise<num
     });
     await db.transaction('rw', db.reviews, db.gameFacts, async () => {
       const now = await db.reviews.bulkGet(scored.map((r) => r.gameId));
-      const same = scored.filter((r, j) => now[j]?.createdAt === r.createdAt && now[j]?.scored !== SCORES_VERSION);
+      const same = scored.filter((r, j) => now[j]?.createdAt === r.createdAt && (now[j]?.scored ?? 0) < SCORES_VERSION);
       await putReviews(db, same);
       filled += same.length;
     });

@@ -1,11 +1,12 @@
 import Dexie, { type Table } from 'dexie';
-import { isRealDate, withRealDate } from '../import/dates';
+import { isRealDate, withRealDate, type PartialDate } from '../import/dates';
 import { reviewAccuracy } from '../review/buildReview';
 import { toFact, type GameFact } from './gameFacts';
 import type { PoolMode } from '../engine/reviewEngine';
 import type { MoveTree } from '../review/tree';
 import type { StoredReview } from '../review/types';
 import type { ReviewFact } from '../review/reviewFacts';
+import { foldOldCard, isOldDrillId, withSideId } from '../openings/drillCard';
 import type { Glicko, PuzzleAttempt, PuzzleRun } from '../puzzles/types';
 
 export type Platform = 'chesscom' | 'lichess' | 'other';
@@ -34,12 +35,16 @@ export interface Game {
   platform: Platform;
   url?: string;
   playedAt: string; // ISO, UTC
+  /** set when only part of the date is known: `playedAt` is then the start of that month or year */
+  partialDate?: PartialDate;
   timeControl: string;
   timeClass: TimeClass;
   white: string;
   black: string;
   whiteElo?: number;
   blackElo?: number;
+  /** the site's own flag, when the import had it; `isRated` (db/ratingFacts.ts) also reads the PGN */
+  rated?: boolean;
   result: '1-0' | '0-1' | '1/2-1/2';
   termination: Termination;
   moves: string[]; // SAN
@@ -70,7 +75,7 @@ export interface ImportLog {
   id?: number;
   at: string;
   source: string; // file name or "Pasted PGN"
-  kind: 'pgn' | 'chesscom-month' | 'chesscom-bulk' | 'chesscom-sync' | 'lichess-sync';
+  kind: 'pgn' | 'chesscom-month' | 'chesscom-bulk' | 'chesscom-sync' | 'lichess-sync' | 'mixed';
   added: number;
   duplicates: number;
   failed: number;
@@ -98,7 +103,7 @@ export interface Annotation {
  * backed up; `updatedAt` is the sync stamp.
  */
 export interface OpeningDrill {
-  /** `<course slug>|<SAN moves joined by spaces>` (`drillId`) */
+  /** `<course slug>|<side>|<SAN moves joined by spaces>` (`drillId`) */
   id: string;
   slug: string;
   /** the line's name when it was practised, for lists */
@@ -138,6 +143,8 @@ export interface ChesscomStatsRow {
 export interface LichessSyncRow {
   username: string; // lowercased
   since: number;
+  /** The same for correspondence games, which can finish months after newer ones: the next sync asks from weeks before. */
+  correspondence?: number;
   fetchedAt: string; // ISO, when the last sync started
   games: number; // games downloaded across all syncs
 }
@@ -150,6 +157,13 @@ export interface SyncState {
   /** last server change number this browser has pulled */
   cursor: number;
   lastSyncedAt?: string;
+  /** the kinds (and setting keys) this app could store when it pulled; when the list grows it pulls again from 0 */
+  known?: string[];
+}
+
+/** The only row of `syncState`. Kept after signing out, so the same account can carry on where it stopped. */
+export interface SyncStateRow extends SyncState {
+  id: 'account';
 }
 
 /** Last stamp of an item this browser and the server agree on. id is "<kind>:<key>". */
@@ -161,7 +175,6 @@ export interface SyncMetaRow {
 export type SettingsRow =
   | { key: 'usernames'; value: UsernameEntry[] }
   | { key: 'puzzleRating'; value: Glicko }
-  | { key: 'syncState'; value: SyncState }
   | { key: 'bulkQueue'; value: SavedBulkQueue }
   /** the FACTS_VERSION the stored game facts were written with (db/gameFacts.ts `refreshFacts`) */
   | { key: 'factsVersion'; value: number };
@@ -173,7 +186,11 @@ export interface SavedBulkQueue {
   depth: number;
   /** missing in queues saved before there was a choice */
   mode?: PoolMode;
+  /** the games were to be reviewed again, so having a review is no reason to skip them */
+  rerun?: boolean;
   savedAt: string;
+  /** a queue paused earlier, with settings of its own, that waits until this one is done */
+  parked?: SavedBulkQueue;
 }
 
 export class ChessDB extends Dexie {
@@ -191,6 +208,7 @@ export class ChessDB extends Dexie {
   chesscomStats!: Table<ChesscomStatsRow, string>;
   lichessSync!: Table<LichessSyncRow, string>;
   syncMeta!: Table<SyncMetaRow, string>;
+  syncState!: Table<SyncStateRow, string>;
   constructor(name = 'chess-stats') {
     super(name);
     this.version(1).stores({
@@ -476,6 +494,63 @@ export class ChessDB extends Dexie {
           await facts.put(withRealDate(fact));
           const game = await games.get(fact.id);
           if (game) await games.put(withRealDate(game));
+        }
+      });
+    // one-time: practised opening lines get a card for each side (the side is part of the id). syncState: where the
+    // account sync is, moved out of `settings`. gameFacts `link` finds a second copy of a game. Games stored with the
+    // time of their import, for want of a full date, get the part of the date that is known
+    this.version(18)
+      .stores({
+        games: 'id',
+        gameFacts:
+          'id, playedAt, [platform+playedAt], [timeClass+playedAt], [myResult+playedAt], [timeClass+myResult+playedAt], [reviewed+playedAt], [reviewed+myResult+playedAt], [myResult+opening.family], link',
+        imports: '++id, at',
+        settings: 'key',
+        reviews: 'gameId, createdAt, version, scored',
+        reviewFacts: 'gameId, createdAt, v',
+        annotations: 'gameId, updatedAt',
+        openingDrills: 'id, due, slug, updatedAt',
+        puzzleAttempts: '++id, puzzleId, at, mode, *themes, runId',
+        puzzleRuns: '++id, mode, at',
+        chesscomMonths: 'id, username',
+        chesscomStats: 'username',
+        syncMeta: 'id',
+        syncState: 'id',
+        lichessSync: 'username',
+      })
+      .upgrade(async (tx) => {
+        const drills = tx.table<OpeningDrill, string>('openingDrills');
+        const old = (await drills.toArray()).filter((d) => isOldDrillId(d.id));
+        for (const d of old) {
+          const card = withSideId(d);
+          await drills.put(foldOldCard(await drills.get(card.id), d));
+        }
+        const ids = old.map((d) => d.id);
+        await drills.bulkDelete(ids);
+        // forget that they were synced: a missing row would be sent as a delete, and an older app still uses the card
+        await tx.table('syncMeta').bulkDelete(ids.map((id) => `openingDrill:${id}`));
+
+        const games = tx.table<Game, string>('games');
+        const facts = tx.table<GameFact, string>('gameFacts');
+        // import times are the only ones with milliseconds
+        const guessed = (await facts.orderBy('playedAt').uniqueKeys()).filter(
+          (d) => typeof d === 'string' && /\.\d{3}Z$/.test(d),
+        );
+        for (const id of await facts.where('playedAt').anyOf(guessed).primaryKeys()) {
+          const game = await games.get(id);
+          const fact = await facts.get(id);
+          if (!game || !fact) continue;
+          const { playedAt, partialDate } = withRealDate(game);
+          await games.put({ ...game, playedAt, partialDate });
+          await facts.put({ ...fact, playedAt, partialDate });
+        }
+
+        // the account sync state leaves `settings`, a synced table: every sync wrote it, which looked like a change
+        const settings = tx.table<{ key: string; value: SyncState }, string>('settings');
+        const state = await settings.get('syncState');
+        if (state) {
+          await tx.table<SyncStateRow, string>('syncState').put({ ...state.value, id: 'account' });
+          await settings.delete('syncState');
         }
       });
   }

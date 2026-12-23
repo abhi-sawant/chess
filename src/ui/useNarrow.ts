@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react';
 
-/** The width at which the sidebar becomes a drawer. Keep it equal to the `max-[960px]` classes in App.tsx. */
-const query = typeof matchMedia === 'function' ? matchMedia('(max-width: 960px)') : undefined;
+/** The width at which the sidebar becomes a drawer. Keep it equal to the `max-[960px]` classes in App.tsx and Sidebar.tsx, which leave
+ * out 960 itself. */
+const query = typeof matchMedia === 'function' ? matchMedia('(max-width: 959.98px)') : undefined;
 
 function subscribe(onChange: () => void): () => void {
   query?.addEventListener('change', onChange);

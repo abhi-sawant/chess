@@ -79,6 +79,9 @@ describe('filling in saved scores', () => {
     // the other review is untouched, and a second pass has nothing to do
     expect((await db.reviews.get('b'))?.scores).toEqual({ lichess: { white: 5, black: 6 } });
     expect(await fillScores(db)).toBe(0);
+    // nor has a tab still open after an update, once the new version scored them
+    await db.reviews.toCollection().modify({ scored: SCORES_VERSION + 1 });
+    expect(await fillScores(db)).toBe(0);
     db.close();
   });
 

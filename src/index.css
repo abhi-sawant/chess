@@ -59,16 +59,28 @@
 @custom-variant dark (&:is([data-theme='dark'] *));
 
 /*
-  The review page puts its panel next to the board only where the board stays big. Between 961 and 1079 the sidebar takes
+  The review page puts its panel next to the board only where the board stays big. Between 960 and 1079 the sidebar takes
   that room, so the page stacks there as it does on phones.
 */
 @custom-variant review-wide {
-  @media (860px <= width <= 960px), (width >= 1080px) {
+  @media (860px <= width < 960px), (width >= 1080px) {
     @slot;
   }
 }
 @custom-variant review-stacked {
-  @media (width < 860px), (960px < width < 1080px) {
+  @media (width < 860px), (960px <= width < 1080px) {
+    @slot;
+  }
+}
+
+/* The puzzle pages (puzzles/ui/layout.ts) put the panel beside the board in landscape, also on a sideways phone. */
+@custom-variant puzzle-wide {
+  @media (width >= 640px) and (orientation: landscape), (width >= 1080px) {
+    @slot;
+  }
+}
+@custom-variant puzzle-stacked {
+  @media (width < 640px), (width < 1080px) and (orientation: portrait) {
     @slot;
   }
 }
@@ -95,7 +107,7 @@
   --color-accent: var(--soft);
   --color-accent-foreground: var(--fg);
   --color-destructive: var(--bad);
-  --color-destructive-foreground: #ffffff;
+  --color-destructive-foreground: var(--onbad);
   --color-border: var(--line);
   --color-input: var(--line);
   --color-ring: var(--focus);
@@ -105,6 +117,10 @@
   --color-ok: var(--ok);
   --color-warn: var(--warn);
   --color-draw: var(--draw);
+  /* `text-ok`, `text-destructive` and `text-warn` only: darker in the light theme than the fills above */
+  --text-color-ok: var(--ok-text);
+  --text-color-destructive: var(--bad-text);
+  --text-color-warn: var(--warn-text);
   --color-hero: var(--hero);
   --color-hero-foreground: var(--hero-fg);
   --color-hero-muted: var(--hero-muted);
@@ -130,6 +146,17 @@
   @keyframes board-wave {
     50% {
       opacity: 0.35;
+    }
+  }
+
+  /* Loading the next page's script (ui/lazyPage.tsx). */
+  --animate-page-load: page-load 1.2s ease-in-out infinite;
+  @keyframes page-load {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(300%);
     }
   }
 

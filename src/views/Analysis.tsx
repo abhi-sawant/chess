@@ -1,8 +1,16 @@
 import { DEFAULT_POSITION } from 'chess.js';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { loadPrefs } from '../engine/prefs';
 import { openingAt } from '../openings/detectOpening';
-import { addedSince, emptyAnalysis, hasWork, loadAnalysis, saveAnalysis, type SavedAnalysis } from '../review/analysis';
+import {
+  addedSince,
+  changedElsewhere,
+  emptyAnalysis,
+  hasWork,
+  loadAnalysis,
+  saveAnalysis,
+  type SavedAnalysis,
+} from '../review/analysis';
 import { pvToSan } from '../review/lines';
 import { checkSetup, setupFromFen, withPieces, type Setup } from '../review/setup';
 import { addMove, ROOT } from '../review/tree';
@@ -34,6 +42,28 @@ export default function Analysis() {
   const keep = (label: string) => setUndo((u) => (hasWork(state) ? { id: (u?.id ?? 0) + 1, label, before: state } : u));
 
   useEffect(() => saveAnalysis(state), [state]);
+
+  // The board can be open in two tabs: take over what the other one saved, so neither writes over newer work. A tab
+  // in the back/forward cache gets no storage event, hence the check when it is shown again.
+  const takeOver = useEffectEvent(() => {
+    const other = changedElsewhere(state.nodeId);
+    if (!other) return;
+    setUndo((u) =>
+      addedSince(other, state) ? { id: (u?.id ?? 0) + 1, label: 'Changed in another tab', before: state } : null,
+    );
+    setState(other);
+  });
+  useEffect(() => {
+    const check = () => takeOver();
+    window.addEventListener('storage', check);
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.removeEventListener('storage', check);
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, []);
 
   const select = useCallback((id: string) => setState((s) => (s.tree.nodes[id] ? { ...s, nodeId: id } : s)), []);
   const flip = () => setOrientation((o) => (o === 'white' ? 'black' : 'white'));

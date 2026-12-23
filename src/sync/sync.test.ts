@@ -1,65 +1,15 @@
 import 'fake-indexeddb/auto';
+import Dexie from 'dexie';
 import { afterEach, describe, expect, it } from 'vitest';
-import { addGames } from '../db/gameFacts';
-import { ChessDB, type Game } from '../db/schema';
+import { addGames, deleteGames } from '../db/gameFacts';
+import { ChessDB, type Game, type OpeningDrill } from '../db/schema';
 import { closeOpenRuns, saveRun } from '../puzzles/store';
 import type { PuzzleAttempt, PuzzleRun } from '../puzzles/types';
 import { SCORES_VERSION, type StoredReview } from '../review/types';
 import { schedule } from '../openings/drill';
-import { ApiError, type PullResult, type PushResult, type SyncApi, type WireItem } from './api';
 import { decode, encode } from './codec';
-import { loadSyncState, resetSyncState, runSync } from './engine';
-
-/** In-memory version of backend/src/Sync.php (same epoch / seq rules). */
-class FakeServer {
-  users = new Map<number, { seq: number; epoch: number; items: Map<string, WireItem & { seq: number }> }>();
-  pullLimit = 500;
-  pushes = 0;
-  user(id: number) {
-    if (!this.users.has(id)) this.users.set(id, { seq: 0, epoch: 1, items: new Map() });
-    return this.users.get(id)!;
-  }
-  api(userId: number): SyncApi {
-    return {
-      pull: async (since, epoch): Promise<PullResult> => {
-        const u = this.user(userId);
-        const reset = epoch !== u.epoch;
-        const from = reset ? 0 : since;
-        const rows = [...u.items.values()]
-          .filter((i) => i.seq > from)
-          .sort((a, b) => a.seq - b.seq)
-          .slice(0, this.pullLimit);
-        return {
-          items: rows.map(({ seq: _s, ...i }) => i),
-          cursor: rows.length ? rows[rows.length - 1].seq : from,
-          more: rows.length === this.pullLimit,
-          epoch: u.epoch,
-          head: u.seq,
-          reset,
-        };
-      },
-      push: async (epoch, items): Promise<PushResult> => {
-        const u = this.user(userId);
-        if (epoch !== u.epoch) throw new ApiError(409, 'epoch_changed', 'reset');
-        this.pushes++;
-        for (const it of items) {
-          u.seq++;
-          u.items.set(`${it.kind}:${it.key}`, { ...it, data: it.deleted ? null : it.data, seq: u.seq });
-        }
-        return { cursor: u.seq, epoch: u.epoch };
-      },
-    };
-  }
-  wipe(userId: number) {
-    const u = this.user(userId);
-    u.items.clear();
-    u.epoch++;
-    u.seq = 0;
-  }
-  live(userId: number, kind: string) {
-    return [...this.user(userId).items.values()].filter((i) => i.kind === kind && !i.deleted);
-  }
-}
+import { countUnsynced, forgetSynced, loadSyncState, mergeQuestion, resetSyncState, runSync } from './engine';
+import { FakeServer } from './fakeServer';
 
 let n = 0;
 const dbs: ChessDB[] = [];
@@ -250,6 +200,97 @@ describe('runSync', () => {
     await sync(a, server);
     expect((await a.openingDrills.get(first.id))?.reps).toBe(0);
     expect((await b.openingDrills.get(first.id))?.reps).toBe(0);
+  });
+
+  describe('practised lines of an older app, one card for both sides', () => {
+    const line = {
+      slug: 'italian-game',
+      name: 'Italian Game',
+      sans: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4'],
+      side: 'black' as const,
+    };
+    const card = schedule(undefined, line, 0, new Date('2026-12-01T10:00:00Z'));
+    const OLD_ID = 'italian-game|e4 e5 Nf3 Nc6 Bc4';
+    const old: OpeningDrill = { ...card, id: OLD_ID };
+    /** what an older app pushes: the card under its old key */
+    const pushOld = async (server: FakeServer, d: OpeningDrill) =>
+      server
+        .api(1)
+        .push(server.user(1).epoch, [
+          { kind: 'openingDrill', key: d.id, stamp: d.updatedAt, deleted: false, data: await encode(d) },
+        ]);
+    const ids = async (d: ChessDB) => (await d.openingDrills.toArray()).map((x) => x.id);
+
+    it('the upgrade moves the cards, and the sync neither deletes nor doubles them', async () => {
+      const name = `sync-test-${++n}`;
+      const v17 = new Dexie(name);
+      v17.version(17).stores({ openingDrills: 'id, due, slug, updatedAt', syncMeta: 'id', settings: 'key' });
+      await v17.table('openingDrills').put(old);
+      await v17.table('syncMeta').put({ id: `openingDrill:${OLD_ID}`, stamp: old.updatedAt });
+      await v17.table('settings').put({ key: 'syncState', value: { userId: 1, epoch: 1, cursor: 1 } });
+      v17.close();
+      const server = new FakeServer();
+      await pushOld(server, old);
+
+      const a = new ChessDB(name);
+      dbs.push(a);
+      expect(await a.openingDrills.toArray()).toEqual([card]);
+      await sync(a, server);
+      // the older app keeps its copy in the cloud
+      expect(
+        server
+          .live(1, 'openingDrill')
+          .map((i) => i.key)
+          .sort(),
+      ).toEqual([OLD_ID, card.id].sort());
+      expect((await sync(a, server)).pushed).toBe(0);
+
+      // a new browser gets one card out of the two
+      const b = device();
+      expect((await sync(b, server)).pushed).toBe(0);
+      expect(await b.openingDrills.toArray()).toEqual([card]);
+      expect((await sync(b, server)).pushed).toBe(0);
+    });
+
+    it('later practice in the older app is taken over, but never undoes progress made here', async () => {
+      const server = new FakeServer();
+      const a = device();
+      await pushOld(server, old);
+      await sync(a, server);
+      expect(await ids(a)).toEqual([card.id]);
+      // practised on here
+      let mine = card;
+      for (let i = 0; i < 3; i++) mine = schedule(mine, line, 0, new Date(mine.due));
+      await a.openingDrills.put(mine);
+      await sync(a, server);
+      // the older app practises its outdated copy
+      const at = '2027-02-01T10:00:00.000Z';
+      await pushOld(server, {
+        ...old,
+        interval: 3,
+        reps: 2,
+        due: '2027-02-04T10:00:00.000Z',
+        lastAt: at,
+        updatedAt: at,
+      });
+      await sync(a, server);
+      expect(await a.openingDrills.toArray()).toEqual([{ ...mine, lastAt: at, updatedAt: at }]);
+      await sync(a, server);
+      const b = device();
+      await sync(b, server);
+      expect(await b.openingDrills.toArray()).toEqual(await a.openingDrills.toArray());
+    });
+
+    it('the sides stay apart', async () => {
+      const server = new FakeServer();
+      const a = device();
+      const white = schedule(undefined, { ...line, side: 'white' }, 3, new Date('2026-12-05T10:00:00Z'));
+      await a.openingDrills.put(white);
+      await pushOld(server, old);
+      await sync(a, server);
+      expect((await ids(a)).sort()).toEqual([card.id, white.id].sort());
+      expect(await a.openingDrills.get(white.id)).toEqual(white);
+    });
   });
 
   it('merges usernames from both devices and re-derives games', async () => {
@@ -451,6 +492,8 @@ describe('runSync', () => {
     expect(server.live(2, 'game')).toHaveLength(2);
     await resetSyncState(a);
     expect(await a.syncMeta.count()).toBe(0);
+    // which account it was stays known, so that signing in to another one asks first
+    expect(await loadSyncState(a)).toEqual({ userId: 2, epoch: 0, cursor: 0 });
   });
 
   it('does not pull back its own pushes when nobody else wrote', async () => {
@@ -462,6 +505,135 @@ describe('runSync', () => {
     expect(s?.cursor).toBe(1);
     const r = await sync(a, server);
     expect(r.pulled).toBe(0);
+  });
+});
+
+describe('a device that ran an older version', () => {
+  /** What 2.x left behind: a cursor past items it did not understand, and no list of what it knew. */
+  async function forgetKnown(db: ChessDB) {
+    const { known: _known, ...old } = (await loadSyncState(db))!;
+    await db.syncState.put({ ...old, id: 'account' });
+  }
+
+  it('pulls once more for the kinds it skipped, and keeps local edits and deletes', async () => {
+    const server = new FakeServer();
+    const a = device();
+    const b = device();
+    const line = { slug: 'x', name: 'X', sans: ['e4'], side: 'white' as const };
+    const drill = schedule(undefined, line, 0, new Date('2026-12-01T10:00:00Z'));
+    const ann = (updatedAt: string) => ({ gameId: 'g1', tree: { nodes: {}, seq: 0 }, shapes: {}, updatedAt });
+    await addGames(a, [game('g1'), game('g2')]);
+    await a.annotations.put(ann('2026-01-01'));
+    await a.openingDrills.put(drill);
+    await sync(a, server);
+    await sync(b, server);
+    await b.openingDrills.clear();
+    await b.syncMeta.delete(`openingDrill:${drill.id}`);
+    await forgetKnown(b);
+
+    await b.games.delete('g2');
+    await b.annotations.put(ann('2026-01-02'));
+    await sync(b, server);
+    expect(await b.openingDrills.get(drill.id)).toEqual(drill);
+    expect(await b.games.get('g2')).toBeUndefined();
+    expect((await b.annotations.get('g1'))?.updatedAt).toBe('2026-01-02');
+    expect(server.live(1, 'game').map((i) => i.key)).toEqual(['g1']);
+    expect(await sync(b, server)).toMatchObject({ pulled: 0, pushed: 0 }); // once is enough
+  });
+
+  it('does not take a setting it does not know for one that was deleted here', async () => {
+    const server = new FakeServer();
+    const a = device();
+    const data = await encode({ x: 1 });
+    await server.api(1).push(1, [{ kind: 'setting', key: 'future', stamp: 's', deleted: false, data }]);
+    expect(await sync(a, server)).toMatchObject({ pulled: 1, pushed: 0 });
+    expect(await countUnsynced(a)).toBe(0);
+    expect(server.live(1, 'setting')).toHaveLength(1);
+  });
+
+  it('moves the sync state out of the settings', async () => {
+    const name = `sync-test-${++n}`;
+    const old = new Dexie(name);
+    old.version(17).stores({ settings: 'key', openingDrills: 'id, due, slug, updatedAt', syncMeta: 'id' });
+    const state = { userId: 7, epoch: 2, cursor: 40, lastSyncedAt: '2026-12-01T00:00:00Z' };
+    await old.table('settings').bulkPut([
+      { key: 'syncState', value: state },
+      { key: 'usernames', value: [] },
+    ]);
+    old.close();
+    const now = new ChessDB(name);
+    dbs.push(now);
+    expect(await loadSyncState(now)).toEqual(state);
+    expect(await now.settings.toCollection().primaryKeys()).toEqual(['usernames']);
+  });
+});
+
+describe('deleting', () => {
+  it('a delete on one device survives a sync of the other at the same moment', async () => {
+    const server = new FakeServer();
+    const a = device();
+    await addGames(a, [game('g1'), game('g2')]);
+    await sync(a, server);
+    // the server sends g1 again (the cursor was not moved past it); it was deleted here meanwhile
+    await a.syncState.update('account', { cursor: 0 });
+    await a.games.delete('g1');
+    await sync(a, server);
+    expect(await a.games.get('g1')).toBeUndefined();
+    expect(server.live(1, 'game').map((i) => i.key)).toEqual(['g2']);
+  });
+
+  it('lets the other device fetch the games again after everything was deleted', async () => {
+    const server = new FakeServer();
+    const a = device();
+    const b = device();
+    await addGames(a, [game('g1'), game('g2')]);
+    await sync(a, server);
+    await sync(b, server);
+    await b.chesscomMonths.put({ id: 'me/2026/01', username: 'me', month: '2026/01', fetchedAt: '', games: 2 });
+    await b.lichessSync.put({ username: 'me', since: 5, fetchedAt: '', games: 2 });
+    await deleteGames(a, ['g1']);
+    await sync(a, server);
+    await sync(b, server);
+    expect(await b.chesscomMonths.count()).toBe(1); // still a game left: the months stay fetched
+    await deleteGames(a, ['g2']);
+    await sync(a, server);
+    await sync(b, server);
+    expect(await b.games.count()).toBe(0);
+    expect(await b.chesscomMonths.count()).toBe(0);
+    expect(await b.lichessSync.count()).toBe(0);
+  });
+
+  it('only in this browser: the next sync brings the games back instead of deleting them everywhere', async () => {
+    const server = new FakeServer();
+    const a = device();
+    await addGames(a, [game('g1')]);
+    await a.reviews.put(review('g1', '2026-02-01T00:00:00Z'));
+    await sync(a, server);
+    await forgetSynced(a, ['game']);
+    await deleteGames(a, ['g1']);
+    expect((await loadSyncState(a))?.lastSyncedAt).toBeUndefined();
+    expect(await sync(a, server)).toMatchObject({ pushed: 0 });
+    expect(await a.games.count()).toBe(1);
+    expect(server.live(1, 'game')).toHaveLength(1);
+  });
+});
+
+describe('mergeQuestion', () => {
+  it('asks when two libraries would be combined', () => {
+    const some = { game: 3 };
+    const none = { game: 0, review: 0 };
+    expect(mergeQuestion(1, undefined, some, some)).toBe('both');
+    expect(mergeQuestion(1, undefined, some, undefined)).toBe('both'); // the server did not say
+    expect(mergeQuestion(1, 2, some, none)).toBe('other');
+    expect(mergeQuestion(1, 2, some, some)).toBe('other');
+  });
+  it('does not ask when there is nothing to combine, or the same account comes back', () => {
+    const some = { game: 3 };
+    expect(mergeQuestion(1, undefined, some, {})).toBeNull();
+    expect(mergeQuestion(1, undefined, some, { setting: 2 })).toBeNull();
+    expect(mergeQuestion(1, undefined, { game: 0 }, some)).toBeNull();
+    expect(mergeQuestion(1, 2, { game: 0 }, some)).toBeNull();
+    expect(mergeQuestion(1, 1, some, some)).toBeNull();
   });
 });
 

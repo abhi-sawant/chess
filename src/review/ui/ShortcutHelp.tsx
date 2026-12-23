@@ -4,7 +4,8 @@ const KEYS: [string, string][] = [
   ['← / →', 'Previous / next move'],
   ['Home / End', 'Start / end of the line'],
   ['↑ / ↓', 'Switch between variations at this move'],
-  ['Mouse wheel on board', 'Step through moves'],
+  ['Mouse wheel on board', 'Step through moves (panel beside the board)'],
+  ['M', 'Type a move, such as Nf3'],
   ['Space', 'Play the best engine move'],
   ['L', 'Toggle live engine arrows'],
   ['X', 'Show opponent threat'],
@@ -14,7 +15,7 @@ const KEYS: [string, string][] = [
   ['N / P', 'Next / previous key moment'],
   ['Right-click drag', 'Draw arrow (Shift red, Alt blue, Shift+Alt yellow)'],
   ['Right-click square', 'Draw circle'],
-  ['Right-click a move', 'Comment, promote or delete a variation'],
+  ['Right-click a move', 'Comment, promote or delete; also under the move list'],
   ['?', 'This help'],
   ['Esc', 'Close help, retry mode or key moments'],
 ];

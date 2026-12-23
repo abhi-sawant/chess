@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import type { DataTableMeta } from '@/components/ui/data-table';
 import type { Game } from '../db/schema';
+import { dayLabel } from '../import/dates';
 import GameAccuracy from '../ui/GameAccuracy';
 import { PLATFORM_LABEL } from '../ui/reviewQueue';
 
@@ -26,7 +27,9 @@ export function gamesColumns(ctx: GamesColumnsContext): LegacyColumnDef<Game, ne
       id: 'select',
       meta: col({
         className:
-          'w-px max-sm:col-start-1 max-sm:w-auto max-sm:row-start-1 max-sm:relative max-sm:z-10 max-sm:mr-3 max-sm:self-start max-sm:pt-0.5',
+          // phones: the whole left strip of the card (44px, over the link that covers it) ticks the box; on tablets, where
+          // the row opens the game, the whole cell and a little beside it
+          'w-px sm:max-[960px]:relative max-sm:col-start-1 max-sm:row-span-3 max-sm:row-start-1 max-sm:relative max-sm:z-10 max-sm:mr-3 max-sm:w-auto max-sm:self-stretch max-sm:pt-0.5',
       }),
       // the table's rows are the visible page, so this selects that page only
       header: ({ table }) => (
@@ -38,6 +41,7 @@ export function gamesColumns(ctx: GamesColumnsContext): LegacyColumnDef<Game, ne
       ),
       cell: ({ row }) => (
         <Checkbox
+          className="max-sm:after:absolute max-sm:after:-inset-y-3 max-sm:after:-right-3 max-sm:after:-left-4 sm:max-[960px]:after:absolute sm:max-[960px]:after:inset-y-0 sm:max-[960px]:after:-right-2 sm:max-[960px]:after:left-0"
           checked={row.getIsSelected()}
           onCheckedChange={() => row.toggleSelected()}
           aria-label={`Select ${name(row.original)}`}
@@ -83,7 +87,8 @@ export function gamesColumns(ctx: GamesColumnsContext): LegacyColumnDef<Game, ne
         return c ? (
           <>
             <i className={`side${c === 'black' ? ' b' : ''}`} />
-            {c === 'white' ? 'White' : 'Black'}
+            {/* tablets: the square alone, to leave room for the Review button */}
+            <span className="sm:max-[900px]:sr-only">{c === 'white' ? 'White' : 'Black'}</span>
           </>
         ) : (
           '–'
@@ -136,12 +141,7 @@ export function gamesColumns(ctx: GamesColumnsContext): LegacyColumnDef<Game, ne
         className:
           "text-right text-muted-foreground max-sm:col-start-4 max-sm:row-start-3 max-sm:text-xs max-sm:whitespace-nowrap max-sm:before:mx-1.5 max-sm:before:content-['·']",
       }),
-      cell: ({ row }) =>
-        new Date(row.original.playedAt).toLocaleDateString(undefined, {
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric',
-        }),
+      cell: ({ row }) => dayLabel(row.original),
     },
     {
       id: 'review',
@@ -158,8 +158,21 @@ export function gamesColumns(ctx: GamesColumnsContext): LegacyColumnDef<Game, ne
         const status = act ? `Reviewing ${Math.round((act[0] / Math.max(1, act[1])) * 100)}%` : queued ? 'Queued' : '';
         return (
           <>
-            <Button asChild variant={done || act || queued ? 'outline' : 'default'} className="h-8 max-sm:hidden">
-              <Link to={to}>{status || (done ? 'Open review' : 'Review')}</Link>
+            <Button
+              asChild
+              variant={done || act || queued ? 'outline' : 'default'}
+              className="h-8 max-[900px]:h-7 max-[900px]:px-2.5 max-[900px]:text-xs max-sm:hidden"
+            >
+              <Link to={to}>
+                {status ||
+                  (done ? (
+                    <>
+                      Open<span className="max-[900px]:sr-only"> review</span>
+                    </>
+                  ) : (
+                    'Review'
+                  ))}
+              </Link>
             </Button>
             {/* phones: the whole card opens the game; only a running or queued review keeps a status line */}
             <Link

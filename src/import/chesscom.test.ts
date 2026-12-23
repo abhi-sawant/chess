@@ -119,4 +119,29 @@ describe('runChesscomSync', () => {
     );
     expect(await getUsernames()).toEqual([]);
   });
+
+  it('stores each month before the next is asked for, so stopping there loses nothing', async () => {
+    const abort = new AbortController();
+    const f = fakeFetch(baseRoutes());
+    const fn = async (u: string) => {
+      if (u.endsWith('games/2024/02')) {
+        abort.abort(); // the user cancels during the second month
+        throw new Error('aborted');
+      }
+      return f.fn(u);
+    };
+    await expect(runChesscomSync('tester', { fetch: fn, sleep: noSleep, signal: abort.signal })).rejects.toThrow();
+    expect(await db.games.count()).toBe(2);
+    expect((await db.chesscomMonths.toArray()).map((m) => m.month)).toEqual(['2024/01']);
+    expect(await db.imports.toArray()).toMatchObject([{ added: 2 }]);
+    const r = await runChesscomSync('tester', { fetch: fakeFetch(baseRoutes()).fn, sleep: noSleep });
+    expect(r.fetched).toEqual(['2024/02']);
+    expect(await db.games.count()).toBe(3);
+  });
+
+  it("leaves the usernames alone for someone else's games", async () => {
+    await runChesscomSync('tester', { fetch: fakeFetch(baseRoutes()).fn, sleep: noSleep, mine: false });
+    expect(await getUsernames()).toEqual([]);
+    expect((await db.games.toArray()).every((g) => g.myResult === undefined)).toBe(true);
+  });
 });

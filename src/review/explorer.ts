@@ -1,4 +1,5 @@
-import { db } from '../db/schema';
+import Dexie from 'dexie';
+import { db, type Game } from '../db/schema';
 
 export interface ExplorerMove {
   uci: string;
@@ -102,30 +103,71 @@ export function fetchTablebase(fen: string, signal?: AbortSignal): Promise<Table
   );
 }
 
-const norm = (san: string) => san.replace(/[+#!?]/g, '');
+/** What the explorer needs of one of your games: its moves joined by spaces ("e4 e5 Nf3 "), and nothing else of it. */
+export interface GameLine {
+  moves: string;
+  result: 'white' | 'draws' | 'black';
+  myColor?: 'white' | 'black';
+}
+
+export const toGameLine = (g: Pick<Game, 'moves' | 'result' | 'myColor'>): GameLine => ({
+  moves: g.moves.length ? `${g.moves.join(' ')} ` : '',
+  result: g.result === '1-0' ? 'white' : g.result === '0-1' ? 'black' : 'draws',
+  myColor: g.myColor,
+});
+
+/** The games that began with these moves, and what was played next. */
+export function exploreLines(lines: GameLine[], sans: string[], myColor?: 'white' | 'black'): ExplorerResult {
+  const prefix = sans.length ? `${sans.join(' ')} ` : '';
+  const byMove = new Map<string, ExplorerMove>();
+  const sum = { white: 0, draws: 0, black: 0 };
+  for (const g of lines) {
+    if ((myColor && g.myColor !== myColor) || !g.moves.startsWith(prefix)) continue;
+    sum[g.result]++;
+    const san = g.moves.slice(prefix.length, g.moves.indexOf(' ', prefix.length));
+    if (!san) continue;
+    const e = byMove.get(san) ?? { uci: '', san, white: 0, draws: 0, black: 0 };
+    e[g.result]++;
+    byMove.set(san, e);
+  }
+  const moves = [...byMove.values()].sort((a, b) => b.white + b.draws + b.black - (a.white + a.draws + a.black));
+  return { ...sum, moves };
+}
+
+const PAGE = 1000;
+
+/** Read once, a page of games at a time, and used for every position until the games change. */
+let library: Promise<GameLine[]> | null = null;
+let watching = false;
+
+function gameLines(): Promise<GameLine[]> {
+  if (!watching) {
+    watching = true;
+    Dexie.on('storagemutated', (parts) => {
+      if (Object.keys(parts).some((k) => k.startsWith(`idb://${db.name}/games/`))) library = null;
+    });
+  }
+  if (!library) {
+    const read = async () => {
+      const out: GameLine[] = [];
+      let last = '';
+      for (;;) {
+        const page = await db.games.where('id').above(last).limit(PAGE).toArray();
+        for (const g of page) out.push(toGameLine(g));
+        if (page.length < PAGE) return out;
+        last = page[page.length - 1].id;
+      }
+    };
+    const p = read();
+    library = p;
+    p.catch(() => {
+      if (library === p) library = null;
+    });
+  }
+  return library;
+}
 
 /** Explorer over your own imported games: positions reached by the same move order. */
 export async function localExplorer(sans: string[], myColor?: 'white' | 'black'): Promise<ExplorerResult> {
-  const prefix = sans.map(norm);
-  const byMove = new Map<string, ExplorerMove>();
-  let white = 0;
-  let draws = 0;
-  let black = 0;
-  await db.games.each((g) => {
-    if (myColor && g.myColor !== myColor) return;
-    if (g.moves.length < prefix.length) return;
-    for (let i = 0; i < prefix.length; i++) if (norm(g.moves[i]) !== prefix[i]) return;
-    const res = g.result === '1-0' ? 'white' : g.result === '0-1' ? 'black' : 'draws';
-    if (res === 'white') white++;
-    else if (res === 'black') black++;
-    else draws++;
-    const next = g.moves[prefix.length];
-    if (!next) return;
-    const k = norm(next);
-    const e = byMove.get(k) ?? { uci: '', san: next, white: 0, draws: 0, black: 0 };
-    e[res]++;
-    byMove.set(k, e);
-  });
-  const moves = [...byMove.values()].sort((a, b) => b.white + b.draws + b.black - (a.white + a.draws + a.black));
-  return { white, draws, black, moves };
+  return exploreLines(await gameLines(), sans, myColor);
 }

@@ -14,6 +14,8 @@ import LineView from './LineView';
 interface Props {
   /** the game move on the board, or the one the explored variation left; undefined at the start */
   move?: MoveReview;
+  /** the time the move took and the time left, in words */
+  clock?: string;
   /** plies of the key moments, in order */
   keyPlies: number[];
   openingName: string;
@@ -76,6 +78,7 @@ function verdict(cls: Cls): string {
 /** What happened at the move on the board and what was better, with steps to the previous and next key moment. */
 export default function MoveCard({
   move: m,
+  clock,
   keyPlies,
   openingName,
   you,
@@ -146,6 +149,7 @@ export default function MoveCard({
             {m.cls !== 'none' && ` is ${verdict(m.cls)}`}
             <span className="text-xs text-muted-foreground"> · {formatScore(m.scoreAfter)}</span>
           </p>
+          {clock && <p className="text-sm text-muted-foreground">{clock}</p>}
           <ul className="my-1.5 list-disc pl-4.5 text-sm">
             {data.explain.map((t, i) => (
               <li key={i} className="my-0.5">

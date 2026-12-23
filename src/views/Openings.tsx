@@ -1,11 +1,11 @@
-import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tile } from '@/components/ui/tile';
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useGameFacts } from '../db/useGameFacts';
-import { applyFilters, openingTree, timeClassesByCount, type Filters } from '../stats';
+import { dayLabel } from '../import/dates';
+import { applyFilters, openingTree, type OpeningRow } from '../stats';
+import { MIN_GAMES } from '../stats/insights';
 import { db } from '../db/schema';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
@@ -14,8 +14,10 @@ import { EmptyState, PageHeader } from '@/components/page-header';
 import { cn } from '@/lib/utils';
 import Icon from '../ui/Icon';
 import { courseFamily, courseHref } from '../openings/courses';
-import { familyOf, UNCLASSIFIED } from '../openings/detectOpening';
+import { familyOf, UNCLASSIFIED } from '../openings/family';
+import { useStatsFilters } from '../ui/filterStore';
 import { PLATFORM_LABEL } from '../ui/reviewQueue';
+import { StatsFilterControls } from '../ui/StatsFilters';
 
 const int = (n: number) => n.toLocaleString();
 const pct = (n: number) => `${n.toFixed(1)}%`;
@@ -25,9 +27,10 @@ function lineText(moves: string[]): string {
   return moves.map((m, i) => (i % 2 === 0 ? `${i / 2 + 1}. ${m}` : m)).join(' ');
 }
 
-type Row = { eco: string; games: number; wins: number; losses: number; draws: number; winPct: number };
+/** Wide enough for the list and the details side by side. Keep it equal to the 1181px classes below. */
+const twoColumns = () => window.matchMedia('(min-width: 1181px)').matches;
 
-function Wdl({ o }: { o: Row }) {
+function Wdl({ o }: { o: OpeningRow }) {
   const w = (n: number) => `${o.games ? (n / o.games) * 100 : 0}%`;
   return (
     <span className="wdlbar" title={`${o.wins} won · ${o.draws} drawn · ${o.losses} lost`}>
@@ -43,11 +46,34 @@ const FAMILY_LIMIT = 60;
 export default function Openings() {
   const all = useGameFacts();
   const [params, setParams] = useSearchParams();
-  const [f, setF] = useState<Filters>({});
+  const navigate = useNavigate();
+  const navType: string = useNavigationType();
+  /** how many details were opened from the list in a row (history entries), on a single-column layout */
+  const depth = (useLocation().state as { depth?: number } | null)?.depth ?? 0;
+  const { f, filtered, reset } = useStatsFilters();
   const [open, setOpen] = useState<string | null>(null); // expanded family
   const [showAll, setShowAll] = useState(false); // a big library has hundreds of families: render the top ones first
   const picked = params.get('sel');
-  const setSel = (name: string) => setParams({ sel: name }, { replace: true });
+  /** only the games of the line with exactly this name, not of the whole family it is named like */
+  const ownLine = !!picked && params.get('only') === 'line';
+  const hrefOf = (name: string, line: boolean) => {
+    const p = new URLSearchParams(params);
+    p.set('sel', name);
+    if (line) p.set('only', 'line');
+    else p.delete('only');
+    return `?${p}`;
+  };
+  const showList = () => {
+    if (depth) return void navigate(-depth);
+    setParams(
+      (p) => {
+        p.delete('sel');
+        p.delete('only');
+        return p;
+      },
+      { replace: true },
+    );
+  };
 
   const games = useMemo(() => applyFilters(all ?? [], f), [all, f]);
   const tree = useMemo(() => openingTree(games), [games]);
@@ -55,31 +81,32 @@ export default function Openings() {
   const sel = picked ?? tree[0]?.name;
   const mine = useMemo(() => applyFilters(all ?? [], {}), [all]);
   const hasMine = mine.length > 0;
-  const classes = useMemo(() => timeClassesByCount(mine), [mine]);
 
-  // A family picked from search or the overview opens its variations.
+  // A family or a variation picked from search or the overview shows the variations of the family.
+  const pickedFamily = useMemo(
+    () => (tree.find((t) => t.name === picked) ?? tree.find((t) => t.variations.some((v) => v.name === picked)))?.name,
+    [picked, tree],
+  );
   useEffect(() => {
-    if (picked && tree.some((t) => t.name === picked)) setOpen(picked);
-  }, [picked, tree]);
+    if (pickedFamily) setOpen(pickedFamily);
+  }, [pickedFamily]);
   // On a single-column layout the detail card sits above the list, so bring it into view when one is picked.
+  // Going back restores the position by itself (ui/scrollMemory.ts).
   useEffect(() => {
-    if (picked && window.matchMedia('(max-width: 1180px)').matches) window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [picked]);
+    if (picked && navType !== 'POP' && !twoColumns()) window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [picked, ownLine, navType]);
 
+  const family = ownLine ? undefined : tree.find((t) => t.name === sel);
   const selGames = useMemo(
     () =>
       sel
         ? games
-            .filter((g) => g.opening.name === sel || g.opening.family === sel)
+            .filter((g) => g.opening.name === sel || (!ownLine && g.opening.family === sel))
             .sort((a, b) => b.playedAt.localeCompare(a.playedAt))
         : [],
-    [games, sel],
+    [games, sel, ownLine],
   );
-  const selRow: Row | undefined = useMemo(() => {
-    if (!sel) return undefined;
-    const fam = tree.find((t) => t.name === sel);
-    return fam ?? tree.flatMap((t) => t.variations).find((v) => v.name === sel);
-  }, [tree, sel]);
+  const selRow: OpeningRow | undefined = family ?? tree.flatMap((t) => t.variations).find((v) => v.name === sel);
   const exampleId = (selGames.find((g) => g.opening.name === sel) ?? selGames[0])?.id;
   // only this one game is loaded in full, for the opening's move list
   const example = useLiveQuery(async () => (exampleId ? await db.games.get(exampleId) : undefined), [exampleId]);
@@ -123,13 +150,15 @@ export default function Openings() {
     );
   }
   const shown = showAll ? tree : tree.filter((t, i) => i < FAMILY_LIMIT || t.name === open || t.name === sel);
-  const set = (k: keyof Filters, v: string) => setF((p) => ({ ...p, [k]: v || undefined }));
 
-  const row = (name: string, o: Row, indent: boolean, toggle?: () => void) => (
+  // `own`: the family's own line, among its variations under the same name
+  const row = (name: string, o: OpeningRow, indent: boolean, own = false, toggle?: () => void) => (
     <tr
       key={`${indent ? 'v' : 'f'}:${name}`}
-      className={cn('clickrow', sel === name && (picked ? 'sel' : 'min-[1181px]:[&>td]:bg-accent'))}
-      onClick={() => setSel(name)}
+      className={cn(
+        'clickrow relative',
+        sel === name && !!family === !indent && (picked ? 'sel' : 'min-[1181px]:[&>td]:bg-accent'),
+      )}
     >
       <td className={cn('c-main', indent && 'pl-12')}>
         <span className="inline-flex items-center gap-1">
@@ -137,12 +166,10 @@ export default function Openings() {
             <Button
               variant="ghost"
               size="icon-xs"
-              className="size-6 rounded-sm"
-              aria-label={open === name ? 'Hide variations' : 'Show variations'}
-              onClick={(e) => {
-                e.stopPropagation();
-                toggle();
-              }}
+              className="relative z-1 size-6 rounded-sm"
+              aria-label={`Variations of ${name}`}
+              aria-expanded={open === name}
+              onClick={toggle}
             >
               <Icon name="chevron" size="sm" className={open === name ? 'rot' : undefined} />
             </Button>
@@ -150,9 +177,24 @@ export default function Openings() {
             !indent && <span className="w-6" />
           )}
           {!indent && <span className="eco">{o.eco || '—'}</span>}
-          <span className={indent ? 'font-normal' : 'font-medium'}>
-            {indent ? name.split(':').slice(1).join(':').trim() || name : name}
-          </span>
+          {/* stretched over the row, so the whole row opens the opening and it works like any link */}
+          <Link
+            to={hrefOf(name, own)}
+            aria-current={(sel === name && !!family === !indent) || undefined}
+            className={cn(
+              'text-foreground no-underline after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring',
+              indent ? 'font-normal' : 'font-medium',
+            )}
+            onClick={(e) => {
+              if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+              e.preventDefault();
+              // in one column the details are a screen of their own: Back closes them
+              if (twoColumns()) void navigate(hrefOf(name, own), { replace: true });
+              else void navigate(hrefOf(name, own), { state: { depth: depth + 1 } });
+            }}
+          >
+            {own ? 'No named variation' : indent ? name.split(':').slice(1).join(':').trim() || name : name}
+          </Link>
         </span>
       </td>
       <td className="c-meta">
@@ -162,7 +204,7 @@ export default function Openings() {
       <td className="hide-sm">
         <Wdl o={o} />
       </td>
-      <td className={cn('c-end', o.winPct < 45 && 'text-destructive')}>{pct(o.winPct)}</td>
+      <td className={cn('c-end', o.games >= MIN_GAMES && o.scorePct < 45 && 'text-destructive')}>{pct(o.scorePct)}</td>
     </tr>
   );
 
@@ -179,36 +221,7 @@ export default function Openings() {
           </span>
         }
       >
-        <ButtonGroup aria-label="Colour">
-          {(
-            [
-              ['both', 'Both colours'],
-              ['white', 'As White'],
-              ['black', 'As Black'],
-            ] as const
-          ).map(([v, l]) => (
-            <ButtonGroupItem
-              key={v}
-              active={(f.color || 'both') === v}
-              onClick={() => set('color', v === 'both' ? '' : v)}
-            >
-              {l}
-            </ButtonGroupItem>
-          ))}
-        </ButtonGroup>
-        <Select value={f.timeClass ?? 'all'} onValueChange={(v) => set('timeClass', v === 'all' ? '' : v)}>
-          <SelectTrigger aria-label="Time control">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All time controls</SelectItem>
-            {classes.map((c) => (
-              <SelectItem key={c} value={c}>
-                {c[0].toUpperCase() + c.slice(1)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <StatsFilterControls mine={mine} carry={false} />
       </PageHeader>
 
       {/* Two columns fill the window and scroll on their own (5.5rem: page padding, header row and gap). */}
@@ -226,7 +239,7 @@ export default function Openings() {
                   <th>Opening</th>
                   <th>Games</th>
                   <th className="hide-sm">Won · drawn · lost</th>
-                  <th>Win rate</th>
+                  <th title="A draw counts half">Score</th>
                 </tr>
               </thead>
               <tbody>
@@ -235,9 +248,10 @@ export default function Openings() {
                     fam.name,
                     fam,
                     false,
+                    false,
                     fam.variations.length > 1 ? () => setOpen(open === fam.name ? null : fam.name) : undefined,
                   ),
-                  ...(open === fam.name ? fam.variations.map((v) => row(v.name, v, true)) : []),
+                  ...(open === fam.name ? fam.variations.map((v) => row(v.name, v, true, v.name === fam.name)) : []),
                 ])}
               </tbody>
             </table>
@@ -257,10 +271,23 @@ export default function Openings() {
               <Tile size="lg" tone="soft" className="mx-auto mb-3">
                 <Icon name="openings" />
               </Tile>
-              <h2 className="text-lg">Pick an opening</h2>
+              <h2 className="text-lg">{picked ? `No games in ${picked}` : 'No games match'}</h2>
               <p className="text-sm text-muted-foreground">
-                See its moves, how you score with it and every game you played in it.
+                {filtered ? 'None of your games match these filters.' : 'You have not played it.'}
               </p>
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                {filtered && (
+                  <Button variant="outline" onClick={reset}>
+                    Clear filters
+                  </Button>
+                )}
+                {picked && (
+                  <button className="only-narrow" onClick={showList}>
+                    <Icon name="chevron" size="sm" className="rot-back" />
+                    All openings
+                  </button>
+                )}
+              </div>
             </div>
           ) : (
             <>
@@ -268,6 +295,9 @@ export default function Openings() {
                 <div>
                   <span className="eco">{selRow.eco || '—'}</span>
                   <h2 className="inline">{sel}</h2>
+                  {ownLine && tree.some((t) => t.name === sel) && (
+                    <p className="text-xs">Only the games that reached no named variation</p>
+                  )}
                 </div>
                 {sel && sel !== UNCLASSIFIED.family && (
                   <Button asChild variant="outline" size="sm" title="Study this opening's lines in the trainer">
@@ -277,7 +307,7 @@ export default function Openings() {
                     </Link>
                   </Button>
                 )}
-                <button className="only-narrow" onClick={() => setParams({}, { replace: true })}>
+                <button className="only-narrow" onClick={showList}>
                   <Icon name="chevron" size="sm" className="rot-back" />
                   All openings
                 </button>
@@ -293,8 +323,10 @@ export default function Openings() {
                   <div className="big">{int(selRow.games)}</div>
                 </div>
                 <div>
-                  <small className="text-xs text-muted-foreground">Win rate</small>
-                  <div className="big">{pct(selRow.winPct)}</div>
+                  <small className="text-xs text-muted-foreground" title="A draw counts half">
+                    Score
+                  </small>
+                  <div className="big">{pct(selRow.scorePct)}</div>
                 </div>
                 <div>
                   <small className="text-xs text-muted-foreground">W · D · L</small>
@@ -325,13 +357,7 @@ export default function Openings() {
                         <td className="left c-end">
                           {g.myResult && <Badge variant={g.myResult}>{RESULT_LABEL[g.myResult]}</Badge>}
                         </td>
-                        <td className="c-meta">
-                          {new Date(g.playedAt).toLocaleDateString(undefined, {
-                            day: 'numeric',
-                            month: 'short',
-                            year: 'numeric',
-                          })}
-                        </td>
+                        <td className="c-meta">{dayLabel(g)}</td>
                         <td className="c-act">
                           <Link to={`/game/${g.id}/review`} className="link">
                             Review

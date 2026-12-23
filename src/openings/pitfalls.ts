@@ -176,6 +176,18 @@ export function playedPitfall(
   return undefined;
 }
 
+/** The common mistakes a line from the starting position contains, with the number of moves before each. */
+export function lineMistakes(data: OpeningData, sans: readonly string[]): { ply: number; p: Pitfall }[] {
+  const c = new Chess();
+  const out: { ply: number; p: Pitfall }[] = [];
+  sans.forEach((san, ply) => {
+    const p = pitfallsAt(data, c.fen().split(' ').slice(0, 4).join(' ')).find((x) => x.san === san);
+    if (p) out.push({ ply, p });
+    c.move(san);
+  });
+  return out;
+}
+
 /** Share in % of each book move played at a position. */
 export function sharesAt(data: OpeningData, epd: string): Map<string, number> {
   const out = new Map<string, number>();

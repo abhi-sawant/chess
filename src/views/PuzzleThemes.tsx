@@ -1,13 +1,15 @@
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
 import { PageHeader } from '@/components/page-header';
+import { db } from '../db/schema';
 import type { PuzzleMeta } from '../puzzles/codec';
 import { useAttempts } from '../puzzles/store';
 import { inScope, themeStats, themeVerdict, type ThemeStat } from '../puzzles/stats';
-import { groupsFor, openingName } from '../puzzles/themes';
-import { NotInstalled, PuzzleNav } from '../puzzles/ui/common';
+import { groupsFor, openingName, yourOpenings } from '../puzzles/themes';
+import { NotInstalled, PUZZLE_HEADER, PuzzleNav } from '../puzzles/ui/common';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useMyPuzzles } from '../puzzles/myPuzzles';
 import { usePuzzleMeta } from '../puzzles/ui/hooks';
@@ -81,7 +83,7 @@ export default function PuzzleThemes() {
 
   return (
     <>
-      <PageHeader title="Puzzles">
+      <PageHeader title="Puzzles" className={PUZZLE_HEADER}>
         <PuzzleNav />
       </PageHeader>
       {meta === null && <NotInstalled />}
@@ -101,7 +103,7 @@ export default function PuzzleThemes() {
             count={mine?.length}
             counting={!mine && !mineFailed}
           />
-          <Tile to="/puzzles/openings" name="By opening" desc="Puzzles from the openings you play." />
+          <Tile to="/puzzles/openings" name="By opening" desc="Your own openings first, then all of them." />
         </div>
       </Card>
       {meta &&
@@ -139,11 +141,26 @@ export function PuzzleOpenings() {
       .filter((x) => x.n > 0)
       .sort((a, b) => b.n - a.n);
   }, [meta]);
+  // one opening family per game of yours, read from the index alone
+  const played = useLiveQuery(
+    async () =>
+      (await db.gameFacts.orderBy('[myResult+opening.family]').keys()).map((k) => (k as unknown as string[])[1]),
+    [],
+  );
+  const yours = useMemo(
+    () =>
+      yourOpenings(
+        played ?? [],
+        list.map((x) => x.k),
+      ),
+    [played, list],
+  );
   const shown = q ? list.filter((x) => openingName(x.k).toLowerCase().includes(q.toLowerCase())) : list;
   return (
     <>
       <PageHeader
         title="Puzzles"
+        className={PUZZLE_HEADER}
         end={
           meta !== null && (
             <Input
@@ -151,7 +168,7 @@ export function PuzzleOpenings() {
               placeholder="Filter openings"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              className="w-40 max-sm:w-[calc(100vw-1.5rem)] min-[961px]:max-[1360px]:w-34"
+              className="w-40 max-sm:w-[calc(100vw-1.5rem)] min-[961px]:max-[1400px]:w-34"
               aria-label="Filter openings"
             />
           )
@@ -162,14 +179,32 @@ export function PuzzleOpenings() {
       {meta === null ? (
         <NotInstalled />
       ) : (
-        <Card>
-          <h2>{list.length} openings</h2>
-          <div className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2.5">
-            {shown.map((x) => (
-              <Tile key={x.k} to={`/puzzles/train/opening:${x.k}`} name={openingName(x.k)} count={x.n} />
-            ))}
-          </div>
-        </Card>
+        <>
+          {!q && yours.length > 0 && (
+            <Card>
+              <h2>Your openings</h2>
+              <div className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2.5">
+                {yours.map((x) => (
+                  <Tile
+                    key={x.tag}
+                    to={`/puzzles/train/opening:${x.tag}`}
+                    name={openingName(x.tag)}
+                    desc={`In ${x.games.toLocaleString()} of your games`}
+                    count={list.find((o) => o.k === x.tag)?.n}
+                  />
+                ))}
+              </div>
+            </Card>
+          )}
+          <Card>
+            <h2>{list.length} openings</h2>
+            <div className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2.5">
+              {shown.map((x) => (
+                <Tile key={x.k} to={`/puzzles/train/opening:${x.k}`} name={openingName(x.k)} count={x.n} />
+              ))}
+            </div>
+          </Card>
+        </>
       )}
     </>
   );

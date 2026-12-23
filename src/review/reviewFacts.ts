@@ -183,7 +183,8 @@ const BATCH = 20;
 
 /**
  * Which reviews need a (new) fact and which facts lost their review, from index keys only: no review or fact is
- * loaded. A fact is stale when its review's `createdAt` differs or it was built by an older REVIEW_FACTS_VERSION.
+ * loaded. A fact is stale when its review's `createdAt` differs or it was built by an older REVIEW_FACTS_VERSION
+ * (a newer one is left alone: this may be an old tab, still open after an update).
  */
 export async function reviewFactsWork(db: ChessDB): Promise<{ build: string[]; orphans: string[] }> {
   const [rIds, rAt, fIds, fAt, current] = await Promise.all([
@@ -191,7 +192,7 @@ export async function reviewFactsWork(db: ChessDB): Promise<{ build: string[]; o
     db.reviews.orderBy('createdAt').keys(),
     db.reviewFacts.orderBy('createdAt').primaryKeys(),
     db.reviewFacts.orderBy('createdAt').keys(),
-    db.reviewFacts.where('v').equals(REVIEW_FACTS_VERSION).primaryKeys(),
+    db.reviewFacts.where('v').aboveOrEqual(REVIEW_FACTS_VERSION).primaryKeys(),
   ]);
   const ok = new Set(current);
   const have = new Map<string, unknown>();

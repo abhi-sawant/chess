@@ -1,6 +1,7 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
+import { useSearchBox } from '../ui/useSearchBox';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { RowSelectionState } from '@tanstack/react-table';
 import { db, type Platform } from '../db/schema';
@@ -26,8 +27,7 @@ import Icon from '../ui/Icon';
 import { PAGE_SIZES, usePageSize } from '../ui/pageSize';
 import { gamesColumns } from './gamesColumns';
 import { PLATFORM_LABEL, QUEUE_DAYS } from '../ui/reviewQueue';
-
-const SEARCH_DELAY = 250;
+import { useNarrow } from '../ui/useNarrow';
 
 /** Holds the last loaded value while a live query re-runs, so changing a filter doesn't blank the page. */
 function useKept<T>(value: T | undefined): T | undefined {
@@ -36,27 +36,10 @@ function useKept<T>(value: T | undefined): T | undefined {
   return value ?? kept;
 }
 
-/** The search box: what is typed shows at once and reaches the URL (and so the query) after a pause. */
-function useSearchBox(search: string, commit: (text: string) => void): [string, (text: string) => void] {
-  // `seen` is the URL's search this text belongs to; `sent` is the text last put in the URL
-  const [typed, setTyped] = useState<{ text: string; seen: string; sent?: string } | null>(null);
-  if (typed && typed.text === search) setTyped(null);
-  // our own text arrived while more was typed: keep that. Anything else is a new link, which replaces the box.
-  else if (typed && typed.seen !== search) setTyped(typed.sent === search ? { ...typed, seen: search } : null);
-  const text = typed?.text;
-  const send = useEffectEvent((t: string) => {
-    setTyped((cur) => cur && { ...cur, sent: t });
-    commit(t);
-  });
-  useEffect(() => {
-    if (text === undefined) return;
-    const t = setTimeout(() => send(text), SEARCH_DELAY);
-    return () => clearTimeout(t);
-  }, [text]);
-  return [text ?? search, (t) => setTyped((cur) => ({ seen: search, sent: cur?.sent, text: t }))];
-}
-
-/** Returning to the list (Back, or the review page's back button) puts it where it was. `ready`: the rows are drawn. */
+/**
+ * Returning to the list (Back, or the review page's back button) puts it where it was; another search, filter or page
+ * starts at the top. `ready`: the rows are drawn.
+ */
 function useListScroll(ready: boolean) {
   const loc = useLocation();
   const { search } = loc;
@@ -77,6 +60,14 @@ function useListScroll(ready: boolean) {
     },
     [search],
   );
+  const shown = useRef(search);
+  useLayoutEffect(() => {
+    if (shown.current === search) return;
+    shown.current = search;
+    const at = nav === 'POP' ? gamesScroll(search) : undefined;
+    body()?.scrollTo(0, at?.body ?? 0);
+    if (nav !== 'POP') window.scrollTo(0, 0);
+  }, [search, nav]);
   return ref;
 }
 
@@ -96,6 +87,8 @@ export default function Games() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkFor, setBulkFor] = useState<string[] | null>(null);
   const bulk = useBulkReview();
+  const navigate = useNavigate();
+  const narrow = useNarrow();
 
   // one object per filter, so turning a page doesn't run the count again
   const filterKey = JSON.stringify(effectiveFilter(asked));
@@ -203,7 +196,8 @@ export default function Games() {
     // the list fills the window: 2rem is the page padding, and small screens also have the top bar
     <div
       ref={listRef}
-      className="flex flex-col gap-4 sm:h-[calc(100vh-6.125rem)] lg:h-[calc(100vh-2rem)] min-[961px]:h-[calc(100vh-2rem)]"
+      // only in a window tall enough to leave the list some room; else the page scrolls
+      className="flex flex-col gap-4 sm:[@media(min-height:600px)]:h-[calc(100dvh-6.125rem)] min-[961px]:[@media(min-height:600px)]:h-[calc(100dvh-2rem)]"
     >
       <PageHeader
         title={title}
@@ -235,6 +229,18 @@ export default function Games() {
               aria-label="Search opponent or opening"
               className="min-w-30 flex-1 sm:max-w-55"
             />
+            {asked.opponent && (
+              <Button
+                variant="outline"
+                className="min-w-0 bg-accent text-primary"
+                aria-label={`Only games against ${asked.opponent}. Show all opponents`}
+                title="Show all opponents"
+                onClick={() => update({ opponent: '' })}
+              >
+                <span className="truncate">vs {asked.opponent}</span>
+                <Icon name="x" />
+              </Button>
+            )}
             <Button
               variant="outline"
               className="sm:hidden aria-expanded:bg-accent aria-expanded:text-primary"
@@ -313,6 +319,8 @@ export default function Games() {
               'max-sm:relative max-sm:grid-cols-[auto_auto_auto_auto_minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-x-0 max-sm:gap-y-0.5 max-sm:px-4 max-sm:py-3'
             }
             scrollBody
+            // tablets: the row opens the game, like the cards on phones (there a link covers each card)
+            onRowClick={narrow ? (g) => void navigate(`/game/${g.id}/review`) : undefined}
             columns={columns}
             data={pageRows}
             getRowId={(g) => g.id}

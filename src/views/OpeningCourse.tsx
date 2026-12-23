@@ -1,35 +1,39 @@
+import { Chess } from 'chess.js';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useCallback, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { db, type Shape } from '../db/schema';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router-dom';
+import { db } from '../db/schema';
 import { loadPrefs } from '../engine/prefs';
 import { openingAt } from '../openings/detectOpening';
 import {
-  bookPositions,
   bookLine,
-  bookOf,
+  bookMoves,
+  bookPlaces,
   courseFamily,
   epdOf,
   formatSans,
-  hasTrap,
-  nameAhead,
   namedAt,
-  nodeAt,
   openingData,
+  ownFirst,
   puzzleTag,
   slugify,
+  trapSide,
+  type BookMove,
   type BookNode,
   type CourseInfo,
   type OpeningLine,
 } from '../openings/courses';
-import { familyOf } from '../openings/detectOpening';
+import { familyOf } from '../openings/family';
 import PitfallsPanel, { PitfallNote } from '../openings/PitfallsPanel';
 import { coursePitfalls, pitfallsAt, pitfallUcis, playedPitfall, sharesAt, type Pitfall } from '../openings/pitfalls';
-import { drillId } from '../openings/drill';
+import CoursesFailed from '../openings/CoursesFailed';
+import { addDemo, courseState, showLine, type CourseState } from '../openings/courseTree';
+import { drillId } from '../openings/drillCard';
 import Practice from '../openings/Practice';
-import { drillHref, lineHref, useCourses } from '../openings/useCourses';
+import { drillHref, lineHref, useBook, useCourses } from '../openings/useCourses';
+import { useNow } from '../openings/useDue';
 import { usePuzzleMeta } from '../puzzles/ui/hooks';
-import { addLine, addMove, fromMoves, gameNodeId, type MoveTree, type TreeNode } from '../review/tree';
+import { addMove, type TreeNode } from '../review/tree';
 import { useUiPrefs } from '../review/uiPrefs';
 import { useTreeBoard } from '../review/useTreeBoard';
 import { ClsDot } from '../review/ui/MoveCard';
@@ -50,19 +54,13 @@ import { cn } from '@/lib/utils';
  * /openings/learn/:slug?m=<SAN moves joined by _>&ply=N — one opening family in the trainer. The book line (`m`,
  * extended along the course's main line) is loaded as the locked line of the move list; moving a piece explores a
  * variation, judged by the engine like on the analysis board. `ply` is the position it opens at; `pit` is a common
- * mistake made there, opened with its refutation.
+ * mistake made there, opened with its refutation. The page stays mounted from line to line, and what the user added
+ * stays in the tree (`courseTree.ts`).
  */
 export default function OpeningCourse() {
   const { slug = '' } = useParams();
-  const [params] = useSearchParams();
-  const courses = useCourses();
-  if (!courses)
-    return (
-      <div className={TREE_GRID}>
-        <Skeleton className="aspect-square w-full rounded-xl review-wide:row-span-2" />
-        <Skeleton className="h-96 rounded-xl" />
-      </div>
-    );
+  const { courses, failed, retry } = useCourses();
+  if (!courses) return failed ? <CoursesFailed retry={retry} /> : <Loading />;
   const course = courses.find((c) => c.slug === slug);
   if (!course)
     return (
@@ -79,52 +77,75 @@ export default function OpeningCourse() {
         </EmptyState>
       </Card>
     );
-  const m = params.get('m') ?? '';
-  if (params.get('practice') === '1') return <PracticeLine key={`${slug}|${m}`} course={course} moves={m} />;
-  const pit = params.get('pit') ?? '';
-  return (
-    <CourseBoard key={`${slug}|${m}|${pit}`} course={course} moves={m} ply={Number(params.get('ply')) || 0} pit={pit} />
-  );
+  return <CoursePage key={slug} course={course} />;
 }
 
-/** ?practice=1: the line of `m` (extended to the end of the book) in practice mode. */
-function PracticeLine({ course, moves }: { course: CourseInfo; moves: string }) {
+const Loading = () => (
+  <div className={TREE_GRID} role="status" aria-label="Loading the opening">
+    <Skeleton className="aspect-square w-full rounded-xl review-wide:row-span-2" />
+    <Skeleton className="h-96 rounded-xl" />
+  </div>
+);
+
+function CoursePage({ course }: { course: CourseInfo }) {
+  const [params] = useSearchParams();
+  const book = useBook(course);
+  if (!book) return <Loading />;
+  const m = params.get('m') ?? '';
+  if (params.get('practice') === '1') {
+    const side = params.get('side') === 'white' ? 'white' : params.get('side') === 'black' ? 'black' : undefined;
+    return <PracticeLine key={`${m}|${side}`} course={course} book={book} moves={m} side={side} />;
+  }
+  const ply = Number(params.get('ply')) || 0;
+  return <CourseBoard course={course} book={book} moves={m} ply={ply} pit={params.get('pit') ?? ''} />;
+}
+
+/** ?practice=1: the line of `m` (extended to the end of the book) in practice mode, from `side` if it is given. */
+function PracticeLine({
+  course,
+  book,
+  moves,
+  side,
+}: {
+  course: CourseInfo;
+  book: BookNode;
+  moves: string;
+  side?: 'white' | 'black';
+}) {
   const navigate = useNavigate();
-  const book = bookOf(course);
-  const [line] = useState(() => bookLine(book, moves, course.root));
-  const name = namedAt(book, line)?.name ?? course.family;
-  // a line practised before opens on the side it was practised from (null: never practised)
-  const card = useLiveQuery(
-    async () => (await db.openingDrills.get(drillId(course.slug, line))) ?? null,
-    [course.slug, line],
-  );
-  if (card === undefined) return null;
+  const [line] = useState(() => bookLine(book, moves, course.root, { side: course.side, data: openingData() }));
+  const named = namedAt(book, line);
+  const cards = useLiveQuery(async () => {
+    const list = await db.openingDrills.bulkGet(
+      (['white', 'black'] as const).map((s) => drillId(course.slug, line, s)),
+    );
+    return list.filter((d) => !!d).sort((a, b) => b.lastAt.localeCompare(a.lastAt));
+  }, [course.slug, line]);
+  /** by ply: the book's other sound moves there, which are no mistakes */
+  const sound = useMemo(() => {
+    const places = bookPlaces(book);
+    const data = openingData();
+    const c = new Chess();
+    return line.map((san) => {
+      const epd = epdOf(c.fen());
+      c.move(san);
+      const bad = pitfallsAt(data, epd).map((p) => p.san);
+      return new Set(bookMoves(places.get(epd) ?? []).flatMap((m) => (bad.includes(m.san) ? [] : [m.uci])));
+    });
+  }, [book, line]);
+  if (!cards) return null;
   return (
     <Practice
       course={course}
       sans={line}
-      name={name}
-      startSide={card?.side ?? course.side}
+      name={named?.name ?? course.family}
+      // the side last practised, else the one that springs the trap or chooses the opening
+      startSide={side ?? cards[0]?.side ?? (named?.trap ? trapSide(named, openingData()) : course.side)}
+      practised={cards.map((d) => d.side)}
+      book={sound}
       onExit={() => void navigate(lineHref(course, { sans: line }), { replace: true })}
     />
   );
-}
-
-/** The book line as a tree of locked moves, each named where a new named line is reached. */
-function courseTree(book: BookNode, sans: string[]): MoveTree {
-  const tree = fromMoves(sans);
-  let at: BookNode | undefined = book;
-  let last = '';
-  sans.forEach((san, i) => {
-    at = at?.children.find((c) => c.san === san);
-    const line = at?.line;
-    // a later position named after the family alone ("Sicilian Defense" again after 3.d4) says nothing new
-    if (!line || line.name === last || (last && !line.variation)) return;
-    last = line.name;
-    const id = gameNodeId(i + 1);
-    tree.nodes[id] = { ...tree.nodes[id], comment: line.variation || line.name };
-  });
-  return tree;
 }
 
 /** Every named line in book order: the main line first, then each branch. */
@@ -140,40 +161,75 @@ function linesInOrder(book: BookNode): { line: OpeningLine; depth: number }[] {
 
 type Tab = 'book' | 'lines' | 'pitfalls' | 'explorer';
 
-interface CourseState {
-  tree: MoveTree;
-  nodeId: string;
-  shapes: Record<string, Shape[]>;
-}
-
 const ROW =
   'flex w-full cursor-pointer items-baseline gap-2 rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted';
 
-/** The page's first state: the line at `ply`, or on the mistake `pit` made there with its refutation added. */
-function openAt(book: BookNode, line: string[], ply: number, pit: string): CourseState {
-  const tree = courseTree(book, line);
-  const nodeId = gameNodeId(Math.min(Math.max(ply, 0), line.length));
-  const p = pit && pitfallsAt(openingData(), epdOf(tree.nodes[nodeId].fen)).find((x) => x.san === pit);
-  if (!p) return { tree, nodeId, shapes: {} };
-  const r = addLine(tree, nodeId, pitfallUcis(p));
-  return { tree: r.tree, nodeId: r.ids[0] ?? nodeId, shapes: {} };
+/** What was open in each course, so that practising a line and coming back keeps the moves tried. Until a reload. */
+const kept = new Map<string, CourseState>();
+
+/** The line at `ply` with what the user added to `from`, or on the mistake `pit` made there with its refutation. */
+function openAt(from: CourseState | undefined, book: BookNode, line: string[], ply: number, pit: string): CourseState {
+  const s = from ? showLine(from, book, line, ply) : courseState(book, line, ply);
+  const p = pit && pitfallsAt(openingData(), epdOf(s.tree.nodes[s.nodeId].fen)).find((x) => x.san === pit);
+  return p ? addDemo(s, s.nodeId, pitfallUcis(p), 0) : s;
 }
 
-function CourseBoard({ course, moves, ply, pit }: { course: CourseInfo; moves: string; ply: number; pit: string }) {
+function CourseBoard({
+  course,
+  book,
+  moves,
+  ply,
+  pit,
+}: {
+  course: CourseInfo;
+  book: BookNode;
+  moves: string;
+  ply: number;
+  pit: string;
+}) {
   const navigate = useNavigate();
   const [prefs] = useState(loadPrefs);
   const [ui, setUi] = useUiPrefs();
   const meta = usePuzzleMeta();
-  const book = bookOf(course);
-  const positions = useMemo(() => bookPositions(book), [book]);
+  const places = useMemo(() => bookPlaces(book), [book]);
+  /** by position, the first move order that reaches it */
+  const positions = useMemo(() => new Map([...places].map(([epd, list]) => [epd, list[0].path])), [places]);
   const ordered = useMemo(() => linesInOrder(book), [book]);
-  const [line] = useState(() => bookLine(book, moves, course.root));
-  const [state, setState] = useState<CourseState>(() => openAt(book, line, ply, pit));
+  const line = useMemo(
+    () => bookLine(book, moves, course.root, { side: course.side, data: openingData() }),
+    [book, moves, course],
+  );
+  const [state, setState] = useState<CourseState>(() => openAt(kept.get(course.slug), book, line, ply, pit));
   const { tree, nodeId, shapes } = state;
   const node = tree.nodes[nodeId];
   const [orientation, setOrientation] = useState<'white' | 'black'>(course.side);
   const [tab, setTab] = useState<Tab>(pit ? 'pitfalls' : 'book');
   const [filter, setFilter] = useState('');
+
+  // another line was picked, or the same one again: it takes the place of the one on the board, in the same tree
+  const at = useLocation().key;
+  const [shown, setShown] = useState(at);
+  if (shown !== at) {
+    setShown(at);
+    setState((s) => openAt(s, book, line, ply, pit));
+    if (pit) setTab('pitfalls');
+  }
+  useEffect(() => void kept.set(course.slug, state), [course.slug, state]);
+
+  // The tabs are below the board where everything is one column: a pick there changes a board that may be off screen.
+  const boardRef = useRef<HTMLDivElement>(null);
+  const showBoard = useCallback(() => {
+    const el = boardRef.current;
+    if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, []);
+  // going back restores the scroll position instead (ui/scrollMemory.ts)
+  const nav: string = useNavigationType();
+  const back = nav === 'POP';
+  const opened = useRef(at);
+  useEffect(() => {
+    if (opened.current !== at && !back) showBoard();
+    opened.current = at;
+  }, [at, back, showBoard]);
 
   const select = useCallback((id: string) => setState((s) => (s.tree.nodes[id] ? { ...s, nodeId: id } : s)), []);
   const flip = () => setOrientation((o) => (o === 'white' ? 'black' : 'white'));
@@ -210,9 +266,12 @@ function CourseBoard({ course, moves, ply, pit }: { course: CourseInfo; moves: s
   }, [data, tree]);
 
   // ----- where the position stands in the book (by position, so another move order still finds it)
-  const bookPath = positions.get(epdOf(node.fen));
-  const here = bookPath && nodeAt(book, bookPath);
-  const named = bookPath && namedAt(book, bookPath);
+  const here = useMemo(() => {
+    const list = places.get(epdOf(node.fen));
+    return list && ownFirst(list, sans);
+  }, [places, node.fen, sans]);
+  const named = here && (here.find((p) => p.node.line)?.node.line ?? namedAt(book, here[0].path));
+  const next = useMemo(() => here && bookMoves(here, data), [here, data]);
   /** the last book position on the way here, when this one is out of book */
   const left = useMemo(() => {
     if (here) return undefined;
@@ -243,22 +302,22 @@ function CourseBoard({ course, moves, ply, pit }: { course: CourseInfo; moves: s
       : 'Out of book';
 
   /** a book move: in the tree already, step to it; otherwise the book line becomes the one through it */
-  const playBook = (child: BookNode) => {
-    const there = node.children.find((id) => tree.nodes[id].uci === child.uci);
+  const playBook = (m: BookMove) => {
+    showBoard();
+    const there = node.children.find((id) => tree.nodes[id].uci === m.uci);
     if (there) return select(there);
-    const to = [...(bookPath ?? []), child.san];
-    void navigate(lineHref(course, { sans: to }));
+    void navigate(lineHref(course, { sans: [...sans, m.san] }));
   };
 
+  const now = useNow();
   const due = useLiveQuery(async () => {
-    const now = new Date().toISOString();
     const list = await db.openingDrills
       .where('slug')
       .equals(course.slug)
-      .filter((d) => d.due <= now)
+      .filter((d) => d.due <= now.toISOString())
       .toArray();
     return list.length ? { count: list.length, first: list[0] } : null;
-  }, [course.slug]);
+  }, [course.slug, now]);
   const tag = puzzleTag(course.family);
   const hasPuzzles = !!meta?.families.some((i) => meta.openings[i] === tag);
   const needle = filter.trim().toLowerCase();
@@ -279,12 +338,10 @@ function CourseBoard({ course, moves, ply, pit }: { course: CourseInfo; moves: s
       fen={from.fen}
       ply={from.ply}
       orientation={orientation}
-      onPlay={(ucis, i) =>
-        setState((s) => {
-          const r = addLine(s.tree, from.id, ucis);
-          return { ...s, tree: r.tree, nodeId: r.ids[i] ?? s.nodeId };
-        })
-      }
+      onPlay={(ucis, i) => {
+        setState((s) => addDemo(s, from.id, ucis, i));
+        showBoard();
+      }}
     />
   );
   const hereNotes = (made || pitsHere.length > 0) && (
@@ -350,7 +407,7 @@ function CourseBoard({ course, moves, ply, pit }: { course: CourseInfo; moves: s
           </p>
         </header>
 
-        <Card className={TREE_BOARD_CARD}>
+        <Card ref={boardRef} className={cn(TREE_BOARD_CARD, 'scroll-mt-2')}>
           <TreeBoard
             b={b}
             orientation={orientation}
@@ -396,7 +453,14 @@ function CourseBoard({ course, moves, ply, pit }: { course: CourseInfo; moves: s
               )}
             </div>
           )}
-          <TreeMoves<CourseState> b={b} ui={ui} orientation={orientation} update={setState} marks={marks} />
+          <TreeMoves<CourseState>
+            b={b}
+            ui={ui}
+            orientation={orientation}
+            update={setState}
+            marks={marks}
+            comments={false}
+          />
           <Tabs
             value={tab}
             onValueChange={(v) => setTab(v as Tab)}
@@ -426,27 +490,26 @@ function CourseBoard({ course, moves, ply, pit }: { course: CourseInfo; moves: s
                   </span>
                 </button>
               )}
-              {!here ? (
+              {!next ? (
                 <p className="px-2 py-3 text-sm text-muted-foreground">No book moves: this position is out of book.</p>
-              ) : here.children.length === 0 ? (
+              ) : next.length === 0 ? (
                 <p className="px-2 py-3 text-sm text-muted-foreground">
                   The named lines of this opening end here. Keep exploring by moving a piece: the engine judges each
                   move.
                 </p>
               ) : (
                 <ul>
-                  {here.children.map((c) => {
-                    const ahead = nameAhead(c);
+                  {next.map((c) => {
                     const wrong = pitsHere.find((p) => p.san === c.san);
-                    const next = node.children[0] && tree.nodes[node.children[0]].uci === c.uci;
+                    const onBoard = node.children[0] && tree.nodes[node.children[0]].uci === c.uci;
                     return (
                       <li key={c.uci}>
-                        <button className={cn(ROW, next && 'bg-accent')} onClick={() => playBook(c)}>
-                          <strong className="w-16 shrink-0 tabular-nums">
-                            {formatSans([c.san], bookPath?.length ?? 0)}
-                          </strong>
-                          <span className="min-w-0 flex-1 truncate">{ahead ? ahead.variation || ahead.name : ''}</span>
-                          {hasTrap(c) && (
+                        <button className={cn(ROW, onBoard && 'bg-accent')} onClick={() => playBook(c)}>
+                          <strong className="w-16 shrink-0 tabular-nums">{formatSans([c.san], node.ply)}</strong>
+                          <span className="min-w-0 flex-1 truncate">
+                            {c.ahead ? c.ahead.variation || c.ahead.name : ''}
+                          </span>
+                          {c.trap && (
                             <span className="text-warn" title="A named trap follows">
                               <Icon name="flame" size="sm" />
                             </span>

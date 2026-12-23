@@ -1,5 +1,7 @@
 import type { GameFact } from '../db/gameFacts';
 import type { Platform, TimeClass } from '../db/schema';
+import { hasDay, hasTime, weekday } from './dates';
+import { accountKey, isRatedGame, sharedSites } from './index';
 
 /**
  * Stats for the Insights page, pure functions over the facts (a `Game` fits too). Everything here works with the
@@ -17,7 +19,8 @@ export const points = (g: Pick<GameFact, 'myResult'>) => (g.myResult === 'win' ?
 /** Elo expected score of a player rated `my` against `opp`. */
 export const expectedScore = (my: number, opp: number) => 1 / (1 + 10 ** ((opp - my) / 400));
 
-const rated = (g: GameFact) => !!g.myRating && !!g.oppRating;
+/** Both ratings are known and the game was played for them: only then do they predict anything. */
+const rated = (g: GameFact) => !!g.myRating && !!g.oppRating && isRatedGame(g);
 
 const byTime = (a: GameFact, b: GameFact) => (a.playedAt < b.playedAt ? -1 : a.playedAt > b.playedAt ? 1 : 0);
 function chrono(games: GameFact[]): GameFact[] {
@@ -28,8 +31,8 @@ function chrono(games: GameFact[]): GameFact[] {
 /**
  * The facts with the ratings both players had before each game, which is what an expectation needs. Chess.com gives
  * the ratings after the game, so the result is already in them: a win shows a smaller gap than the players had. For
- * Chess.com, your rating before a game is your rating after your previous game in the same pool (site and time
- * control), and the opponent's is moved back by the same change (Glicko moves both by about as much), but never by more
+ * Chess.com, your rating before a game is your rating after your previous game in the same pool (site, account and
+ * time control), and the opponent's is moved back by the same change (Glicko moves both by about as much), but never by more
  * than a settled player's rating moves: yours can jump 50 points while it is still settling, theirs doesn't. The first
  * game of each pool has no rating before it and counts as unrated. Lichess and PGN ratings are already from before the
  * game and are kept. Pass every game of yours, oldest first, then filter: the previous game must be there.
@@ -41,10 +44,12 @@ export function preGameRatings(games: GameFact[]): GameFact[] {
   const last = new Map<string, number>();
   return chrono(games).map((g) => {
     if (g.platform !== 'chesscom' || !g.myResult) return g;
-    const before = last.get(g.timeClass);
-    if (g.myRating) last.set(g.timeClass, g.myRating);
-    if (!g.myRating) return g;
-    // no earlier game, or a jump no single game makes (games missing in between, or a second account)
+    const pool = `${accountKey(g)}|${g.timeClass}`;
+    const before = last.get(pool);
+    if (g.myRating) last.set(pool, g.myRating);
+    // a casual game changes no rating, so its ratings are the ones both had before it
+    if (!g.myRating || !isRatedGame(g)) return g;
+    // no earlier game, or a jump no single game makes (games missing in between)
     if (before === undefined || Math.abs(g.myRating - before) > MAX_GAME_CHANGE)
       return { ...g, myRating: undefined, oppRating: undefined };
     const change = g.myRating - before;
@@ -171,6 +176,8 @@ export function performanceRating(games: GameFact[]): number | undefined {
 
 export interface PoolPerformance {
   platform: Platform;
+  /** The username, when more than one account played on this site. */
+  account?: string;
   timeClass: TimeClass;
   games: number;
   performance: number;
@@ -178,19 +185,21 @@ export interface PoolPerformance {
   rating: number;
   avgOpp: number;
 }
-/** Performance rating per site and time control (one rating pool each), most played first. */
+/** Performance rating per site, account and time control (one rating pool each), most played first. */
 export function performanceByPool(games: GameFact[]): PoolPerformance[] {
   const m = new Map<string, GameFact[]>();
   for (const g of games) {
     if (!rated(g)) continue;
-    const k = `${g.platform}|${g.timeClass}`;
+    const k = `${accountKey(g)}|${g.timeClass}`;
     const arr = m.get(k);
     if (arr) arr.push(g);
     else m.set(k, [g]);
   }
+  const shared = sharedSites([...m.values()].map((arr) => arr[0]));
   return [...m.values()]
     .map((arr) => ({
       platform: arr[0].platform,
+      account: shared.has(arr[0].platform) ? arr[arr.length - 1].account : undefined,
       timeClass: arr[0].timeClass,
       games: arr.length,
       performance: performanceRating(arr)!,
@@ -296,7 +305,7 @@ export function sessions(games: GameFact[]): GameFact[][] {
   let lastAt = 0;
   let lastClass: TimeClass = 'other';
   for (const g of chrono(games)) {
-    if (g.timeClass === 'daily' || !g.myResult) continue;
+    if (g.timeClass === 'daily' || !g.myResult || !hasTime(g)) continue;
     const at = Date.parse(g.playedAt);
     if (cur.length && at - lastAt <= SESSION_GAP_MIN[lastClass] * 60_000) cur.push(g);
     else {
@@ -416,7 +425,7 @@ const WEEKDAYS = [
 ] as const;
 /** Score by weekday, in the browser's time zone. */
 export function byWeekday(games: GameFact[]): ScoreRow[] {
-  return groupScores(games, (g) => String(new Date(g.playedAt).getDay()), WEEKDAYS);
+  return groupScores(games, (g) => (hasDay(g) ? String(weekday(g.playedAt)) : undefined), WEEKDAYS);
 }
 
 export const HOUR_BLOCKS = [
@@ -427,21 +436,30 @@ export const HOUR_BLOCKS = [
 ] as const;
 /** Score by time of day, in the browser's time zone. */
 export function byTimeOfDay(games: GameFact[]): ScoreRow[] {
-  return groupScores(games, (g) => String(Math.floor(new Date(g.playedAt).getHours() / 6) * 6), HOUR_BLOCKS);
+  return groupScores(
+    games,
+    (g) => (hasTime(g) ? String(Math.floor(new Date(g.playedAt).getHours() / 6) * 6) : undefined),
+    HOUR_BLOCKS,
+  );
 }
 
+export type HourCell = Pick<ScoreRow, 'games' | 'pct' | 'wins' | 'draws' | 'losses'>;
 /** Games and score per weekday (rows, Monday first) and hour (columns), for the heatmap. */
-export function weekHourGrid(games: GameFact[]): { games: number; pct: number }[][] {
-  const grid = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => ({ games: 0, pts: 0 })));
+export function weekHourGrid(games: GameFact[]): HourCell[][] {
+  const grid = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => ({ win: 0, draw: 0, loss: 0 })));
   for (const g of games) {
-    if (!g.myResult) continue;
+    if (!g.myResult || !hasTime(g)) continue;
     const d = new Date(g.playedAt);
     if (Number.isNaN(d.getTime())) continue;
     const c = grid[(d.getDay() + 6) % 7][d.getHours()];
-    c.games++;
-    c.pts += points(g);
+    c[g.myResult]++;
   }
-  return grid.map((row) => row.map((c) => ({ games: c.games, pct: c.games ? round1((c.pts / c.games) * 100) : 0 })));
+  return grid.map((row) =>
+    row.map(({ win, draw, loss }) => {
+      const n = win + draw + loss;
+      return { games: n, pct: n ? round1(((win + draw / 2) / n) * 100) : 0, wins: win, draws: draw, losses: loss };
+    }),
+  );
 }
 
 /* ---------------- game length ---------------- */
@@ -536,7 +554,8 @@ export function repertoire(games: GameFact[], color: 'white' | 'black', min = 3)
 
 export interface OpponentRow extends ScoreRow {
   platform: Platform;
-  last: string;
+  /** when you last met, for `dayLabel` */
+  last: Pick<GameFact, 'playedAt' | 'partialDate'>;
 }
 /** Opponents met at least `min` times, most games first. */
 export function opponents(games: GameFact[], min = 3): OpponentRow[] {
@@ -550,10 +569,13 @@ export function opponents(games: GameFact[], min = 3): OpponentRow[] {
   }
   return [...m]
     .filter(([, arr]) => arr.length >= min)
-    .map(([k, arr]) => ({
-      ...scoreRow(k, arr[arr.length - 1].opponent!, arr),
-      platform: arr[0].platform,
-      last: arr.reduce((a, g) => (g.playedAt > a ? g.playedAt : a), ''),
-    }))
-    .sort((a, b) => b.games - a.games || (a.last < b.last ? 1 : -1));
+    .map(([k, arr]) => {
+      const { playedAt, partialDate } = arr.reduce((a, g) => (g.playedAt > a.playedAt ? g : a));
+      return {
+        ...scoreRow(k, arr[arr.length - 1].opponent!, arr),
+        platform: arr[0].platform,
+        last: { playedAt, partialDate },
+      };
+    })
+    .sort((a, b) => b.games - a.games || (a.last.playedAt < b.last.playedAt ? 1 : -1));
 }

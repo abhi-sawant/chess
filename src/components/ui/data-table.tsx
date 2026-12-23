@@ -15,6 +15,8 @@ type DataTableProps<TData extends RowData> = {
   rowSelection?: RowSelectionState;
   onRowSelectionChange?: (next: RowSelectionState) => void;
   rowClassName?: (row: TData) => string | undefined;
+  /** A click on a row outside its own links and buttons. The row must also have a link, for the keyboard. */
+  onRowClick?: (row: TData) => void;
   /** Server-side paging: the caller holds the page and fetches that page of rows. */
   pagination?: {
     pageIndex: number;
@@ -49,6 +51,7 @@ export function DataTable<TData extends RowData>({
   rowSelection = {},
   onRowSelectionChange,
   rowClassName,
+  onRowClick,
   pagination,
   className,
   scrollBody,
@@ -101,7 +104,13 @@ export function DataTable<TData extends RowData>({
             <TableRow
               key={row.id}
               data-state={row.getIsSelected() ? 'selected' : undefined}
-              className={cn(rowClassName?.(row.original))}
+              className={cn(onRowClick && 'cursor-pointer', rowClassName?.(row.original))}
+              onClick={
+                onRowClick &&
+                ((e) => {
+                  if (!(e.target as Element).closest('a, button, input')) onRowClick(row.original);
+                })
+              }
             >
               {row.getVisibleCells().map((cell) => (
                 <TableCell key={cell.id} className={meta(cell.column).className} data-label={meta(cell.column).label}>

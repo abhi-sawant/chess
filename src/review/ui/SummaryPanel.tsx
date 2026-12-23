@@ -85,6 +85,8 @@ export default function SummaryPanel({ review, names, elos, currentPly, onGo }: 
     );
   };
   const kinds = CLS_ORDER.concat('forced').filter((k) => review.white.counts[k] + review.black.counts[k] > 0);
+  /** without a side of yours, both players go by their names */
+  const mine = names.w === 'You' || names.b === 'You';
   const group = 'mt-2 border-t border-border pt-2';
 
   return (
@@ -94,13 +96,13 @@ export default function SummaryPanel({ review, names, elos, currentPly, onGo }: 
           Accuracy
         </span>
         {(['w', 'b'] as const).map((c) => (
-          <span key={c} role="columnheader" className="grid min-w-0 justify-items-center gap-1 px-1">
+          <span key={c} role="columnheader" className="grid min-w-0 grid-cols-1 justify-items-center gap-1 px-1">
             <span className="flex max-w-full items-center gap-1.5 text-sm font-semibold" title={names[c]}>
               <i
                 className="size-3 shrink-0 rounded-sm border border-draw"
                 style={{ background: c === 'w' ? '#f4f4f4' : '#2b2b2b' }}
               />
-              <span className="truncate">{names[c] === 'You' ? 'You' : 'Opponent'}</span>
+              <span className="truncate">{names[c] === 'You' || !mine ? names[c] : 'Opponent'}</span>
             </span>
             <b className="text-3xl leading-tight font-bold tracking-tight tabular-nums">
               {formatAccuracy(review.method, (c === 'w' ? review.white : review.black).accuracy)}

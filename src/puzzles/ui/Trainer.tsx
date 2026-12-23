@@ -16,20 +16,23 @@ import { loadPrefs } from '../../engine/prefs';
 import { ARROW, engineArrows } from '../../review/arrows';
 import Board, { type BoardArrow } from '../../review/Board';
 import StepControls from '../../review/ui/StepControls';
+import TypedMove from '../../review/ui/TypedMove';
 import { useLiveEngine } from '../../review/useLiveEngine';
 import { formatScore } from '../../review/winProbability';
 import { soundForSan, useSounds } from '../../review/ui/useSounds';
 import Icon from '../../ui/Icon';
-import { requestPuzzle } from '../client';
+import { requestById, requestPuzzle } from '../client';
 import { provisional } from '../glicko';
+import { APART, MY_PUZZLE_GAMES, fitsMine, pickMine, type MineFilter } from '../mine';
 import { retryMyPuzzles, useMyPuzzles } from '../myPuzzles';
 import { DIFFICULTIES, difficultyOffset, usePuzzlePrefs, type Difficulty } from '../prefs';
-import { expectedMove, playReply, solutionFens, type MoveResult, type SolveState } from '../solve';
-import { puzzleStore, recordSolve, usePuzzleProfile } from '../store';
+import { expectedMove, finishedState, playReply, solutionFens, type MoveResult, type SolveState } from '../solve';
+import { puzzleStore, recordSolve, usePuzzleProfile, useTriedMine } from '../store';
 import { angleLabel, openingName, themeInfo } from '../themes';
 import type { Angle, Puzzle, PuzzleAttempt, PuzzleMode } from '../types';
 import { useFlash, usePuzzleMeta, useSolver } from './hooks';
 import { NotInstalled } from './common';
+import { PUZZLE_BOARD, PUZZLE_GRID, PUZZLE_PANEL } from './layout';
 import { LoadingBoard, SolveSkeleton } from './Loading';
 
 const RED = '#c4493b';
@@ -51,26 +54,51 @@ interface Visit {
   recorded: boolean;
   vote?: 1 | -1;
   ms: number;
+  /** opened as solved or missed, from a try before this page view */
+  earlier?: boolean;
 }
 /** The puzzle is copied, so serving the same one again still starts it over. */
 const firstVisit = (p: Puzzle): Visit => ({ puzzle: { ...p }, hinted: false, view: null, recorded: false, ms: 0 });
+/** A puzzle that was tried before, opened with its result. */
+const earlierVisit = (p: Puzzle, a: PuzzleAttempt): Visit => ({
+  ...firstVisit(p),
+  state: finishedState(p, !a.solved),
+  hinted: a.hinted,
+  done: a,
+  recorded: true,
+  vote: a.vote,
+  ms: a.ms,
+  earlier: true,
+});
 
 interface Props {
   angle: Angle;
   /** a single fixed puzzle (replay, daily, deep link) */
   fixed?: Puzzle;
   fixedMode?: PuzzleMode;
+  /** the daily puzzle's first try today: it opens with that result, and playing it again doesn't count */
+  tried?: PuzzleAttempt;
+  /** play these in order, then go back to `back` (the missed puzzles of a run). Must be stable. */
+  queue?: { items: { id: string; rating: number }[]; back: { to: string; label: string } };
 }
 
-export default function Trainer({ angle, fixed, fixedMode }: Props) {
+export default function Trainer({ angle, fixed, fixedMode, tried, queue }: Props) {
   const isMine = angle === 'mine';
   const meta = usePuzzleMeta();
-  const { puzzles: mine, failed: mineFailed } = useMyPuzzles(isMine && !fixed);
+  const { puzzles: allMine, failed: mineFailed } = useMyPuzzles(isMine && !fixed);
+  const triedMine = useTriedMine();
   const profile = usePuzzleProfile();
   const [prefs, setPrefs] = usePuzzlePrefs();
   const navigate = useNavigate();
+  const { mineKind, minePhase } = prefs;
+  const mine = useMemo(
+    () => allMine?.filter((p) => fitsMine(p, { kind: mineKind, phase: minePhase })),
+    [allMine, mineKind, minePhase],
+  );
 
-  const [visit, setVisit] = useState<Visit | undefined>(() => fixed && firstVisit(fixed));
+  const [visit, setVisit] = useState<Visit | undefined>(
+    () => fixed && (tried ? earlierVisit(fixed, tried) : firstVisit(fixed)),
+  );
   const puzzle = visit?.puzzle;
   const [past, setPast] = useState<Visit[]>([]);
   /** puzzles to return to with Next, after going back */
@@ -113,14 +141,19 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
     (a: { key: string; target: number }) => a.key === pickKey && Math.abs(a.target - target) <= AHEAD_TOLERANCE,
     [pickKey, target],
   );
-  const next = useCallback(async () => {
+  /** the place in the queue of the next puzzle: after the one on the board, past those that no longer exist */
+  const gone = useRef(new Set<string>());
+  const shown = new Set([...past, ...future, ...(visit ? [visit] : [])].map((v) => v.puzzle.id));
+  const queueLeft = () => queue?.items.filter((q) => !shown.has(q.id) && !gone.current.has(q.id)) ?? [];
+  /** `swap`: the puzzle on the board is dropped instead of kept for Previous */
+  const next = async (swap = false) => {
     if (fixed) {
       void navigate('/puzzles/train');
       return;
     }
     const leaveFor = (v: Visit) => {
       const left = snapshot.current();
-      if (left) setPast((list) => [...list, left]);
+      if (left && !swap) setPast((list) => [...list, left]);
       setVisit(v);
     };
     if (future.length) {
@@ -129,14 +162,25 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
       return;
     }
     if (isMine ? !mine : !meta) return;
+    if (queue && !queueLeft().length && visit) {
+      void navigate(queue.back.to);
+      return;
+    }
     const n = ++request.current;
     setError(undefined);
     setLoading(true);
     try {
       const exclude = (seen.current ??= await puzzleStore.seenIds());
       let p: Puzzle | undefined;
-      if (mine) {
-        p = mine.find((x) => !exclude.has(x.id)) ?? mine[Math.floor(Math.random() * mine.length)];
+      if (queue) {
+        for (const q of queueLeft()) {
+          p = await requestById(q.id, { ratingHint: q.rating });
+          if (p) break;
+          gone.current.add(q.id);
+        }
+      } else if (mine) {
+        const recent = [...past, ...(visit ? [visit] : [])].slice(-APART).map((v) => v.puzzle.gameId);
+        p = pickMine(mine, { tried: exclude, recent, last: visit?.puzzle.id });
       } else {
         const a = ahead.current;
         ahead.current = null;
@@ -145,14 +189,20 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
       }
       if (n !== request.current) return;
       if (p) leaveFor(firstVisit(p));
-      else setError({ text: 'No puzzles left for this selection.', retry: false });
+      else {
+        if (swap) setVisit(undefined);
+        setError({
+          text: allMine?.length ? 'No puzzles match these filters.' : 'No puzzles left for this selection.',
+          retry: false,
+        });
+      }
     } catch {
       if (n === request.current)
         setError({ text: "Couldn't load a puzzle. Check your connection, then try again.", retry: true });
     } finally {
       if (n === request.current) setLoading(false);
     }
-  }, [fixed, navigate, future, isMine, mine, meta, fits, angle, target, color]);
+  };
 
   const previous = () => {
     const left = snapshot.current();
@@ -175,17 +225,17 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
     ahead.current = { key: pickKey, target, puzzle: p };
   });
   useEffect(() => {
-    if (!fixed && !isMine) fetchAhead();
-  }, [puzzle, pickKey, target, fixed, isMine]);
+    if (!fixed && !isMine && !queue) fetchAhead();
+  }, [puzzle, pickKey, target, fixed, isMine, queue]);
 
   // first puzzle once the inputs are ready; a new one when the angle changes
   const readyKey = fixed
     ? fixed.id
-    : `${angle}|${isMine ? mine !== undefined : Boolean(meta)}|${profile !== undefined}`;
+    : `${angle}|${isMine ? allMine !== undefined : Boolean(meta)}|${profile !== undefined}`;
   // An effect event, so a new rating or preference does not swap the puzzle being solved.
   const loadFirst = useEffectEvent(() => {
     if (fixed) {
-      setVisit(firstVisit(fixed));
+      setVisit(tried ? earlierVisit(fixed, tried) : firstVisit(fixed));
       return;
     }
     setVisit(undefined);
@@ -233,7 +283,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
       setHint(0);
       if (r === 'wrong') void record(s.puzzle, false, hinted);
       if (r === 'solved') {
-        void record(s.puzzle, !s.failed && !hinted, hinted);
+        void record(s.puzzle, !s.failed, hinted);
       }
     },
     [record, hinted],
@@ -259,6 +309,16 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
   // stepping reaches the moves played so far; the whole line once finished
   const lastIdx = st ? (finished ? line.length : st.ply) - 1 : 0;
   const at = view === null ? lastIdx : Math.min(view, lastIdx);
+
+  // New filters: a puzzle that no longer fits makes room for one that does, unless it was started.
+  const onFilter = useEffectEvent(() => {
+    const started = st && (st.ply > 1 || st.failed || hinted);
+    if (isMine && !fixed && mine && (puzzle ? !started && !mine.some((p) => p.id === puzzle.id) : error))
+      void next(true);
+  });
+  useEffect(() => {
+    onFilter();
+  }, [mineKind, minePhase]);
 
   useLayoutEffect(() => {
     snapshot.current = () =>
@@ -328,6 +388,8 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
     setHinted(true);
     setHint((h) => Math.min(2, h + 1));
   };
+  /** the daily puzzle again, without counting it */
+  const replay = () => puzzle && setVisit({ ...firstVisit(puzzle), done, vote, recorded: true });
   const doSolution = () => {
     setHinted(true);
     if (puzzle) void record(puzzle, false, true);
@@ -360,6 +422,9 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
   // keyboard: the same keys as in the review
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (!st || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    const goOn = finished && !loading && !e.repeat ? () => void next() : undefined;
+    // Enter in the empty typed-move field moves on too: the hands are on the keyboard then
+    if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.form && !e.target.value) return goOn?.();
     if ((e.target as HTMLElement).closest?.('input, select, textarea, [role=combobox], [role=listbox], [role=dialog]'))
       return;
     const act = {
@@ -369,6 +434,10 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
       End: () => step(lastIdx),
       a: toggleAutoplay,
       f: () => setFlipped((v) => !v),
+      h: !finished && hint < 2 ? doHint : undefined,
+      n: goOn,
+      // Enter on a button or link presses that instead
+      Enter: (e.target as HTMLElement).closest?.('button, a') ? undefined : goOn,
     }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
     if (!act) return;
     e.preventDefault();
@@ -381,7 +450,7 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
   }, []);
 
   if (!isMine && meta === null && !fixed) return <NotInstalled />;
-  if (isMine && mine && !mine.length) {
+  if (isMine && allMine && !allMine.length) {
     return (
       <Card className="p-0 max-sm:p-0">
         <EmptyState
@@ -401,13 +470,27 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
 
   const solverSide = st?.color ?? (puzzle ? (puzzle.fen.split(' ')[1] === 'w' ? 'b' : 'w') : 'w');
   const side = solverSide === 'w' ? 'White' : 'Black';
-  const failed = isMine && mineFailed && !mine ? MINE_FAILED : error;
-  const tryAgain = () => (isMine && !mine ? retryMyPuzzles() : void next());
+  const failed = isMine && mineFailed && !allMine ? MINE_FAILED : error;
+  const tryAgain = () => (isMine && !allMine ? retryMyPuzzles() : void next());
   const delta =
     done?.ratingAfter !== undefined && done.ratingBefore !== undefined
       ? done.ratingAfter - done.ratingBefore
       : undefined;
   const missed = !finished && last === 'wrong';
+  const boardProps = {
+    fen: puzzle ? boardFen : EMPTY_FEN,
+    lastMove: lastUci ? { from: lastUci.slice(0, 2), to: lastUci.slice(2, 4) } : undefined,
+    onMove: canPlay ? doPlay : canExplore ? doExplore : undefined,
+    movable: canExplore ? ('both' as const) : solverSide,
+  };
+  const lastOfQueue = queue && !future.length && queue.items.every((q) => shown.has(q.id));
+  const nextLabel = fixed
+    ? 'More puzzles'
+    : error?.retry
+      ? 'Try again'
+      : lastOfQueue
+        ? queue.back.label
+        : 'Next puzzle';
   const previousButton = !fixed && (
     <Button variant="outline" onClick={previous} disabled={!past.length}>
       <Icon name="prev" />
@@ -416,8 +499,8 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
   );
 
   return (
-    <div className="review puzzle flex-1">
-      <div className="boardcol">
+    <div className={PUZZLE_GRID}>
+      <Card className={PUZZLE_BOARD}>
         <LoadingBoard
           busy={loading || (!puzzle && !failed)}
           hasPuzzle={Boolean(puzzle)}
@@ -431,15 +514,14 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
           slowLabel={isMine ? 'Still going through your games…' : undefined}
         >
           <Board
-            fen={puzzle ? boardFen : EMPTY_FEN}
+            {...boardProps}
             orientation={(solverSide === 'w') !== flipped ? 'white' : 'black'}
-            lastMove={lastUci ? { from: lastUci.slice(0, 2), to: lastUci.slice(2, 4) } : undefined}
-            onMove={canPlay ? doPlay : canExplore ? doExplore : undefined}
-            movable={canExplore ? 'both' : solverSide}
             marks={marks}
             arrows={arrows}
           />
         </LoadingBoard>
+        {/* outside the loader, so the field keeps the focus from one puzzle to the next */}
+        <TypedMove {...boardProps} san={line.find((m) => m.uci === lastUci && m.fen === boardFen)?.san} />
         <div className="mt-2 flex justify-center">
           <StepControls
             locked={!st}
@@ -455,9 +537,9 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
             onFlip={() => setFlipped((v) => !v)}
           />
         </div>
-      </div>
+      </Card>
 
-      <div className="sidecol">
+      <div className={PUZZLE_PANEL}>
         <Card
           className={cn(finished ? (clean ? 'border-ok' : 'border-destructive/60') : missed && 'border-destructive/60')}
         >
@@ -482,13 +564,27 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                   <Icon name={clean ? 'check' : 'eye'} />
                 </Tile>
                 <div>
-                  <b>{clean ? 'Success!' : played ? 'Puzzle complete' : 'Solution'}</b>
+                  <b>
+                    {visit?.earlier
+                      ? clean
+                        ? 'Solved today'
+                        : done?.solved
+                          ? 'Solved today with a hint'
+                          : 'Missed today'
+                      : clean
+                        ? 'Success!'
+                        : played
+                          ? 'Puzzle complete'
+                          : 'Solution'}
+                  </b>
                   <small>
-                    {clean
-                      ? 'You found the whole line.'
-                      : played
-                        ? 'You got there, with some help or after a miss.'
-                        : 'The arrow shows the next move. Step through the line to see the idea.'}
+                    {visit?.earlier
+                      ? 'Your first try is the one that counts. A new puzzle comes tomorrow.'
+                      : clean
+                        ? 'You found the whole line.'
+                        : played
+                          ? 'You got there, with some help or after a miss.'
+                          : 'The arrow shows the next move. Step through the line to see the idea.'}
                   </small>
                 </div>
                 {delta !== undefined && (
@@ -499,10 +595,16 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                 )}
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2.5">
-                <Button onClick={() => void next()} disabled={loading}>
-                  {fixed ? 'More puzzles' : error?.retry ? 'Try again' : 'Next puzzle'}
+                <Button onClick={() => void next()} disabled={loading} title={`${nextLabel} (N or Enter)`}>
+                  {nextLabel}
                   {loading ? <Spinner /> : <Icon name="next" />}
                 </Button>
+                {mode === 'daily' && (
+                  <Button variant="outline" onClick={replay}>
+                    <Icon name="retry" />
+                    Replay
+                  </Button>
+                )}
                 <Button
                   variant="outline"
                   className={engineOn ? 'border-primary bg-accent text-primary' : undefined}
@@ -567,10 +669,14 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                   </small>
                 </div>
               </div>
+              {puzzle.from && <FromGame from={puzzle.from} className="mt-2.5" />}
               <div className="mt-3 flex flex-wrap items-center gap-2.5">
-                <Button variant="outline" onClick={doHint} disabled={!st || hint >= 2}>
+                <Button variant="outline" onClick={doHint} disabled={!st || hint >= 2} title="Hint (H)">
                   <Icon name="bulb" />
                   {hint ? 'More help' : 'Hint'}
+                  {mode === 'rated' && !done && !hinted && (
+                    <span className="text-xs font-normal text-muted-foreground">counts as a miss</span>
+                  )}
                 </Button>
                 <Button variant="outline" onClick={doSolution} disabled={!st}>
                   <Icon name="eye" />
@@ -628,7 +734,18 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
           />
         )}
 
-        {!fixed && (
+        {queue && (
+          <Card className="flex flex-wrap items-center justify-between gap-2.5">
+            <span className="text-sm">
+              Puzzle {Math.min(past.length + 1, queue.items.length)} of {queue.items.length}
+            </span>
+            <Button asChild variant="outline">
+              <Link to={queue.back.to}>{queue.back.label}</Link>
+            </Button>
+          </Card>
+        )}
+
+        {!fixed && !queue && (
           <Card>
             <CardHeader>
               <div>
@@ -645,6 +762,16 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
                 <Link to="/puzzles/themes">Change</Link>
               </Button>
             </CardHeader>
+            {isMine && allMine && mine && (
+              <MineSettings
+                all={allMine}
+                shown={mine}
+                tried={triedMine}
+                filter={{ kind: mineKind, phase: minePhase }}
+                onKind={(mineKind) => setPrefs({ mineKind })}
+                onPhase={(minePhase) => setPrefs({ minePhase })}
+              />
+            )}
             {!isMine && (
               <>
                 <div className="setting">
@@ -718,6 +845,97 @@ export default function Trainer({ angle, fixed, fixedMode }: Props) {
   );
 }
 
+const KINDS: [MineFilter['kind'], string][] = [
+  ['all', 'All mistakes'],
+  ['blunder', 'Blunders'],
+  ['mistake', 'Mistakes'],
+  ['miss', 'Missed chances'],
+];
+const PHASES: [MineFilter['phase'], string][] = [
+  ['all', 'Whole game'],
+  ['opening', 'Opening'],
+  ['middlegame', 'Middlegame'],
+  ['endgame', 'Endgame'],
+];
+
+/** Progress and filters of the puzzles from your own games. */
+function MineSettings({
+  all,
+  shown,
+  tried,
+  filter,
+  onKind,
+  onPhase,
+}: {
+  all: Puzzle[];
+  shown: Puzzle[];
+  tried?: Set<string>;
+  filter: MineFilter;
+  onKind: (k: MineFilter['kind']) => void;
+  onPhase: (p: MineFilter['phase']) => void;
+}) {
+  const done = tried && shown.filter((p) => tried.has(p.id)).length;
+  // the review method decides which kinds there are ("miss" is not one of lichess's)
+  const kinds = KINDS.filter(([k]) => k === 'all' || k === filter.kind || all.some((p) => p.themes.includes(k)));
+  return (
+    <>
+      <div className="setting">
+        <div>
+          <b>Progress</b>
+          <small>From your newest {MY_PUZZLE_GAMES} reviewed games</small>
+        </div>
+        <span className="text-sm">
+          {done === undefined ? '' : `${done.toLocaleString()} of ${shown.length.toLocaleString()} tried`}
+        </span>
+      </div>
+      <div className="setting">
+        <b>Kind</b>
+        <Select value={filter.kind} onValueChange={(v) => onKind(v as MineFilter['kind'])}>
+          <SelectTrigger aria-label="Kind of mistake">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {kinds.map(([k, label]) => (
+              <SelectItem key={k} value={k}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="setting">
+        <b>Phase</b>
+        <Select value={filter.phase} onValueChange={(v) => onPhase(v as MineFilter['phase'])}>
+          <SelectTrigger aria-label="Game phase">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {PHASES.map(([k, label]) => (
+              <SelectItem key={k} value={k}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+    </>
+  );
+}
+
+/** Where an own-game puzzle comes from: "vs Name, 3 Mar 2026 · you played Qxb7". */
+function FromGame({ from, className }: { from: NonNullable<Puzzle['from']>; className?: string }) {
+  const at = new Date(from.playedAt);
+  return (
+    <span className={cn('block text-sm text-muted-foreground', className)}>
+      {from.opponent && `vs ${from.opponent}`}
+      {!Number.isNaN(at.getTime()) &&
+        `${from.opponent ? ', ' : ''}${at.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`}
+      {(from.opponent || !Number.isNaN(at.getTime())) && ' · '}
+      you played <b className="font-semibold text-foreground">{from.played}</b>
+    </span>
+  );
+}
+
 type LineMove = { fen: string; uci: string; san: string };
 
 /** A run of line moves; `from` is the index in the whole line of the first one. */
@@ -786,7 +1004,7 @@ function PuzzleInfo({
           <h2>{puzzle.source === 'mine' ? 'From your game' : `Puzzle ${puzzle.id}`}</h2>
           <p>
             {puzzle.source === 'mine' ? (
-              `Your rating then: ${puzzle.rating}`
+              puzzle.from && <FromGame from={puzzle.from} />
             ) : (
               <>
                 Rating <b>{puzzle.rating}</b>
