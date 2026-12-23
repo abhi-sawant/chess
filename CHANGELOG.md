@@ -7,6 +7,102 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
 
+## 3.0.0 — 2026-12-24
+
+Train on your own mistakes, build a repertoire, play positions out against the engine, and trust the numbers more.
+
+**Before you update.** The first start after the update prepares your library again and can show "Loading…" for some
+seconds. Reviews are then scored again in the background, which can take up to an hour with thousands of reviews; you can
+use the app meanwhile. Some figures will change, because they are now counted more fairly (see Changed). If you sync,
+update the app on all your devices: each one downloads its cloud copy once more, and an older version does not know the new
+kinds of data. New backup files (version 5) can't be restored by older versions; all older backups still restore here.
+
+### Added
+
+**Training**
+- Puzzles you missed come back on a schedule, including the ones from your own games (**Puzzles → Review**).
+- **Play** any position out against the engine at a strength you choose, from a review or the analysis board.
+- **Endgames**: basic endgames to win or hold against full strength, and the ones you let slip in your own games.
+- **Repertoire**: choose your moves for White and Black, fill them in from your games, practise them, and see the gaps and
+  where your games leave them.
+- **Guess the move** in any reviewed game, **Find the blunder**, and **Puzzle sets** that you repeat in cycles.
+- **Show an earlier position** starts puzzles a few moves back. Puzzles can be kept on the device for offline use.
+- **My lines** lists the openings you practise, to reset or remove. Due lines, due puzzles and losses to review are
+  together on Overview.
+
+**Games and import**
+- **Get new games** updates all your accounts with one button. Checking when the app opens, and reviewing new games after
+  a sync, are optional and off by default.
+- Imports keep running while you use the app, show their progress and can be cancelled without losing what was saved.
+- Delete some of your games, or undo a whole import, with an Undo. Export games as PGN, plain or annotated.
+- Filter Games by colour, dates, ending, opening, opponent, notes and more. Numbers on Overview, Insights and Openings
+  open the games behind them.
+- Stars and a short lesson for a game, your score against one opponent, and **Scout**, which looks at another player's
+  recent games without touching your statistics.
+- Open .pgn files with the installed app (Chrome and Edge).
+
+**Review and analysis**
+- Reviews show where the game left the opening book, explain more mistakes, and lead on to the next game to review.
+- Bulk reviews can be paused, resumed and retried.
+- The analysis board opens and copies PGN with variations, has the opening explorer and tablebase, keeps named analyses,
+  and can save a line as a game.
+- **My games** in the explorer finds positions reached by any move order.
+
+**Statistics**
+- Insights has five tabs, with the kinds of mistakes you make, castling, queen trades, endgame types and clock use, and
+  findings that say what to train.
+- The change from the period before, custom date ranges, a **Rated only** filter, and points against expectation for each
+  opening.
+
+**Account sync**
+- Repertoire, saved analyses, stars and lessons, puzzle sets, puzzles on repeat and preferences sync too. You can choose
+  what one browser leaves out.
+- See the browsers that are signed in and sign out the others. Change your email.
+- Bring back deleted reviews and notes for 30 days.
+
+**App**
+- Board colours, coordinates and a colour-blind safe palette. Type your moves, and hear positions with a screen reader.
+- Diagnostics to copy when something is wrong, and a check that repairs the library.
+
+### Changed
+
+- **Ratings are compared as they were before each game**, so scores against expectation differ from 2.10.0. Casual games
+  no longer count for ratings, and two accounts on one site have separate rating lines. Chess.com games imported earlier
+  count as rated until you download them again (**re-download all** on the Import page).
+- Findings and weak puzzle themes are shown only when there are enough games to be sure.
+- Opening lines have separate schedules for White and Black.
+- Restoring a backup only adds what is missing and keeps the newer copy. It shows what is in the file first.
+- Draws by repetition and by the fifty-move rule are scored as draws in reviews.
+- Puzzle training downloads far fewer files, and good moves in puzzles from your own games are accepted.
+- **Delete cloud copy** also signs out every browser of the account.
+- The Lichess explorer now counts games near your rating by default, so it also sends the rating bands and speeds to
+  lichess.org.
+- Pages open faster, above all with large libraries, and imports are about twice as fast.
+- Phones on their side get a board as tall as the screen. Text size, contrast, keyboard use and focus are better on
+  every page.
+
+### Fixed
+
+- Notes are saved only after a real edit, and are no longer lost when you leave or switch games.
+- Puzzle runs are saved as they go, so a reload loses nothing; Streak and Survival can be resumed.
+- A game with an impossible date no longer blanks the app.
+- Games keeps its filters, search and page when you come back or reload.
+- Signing in never combines two libraries without asking, and signing out uploads what is waiting first.
+- The daily puzzle counts once. The puzzle rating is right when two devices were used offline.
+- The downloaded Full engine starts offline.
+- /puzzles can be opened directly.
+
+### Backend
+
+- No database change. Upload the new code and keep your `config.php`: every new setting has a default.
+- **Update the API together with the app.** An older API refuses the new kinds of data; the rest keeps syncing, and
+  everything uploads after the API is updated and the app reloaded.
+- New limits: `limits.site_bytes` stops uploads when all accounts together reach 10 GB (set it below what your hosting plan
+  leaves for MySQL), `limits.upload_mb_per_day` is 1500 MB per account, and sign-in codes are limited per email too.
+  `alert_email` gets a warning at 80% of the space.
+- Deleted reviews and notes are kept for 30 days and cleared by the daily cron job `tools/cleanup.php`. Check that it runs.
+- See `backend/SETUP.md` section 10.
+
 ## 2.10.0 — 2026-12-22
 
 The opening trainer shows the mistakes club players really make.
