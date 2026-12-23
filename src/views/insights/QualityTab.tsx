@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -8,16 +8,19 @@ import { TrendChart, TrendKey, type TrendLine } from '../../charts/TrendChart';
 import type { GameFact } from '../../db/gameFacts';
 import { useReviewFacts } from '../../db/useReviewFacts';
 import { loadPrefs } from '../../engine/prefs';
+import BulkReviewDialog from '../../review/BulkReviewDialog';
 import { formatAccuracy, METHOD_INFO } from '../../review/methods';
 import { MIN_GAMES } from '../../stats/insights';
 import {
   accuracyByMonth,
   accuracyByResult,
+  balancedSample,
   conversion,
   joinReviews,
   openingOutcomes,
   phaseStats,
   qualitySummary,
+  reviewBias,
   thrownGames,
   weakestPhase,
 } from '../../stats/reviewInsights';
@@ -27,12 +30,19 @@ import { Kpi } from '../../ui/Kpi';
 import { shortDate } from '../../ui/reviewQueue';
 
 const GRID2 = 'grid grid-cols-[minmax(0,1fr)] gap-5 min-[1181px]:grid-cols-2 max-sm:gap-3';
+/** Under a figure that needs a fair mix of wins and losses. */
+const MIXED = 'Needs a mix of wins and losses';
 const RESULT_LABEL = { win: 'Wins', draw: 'Draws', loss: 'Losses' } as const;
 
 /** Win% (your side) as a word-free tone: green when the engine likes your position, red when it doesn't. */
 const winTone = (w: number | undefined) =>
   w === undefined ? 'text-muted-foreground' : w >= 55 ? 'text-ok' : w <= 45 ? 'text-destructive' : '';
 const moveOf = (ply: number) => Math.ceil(ply / 2);
+
+/** The opponents' figure under yours, on screens that hide the opponents' column (`hide-sm`). */
+const OppSmall = ({ children }: { children: ReactNode }) => (
+  <span className="block text-xs font-normal text-muted-foreground min-[961px]:hidden">opp. {children}</span>
+);
 
 /** The Play quality tab: what the engine reviews say about how you play, by the default review method. */
 export default function QualityTab({ games }: { games: GameFact[] }) {
@@ -41,17 +51,23 @@ export default function QualityTab({ games }: { games: GameFact[] }) {
   const [method] = useState(() => loadPrefs().method);
   const acc = (v: number | undefined) => (v === undefined ? '–' : formatAccuracy(method, v));
 
+  // the games picked when the button was pressed: reviews finishing behind the dialog must not change them
+  const [bulkFor, setBulkFor] = useState<string[] | null>(null);
   const reviewed = useMemo(() => games.filter((g) => g.reviewed).length, [games]);
   const s = useMemo(() => {
     if (!facts) return undefined;
     const rs = joinReviews(games, facts, method);
     const phases = phaseStats(rs);
+    const bias = reviewBias(games, rs);
     const months = accuracyByMonth(rs);
     return {
       rs,
       sum: qualitySummary(rs),
       phases,
-      weakest: weakestPhase(phases),
+      bias,
+      sample: bias ? balancedSample(games) : [],
+      // over mostly lost games you are behind in every phase, whatever your play is like
+      weakest: bias ? undefined : weakestPhase(phases),
       conv: conversion(rs),
       thrown: thrownGames(rs),
       openings: openingOutcomes(rs),
@@ -96,7 +112,7 @@ export default function QualityTab({ games }: { games: GameFact[] }) {
       </Card>
     );
 
-  const { sum, conv } = s;
+  const { sum, conv, bias } = s;
   const share = Math.round((s.rs.length / games.length) * 100);
   const errLine = [
     `${sum.mistakes} mistakes`,
@@ -120,20 +136,45 @@ export default function QualityTab({ games }: { games: GameFact[] }) {
         )}
       </p>
 
+      {bias && (
+        <Card className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
+          <div className="min-w-0 flex-1 basis-80">
+            <h2>Your reviews lean towards {RESULT_LABEL[bias.result].toLowerCase()}</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {RESULT_LABEL[bias.result]} are {bias.reviewedPct}% of your reviewed games but {bias.allPct}% of all games
+              in this view.{' '}
+              {bias.result === 'loss' ? 'You would look weaker than you are' : 'The figures would mislead'}, so accuracy
+              and the winning and lost position figures are left out until the mix is closer.
+            </p>
+          </div>
+          {s.sample.length > 0 && (
+            <Button onClick={() => setBulkFor(s.sample)}>
+              Review {s.sample.length.toLocaleString()} more to balance
+            </Button>
+          )}
+        </Card>
+      )}
+      {bulkFor && <BulkReviewDialog ids={bulkFor} onClose={() => setBulkFor(null)} />}
+
       <div className="grid grid-cols-4 gap-5 max-[844px]:grid-cols-2 min-[961px]:max-[1124px]:grid-cols-2 max-sm:gap-3">
-        <Kpi icon="target" label="Accuracy" value={acc(sum.acc)} sub={`Opponents ${acc(sum.oppAcc)}`} />
+        <Kpi
+          icon="target"
+          label="Accuracy"
+          value={bias ? '–' : acc(sum.acc)}
+          sub={bias ? MIXED : `Opponents ${acc(sum.oppAcc)}`}
+        />
         <Kpi icon="thumbdown" label="Blunders per game" value={sum.blunders.toFixed(1)} sub={errLine} />
         <Kpi
           icon="trophy"
           label="Winning positions won"
-          value={conv.convertedPct === undefined ? '–' : fmtPct(conv.convertedPct)}
-          sub={`${conv.converted.toLocaleString()} of ${conv.winning.toLocaleString()} games`}
+          value={bias || conv.convertedPct === undefined ? '–' : fmtPct(conv.convertedPct)}
+          sub={bias ? MIXED : `${conv.converted.toLocaleString()} of ${conv.winning.toLocaleString()} games`}
         />
         <Kpi
           icon="heart"
           label="Lost positions saved"
-          value={conv.savedPct === undefined ? '–' : fmtPct(conv.savedPct)}
-          sub={`${conv.saved.toLocaleString()} of ${conv.losing.toLocaleString()} games`}
+          value={bias || conv.savedPct === undefined ? '–' : fmtPct(conv.savedPct)}
+          sub={bias ? MIXED : `${conv.saved.toLocaleString()} of ${conv.losing.toLocaleString()} games`}
         />
       </div>
 
@@ -143,7 +184,7 @@ export default function QualityTab({ games }: { games: GameFact[] }) {
             title="By phase"
             note={
               s.weakest
-                ? `Most errors in the ${s.weakest.phase.toLowerCase()}: ${s.weakest.errPer10} per 10 moves`
+                ? `You lose most ground in the ${s.weakest.phase.toLowerCase()}: accuracy ${acc(s.weakest.acc)} against ${acc(s.weakest.oppAcc)}`
                 : 'Accuracy and errors in each part of the game'
             }
           />
@@ -170,10 +211,14 @@ export default function QualityTab({ games }: { games: GameFact[] }) {
                       {p === s.weakest && <span className="ml-2 text-xs font-semibold text-destructive">weakest</span>}
                       <span className="block text-xs text-muted-foreground">{p.games.toLocaleString()} games</span>
                     </td>
-                    <td>{acc(p.acc)}</td>
+                    <td>
+                      {acc(p.acc)}
+                      <OppSmall>{acc(p.oppAcc)}</OppSmall>
+                    </td>
                     <td className="hide-sm">{acc(p.oppAcc)}</td>
                     <td>
                       <b>{p.errPer10 ?? '–'}</b>
+                      <OppSmall>{p.oppErrPer10 ?? '–'}</OppSmall>
                     </td>
                     <td className="hide-sm">{p.oppErrPer10 ?? '–'}</td>
                   </tr>

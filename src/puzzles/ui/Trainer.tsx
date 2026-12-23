@@ -789,7 +789,8 @@ function PuzzleInfo({
               `Your rating then: ${puzzle.rating}`
             ) : (
               <>
-                Rating <b>{puzzle.rating}</b> · played {puzzle.plays.toLocaleString()} times
+                Rating <b>{puzzle.rating}</b>
+                {puzzle.plays > 0 && ` · played ${puzzle.plays.toLocaleString()} times`}
               </>
             )}
           </p>

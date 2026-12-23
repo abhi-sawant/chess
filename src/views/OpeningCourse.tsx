@@ -91,7 +91,7 @@ export default function OpeningCourse() {
 function PracticeLine({ course, moves }: { course: CourseInfo; moves: string }) {
   const navigate = useNavigate();
   const book = bookOf(course);
-  const [line] = useState(() => bookLine(book, moves));
+  const [line] = useState(() => bookLine(book, moves, course.root));
   const name = namedAt(book, line)?.name ?? course.family;
   // a line practised before opens on the side it was practised from (null: never practised)
   const card = useLiveQuery(
@@ -167,7 +167,7 @@ function CourseBoard({ course, moves, ply, pit }: { course: CourseInfo; moves: s
   const book = bookOf(course);
   const positions = useMemo(() => bookPositions(book), [book]);
   const ordered = useMemo(() => linesInOrder(book), [book]);
-  const [line] = useState(() => bookLine(book, moves));
+  const [line] = useState(() => bookLine(book, moves, course.root));
   const [state, setState] = useState<CourseState>(() => openAt(book, line, ply, pit));
   const { tree, nodeId, shapes } = state;
   const node = tree.nodes[nodeId];

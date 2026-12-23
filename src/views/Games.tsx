@@ -1,12 +1,21 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { RowSelectionState } from '@tanstack/react-table';
-import { db, type Platform, type TimeClass } from '../db/schema';
+import { db, type Platform } from '../db/schema';
 import BulkReviewDialog from '../review/BulkReviewDialog';
 import { useBulkReview } from '../review/bulkReview';
 import { allGameIds, countGames, pageGames, useGamesCount, type GamesFilter } from '../gamesQuery';
+import {
+  effectiveFilter,
+  filterCount,
+  gamesScroll,
+  leaveGames,
+  readGamesUrl,
+  TIME_CLASSES,
+  writeGamesUrl,
+} from '../gamesFilter';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { DataTable } from '@/components/ui/data-table';
@@ -19,8 +28,6 @@ import { gamesColumns } from './gamesColumns';
 import { PLATFORM_LABEL, QUEUE_DAYS } from '../ui/reviewQueue';
 
 const SEARCH_DELAY = 250;
-const CLASSES: Array<TimeClass | 'all'> = ['all', 'bullet', 'blitz', 'rapid', 'classical', 'daily'];
-type ReviewFilter = 'all' | 'reviewed' | 'unreviewed' | 'todo';
 
 /** Holds the last loaded value while a live query re-runs, so changing a filter doesn't blank the page. */
 function useKept<T>(value: T | undefined): T | undefined {
@@ -29,59 +36,82 @@ function useKept<T>(value: T | undefined): T | undefined {
   return value ?? kept;
 }
 
+/** The search box: what is typed shows at once and reaches the URL (and so the query) after a pause. */
+function useSearchBox(search: string, commit: (text: string) => void): [string, (text: string) => void] {
+  // `seen` is the URL's search this text belongs to; `sent` is the text last put in the URL
+  const [typed, setTyped] = useState<{ text: string; seen: string; sent?: string } | null>(null);
+  if (typed && typed.text === search) setTyped(null);
+  // our own text arrived while more was typed: keep that. Anything else is a new link, which replaces the box.
+  else if (typed && typed.seen !== search) setTyped(typed.sent === search ? { ...typed, seen: search } : null);
+  const text = typed?.text;
+  const send = useEffectEvent((t: string) => {
+    setTyped((cur) => cur && { ...cur, sent: t });
+    commit(t);
+  });
+  useEffect(() => {
+    if (text === undefined) return;
+    const t = setTimeout(() => send(text), SEARCH_DELAY);
+    return () => clearTimeout(t);
+  }, [text]);
+  return [text ?? search, (t) => setTyped((cur) => ({ seen: search, sent: cur?.sent, text: t }))];
+}
+
+/** Returning to the list (Back, or the review page's back button) puts it where it was. `ready`: the rows are drawn. */
+function useListScroll(ready: boolean) {
+  const loc = useLocation();
+  const { search } = loc;
+  const nav: string = useNavigationType();
+  const returning = nav === 'POP' || (loc.state as { back?: boolean } | null)?.back === true;
+  const [saved] = useState(() => (returning ? gamesScroll(search) : undefined));
+  const ref = useRef<HTMLDivElement>(null);
+  const body = () => ref.current?.querySelector('[data-slot=table-container]');
+  useLayoutEffect(() => {
+    if (!ready || !saved) return;
+    body()?.scrollTo(0, saved.body);
+    window.scrollTo(0, saved.page);
+  }, [ready, saved]);
+  useLayoutEffect(
+    () => () => {
+      const el = body();
+      leaveGames(search, el ? { body: el.scrollTop, page: window.scrollY } : undefined);
+    },
+    [search],
+  );
+  return ref;
+}
+
 export default function Games() {
   const library = useGamesCount();
   const [params, setParams] = useSearchParams();
-  const [q, setQ] = useState(params.get('q') ?? '');
-  const [dq, setDq] = useState(q); // the search the queries use, debounced so typing doesn't scan the library
-  const [tc, setTc] = useState<TimeClass | 'all'>('all');
-  const [result, setResult] = useState<'all' | 'win' | 'loss' | 'draw'>('all');
-  const [platform, setPlatform] = useState<Platform | 'all'>('all');
+  // every filter, the search and the page live in the URL (gamesFilter.ts)
+  const { filter: asked, page: pageRaw } = readGamesUrl(params);
+  const update = (change: Parameters<typeof writeGamesUrl>[1]) =>
+    setParams(writeGamesUrl(params, change), { replace: true });
+  const { timeClass: tc, result, platform, review: rv } = asked;
+  const [q, setQ] = useSearchBox(asked.search, (search) => update({ search }));
   // phones fold the filter selects behind one button; wider screens always show them
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const rv = (params.get('review') as ReviewFilter | null) ?? 'all';
-  const activeFilters = [rv, tc, result, platform].filter((v) => v !== 'all').length;
+  const activeFilters = filterCount(asked);
   const [pageSize, setPageSize] = usePageSize();
-  const [pageRaw, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkFor, setBulkFor] = useState<string[] | null>(null);
   const bulk = useBulkReview();
 
+  // one object per filter, so turning a page doesn't run the count again
+  const filterKey = JSON.stringify(effectiveFilter(asked));
+  const filter = useMemo(() => JSON.parse(filterKey) as GamesFilter, [filterKey]);
+
   // a selection only makes sense for the rows it was made on
-  useEffect(() => setSelected(new Set()), [dq, tc, result, platform, rv]);
+  useEffect(() => setSelected(new Set()), [filterKey]);
 
-  useEffect(() => {
-    if (q === dq) return;
-    const t = setTimeout(() => {
-      setDq(q);
-      setPage(1);
-    }, SEARCH_DELAY);
-    return () => clearTimeout(t);
-  }, [q, dq]);
-
-  useEffect(() => {
-    const next = params.get('q') ?? '';
-    setQ(next);
-    setDq(next);
-    setPage(1);
-  }, [params]);
-  const setRv = (v: ReviewFilter) => {
-    const p = new URLSearchParams(params);
-    if (v === 'all') p.delete('review');
-    else p.set('review', v);
-    setParams(p, { replace: true });
-  };
-
-  const filter = useMemo<GamesFilter>(
-    () => ({ timeClass: tc, result, review: rv, platform, search: dq }),
-    [tc, result, rv, platform, dq],
-  );
   // The table reads one indexed page at a time (gamesQuery.ts); the library is never loaded whole.
   const total = useKept(useLiveQuery(() => countGames(filter), [filter]));
-  const page = Math.min(pageRaw, Math.max(1, Math.ceil((total ?? 0) / pageSize)));
+  const page = total === undefined ? pageRaw : Math.min(pageRaw, Math.max(1, Math.ceil(total / pageSize)));
   const rows = useKept(
     useLiveQuery(() => pageGames(filter, (page - 1) * pageSize, pageSize), [filter, page, pageSize]),
   );
+
+  const listRef = useListScroll(total !== undefined && rows !== undefined);
 
   // which rows of this page have a review, and which are waiting in a bulk run (a Set: the queue can hold 50k ids)
   const pageReviewed = useLiveQuery(
@@ -156,7 +186,7 @@ export default function Games() {
   }
 
   const statusSelect = (
-    <Select value={rv} onValueChange={(v) => setRv(v as ReviewFilter)}>
+    <Select value={rv} onValueChange={(v) => update({ review: v as typeof rv })}>
       <SelectTrigger aria-label="Review status">
         <SelectValue />
       </SelectTrigger>
@@ -171,7 +201,10 @@ export default function Games() {
 
   return (
     // the list fills the window: 2rem is the page padding, and small screens also have the top bar
-    <div className="flex flex-col gap-4 sm:h-[calc(100vh-6.125rem)] lg:h-[calc(100vh-2rem)] min-[961px]:h-[calc(100vh-2rem)]">
+    <div
+      ref={listRef}
+      className="flex flex-col gap-4 sm:h-[calc(100vh-6.125rem)] lg:h-[calc(100vh-2rem)] min-[961px]:h-[calc(100vh-2rem)]"
+    >
       <PageHeader
         title={title}
         note={rv === 'todo' && `Losses from the last ${QUEUE_DAYS} days with no engine review yet`}
@@ -198,10 +231,7 @@ export default function Games() {
             <Input
               placeholder="Search opponent or opening"
               value={q}
-              onChange={(e) => {
-                setQ(e.target.value);
-                setPage(1);
-              }}
+              onChange={(e) => setQ(e.target.value)}
               aria-label="Search opponent or opening"
               className="min-w-30 flex-1 sm:max-w-55"
             />
@@ -229,31 +259,20 @@ export default function Games() {
               )}
             >
               {statusSelect}
-              <Select
-                value={tc}
-                onValueChange={(v) => {
-                  setTc(v as TimeClass | 'all');
-                  setPage(1);
-                }}
-              >
+              <Select value={tc} onValueChange={(v) => update({ timeClass: v as typeof tc })}>
                 <SelectTrigger aria-label="Time control">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {CLASSES.map((c) => (
+                  <SelectItem value="all">All time controls</SelectItem>
+                  {TIME_CLASSES.map((c) => (
                     <SelectItem key={c} value={c}>
-                      {c === 'all' ? 'All time controls' : c[0].toUpperCase() + c.slice(1)}
+                      {c[0].toUpperCase() + c.slice(1)}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              <Select
-                value={result}
-                onValueChange={(v) => {
-                  setResult(v as typeof result);
-                  setPage(1);
-                }}
-              >
+              <Select value={result} onValueChange={(v) => update({ result: v as typeof result })}>
                 <SelectTrigger aria-label="Result">
                   <SelectValue />
                 </SelectTrigger>
@@ -264,13 +283,7 @@ export default function Games() {
                   <SelectItem value="draw">Draws</SelectItem>
                 </SelectContent>
               </Select>
-              <Select
-                value={platform}
-                onValueChange={(v) => {
-                  setPlatform(v as Platform | 'all');
-                  setPage(1);
-                }}
-              >
+              <Select value={platform} onValueChange={(v) => update({ platform: v as typeof platform })}>
                 <SelectTrigger aria-label="Platform">
                   <SelectValue />
                 </SelectTrigger>
@@ -314,8 +327,8 @@ export default function Games() {
               onChange: (next) => {
                 if (next.pageSize !== pageSize) {
                   setPageSize(next.pageSize);
-                  setPage(1);
-                } else setPage(next.pageIndex + 1);
+                  update({ page: 1 });
+                } else update({ page: next.pageIndex + 1 });
               },
             }}
           />

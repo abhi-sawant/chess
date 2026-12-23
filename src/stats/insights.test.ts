@@ -15,6 +15,8 @@ import {
   sessionStats,
   streaks,
   upsets,
+  weekHourGrid,
+  withSittings,
 } from './insights';
 
 let n = 0;
@@ -141,6 +143,21 @@ describe('sessions', () => {
   });
 });
 
+describe('sittings under a filter', () => {
+  it('still count the games the filter left out', () => {
+    // lost twice as Black, then a win as White: that win came after two losses, third in the sitting
+    const all = withSittings([
+      g({ myColor: 'black', myResult: 'loss', playedAt: at(0) }),
+      g({ myColor: 'black', myResult: 'loss', playedAt: at(10) }),
+      g({ playedAt: at(20) }),
+    ]);
+    const st = sessionStats(all.filter((x) => x.myColor === 'white'));
+    expect(st.after.find((r) => r.key === 'loss2')).toMatchObject({ games: 1, wins: 1 });
+    expect(st.byIndex.map((r) => r.games)).toEqual([0, 0, 1, 0, 0]);
+    expect([st.sessions, st.avgGames]).toEqual([1, 3]);
+  });
+});
+
 describe('groups', () => {
   it('buckets game length in full moves', () => {
     const rows = byLength([g({ plies: 30 }), g({ plies: 39 }), g({ plies: 130 })]);
@@ -169,6 +186,7 @@ describe('pre-game ratings', () => {
       g({ playedAt: at(2), myRating: 1500, oppRating: 1400, myResult: 'loss' }),
       g({ playedAt: at(3), myRating: 1800, oppRating: 1800, platform: 'lichess' }),
       g({ playedAt: at(4), myRating: 1700, oppRating: 1700 }),
+      g({ playedAt: at(5), myRating: 1757, oppRating: 1699 }),
     ]);
     expect(out.map((x) => [x.myRating, x.oppRating])).toEqual([
       [undefined, undefined], // first game of the pool
@@ -176,6 +194,14 @@ describe('pre-game ratings', () => {
       [1508, 1392],
       [1800, 1800],
       [undefined, undefined], // a jump of 200 in one game
+      [1700, 1709], // a swing of 57 while your rating settles moves the opponent by 10 at most
     ]);
+  });
+});
+
+describe('weekHourGrid', () => {
+  it('leaves out a game with an impossible date', () => {
+    const grid = weekHourGrid([g(), g({ playedAt: '2026-31-12T10:00:00Z' })]);
+    expect(grid.flat().reduce((a, c) => a + c.games, 0)).toBe(1);
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameFact } from '../db/gameFacts';
+import type { MyReview } from './reviewInsights';
 import { FINDING_MIN, findings, resultFindings } from './findings';
 
 let n = 0;
@@ -56,6 +57,18 @@ describe('findings', () => {
     expect(fs.length).toBeLessThanOrEqual(3);
     expect(fs.map((f) => f.id)).toContain('lost-on-time');
     for (let i = 1; i < fs.length; i++) expect(fs[i - 1].weight).toBeGreaterThanOrEqual(fs[i].weight);
+  });
+
+  it('say nothing about winning positions when only losses were reviewed', () => {
+    const gs = cycle(80, ['win', 'loss']);
+    const side = { acc: 70, phaseAcc: [80, 70, 60], acpl: 50, inacc: 0, mistakes: 0, blunders: 0, misses: 0 };
+    const facts = { ...side, errByPhase: [0, 0, 0], movesByPhase: [10, 10, 10] } as unknown as MyReview['me'];
+    const review = (g: GameFact) =>
+      ({ game: g, me: facts, opp: facts, color: 'w', fact: { gameId: g.id, wWinning: 20 } }) as unknown as MyReview;
+    const ids = (rs: MyReview[]) => findings(gs, rs, []).map((f) => f.id);
+    // every game was winning at some point, half were won
+    expect(ids(gs.map(review))).toContain('conversion');
+    expect(ids(gs.filter((g) => g.myResult === 'loss').map(review))).not.toContain('conversion');
   });
 
   it('compare a score with what the ratings predicted', () => {

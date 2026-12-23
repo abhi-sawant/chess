@@ -107,6 +107,7 @@ export function TreeMoves<S extends TreeAt>({
   ui,
   orientation,
   update,
+  onBeforeDelete,
   marks,
 }: {
   b: TreeBoardState;
@@ -114,6 +115,8 @@ export function TreeMoves<S extends TreeAt>({
   orientation: 'white' | 'black';
   /** change the page's tree state */
   update: (fn: (s: S) => S) => void;
+  /** called just before moves are deleted, e.g. to keep them for an undo */
+  onBeforeDelete?: () => void;
   marks?: ReadonlyMap<string, string>;
 }) {
   return (
@@ -142,13 +145,14 @@ export function TreeMoves<S extends TreeAt>({
           return { ...s, tree: promote(s.tree, n.id) };
         })
       }
-      onDelete={(id) =>
+      onDelete={(id) => {
+        onBeforeDelete?.();
         update((s) => ({
           ...s,
           tree: removeNode(s.tree, id),
           nodeId: pathTo(s.tree, s.nodeId).includes(id) ? (s.tree.nodes[id].parent ?? ROOT) : s.nodeId,
-        }))
-      }
+        }));
+      }}
       onComment={(id) => {
         const text = window.prompt('Comment for this move', b.tree.nodes[id]?.comment ?? '');
         if (text !== null) update((s) => ({ ...s, tree: setComment(s.tree, id, text.trim()) }));

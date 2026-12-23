@@ -1,8 +1,9 @@
+import { Chess } from 'chess.js';
 import { describe, expect, it } from 'vitest';
 import { analyzeGame, gameFens } from './analyzeGame';
 import { buildReview } from './buildReview';
 import { formatClock, parseClocks, parseTimeControl } from './clocks';
-import { explainMove, forkTargets, materialSwing } from './explain';
+import { describeLoss, explainMove, forkTargets, lineMaterial, materialSwing } from './explain';
 import { formatLine, nullMoveFen, pvToSan } from './lines';
 import { exportPgn } from './pgnExport';
 import { detectPhases, phaseOf } from './phases';
@@ -148,6 +149,77 @@ describe('explain', () => {
       alternatives: [],
     } as unknown as MoveReview;
     expect(explainMove(m)[0]).toMatch(/checkmate in 1/);
+  });
+
+  const move = (
+    fenBefore: string,
+    playedPv: string[],
+    bestPv: string[],
+    more: Partial<MoveReview> = {},
+  ): MoveReview => {
+    const c = new Chess(fenBefore);
+    const m = c.move(playedPv[0]);
+    return {
+      ply: 1,
+      color: m.color,
+      san: m.san,
+      uci: playedPv[0],
+      fenBefore,
+      fenAfter: c.fen(),
+      cls: 'blunder',
+      loss: 30,
+      accuracy: 10,
+      winBefore: 55,
+      winAfter: 20,
+      scoreAfter: { cp: 0 },
+      bestScore: { cp: 0 },
+      bestUci: bestPv[0],
+      bestSan: new Chess(fenBefore).move(bestPv[0]).san,
+      bestPv,
+      playedPv,
+      alternatives: [],
+      ...more,
+    };
+  };
+  // the white knight goes to d4, where the queen takes it
+  const KNIGHT = '3qk3/8/8/8/8/8/4N3/4K3 w - - 0 1';
+
+  it('says whose mistake it was', () => {
+    const m = move(KNIGHT, ['e2d4', 'd8d4'], ['e2g3', 'd8d1']);
+    expect(explainMove(m, { you: 'w' })[0]).toBe('This hangs your knight: it can be taken on d4.');
+    expect(explainMove(m, { you: 'b' })[0]).toBe("This hangs your opponent's knight: it can be taken on d4.");
+    expect(explainMove(m)[0]).toBe("This hangs White's knight: it can be taken on d4.");
+    const miss = move(START, ['e2e4'], ['d2d4'], { cls: 'miss' });
+    expect(explainMove(miss, { you: 'b' }).at(-1)).toMatch(/^Your opponent let a good chance go/);
+    for (const cls of ['inaccuracy', 'mistake', 'miss', 'blunder', 'brilliant', 'great'] as const) {
+      expect(explainMove({ ...miss, cls }, { you: 'b' }).join(' ')).not.toMatch(/\byou\b|\byour\b(?! opponent)/i);
+    }
+  });
+  it('does not call a defended piece hanging', () => {
+    // the queen takes on d4 and is taken back; the knight and a later rook are what the line really loses
+    const m = move('3qk3/8/8/8/8/4P3/4N3/R3K3 w - - 0 1', ['e2d4', 'd8d4', 'e1e2', 'd4a1'], ['e2g3']);
+    expect(explainMove(m, { you: 'w' })[0]).toBe('This loses a rook and a knight.');
+  });
+  it('names what is really lost', () => {
+    expect(describeLoss(['r'], ['b'])).toBe('the exchange');
+    expect(describeLoss(['r', 'p'], ['n'])).toBe('the exchange and a pawn');
+    expect(describeLoss(['p', 'p'], [])).toBe('two pawns');
+    expect(describeLoss(['n'], ['p'])).toBe('a knight for a pawn');
+    expect(describeLoss(['q', 'n'], ['r', 'b'])).toBe('the queen for a rook');
+    // even trades, and a single pawn, are no loss
+    expect(describeLoss(['b', 'r'], ['r', 'n'])).toBeNull();
+    expect(describeLoss(['p'], [])).toBeNull();
+    // a promoted piece that is taken cost its side a pawn
+    expect(lineMaterial('1r2k3/P7/8/8/8/8/8/4K3 w - - 0 1', ['a7a8q', 'b8a8'], 'w')).toEqual({
+      swing: -1,
+      lost: ['p'],
+      won: [],
+    });
+  });
+  it('a great move keeps an advantage only when there is one', () => {
+    const m = move(START, ['e2e4'], ['e2e4'], { cls: 'great', winBefore: 50 });
+    expect(explainMove(m, { you: 'w' })[0]).toMatch(/only good move here/);
+    expect(explainMove({ ...m, winBefore: 70 }, { you: 'w' })[0]).toMatch(/keeps your advantage/);
   });
 });
 

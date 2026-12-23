@@ -16,6 +16,11 @@ export interface Adapter<T = unknown> {
   /** local values for these keys (missing keys are absent from the map) */
   get(keys: string[]): Promise<Map<string, T>>;
   stampOf(v: T): string;
+  /**
+   * The stamp read from the content instead of the one it was sent with. For a kind whose stamp changed meaning: an app
+   * from before that sends everything back with its old stamp, which must not look like a change (or like none).
+   */
+  wireStamp?(wire: unknown): string;
   /** the JSON that is uploaded for a local value */
   toWire(v: T): Promise<unknown>;
   /** stores values that came from the server (wire form) */
@@ -221,44 +226,59 @@ function settingAdapter(db: ChessDB): Adapter<SyncedSetting> {
 }
 
 const runKey = (r: Pick<PuzzleRun, 'mode' | 'at'>) => `${r.mode}|${r.at}`;
+const runStamp = (r: PuzzleRun) => String(r.rev ?? 1);
 const attemptKey = (a: Pick<PuzzleAttempt, 'at' | 'puzzleId'>) => `${a.at}|${a.puzzleId}`;
 
 function runAdapter(db: ChessDB): Adapter<PuzzleRun> {
   return {
     kind: 'puzzleRun',
     async stamps() {
-      return new Map((await db.puzzleRuns.toArray()).map((r) => [runKey(r), '1']));
+      return new Map((await db.puzzleRuns.toArray()).map((r) => [runKey(r), runStamp(r)]));
     },
     async get(keys) {
       const want = new Set(keys);
       return new Map((await db.puzzleRuns.toArray()).filter((r) => want.has(runKey(r))).map((r) => [runKey(r), r]));
     },
-    stampOf: () => '1',
+    // a run is saved after every puzzle, each time with a higher rev
+    stampOf: runStamp,
+    // versions before 3.0.0 stamp every run '1'
+    wireStamp: (wire) => runStamp(wire as PuzzleRun),
     async toWire(r) {
       const { id: _id, ...rest } = r;
       return rest;
     },
     async put(values) {
-      const ids = new Map((await db.puzzleRuns.toArray()).map((r) => [runKey(r), r.id]));
+      const mine = new Map((await db.puzzleRuns.toArray()).map((r) => [runKey(r), r]));
       const rows = values.map(({ key, wire }) => {
         const r = { ...(wire as PuzzleRun) };
         delete r.id;
-        const id = ids.get(key);
-        return id === undefined ? r : { ...r, id };
+        const old = mine.get(key);
+        if (!old) return r;
+        // an older device can send a run back as it was; ours is written again so that the next sync uploads it
+        return (old.rev ?? 1) > (r.rev ?? 1) ? old : { ...r, id: old.id };
       });
       await chunked(rows, (part) => db.puzzleRuns.bulkPut(part));
+      // attempts can arrive before their run, because the run is pushed again whenever it grows: link them now
+      const waiting = await db.puzzleAttempts.filter((a) => a.runKey !== undefined).toArray();
+      if (!waiting.length) return;
+      const runIds = new Map((await db.puzzleRuns.toArray()).map((r) => [runKey(r), r.id]));
+      const linked = waiting
+        .filter((a) => runIds.has(a.runKey!))
+        .map(({ runKey: rk, ...a }) => ({ ...a, runId: runIds.get(rk!) }));
+      await chunked(linked, (part) => db.puzzleAttempts.bulkPut(part));
     },
     async remove(keys) {
       const want = new Set(keys);
       const ids = (await db.puzzleRuns.toArray()).filter((r) => want.has(runKey(r))).map((r) => r.id!);
       await db.puzzleRuns.bulkDelete(ids);
     },
-    resolve: () => 'remote',
+    // the copy that was saved more often has got further
+    resolve: (local, remote) => (((remote as PuzzleRun).rev ?? 1) >= (local.rev ?? 1) ? 'remote' : 'local'),
   };
 }
 
 /** Wire form of an attempt: the local run id is replaced by the run's sync key. */
-type WireAttempt = Omit<PuzzleAttempt, 'id' | 'runId'> & { runKey?: string };
+type WireAttempt = Omit<PuzzleAttempt, 'id' | 'runId'>;
 
 function attemptAdapter(db: ChessDB): Adapter<PuzzleAttempt> {
   return {
@@ -276,7 +296,7 @@ function attemptAdapter(db: ChessDB): Adapter<PuzzleAttempt> {
     async toWire(a) {
       const { id: _id, runId, ...rest } = a;
       const run = runId === undefined ? undefined : await db.puzzleRuns.get(runId);
-      return { ...rest, runKey: run ? runKey(run) : undefined } satisfies WireAttempt;
+      return { ...rest, runKey: run ? runKey(run) : rest.runKey } satisfies WireAttempt;
     },
     async put(values) {
       const runIds = new Map((await db.puzzleRuns.toArray()).map((r) => [runKey(r), r.id!]));
@@ -285,7 +305,9 @@ function attemptAdapter(db: ChessDB): Adapter<PuzzleAttempt> {
         const { runKey: rk, ...rest } = wire as WireAttempt & { id?: number; runId?: number };
         delete rest.id;
         delete rest.runId;
-        const a: PuzzleAttempt = { ...rest, runId: rk ? runIds.get(rk) : undefined };
+        const runId = rk ? runIds.get(rk) : undefined;
+        const a: PuzzleAttempt = { ...rest, runId };
+        if (rk && runId === undefined) a.runKey = rk; // linked when the run arrives (runAdapter)
         const id = ids.get(key);
         if (id !== undefined) a.id = id;
         return a;

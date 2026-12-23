@@ -6,7 +6,7 @@ import { Card } from '@/components/ui/card';
 import { EmptyState, PageHeader } from '@/components/page-header';
 import { useGameFacts } from '../db/useGameFacts';
 import { applyFilters } from '../stats';
-import { preGameRatings } from '../stats/insights';
+import { preGameRatings, withSittings } from '../stats/insights';
 import { useStatsFilters } from '../ui/filterStore';
 import { games_ } from '../ui/format';
 import { StatsFilterControls } from '../ui/StatsFilters';
@@ -27,8 +27,9 @@ export default function Insights() {
   const tab: Tab = TABS.find(([t]) => t === params.get('tab'))?.[0] ?? 'results';
   const { f, reset } = useStatsFilters();
   const mine = useMemo(() => applyFilters(all ?? [], {}), [all]);
-  // ratings from before each game (Chess.com reports them after), worked out over all your games before filtering
-  const pre = useMemo(() => preGameRatings(mine), [mine]);
+  // ratings from before each game (Chess.com reports them after) and each game's place in its sitting, both worked out
+  // over all your games before filtering
+  const pre = useMemo(() => withSittings(preGameRatings(mine)), [mine]);
   const games = useMemo(() => applyFilters(pre, f), [pre, f]);
 
   if (!all)

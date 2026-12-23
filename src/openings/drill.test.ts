@@ -74,15 +74,48 @@ describe('spaced repetition', () => {
     const a = schedule(undefined, line, 0, now);
     expect(a.id).toBe('italian-game|e4 e5 Nf3 Nc6 Bc4');
     expect(a.interval).toBe(1);
-    const b = schedule(a, line, 0, now);
+    const b = schedule(a, line, 0, new Date(a.due));
     expect(b.interval).toBe(3);
-    const c = schedule(b, line, 0, now);
+    const c = schedule(b, line, 0, new Date(b.due));
     expect(c.interval).toBe(Math.round(3 * b.ease));
-    expect(new Date(c.due).getTime() - now.getTime()).toBe(c.interval * day);
+    expect(new Date(c.due).getTime() - new Date(b.due).getTime()).toBe(c.interval * day);
+  });
+
+  it('never waits longer than the cap', () => {
+    let card = schedule(undefined, line, 0, now);
+    for (let i = 0; i < 12; i++) card = schedule(card, line, 0, new Date(card.due));
+    expect(card.interval).toBe(90);
+    expect(schedule(card, line, 1, new Date(card.due)).interval).toBe(90);
+  });
+
+  it('repeating a line in one sitting does not move its review', () => {
+    const first = schedule(undefined, line, 0, now);
+    let card = first;
+    for (let i = 1; i <= 6; i++) card = schedule(card, line, 0, new Date(now.getTime() + i * 60_000));
+    expect(card).toMatchObject({ due: first.due, interval: 1, reps: 1, ease: first.ease });
+    // the run itself is recorded
+    expect(card.lastAt > first.lastAt).toBe(true);
+    // one mistake in an early run doesn't move it either
+    expect(schedule(card, line, 1, new Date(now.getTime() + 3_600_000)).due).toBe(first.due);
+  });
+
+  it('a failed early run brings the review forward, once', () => {
+    const a = schedule(undefined, line, 0, now);
+    const b = schedule(a, line, 0, new Date(a.due));
+    const at = new Date(new Date(a.due).getTime() + day);
+    const failed = schedule(b, line, 3, at);
+    expect(failed.due < b.due).toBe(true);
+    expect(dueLabel(failed, at)).toBe('in 10 min');
+    expect(failed).toMatchObject({ reps: 0, interval: 0, lapses: 1 });
+    const again = schedule(failed, line, 3, new Date(at.getTime() + 60_000));
+    expect(again).toMatchObject({ due: failed.due, lapses: 1, ease: failed.ease });
+    // never later than it already was
+    const soon = new Date(new Date(b.due).getTime() - 60_000);
+    expect(schedule(b, line, 3, soon).due).toBe(b.due);
   });
 
   it('brings a line back soon after mistakes', () => {
-    const b = schedule(schedule(undefined, line, 0, now), line, 0, now);
+    const b = { ...schedule(undefined, line, 0, now), reps: 2, interval: 3, due: now.toISOString() };
     const hard = schedule(b, line, 1, now);
     expect(hard.interval).toBe(4);
     expect(hard.ease).toBeLessThan(b.ease);
@@ -92,7 +125,7 @@ describe('spaced repetition', () => {
     expect(isDue(again, now)).toBe(false);
     expect(isDue(again, new Date(now.getTime() + 11 * 60_000))).toBe(true);
     expect(dueLabel(again, now)).toBe('in 10 min');
-    expect(dueLabel(b, now)).toBe('in 3 days');
+    expect(dueLabel({ due: new Date(now.getTime() + 3 * day).toISOString() }, now)).toBe('in 3 days');
     expect(dueLabel({ due: new Date(now.getTime() + day - 5000).toISOString() }, now)).toBe('in 1 day');
   });
 });

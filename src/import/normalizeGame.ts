@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js';
 import type { Game, Platform, TimeClass, Termination, UsernameEntry, MyResult } from '../db/schema';
 import { detectOpening } from '../openings/detectOpening';
+import { closestDate, isRealDate } from './dates';
 import { fingerprint } from './fingerprint';
 
 /** Subset of a Chess.com archive game that we use. */
@@ -69,6 +70,7 @@ function slugToName(urlOrSlug: string): string {
     .trim();
 }
 
+/** The tags as ISO text, not checked against the calendar: the game's id is built from what the file says. */
 function toIso(date?: string, time?: string): string | undefined {
   if (!date || !/^\d{4}\.\d{2}\.\d{2}$/.test(date)) return undefined;
   const d = date.replace(/\./g, '-');
@@ -130,7 +132,7 @@ export function normalizeGame(pgn: string, api?: ApiGame): Game {
   const white = h.White ?? api?.white?.username ?? 'White';
   const black = h.Black ?? api?.black?.username ?? 'Black';
   const startedAt = toIso(h.UTCDate ?? h.Date, h.UTCTime ?? h.Time) ?? '';
-  const playedAt = startedAt || new Date().toISOString();
+  const playedAt = isRealDate(startedAt) ? startedAt : (closestDate(startedAt) ?? new Date().toISOString());
   const timeControl = h.TimeControl ?? '';
   const apiClass = api?.time_class;
   const timeClass: TimeClass =

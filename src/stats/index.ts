@@ -10,7 +10,7 @@ export interface Filters {
 }
 
 /** Games where one of your usernames matched, narrowed by the filters. */
-export function applyFilters(games: GameFact[], f: Filters): GameFact[] {
+export function applyFilters<G extends GameFact>(games: G[], f: Filters): G[] {
   return games.filter(
     (g) =>
       g.myResult &&
@@ -86,12 +86,20 @@ export interface PlatformRating {
   series: RatingPoint[];
   /** Rated games behind the series. */
   games: number;
+  summary: RatingSummary;
 }
 /**
  * One rating series per site for a time class, most-played site first. Chess.com, Lichess and PGN ratings are
- * different pools (Glicko variants, different populations), so they are never merged into one line.
+ * different pools (Glicko variants, different populations), so they are never merged into one line. `pre` is the same
+ * games with their pre-game ratings (`preGameRatings`), so the change counts from before the first game in view.
+ * `pool` is the same games in both colours: a rating belongs to no colour, so a colour filter must not hide the peak.
  */
-export function ratingByPlatform(games: GameFact[], timeClass: TimeClass): PlatformRating[] {
+export function ratingByPlatform(
+  games: GameFact[],
+  timeClass: TimeClass,
+  pre: GameFact[] = [],
+  pool: GameFact[] = games,
+): PlatformRating[] {
   // one pass: the rated games of this time class, grouped by site (input order is kept, so a sorted input stays sorted)
   const groups = new Map<Platform, GameFact[]>();
   for (const g of games) {
@@ -102,7 +110,20 @@ export function ratingByPlatform(games: GameFact[], timeClass: TimeClass): Platf
   }
   return [...groups]
     .sort((a, b) => b[1].length - a[1].length)
-    .map(([platform, rated]) => ({ platform, games: rated.length, series: ratingDaily(rated, timeClass) }));
+    .map(([platform, group]) => {
+      const rated = chrono(group);
+      const start = pre.find((g) => g.id === rated[0].id)?.myRating;
+      const peak = pool.reduce(
+        (a, g) => (g.platform === platform && g.timeClass === timeClass ? Math.max(a, g.myRating ?? 0) : a),
+        0,
+      );
+      return {
+        platform,
+        games: rated.length,
+        series: ratingDaily(rated, timeClass),
+        summary: ratingSummary(rated, start, peak)!,
+      };
+    });
 }
 
 export interface RatingSummary {
@@ -112,11 +133,17 @@ export interface RatingSummary {
   peak: number;
   belowPeak: number;
 }
-export function ratingSummary(series: RatingPoint[]): RatingSummary | undefined {
-  if (!series.length) return undefined;
-  const now = series[series.length - 1].rating;
-  const peak = Math.max(...series.map((p) => p.rating));
-  return { now, start: series[0].rating, change: now - series[0].rating, peak, belowPeak: now - peak };
+/**
+ * Every rated game of one pool, oldest first (a peak in the middle of a day counts, unlike in the daily series).
+ * `before` is your rating before the first of them; without it the change starts from the first game's own rating.
+ * `poolPeak` is a peak from games the list leaves out.
+ */
+export function ratingSummary(rated: GameFact[], before?: number, poolPeak = 0): RatingSummary | undefined {
+  if (!rated.length) return undefined;
+  const now = rated[rated.length - 1].myRating!;
+  const start = before ?? rated[0].myRating!;
+  const peak = rated.reduce((a, g) => Math.max(a, g.myRating!), poolPeak);
+  return { now, start, change: now - start, peak, belowPeak: now - peak };
 }
 
 export interface MonthRow {
@@ -159,6 +186,7 @@ export interface SplitRow {
   winPct: number;
   group: 'color' | 'opponent';
 }
+/** Win rates by colour and by the rating gap. `games` should carry pre-game ratings (`preGameRatings`). */
 export function splits(games: GameFact[]): SplitRow[] {
   const mk = (label: string, group: SplitRow['group'], arr: GameFact[]): SplitRow => ({
     label,

@@ -16,12 +16,12 @@ import {
   endings,
   monthly,
   ratingByPlatform,
-  ratingSummary,
   splits,
   summary,
   timeClassesByCount,
   topOpenings,
 } from '../stats';
+import { preGameRatings } from '../stats/insights';
 import { db, type Platform, type TimeClass } from '../db/schema';
 import { MonthChart, RatingChart, SplitChart, type RatingLine } from '../charts/Charts';
 import { buildReview } from '../review/buildReview';
@@ -32,6 +32,7 @@ import { CLS_LABEL, type Cls } from '../review/types';
 import ChesscomRatings from '../ui/ChesscomRatings';
 import { StatsFilterControls } from '../ui/StatsFilters';
 import { useStatsFilters } from '../ui/filterStore';
+import BackupCard from '../ui/BackupCard';
 import Icon from '../ui/Icon';
 import MiniBoard from '../ui/MiniBoard';
 import { PLATFORM_LABEL, QUEUE_DAYS, reviewQueue, shortDate } from '../ui/reviewQueue';
@@ -212,6 +213,10 @@ export default function Dashboard() {
 
   const mine = useMemo(() => applyFilters(all ?? [], {}), [all]);
   const games = useMemo(() => applyFilters(all ?? [], f), [all, f]);
+  // the same games with the ratings from before each game (Chess.com reports them after), for what compares ratings
+  const pre = useMemo(() => preGameRatings(mine), [mine]);
+  const preGames = useMemo(() => applyFilters(pre, f), [pre, f]);
+  const pool = useMemo(() => (f.color ? applyFilters(mine, { ...f, color: undefined }) : games), [mine, games, f]);
   const sum = useMemo(() => summary(games), [games]);
   const classes = useMemo(() => timeClassesByCount(games), [games]);
   const rc: TimeClass | undefined =
@@ -219,12 +224,8 @@ export default function Dashboard() {
   // one series per site: ratings from Chess.com, Lichess and PGN files are different pools and never merge
   const byPlatform = useMemo(
     () =>
-      (rc ? ratingByPlatform(games, rc) : []).map((p) => ({
-        ...p,
-        summary: ratingSummary(p.series),
-        label: PLATFORM_LABEL[p.platform],
-      })),
-    [games, rc],
+      (rc ? ratingByPlatform(games, rc, preGames, pool) : []).map((p) => ({ ...p, label: PLATFORM_LABEL[p.platform] })),
+    [games, preGames, pool, rc],
   );
   const lines = useMemo<RatingLine[]>(
     () => byPlatform.map((p) => ({ key: p.platform, label: p.label, data: p.series, color: PLATFORM_INK[p.platform] })),
@@ -304,6 +305,7 @@ export default function Dashboard() {
       >
         <StatsFilterControls mine={mine} />
       </PageHeader>
+      <BackupCard games={all.length} />
 
       {games.length === 0 ? (
         <Card flush>
@@ -339,17 +341,13 @@ export default function Dashboard() {
                           <i className="h-0.75 w-3.5 rounded-xs" style={{ background: PLATFORM_INK[p.platform] }} />
                           {p.label}
                         </span>
-                        <div className="m-0 text-4xl leading-none font-bold tracking-tight">
-                          {p.summary ? int(p.summary.now) : '–'}
-                        </div>
-                        {p.summary && (
-                          <span className={cn(DELTA, 'justify-self-start')}>
-                            <Icon name={p.summary.change >= 0 ? 'up' : 'down'} size="sm" />
-                            {signed(p.summary.change)}
-                          </span>
-                        )}
+                        <div className="m-0 text-4xl leading-none font-bold tracking-tight">{int(p.summary.now)}</div>
+                        <span className={cn(DELTA, 'justify-self-start')}>
+                          <Icon name={p.summary.change >= 0 ? 'up' : 'down'} size="sm" />
+                          {signed(p.summary.change)}
+                        </span>
                         <span className="col-span-full text-xs text-hero-muted">
-                          Peak {p.summary ? int(p.summary.peak) : '–'} · {games_(p.games)}
+                          Peak {int(p.summary.peak)} · {games_(p.games)}
                         </span>
                       </div>
                     ))}
@@ -562,10 +560,10 @@ export default function Dashboard() {
               <CardHeader>
                 <div>
                   <h2>Win rate by colour and opponent</h2>
-                  <p>Opponent rating compared with yours. The line marks 50%.</p>
+                  <p>Opponent rating compared with yours before the game. The line marks 50%.</p>
                 </div>
               </CardHeader>
-              <SplitChart data={splits(games)} />
+              <SplitChart data={splits(preGames)} />
             </Card>
             <Card flush>
               <CardHeader>

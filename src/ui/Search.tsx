@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { db } from '../db/schema';
+import { foldText, hasWords, searchWords } from '../searchText';
 import Icon from './Icon';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -40,8 +41,8 @@ export default function Search({ onClose }: { onClose?: () => void }) {
   // whole library in memory and a keystroke costs a cursor walk over small rows.
   const [hits, setHits] = useState<Hit[]>([]);
   useEffect(() => {
-    const needle = q.trim().toLowerCase();
-    if (needle.length < 2) {
+    const words = searchWords(q);
+    if (q.trim().length < 2 || !words.length) {
       setHits([]);
       return;
     }
@@ -50,9 +51,17 @@ export default function Search({ onClose }: { onClose?: () => void }) {
     const run = async () => {
       const opp = new Map<string, number>();
       const ops = new Map<string, number>();
+      // each name is compared once, however many games it has
+      const known = new Map<string, boolean>();
+      const matches = (name: string) => {
+        let hit = known.get(name);
+        if (hit === undefined) known.set(name, (hit = hasWords(foldText(name), words)));
+        return hit;
+      };
       await db.gameFacts.each((g) => {
-        if (g.opponent?.toLowerCase().includes(needle)) opp.set(g.opponent, (opp.get(g.opponent) ?? 0) + 1);
-        if (g.opening.name.toLowerCase().includes(needle)) ops.set(g.opening.name, (ops.get(g.opening.name) ?? 0) + 1);
+        if (g.opponent && matches(g.opponent)) opp.set(g.opponent, (opp.get(g.opponent) ?? 0) + 1);
+        const { name, eco } = g.opening;
+        if (matches(`${name} ${eco}`)) ops.set(name, (ops.get(name) ?? 0) + 1);
       });
       if (stale) return;
       const top = (m: Map<string, number>, n: number) => [...m].sort((x, y) => y[1] - x[1]).slice(0, n);

@@ -2,13 +2,18 @@ import { cn } from '@/lib/utils';
 import { margin, MIN_GAMES, type ScoreRow } from '../stats/insights';
 import { diffTone, fmtDiff, fmtPct, games_ } from './format';
 
-export function Diff({ value, className }: { value: number | undefined; className?: string }) {
+export function Diff({
+  value,
+  className,
+  title = 'Score compared with what the rating gaps predicted, in percentage points',
+}: {
+  value: number | undefined;
+  className?: string;
+  title?: string;
+}) {
   if (value === undefined) return null;
   return (
-    <span
-      className={cn('text-xs font-semibold tabular-nums', diffTone(value), className)}
-      title="Score compared with what the rating gaps predicted, in percentage points"
-    >
+    <span className={cn('text-xs font-semibold tabular-nums', diffTone(value), className)} title={title}>
       {fmtDiff(value)}
     </span>
   );

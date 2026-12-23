@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Card } from '@/components/ui/card';
-import type { GameFact } from '../../db/gameFacts';
 import Findings from './Findings';
 import { Head, SubHead } from '../../ui/InsightParts';
 import { cn } from '@/lib/utils';
@@ -20,9 +19,11 @@ import {
   streaks,
   upsets,
   weekHourGrid,
+  type InsightGame,
   type ScoreRow,
   type Upset,
 } from '../../stats/insights';
+import { useStatsFilters } from '../../ui/filterStore';
 import Icon from '../../ui/Icon';
 import { Kpi } from '../../ui/Kpi';
 import { PLATFORM_LABEL, shortDate } from '../../ui/reviewQueue';
@@ -73,6 +74,7 @@ function UpsetList({ items, won }: { items: Upset[]; won: boolean }) {
 /** Opening families with one colour: games, score and score against the ratings. */
 function RepertoireTable({ rows, color }: { rows: ScoreRow[]; color: 'White' | 'Black' }) {
   const nav = useNavigate();
+  const usual = `Score compared with your usual as ${color}, allowing for your opponents' ratings, in percentage points`;
   return (
     <Card flush>
       <Head title={`Repertoire as ${color}`} note="Opening families played 3 times or more" />
@@ -86,7 +88,7 @@ function RepertoireTable({ rows, color }: { rows: ScoreRow[]; color: 'White' | '
                 <th className="left">Opening</th>
                 <th>Games</th>
                 <th>Score</th>
-                <th title="Score compared with what the rating gaps predicted, in percentage points">vs exp.</th>
+                <th title={usual}>vs usual</th>
               </tr>
             </thead>
             <tbody>
@@ -99,7 +101,7 @@ function RepertoireTable({ rows, color }: { rows: ScoreRow[]; color: 'White' | '
                   <td className="left">{r.label}</td>
                   <td>{int(r.games)}</td>
                   <td>{fmtPct(r.pct)}</td>
-                  <td>{r.games >= MIN_GAMES ? <Diff value={r.diff} className="text-sm" /> : '–'}</td>
+                  <td>{r.games >= MIN_GAMES ? <Diff value={r.diff} className="text-sm" title={usual} /> : '–'}</td>
                 </tr>
               ))}
             </tbody>
@@ -111,7 +113,7 @@ function RepertoireTable({ rows, color }: { rows: ScoreRow[]; color: 'White' | '
 }
 
 /** The Results tab: what the game facts say about your results, read against your opponents' ratings. */
-export default function ResultsTab({ games }: { games: GameFact[] }) {
+export default function ResultsTab({ games }: { games: InsightGame[] }) {
   const s = useMemo(() => {
     return {
       overall: overall(games),
@@ -133,6 +135,7 @@ export default function ResultsTab({ games }: { games: GameFact[] }) {
 
   const main = s.pools.find((p) => p.games >= MIN_GAMES);
   const cur = s.streaks.current;
+  const { filtered } = useStatsFilters();
   return (
     <>
       <Findings games={games} />
@@ -174,7 +177,7 @@ export default function ResultsTab({ games }: { games: GameFact[] }) {
         />
         <Kpi
           icon="flame"
-          label="Current streak"
+          label={filtered ? 'Current streak in this view' : 'Current streak'}
           value={cur ? `${cur.length} ${RESULT_WORD[cur.result]}` : '–'}
           sub={`Best ${s.streaks.longestWin} won · ${s.streaks.longestUnbeaten} unbeaten`}
         />

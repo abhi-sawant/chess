@@ -5,7 +5,7 @@ import { rng32, type PuzzleMeta } from './codec';
 import { dailyPuzzle } from './daily';
 import { buildMyPuzzles, type MineCache } from './fromGames';
 import { pickPuzzle, type ChooseOpts } from './picker';
-import { findPuzzle, loadMeta, loadShard, savedMeta } from './source';
+import { findPuzzle, loadMeta, loadShard, puzzleFromAttempt, savedMeta } from './source';
 import type { ReviewMethod } from '../review/types';
 import type { Puzzle } from './types';
 
@@ -39,6 +39,21 @@ async function pick(opts: PickRequest): Promise<Puzzle | undefined> {
   }
 }
 
+/** One puzzle by id; when no file has it (or can be downloaded), the line saved with an attempt at it. */
+async function find(id: string, ratingHint?: number): Promise<Puzzle | undefined> {
+  const saved = async () => {
+    const tried = await db.puzzleAttempts.where('puzzleId').equals(id).toArray();
+    return tried.map(puzzleFromAttempt).find(Boolean);
+  };
+  try {
+    return (await findPuzzle(id, await meta(), ratingHint)) ?? (await saved());
+  } catch (err) {
+    const p = await saved();
+    if (!p) throw err;
+    return p;
+  }
+}
+
 async function run(r: PuzzleCall): Promise<Puzzle | Puzzle[] | undefined> {
   switch (r.op) {
     case 'pick':
@@ -46,7 +61,7 @@ async function run(r: PuzzleCall): Promise<Puzzle | Puzzle[] | undefined> {
     case 'daily':
       return dailyPuzzle(await meta(), loadShard, r.day);
     case 'find':
-      return findPuzzle(r.id, await meta(), r.ratingHint);
+      return find(r.id, r.ratingHint);
     case 'mine':
       return buildMyPuzzles(db, mineCache, r.method);
   }

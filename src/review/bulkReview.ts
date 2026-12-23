@@ -467,7 +467,10 @@ export function bulkReview(): BulkRunner {
   singleton = createBulkRunner({
     getGame: (id) => db.games.get(id),
     upToDate: upToDateIds,
-    putReview: (r) => putReviews(db, [r]),
+    // a game deleted while it was analysed leaves no review behind
+    putReview: async (r) => {
+      if (await db.games.where('id').equals(r.gameId).count()) await putReviews(db, [r]);
+    },
     saveQueue: (q) => (q ? db.settings.put({ key: 'bulkQueue', value: q }) : db.settings.delete('bulkQueue')),
     sizes: positionsOf,
     expectedMs: (engine, depth, mode) => knownSpeed(engine, depth, mode)?.ms,

@@ -29,22 +29,27 @@ function chrono(games: GameFact[]): GameFact[] {
  * The facts with the ratings both players had before each game, which is what an expectation needs. Chess.com gives
  * the ratings after the game, so the result is already in them: a win shows a smaller gap than the players had. For
  * Chess.com, your rating before a game is your rating after your previous game in the same pool (site and time
- * control), and the opponent's is moved back by the same change (Glicko moves both by about as much). The first game
- * of each pool has no rating before it and counts as unrated. Lichess and PGN ratings are already from before the
+ * control), and the opponent's is moved back by the same change (Glicko moves both by about as much), but never by more
+ * than a settled player's rating moves: yours can jump 50 points while it is still settling, theirs doesn't. The first
+ * game of each pool has no rating before it and counts as unrated. Lichess and PGN ratings are already from before the
  * game and are kept. Pass every game of yours, oldest first, then filter: the previous game must be there.
  */
 const MAX_GAME_CHANGE = 100;
+/** Most points the opponent's rating is moved back: nearly every game between settled players changes both by 5-9. */
+const MAX_OPP_CHANGE = 10;
 export function preGameRatings(games: GameFact[]): GameFact[] {
   const last = new Map<string, number>();
   return chrono(games).map((g) => {
     if (g.platform !== 'chesscom' || !g.myResult) return g;
     const before = last.get(g.timeClass);
     if (g.myRating) last.set(g.timeClass, g.myRating);
-    if (!g.myRating || !g.oppRating) return g;
+    if (!g.myRating) return g;
     // no earlier game, or a jump no single game makes (games missing in between, or a second account)
     if (before === undefined || Math.abs(g.myRating - before) > MAX_GAME_CHANGE)
       return { ...g, myRating: undefined, oppRating: undefined };
-    return { ...g, myRating: before, oppRating: g.oppRating + (g.myRating - before) };
+    const change = g.myRating - before;
+    const oppChange = Math.max(-MAX_OPP_CHANGE, Math.min(MAX_OPP_CHANGE, change));
+    return { ...g, myRating: before, oppRating: g.oppRating && g.oppRating + oppChange };
   });
 }
 
@@ -305,10 +310,42 @@ export function sessions(games: GameFact[]): GameFact[][] {
   return out;
 }
 
+/** A game's place in its sitting. */
+export interface Sitting {
+  id: number;
+  /** 0 for the first game */
+  index: number;
+  /** games in the sitting */
+  size: number;
+  /** result of the game before it in the sitting */
+  prev?: 'win' | 'draw' | 'loss';
+  /** losses in a row right before it in the sitting */
+  lossesBefore: number;
+}
+export type InsightGame = GameFact & { sit?: Sitting };
+
+/**
+ * The facts with each game's place in its sitting. Pass every game of yours, then filter: worked out over filtered
+ * games, "after a loss" would skip the games the filter left out.
+ */
+export function withSittings(games: GameFact[]): InsightGame[] {
+  const at = new Map<GameFact, Sitting>();
+  sessions(games).forEach((s, id) => {
+    let lossesBefore = 0;
+    s.forEach((g, index) => {
+      at.set(g, { id, index, size: s.length, prev: s[index - 1]?.myResult, lossesBefore });
+      lossesBefore = g.myResult === 'loss' ? lossesBefore + 1 : 0;
+    });
+  });
+  return games.map((g) => ({ ...g, sit: at.get(g) }));
+}
+
 export interface SessionStats {
+  /** Sittings with at least one of the games. */
   sessions: number;
   /** Sessions of more than one game. */
   multi: number;
+  /** Games per sitting, counting the ones a filter left out. */
   avgGames: number;
   /** Score by the game's place in its session: 1st, 2nd, 3rd, 4th, 5th+. */
   byIndex: ScoreRow[];
@@ -317,8 +354,10 @@ export interface SessionStats {
   /** Score in sessions by their length. */
   byLength: ScoreRow[];
 }
-export function sessionStats(games: GameFact[]): SessionStats {
-  const ss = sessions(games);
+/** Sitting stats over games from `withSittings`; games without it are taken as the whole list and get it here. */
+export function sessionStats(games: InsightGame[]): SessionStats {
+  const gs = games.some((g) => g.sit) ? games : withSittings(games);
+  const sizes = new Map<number, number>();
   const idx: GameFact[][] = [[], [], [], [], []];
   const after = new Map<string, GameFact[]>([
     ['win', []],
@@ -332,24 +371,20 @@ export function sessionStats(games: GameFact[]): SessionStats {
     ['4-6', []],
     ['7+', []],
   ]);
-  for (const s of ss) {
-    const lk = s.length === 1 ? '1' : s.length <= 3 ? '2-3' : s.length <= 6 ? '4-6' : '7+';
-    len.get(lk)!.push(...s);
-    let losses = 0;
-    s.forEach((g, i) => {
-      idx[Math.min(i, 4)].push(g);
-      if (i > 0) {
-        after.get(s[i - 1].myResult!)!.push(g);
-        if (losses >= 2) after.get('loss2')!.push(g);
-      }
-      losses = g.myResult === 'loss' ? losses + 1 : 0;
-    });
+  for (const g of gs) {
+    if (!g.sit) continue;
+    const { id, index, size, prev, lossesBefore } = g.sit;
+    sizes.set(id, size);
+    len.get(size === 1 ? '1' : size <= 3 ? '2-3' : size <= 6 ? '4-6' : '7+')!.push(g);
+    idx[Math.min(index, 4)].push(g);
+    if (prev) after.get(prev)!.push(g);
+    if (lossesBefore >= 2) after.get('loss2')!.push(g);
   }
-  const n = ss.reduce((a, s) => a + s.length, 0);
+  const all = [...sizes.values()];
   return {
-    sessions: ss.length,
-    multi: ss.filter((s) => s.length > 1).length,
-    avgGames: ss.length ? round1(n / ss.length) : 0,
+    sessions: all.length,
+    multi: all.filter((s) => s > 1).length,
+    avgGames: all.length ? round1(all.reduce((a, b) => a + b, 0) / all.length) : 0,
     byIndex: ['1st game', '2nd game', '3rd game', '4th game', '5th game and later'].map((l, i) =>
       scoreRow(String(i + 1), l, idx[i]),
     ),
@@ -401,6 +436,7 @@ export function weekHourGrid(games: GameFact[]): { games: number; pct: number }[
   for (const g of games) {
     if (!g.myResult) continue;
     const d = new Date(g.playedAt);
+    if (Number.isNaN(d.getTime())) continue;
     const c = grid[(d.getDay() + 6) % 7][d.getHours()];
     c.games++;
     c.pts += points(g);
@@ -467,18 +503,32 @@ export function endingProfile(games: GameFact[]): EndingProfile[] {
 
 /* ---------------- repertoire ---------------- */
 
-/** Opening families played with one colour, most played first, with score against expectation. */
+/**
+ * Opening families played with one colour, most played first. Here `expPct` and `diff` compare with your usual score
+ * with that colour against opponents of the same strength: the ratings know nothing of the first move, so against them
+ * alone every White opening would look good and every Black one bad.
+ */
 export function repertoire(games: GameFact[], color: 'white' | 'black', min = 3): ScoreRow[] {
+  const mine = games.filter((g) => g.myColor === color);
+  const usual = scoreRow(color, color, mine).diff ?? 0;
   const m = new Map<string, GameFact[]>();
-  for (const g of games) {
-    if (g.myColor !== color || !g.opening.family) continue;
+  for (const g of mine) {
+    if (!g.opening.family) continue;
     const arr = m.get(g.opening.family);
     if (arr) arr.push(g);
     else m.set(g.opening.family, [g]);
   }
   return [...m]
     .filter(([, arr]) => arr.length >= min)
-    .map(([k, arr]) => scoreRow(k, k, arr))
+    .map(([k, arr]) => {
+      const r = scoreRow(k, k, arr);
+      if (r.diff === undefined || r.expPct === undefined) return r;
+      return {
+        ...r,
+        expPct: round1(Math.min(100, Math.max(0, r.expPct + usual))),
+        diff: round1(r.diff - usual),
+      };
+    })
     .sort((a, b) => b.games - a.games);
 }
 

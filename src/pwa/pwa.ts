@@ -106,6 +106,14 @@ export async function requestPersistentStorage(): Promise<boolean> {
   return ok;
 }
 
+/** Firefox shows the user a prompt for persistent storage, so there it must follow a click on a button that says so. */
+export const asksForStorage = () => /firefox\//i.test(navigator.userAgent);
+
+/** After an import: ask for persistent storage where that happens silently. */
+export async function protectImportedData(): Promise<void> {
+  if (state.persisted === false && !asksForStorage()) await requestPersistentStorage();
+}
+
 /** Activates the waiting service worker and reloads into the new version. */
 export function applyUpdate() {
   void updateSW?.(true);

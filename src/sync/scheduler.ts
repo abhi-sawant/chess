@@ -136,6 +136,11 @@ export function syncNow(): Promise<void> {
   return running;
 }
 
+/** Resolves when no run is still downloading: a delete made meanwhile would miss the games yet to come. */
+export async function downloadsDone() {
+  while (status.state === 'syncing' && status.progress?.phase !== 'push') await new Promise((r) => setTimeout(r, 200));
+}
+
 /** Before this browser's first completed sync for the account, sizes the download so a large one can be shown. */
 async function prepareFirstSync(token: string, userId: number) {
   if (status.firstSync && !status.firstSync.finishedAt) return; // a retry of the same first download

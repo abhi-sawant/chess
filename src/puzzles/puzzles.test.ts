@@ -13,9 +13,10 @@ import { REVIEW_METHODS } from '../review/methods';
 import { buildMyPuzzles, puzzlesFromGame, type MineCache } from './fromGames';
 import { glickoUpdate, ratePuzzle, DEFAULT_GLICKO } from './glicko';
 import { chooseFrom, pickPuzzle, shardOrder, solverColor } from './picker';
-import { comboBonus, newRun, remainingMs, runReducer, type RunEvent, type RunState } from './run';
+import { comboBonus, newRun, remainingMs, resumeRun, runReducer, toRun, type RunEvent, type RunState } from './run';
 import { giveUp, playMove, playReply, retry, solutionFens, startSolve } from './solve';
-import { performance, ratingSeries, strengths, themeStats } from './stats';
+import { expectedScore, inScope, performance, ratingSeries, strengths, summary, themeStats } from './stats';
+import { closeOpenRuns, saveRun } from './store';
 import type { Puzzle, PuzzleAttempt } from './types';
 
 const CSV =
@@ -250,6 +251,70 @@ describe('runs', () => {
   });
 });
 
+describe('saving runs', () => {
+  const attempt = (id: string): PuzzleAttempt => ({
+    puzzleId: id,
+    at: `2026-01-01T10:00:0${id}Z`,
+    mode: 'streak',
+    solved: true,
+    hinted: false,
+    ms: 1,
+    puzzleRating: 900,
+    themes: [],
+    fen: '',
+    firstMove: '',
+  });
+
+  it('resumes an untimed run where it was left, skips included', () => {
+    let s = runReducer(newRun('streak'), { type: 'move', now: 1000 });
+    s = runReducer(s, { type: 'solved', now: 1000, id: 'a', rating: 950 });
+    s = runReducer(s, { type: 'skip', now: 3000, id: 'b', rating: 980 });
+    const next = puzzle({ id: 'c' });
+    const row = toRun(s, 'then', 5000, next);
+    expect(row).toMatchObject({ mode: 'streak', at: 'then', score: 1, ms: 4000, open: true, current: next });
+    const back = resumeRun(row, 100_000);
+    expect(back).toMatchObject({ score: 1, moves: 1, errors: 0, highest: 950, skipsLeft: 0, over: false });
+    expect(back.puzzles).toEqual(s.puzzles);
+    // the time away doesn't count
+    expect(toRun(runReducer(back, { type: 'end', now: 101_000 }), 'then', 0).ms).toBe(5000);
+
+    let v = runReducer(newRun('survival'), { type: 'wrong', now: 0, id: 'a', rating: 700 });
+    v = resumeRun(toRun(v, 'then', 10), 0);
+    expect(v.errors).toBe(1);
+    expect(runReducer(newRun('streak'), { type: 'wrong', now: 0, id: 'a', rating: 900 }).over).toBe(true);
+  });
+
+  it('leaves only untimed runs open, and none that is over', () => {
+    const one = (mode: 'storm' | 'rush3' | 'survival' | 'streak') =>
+      runReducer(newRun(mode), { type: 'solved', now: 0, id: 'a', rating: 900 });
+    expect(toRun(one('storm'), 't', 1, puzzle({}))).not.toHaveProperty('open');
+    expect(toRun(one('rush3'), 't', 1)).not.toHaveProperty('open');
+    expect(toRun(one('survival'), 't', 1).open).toBe(true);
+    const over = toRun(runReducer(one('streak'), { type: 'end', now: 1 }), 't', 1, puzzle({}));
+    expect(over).not.toHaveProperty('open');
+    expect(over).not.toHaveProperty('current');
+  });
+
+  it('keeps one row per run however often it is saved, and links its attempts', async () => {
+    const db = new ChessDB('runs-test');
+    let s = runReducer(newRun('streak'), { type: 'solved', now: 0, id: '1', rating: 900 });
+    const id = await saveRun(db, toRun(s, 't1', 1), attempt('1'));
+    s = runReducer(s, { type: 'solved', now: 2, id: '2', rating: 930 });
+    expect(await saveRun(db, toRun(s, 't1', 3), attempt('2'))).toBe(id);
+    await saveRun(db, toRun(newRun('streak'), 't2', 0));
+    expect(await db.puzzleRuns.count()).toBe(2);
+    expect(await db.puzzleRuns.get(id)).toMatchObject({ score: 2, rev: 2, open: true });
+    expect((await db.puzzleAttempts.toArray()).map((a) => a.runId)).toEqual([id, id]);
+
+    await closeOpenRuns(db, 'survival');
+    expect((await db.puzzleRuns.get(id))?.open).toBe(true);
+    await closeOpenRuns(db, 'streak');
+    expect((await db.puzzleRuns.toArray()).some((r) => r.open)).toBe(false);
+    expect(await db.puzzleRuns.get(id)).toMatchObject({ score: 2, rev: 3 });
+    db.close();
+  });
+});
+
 describe('stats', () => {
   const at = (
     day: number,
@@ -281,12 +346,60 @@ describe('stats', () => {
     ).toBe(1500);
     expect(performance([{ puzzleRating: 1500, solved: true }])).toBe(1900);
   });
-  it('splits themes into strengths and improvement areas', () => {
-    const as = Array.from({ length: 3 }).flatMap((_, i) => [at(i + 1, true, ['fork']), at(i + 1, false, ['pin'])]);
-    const st = themeStats(as);
-    const { weak, strong } = strengths(st, 1500);
-    expect(weak.map((s) => s.theme)).toEqual(['pin']);
-    expect(strong.map((s) => s.theme)).toEqual(['fork']);
+  const names = (as: PuzzleAttempt[]) => {
+    const { weak, strong } = strengths(themeStats(as));
+    return { weak: weak.map((s) => s.theme), strong: strong.map((s) => s.theme) };
+  };
+  const times = (n: number, a: (i: number) => PuzzleAttempt) => Array.from({ length: n }, (_, i) => a(i));
+
+  it('names a theme only after enough puzzles and with a real gap', () => {
+    const few = times(3, () => at(1, true, ['fork'], 1500, 1500)).concat(
+      times(3, () => at(1, false, ['pin'], 1500, 1500)),
+    );
+    expect(names(few)).toEqual({ weak: [], strong: [] });
+    const many = times(14, (i) => at(1, i < 13, ['fork'], 1500, 1500)).concat(
+      times(14, (i) => at(1, i < 1, ['pin'], 1500, 1500)),
+      times(14, (i) => at(1, i < 8, ['skewer'], 1500, 1500)),
+    );
+    expect(names(many)).toEqual({ weak: ['pin'], strong: ['fork'] });
+  });
+  it('judges by the rating of the puzzles, not by the share solved', () => {
+    // half of the hard ones solved is good; the easy ones are solved as often as expected
+    const as = times(40, (i) => at(1, i % 2 === 0, ['fork'], 1900, 1500)).concat(
+      times(200, (i) => at(1, i % 11 !== 0, ['pin'], 1100, 1500)),
+    );
+    expect(expectedScore(1500, 1900)).toBeCloseTo(1 / 11);
+    expect(names(as)).toEqual({ weak: [], strong: ['fork'] });
+  });
+  it('does not call everything weak while the rating settles', () => {
+    const as = times(120, (i) =>
+      at(1, i % 6 === 0, [['fork', 'pin', 'skewer'][i % 3 === 0 ? 0 : i % 5 ? 1 : 2]], 1500, 1500),
+    );
+    expect(themeStats(as).reduce((n, s) => n + s.z, 0)).toBeLessThan(6);
+    const same = times(120, (i) => at(1, i % 12 < 3, [['fork', 'pin', 'skewer'][Math.floor(i / 12) % 3]], 1500, 1500));
+    expect(names(same)).toEqual({ weak: [], strong: [] });
+  });
+  it('finds next to nothing in random results', () => {
+    const rand = rng32(5);
+    let named = 0;
+    for (let run = 0; run < 50; run++) {
+      const as = times(500, () => {
+        const r = 1300 + rand() * 400;
+        return at(1, rand() < expectedScore(1500, r), [`t${Math.floor(rand() * 25)}`], r, 1500);
+      });
+      const n = names(as);
+      named += n.weak.length + n.strong.length;
+    }
+    expect(named / 50).toBeLessThan(2); // of 25 themes
+  });
+  it('counts rated training by default, and never rates puzzles from your games', () => {
+    const rated = at(1, true, ['fork'], 1500, 1500, 1510);
+    const storm: PuzzleAttempt = { ...at(1, true, ['fork'], 800), mode: 'storm' };
+    const mine: PuzzleAttempt = { ...at(1, false, ['mine', 'opening'], 1200), mode: 'mine' };
+    expect(inScope([rated, storm, mine], 'rated')).toEqual([rated]);
+    expect(themeStats([rated, storm, mine], 1500).map((s) => [s.theme, s.played])).toEqual([['fork', 2]]);
+    expect(summary([mine])).toMatchObject({ played: 1, perf: undefined });
+    expect(summary([rated, mine]).perf).toBe(1900);
   });
   it('rating series keeps the last rating per day', () => {
     expect(

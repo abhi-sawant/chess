@@ -1,11 +1,11 @@
-import { Chess } from 'chess.js';
+import { Chess, DEFAULT_POSITION } from 'chess.js';
 import type { Shape } from '../db/schema';
 import type { Analyser } from '../engine/uci';
 import { openingAt } from '../openings/detectOpening';
 import { analysePosition, type PositionOptions } from './analyzeGame';
 import { reviewMove } from './buildReview';
 import { DEFAULT_REVIEW_METHOD, type ReviewMethod } from './methods';
-import { fromMoves, ROOT, type MoveTree } from './tree';
+import { fromMoves, ROOT, type MoveTree, type TreeNode } from './tree';
 import type { MoveReview, PlyAnalysis } from './types';
 
 /** The analysis board: a free move tree (no game behind it) whose positions are evaluated as moves are played. */
@@ -24,6 +24,20 @@ export const emptyAnalysis = (fen?: string): SavedAnalysis => ({
   nodeId: ROOT,
   shapes: {},
 });
+
+/** There is something to lose: moves, a position of the user's own, a comment or a drawing. */
+export const hasWork = ({ tree, shapes }: SavedAnalysis) =>
+  Object.keys(tree.nodes).length > 1 ||
+  tree.nodes[ROOT].fen !== DEFAULT_POSITION ||
+  !!tree.nodes[ROOT].comment ||
+  Object.values(shapes).some((s) => s.length > 0);
+
+/** Moves or comments in `now` that `before` doesn't have: going back to `before` would lose them. */
+export const addedSince = (before: SavedAnalysis, now: SavedAnalysis) =>
+  Object.values(now.tree.nodes).some((n) => {
+    const old = before.tree.nodes[n.id] as TreeNode | undefined;
+    return (n.id !== ROOT && old?.fen !== n.fen) || (!!n.comment && old?.comment !== n.comment);
+  });
 
 export function loadAnalysis(): SavedAnalysis {
   try {

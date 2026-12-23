@@ -1,9 +1,16 @@
+import { Chess } from 'chess.js';
 import { describe, expect, it } from 'vitest';
 import rows from './lines.json';
+import moveData from './opening-data.json';
+import table from './openings.json';
+import type { OpeningData } from './pitfalls';
 import {
+  bookLine,
   bookPositions,
   buildBook,
   buildCourses,
+  courseHref,
+  epdOf,
   formatSans,
   mainLine,
   nameAhead,
@@ -59,6 +66,63 @@ describe('opening courses', () => {
     expect(namedAt(book, najdorf)?.name).toMatch(/Najdorf/);
     // a move order the book doesn't hold is returned as it is
     expect(mainLine(book, ['d4'])).toEqual(['d4']);
+  });
+
+  it('opens every course on a line through its own position', () => {
+    for (const c of courses) {
+      const book = buildBook(c, moveData as unknown as OpeningData);
+      const line = bookLine(book, '', c.root);
+      expect(line.slice(0, c.root.length), c.family).toEqual(c.root);
+      const end = nodeAt(book, line);
+      expect(end?.children, c.family).toEqual([]);
+      expect(namedAt(book, line)?.family, c.family).toBe(c.family);
+      // an address that isn't a line falls back to the same one
+      expect(bookLine(book, 'e4_e4', c.root)).toEqual(line);
+    }
+  }, 30_000);
+
+  it('starts openings with a rare shortest line on their usual moves', () => {
+    const start = (family: string) => {
+      const c = course(family);
+      return formatSans(bookLine(buildBook(c, moveData as unknown as OpeningData), '', c.root));
+    };
+    expect(start('English Opening')).toMatch(/^1\.c4 e5 2\.Nc3/);
+    expect(start('Latvian Gambit')).toMatch(/^1\.e4 e5 2\.Nf3 f5 3\.Nxe5/);
+    expect(start('Colle System')).toMatch(/^1\.d4 g6 2\.Nf3 Bg7 3\.e3 c5 4\.Bd3/);
+    expect(start('Pterodactyl Defense')).toMatch(/^1\.e4 g6 2\.d4 Bg7 3\.Nc3 c5/);
+    expect(start('Old Indian Defense')).toMatch(/^1\.d4 Nf6 2\.c4 d6 3\.Nc3/);
+    expect(start('Neo-Grünfeld Defense')).toMatch(/^1\.d4 Nf6 2\.c4 g6 3\.g3 d5 4\.Bg2/);
+    expect(start('English Defense')).toMatch(/^1\.d4 e6 2\.c4 b6 3\.e4 Bb7/);
+  });
+
+  it('extends moves from an address, along the default line while they agree with it', () => {
+    const c = course('English Opening');
+    const book = buildBook(c, moveData as unknown as OpeningData);
+    expect(bookLine(book, 'c4', c.root)).toEqual(bookLine(book, '', c.root));
+    // the book also holds 1.e4 move orders, which stay reachable
+    expect(bookLine(book, 'e4', c.root)[0]).toBe('e4');
+    expect(bookLine(book, 'c4_c5', c.root).slice(0, 2)).toEqual(['c4', 'c5']);
+  });
+
+  it('finds the course of every opening a game can be detected as', () => {
+    const slugs = new Set(courses.map((c) => c.slug));
+    const names = Object.values(table as unknown as Record<string, [string, string, number]>).map((r) => r[1]);
+    for (const name of new Set([...names, ...rows.map((r) => r[1])])) {
+      const slug = /^\/openings\/learn\/([a-z0-9-]+)$/.exec(courseHref(name))?.[1];
+      expect(slugs.has(slug!), name).toBe(true);
+    }
+  });
+
+  it('links a variation at its own position', () => {
+    const c = course('Sicilian Defense');
+    const najdorf = c.lines.find((l) => l.name === 'Sicilian Defense: Najdorf Variation')!;
+    const url = new URL(courseHref(najdorf.name, najdorf.sans), 'http://x');
+    expect(url.pathname).toBe('/openings/learn/sicilian-defense');
+    const ply = Number(url.searchParams.get('ply'));
+    const line = bookLine(buildBook(c), url.searchParams.get('m')!, c.root);
+    const chess = new Chess();
+    for (const san of line.slice(0, ply)) chess.move(san);
+    expect((table as unknown as Record<string, unknown[]>)[epdOf(chess.fen())][1]).toBe(najdorf.name);
   });
 
   it('names a move by the line it leads to', () => {

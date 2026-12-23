@@ -30,7 +30,7 @@ export interface BoardProps {
   lastMove?: { from: string; to: string };
   arrows?: BoardArrow[];
   badge?: { square: string; cls: Cls };
-  /** user-drawn arrows and circles */
+  /** user-drawn arrows and circles; drawing one again removes it, a left click never does */
   shapes?: Shape[];
   onShapes?: (shapes: Shape[]) => void;
   /** when set, pieces of `movable` side (or the side to move) can be moved; called with UCI */
@@ -259,7 +259,6 @@ export default function Board({
     }
     if (e.button !== 0) return;
     if (promo) return;
-    if (shapes.length && onShapes) onShapes([]);
     if (selected && selected !== sq && targets.has(sq)) {
       tryMove(selected, sq);
       return;

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Analyser } from '../engine/uci';
-import { bookNodes, judgeTree, PositionQueue } from './analysis';
-import { addLine, addMove, fromMoves, removeNode, ROOT, stepTo } from './tree';
+import { addedSince, bookNodes, emptyAnalysis, hasWork, judgeTree, PositionQueue } from './analysis';
+import { addLine, addMove, fromMoves, removeNode, ROOT, setComment, stepTo } from './tree';
 import type { PlyAnalysis } from './types';
 
 const ply = (fen: string, score: { cp?: number; mate?: number }, uci: string): PlyAnalysis => ({
@@ -27,6 +27,27 @@ it('judgeTree judges main-line and variation moves once both positions are evalu
   expect(got.get(b.id)?.loss).toBe(0);
   // nothing changed: the same object, not judged again
   expect(judgeTree(b.tree, evals).get(b.id)).toBe(got.get(b.id));
+});
+
+it('hasWork tells an analysis worth an undo from an untouched board', () => {
+  const none = emptyAnalysis();
+  expect(hasWork(none)).toBe(false);
+  expect(hasWork({ ...none, tree: addMove(none.tree, ROOT, 'e2e4')!.tree })).toBe(true);
+  expect(hasWork({ ...none, shapes: { [ROOT]: [] } })).toBe(false);
+  expect(hasWork({ ...none, shapes: { [ROOT]: [{ from: 'e2', to: 'e4', color: 'green' }] as never } })).toBe(true);
+  expect(hasWork(emptyAnalysis('4k3/8/8/8/8/8/4P3/4K3 w - - 0 1'))).toBe(true);
+});
+
+it('addedSince finds what an undo would throw away', () => {
+  const line = addLine(fromMoves([]), ROOT, ['e2e4', 'e7e5']);
+  const before = { ...emptyAnalysis(), tree: line.tree };
+  const deleted = { ...before, tree: removeNode(line.tree, line.ids[1]) };
+  expect(addedSince(before, emptyAnalysis())).toBe(false);
+  expect(addedSince(before, deleted)).toBe(false);
+  expect(addedSince(before, { ...deleted, tree: addMove(deleted.tree, line.ids[0], 'c7c5')!.tree })).toBe(true);
+  // after New the ids start again, so another move can have the id of an old one
+  expect(addedSince(before, { ...before, tree: addMove(fromMoves([]), ROOT, 'd2d4')!.tree })).toBe(true);
+  expect(addedSince(before, { ...deleted, tree: setComment(deleted.tree, line.ids[0], 'sharp') })).toBe(true);
 });
 
 it('bookNodes marks the moves on the way to a named position', () => {

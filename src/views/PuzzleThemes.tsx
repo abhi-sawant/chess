@@ -5,7 +5,7 @@ import { Card } from '@/components/ui/card';
 import { PageHeader } from '@/components/page-header';
 import type { PuzzleMeta } from '../puzzles/codec';
 import { useAttempts } from '../puzzles/store';
-import { themeStats, type ThemeStat } from '../puzzles/stats';
+import { inScope, themeStats, themeVerdict, type ThemeStat } from '../puzzles/stats';
 import { groupsFor, openingName } from '../puzzles/themes';
 import { NotInstalled, PuzzleNav } from '../puzzles/ui/common';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -45,6 +45,7 @@ function Tile({
   counting?: boolean;
   stat?: ThemeStat;
 }) {
+  const verdict = stat && themeVerdict(stat);
   return (
     <Link
       to={to}
@@ -56,7 +57,10 @@ function Tile({
         {counting && <Skeleton className="my-0.5 h-3 w-20" />}
         {count !== undefined && <span>{count.toLocaleString()} puzzles</span>}
         {stat && (
-          <span className={stat.pct >= 60 ? 'text-ok' : stat.pct < 40 ? 'text-destructive' : ''}>
+          <span
+            className={verdict === 'strong' ? 'text-ok' : verdict === 'weak' ? 'text-destructive' : ''}
+            title="Rated training"
+          >
             {stat.pct}% of {stat.played}
           </span>
         )}
@@ -70,7 +74,10 @@ export default function PuzzleThemes() {
   const attempts = useAttempts();
   const { puzzles: mine, failed: mineFailed } = useMyPuzzles();
   const counts = useMemo(() => (meta ? totals(meta) : undefined), [meta]);
-  const stats = useMemo(() => new Map((attempts ? themeStats(attempts) : []).map((s) => [s.theme, s])), [attempts]);
+  const stats = useMemo(
+    () => new Map(themeStats(inScope(attempts ?? [], 'rated')).map((s) => [s.theme, s])),
+    [attempts],
+  );
 
   return (
     <>

@@ -2,13 +2,16 @@ import Dexie, { type Collection } from 'dexie';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { GameFact } from './db/gameFacts';
 import { db, type Game, type MyResult, type Platform, type TimeClass } from './db/schema';
+import { effectiveFilter, NO_FILTER } from './gamesFilter';
+import { isRealDate } from './import/dates';
+import { hasWords, searchWords } from './searchText';
 import { QUEUE_DAYS } from './ui/reviewQueue';
 
 /**
  * Indexed, paged reads for the Games page and the app shell, so nothing here holds the whole library in memory.
  * Every filter runs over the slim `gameFacts` rows (compound indexes from schema v11, newest first, no sorting); only
- * the page that is shown is then loaded from `games` in full. Search is a substring test on the facts' `q` text, so a
- * free-text search walks slim rows instead of deserialising every PGN.
+ * the page that is shown is then loaded from `games` in full. Search looks for every word in the facts' `q` text
+ * (searchText.ts), so a free-text search walks slim rows instead of deserialising every PGN.
  */
 export interface GamesFilter {
   timeClass: TimeClass | 'all';
@@ -54,13 +57,12 @@ function matching(f: GamesFilter, cutoff?: string): Facts {
     c = t.orderBy('playedAt');
   }
   c = c.reverse();
-  const needle = f.search.trim().toLowerCase();
-  const wantTc = tc !== 'all' && !tcDone && rv !== 'todo';
+  const words = searchWords(f.search);
+  const wantTc = tc !== 'all' && !tcDone;
   const wantPf = pf !== 'all' && !pfDone;
-  if (!wantTc && !wantPf && !needle) return c;
+  if (!wantTc && !wantPf && !words.length) return c;
   return c.filter(
-    (g) =>
-      (!wantTc || g.timeClass === tc) && (!wantPf || g.platform === pf) && (!needle || (g.q ?? '').includes(needle)),
+    (g) => (!wantTc || g.timeClass === tc) && (!wantPf || g.platform === pf) && hasWords(g.q ?? '', words),
   );
 }
 
@@ -68,12 +70,13 @@ async function queueCutoff(): Promise<string | undefined> {
   const newest = await db.gameFacts
     .orderBy('playedAt')
     .reverse()
-    .filter((g) => !!g.myResult)
+    .filter((g) => !!g.myResult && isRealDate(g.playedAt))
     .first();
   return newest ? new Date(Date.parse(newest.playedAt) - QUEUE_DAYS * 86_400_000).toISOString() : undefined;
 }
 
-async function collection(f: GamesFilter): Promise<Facts | null> {
+async function collection(asked: GamesFilter): Promise<Facts | null> {
+  const f = effectiveFilter(asked);
   if (f.review !== 'todo') return matching(f);
   const cutoff = await queueCutoff();
   return cutoff ? matching(f, cutoff) : null;
@@ -116,8 +119,5 @@ export function useOpeningCount(): number | undefined {
 
 /** Size of the "To review" queue. undefined while loading. */
 export function useReviewQueueCount(): number | undefined {
-  return useLiveQuery(
-    () => countGames({ timeClass: 'all', result: 'all', review: 'todo', platform: 'all', search: '' }),
-    [],
-  );
+  return useLiveQuery(() => countGames({ ...NO_FILTER, review: 'todo' }), []);
 }

@@ -2,6 +2,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
+import ErrorBoundary from './ui/ErrorBoundary';
+import { trimSlash } from './startUrl';
 import '@fontsource-variable/onest';
 import './index.css';
 import { applyTheme } from './theme';
@@ -17,6 +19,12 @@ if (location.hash.startsWith('#/')) {
   history.replaceState(null, '', `${basename}${location.hash.slice(1)}`);
 }
 
+// The host may send /puzzles to /puzzles/ (there is a folder of that name); the app's own paths have no final slash.
+const path = trimSlash(location.pathname, import.meta.env.BASE_URL);
+if (path !== location.pathname) {
+  history.replaceState(history.state, '', location.origin + path + location.search + location.hash);
+}
+
 applyTheme();
 startSync();
 startPwa();
@@ -24,8 +32,10 @@ startScoresFill();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <BrowserRouter basename={basename}>
-      <App />
-    </BrowserRouter>
+    <ErrorBoundary level="app">
+      <BrowserRouter basename={basename}>
+        <App />
+      </BrowserRouter>
+    </ErrorBoundary>
   </StrictMode>,
 );

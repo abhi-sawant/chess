@@ -3,11 +3,13 @@ import type { GameFact } from '../db/gameFacts';
 import type { ReviewFact, SideFacts } from '../review/reviewFacts';
 import {
   accuracyByMonth,
+  balancedSample,
   conversion,
   joinReviews,
   openingOutcomes,
   phaseStats,
   qualitySummary,
+  reviewBias,
   thrownGames,
   weakestPhase,
 } from './reviewInsights';
@@ -88,6 +90,52 @@ describe('review insights', () => {
     expect(rows.map((r) => r.errPer10)).toEqual([0, 1, 4]);
     expect(weakestPhase(rows)?.phase).toBe('Endgame');
     expect(weakestPhase(phaseStats(join(many.slice(0, 3))))).toBeUndefined();
+  });
+
+  it('names the phase where you trail your opponents, not the one that is hard for everyone', () => {
+    // most errors in the middlegame, but fewer than the opponents' there; behind only in the endgame
+    const ps = Array.from({ length: 12 }, () => pair({ me: { errByPhase: [0, 2, 1], phaseAcc: [90, 67, 80] } }));
+    const facts = ps.map((p) => ({
+      ...p,
+      fact: {
+        ...p.fact,
+        m: {
+          ...p.fact.m!,
+          lichess: { w: p.fact.m!.lichess.w, b: side({ errByPhase: [0, 3, 0], phaseAcc: [85, 63, 87] }) },
+        },
+      },
+    }));
+    const rows = phaseStats(join(facts));
+    expect(rows.map((r) => r.gap)).toEqual([5, 4, -7]);
+    expect(weakestPhase(rows)?.phase).toBe('Endgame');
+    // ahead everywhere: no weakest phase
+    expect(weakestPhase(rows.slice(0, 2))).toBeUndefined();
+  });
+
+  it('notices when mostly losses were reviewed, and picks games that even it out', () => {
+    // 40 wins, 40 losses and 20 draws; 24 losses reviewed
+    const ps = Array.from({ length: 100 }, (_, i) =>
+      pair({
+        game: {
+          myResult: i % 5 === 4 ? 'draw' : i % 5 < 2 ? 'win' : 'loss',
+          reviewed: i % 5 > 1 && i % 5 < 4 && i < 60 ? 1 : 0,
+        },
+      }),
+    );
+    const games = ps.map((p) => p.game);
+    const rs = join(ps);
+    expect(rs).toHaveLength(24);
+    expect(reviewBias(games, rs)).toEqual({ result: 'loss', reviewedPct: 100, allPct: 40 });
+    const pick = new Set(balancedSample(games));
+    const picked = games.filter((x) => pick.has(x.id));
+    expect(picked.some((x) => x.reviewed)).toBe(false);
+    const count = (r: string) => picked.filter((x) => x.myResult === r).length;
+    expect([count('win'), count('draw'), count('loss')]).toEqual([24, 12, 0]);
+    // with those reviewed too the mix is right again
+    const after = ps.map((p) => (pick.has(p.game.id) ? { ...p, game: { ...p.game, reviewed: 1 as const } } : p));
+    expect(reviewBias(games, join(after))).toBeUndefined();
+    expect(balancedSample(after.map((p) => p.game))).toEqual([]);
+    expect(balancedSample(games, 12)).toHaveLength(12);
   });
 
   it('counts converted and saved games, and lists thrown ones', () => {

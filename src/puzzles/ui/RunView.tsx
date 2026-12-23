@@ -10,10 +10,21 @@ import Board from '../../review/Board';
 import Icon, { type IconName } from '../../ui/Icon';
 import { requestPuzzle } from '../client';
 import { usePuzzlePrefs } from '../prefs';
-import { RUNS, fmtClock, newRun, nextComboAt, remainingMs, runReducer, type RunEvent, type RunState } from '../run';
+import {
+  RUNS,
+  fmtClock,
+  newRun,
+  nextComboAt,
+  remainingMs,
+  resumeRun,
+  runReducer,
+  toRun,
+  type RunEvent,
+  type RunState,
+} from '../run';
 import type { MoveResult, SolveState } from '../solve';
 import { puzzleStore, useRuns } from '../store';
-import type { Puzzle, PuzzleAttempt, PuzzleMode, RunMode } from '../types';
+import type { Puzzle, PuzzleAttempt, PuzzleMode, PuzzleRun, RunMode } from '../types';
 import { NotInstalled } from './common';
 import { useFlash, usePuzzleMeta, useSolver } from './hooks';
 import { LoadingBoard } from './Loading';
@@ -52,6 +63,7 @@ export default function RunView({ kind }: { kind: RunKind }) {
   const cfg = RUNS[mode];
   const history = useRuns(mode);
   const best = history?.reduce((b, r) => Math.max(b, r.score), 0) ?? 0;
+  const unfinished = history?.find((r) => r.open);
 
   const [phase, setPhase] = useState<'intro' | 'play' | 'over'>('intro');
   const [run, setRun] = useState<RunState>(() => newRun(mode));
@@ -68,13 +80,31 @@ export default function RunView({ kind }: { kind: RunKind }) {
   const idx = useRef(0);
   const used = useRef(new Set<string>());
   const prefetch = useRef(new Map<number, Promise<Puzzle | undefined>>());
-  const attempts = useRef<PuzzleAttempt[]>([]);
+  /** when this run started: with the mode, the key it is saved under */
+  const runAt = useRef('');
+  /** the state last saved, so ending a run doesn't save it a second time */
+  const saved = useRef<RunState>(undefined);
+  const mounted = useRef(false);
   const shownAt = useRef(0);
   const seen = useRef<Set<string>>(new Set());
 
   const dispatch = useCallback((e: RunEvent) => {
     runRef.current = runReducer(runRef.current, e);
     setRun(runRef.current);
+  }, []);
+
+  /** Saves the run as it stands. Leaving the page at any moment then loses nothing. */
+  const save = useCallback((o: { attempt?: PuzzleAttempt; current?: Puzzle } = {}) => {
+    const s = runRef.current;
+    saved.current = s;
+    void puzzleStore.saveRun(toRun(s, runAt.current, performance.now(), o.current), o.attempt);
+  }, []);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
   }, []);
 
   const fetchAt = useCallback(
@@ -115,7 +145,7 @@ export default function RunView({ kind }: { kind: RunKind }) {
         }
         return;
       }
-      if (requests !== prefetch.current) return;
+      if (requests !== prefetch.current || !mounted.current) return;
       setLoading(false);
       if (runRef.current.over) return;
       if (!p) {
@@ -125,11 +155,13 @@ export default function RunView({ kind }: { kind: RunKind }) {
       }
       setPuzzle(p);
       shownAt.current = performance.now();
+      // an open run keeps the puzzle on the board, so coming back doesn't swap it for another
+      if (i > 0 && !cfg.timeMs) save({ current: p });
       // a failure shows when that puzzle is needed
       fetchAt(i + 1).catch(() => undefined);
       fetchAt(i + 2).catch(() => undefined);
     },
-    [fetchAt, dispatch],
+    [fetchAt, dispatch, save, cfg],
   );
 
   const advance = useCallback(() => {
@@ -140,20 +172,23 @@ export default function RunView({ kind }: { kind: RunKind }) {
 
   const note = useCallback(
     (p: Puzzle, solved: boolean) => {
-      attempts.current.push({
-        puzzleId: p.id,
-        at: new Date().toISOString(),
-        mode: attemptMode(mode),
-        solved,
-        hinted: false,
-        ms: Math.round(performance.now() - shownAt.current),
-        puzzleRating: p.rating,
-        themes: p.themes,
-        fen: p.fen,
-        firstMove: p.moves[0],
+      save({
+        attempt: {
+          puzzleId: p.id,
+          at: new Date().toISOString(),
+          mode: attemptMode(mode),
+          solved,
+          hinted: false,
+          ms: Math.round(performance.now() - shownAt.current),
+          puzzleRating: p.rating,
+          themes: p.themes,
+          fen: p.fen,
+          firstMove: p.moves[0],
+          moves: p.moves.join(' '),
+        },
       });
     },
-    [mode],
+    [mode, save],
   );
 
   const onResult = useCallback(
@@ -182,19 +217,25 @@ export default function RunView({ kind }: { kind: RunKind }) {
     onResult,
   });
 
-  const start = async () => {
+  const start = async (resume?: PuzzleRun) => {
     setErr('');
+    if (!resume) await puzzleStore.closeOpenRuns(mode);
     seen.current = await puzzleStore.seenIds();
-    runRef.current = newRun(mode);
+    runRef.current = resume ? resumeRun(resume, performance.now()) : newRun(mode);
     setRun(runRef.current);
-    idx.current = 0;
-    used.current = new Set();
+    runAt.current = resume?.at ?? new Date().toISOString();
+    saved.current = undefined;
+    idx.current = runRef.current.puzzles.length;
+    used.current = new Set(runRef.current.puzzles.map((p) => p.id));
     prefetch.current = new Map();
-    attempts.current = [];
-    setPrevBest(best);
+    if (resume?.current) {
+      used.current.add(resume.current.id);
+      prefetch.current.set(idx.current, Promise.resolve(resume.current));
+    }
+    setPrevBest(history?.reduce((b, r) => (r.at === resume?.at ? b : Math.max(b, r.score)), 0) ?? 0);
     setPuzzle(undefined);
     setPhase('play');
-    void show(0);
+    void show(idx.current);
   };
 
   // clock
@@ -208,26 +249,12 @@ export default function RunView({ kind }: { kind: RunKind }) {
     return () => window.clearInterval(h);
   }, [phase, dispatch]);
 
-  // save when the run ends
+  // The run is over. The last puzzle's result was saved with it, but a clock running out or End run was not.
   useEffect(() => {
     if (phase !== 'play' || !run.over) return;
     setPhase('over');
-    const r = runRef.current;
-    void (async () => {
-      const runId = await puzzleStore.recordRun({
-        mode,
-        at: new Date().toISOString(),
-        score: r.score,
-        moves: r.moves,
-        errors: r.errors,
-        bestCombo: r.bestCombo,
-        highest: r.highest,
-        ms: Math.round((r.endedAt ?? performance.now()) - (r.startedAt ?? performance.now())),
-        puzzles: r.puzzles,
-      });
-      for (const a of attempts.current) await puzzleStore.recordAttempt({ ...a, runId });
-    })();
-  }, [run.over, phase, mode]);
+    if (saved.current !== runRef.current) save();
+  }, [run.over, phase, save]);
 
   if (meta === null) return <NotInstalled />;
   const info = INFO[kind];
@@ -256,9 +283,19 @@ export default function RunView({ kind }: { kind: RunKind }) {
             </ButtonGroup>
           )}
           <div className="flex flex-wrap items-center gap-2.5">
-            <Button onClick={() => void start()} disabled={!meta}>
-              <Icon name="play" />
-              Start {kind === 'rush' ? RUNS[mode].label.replace('Puzzle Rush · ', '') : ''}
+            {unfinished && (
+              <Button onClick={() => void start(unfinished)} disabled={!meta}>
+                <Icon name="play" />
+                Resume · {unfinished.score} solved
+              </Button>
+            )}
+            <Button
+              variant={unfinished ? 'outline' : 'default'}
+              onClick={() => void start()}
+              disabled={!meta || !history}
+            >
+              {!unfinished && <Icon name="play" />}
+              Start {unfinished ? 'new' : ''} {kind === 'rush' ? RUNS[mode].label.replace('Puzzle Rush · ', '') : ''}
             </Button>
           </div>
         </Card>
@@ -417,7 +454,9 @@ export default function RunView({ kind }: { kind: RunKind }) {
           </div>
           {!run.startedAt && (
             <p className="text-sm text-muted-foreground">
-              {timed ? 'The clock starts with your first move.' : 'Take your time.'}
+              {timed
+                ? 'The clock starts with your first move.'
+                : 'Take your time. You can leave and resume this run later.'}
             </p>
           )}
           {failed ? (
@@ -467,6 +506,7 @@ export default function RunView({ kind }: { kind: RunKind }) {
                 onClick={() => {
                   if (!puzzle) return;
                   dispatch({ type: 'skip', now: performance.now(), id: puzzle.id, rating: puzzle.rating });
+                  save();
                   advance();
                 }}
               >
@@ -505,11 +545,7 @@ export default function RunView({ kind }: { kind: RunKind }) {
   );
 }
 
-function RecentRuns({
-  runs,
-}: {
-  runs?: { id?: number; at: string; score: number; errors: number; highest: number }[];
-}) {
+function RecentRuns({ runs }: { runs?: PuzzleRun[] }) {
   if (!runs) return <Card />;
   const recent = runs.slice(0, 8);
   return (
@@ -536,6 +572,7 @@ function RecentRuns({
                     hour: '2-digit',
                     minute: '2-digit',
                   })}
+                  {r.open && <span className="text-muted-foreground"> · not finished</span>}
                 </td>
                 <td>
                   <b>{r.score}</b>

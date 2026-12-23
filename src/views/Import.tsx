@@ -1,9 +1,10 @@
 import { Tile } from '@/components/ui/tile';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getUsernames } from '../db/schema';
 import { rederiveAll, type ImportSummary } from '../import/importer';
+import { endImportWorker, newImportWorker } from '../import/worker';
 import type { WorkerIn, WorkerOut } from '../import/import.worker';
 import type { SyncProgress, SyncResult } from '../import/chesscomSync';
 import type { LichessProgress, LichessSyncResult } from '../import/lichessSync';
@@ -11,13 +12,13 @@ import { cn } from '@/lib/utils';
 import { useUiPrefs } from '../review/uiPrefs';
 import { useUsernames } from '../useGames';
 import Icon from '../ui/Icon';
+import { KeepDataNote } from '../ui/BackupCard';
+import { protectImportedData } from '../pwa/pwa';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
 import { PageHeader } from '@/components/page-header';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-
-const newWorker = () => new Worker(new URL('../import/import.worker.ts', import.meta.url), { type: 'module' });
 
 function syncLabel(p: SyncProgress): string {
   if (p.phase === 'archives') return 'Looking up your monthly archives…';
@@ -49,11 +50,11 @@ function ChesscomSync({ onSummary }: { onSummary: (s: ImportSummary | null) => v
     setResult(null);
     setError(null);
     onSummary(null);
-    const worker = newWorker();
+    const worker = newImportWorker();
     workerRef.current = worker;
     const end = () => {
       setProgress(null);
-      worker.terminate();
+      endImportWorker(worker);
       workerRef.current = null;
     };
     worker.onmessage = (e: MessageEvent<WorkerOut>) => {
@@ -75,7 +76,7 @@ function ChesscomSync({ onSummary }: { onSummary: (s: ImportSummary | null) => v
     worker.postMessage({ chesscom: name.trim(), full } satisfies WorkerIn);
   }
   function cancel() {
-    workerRef.current?.terminate();
+    if (workerRef.current) endImportWorker(workerRef.current);
     workerRef.current = null;
     setProgress(null);
     setError('Sync cancelled. Games already imported are kept; sync again to finish.');
@@ -175,11 +176,11 @@ function LichessSync({ onSummary }: { onSummary: (s: ImportSummary | null) => vo
     setResult(null);
     setError(null);
     onSummary(null);
-    const worker = newWorker();
+    const worker = newImportWorker();
     workerRef.current = worker;
     const end = () => {
       setProgress(null);
-      worker.terminate();
+      endImportWorker(worker);
       workerRef.current = null;
     };
     worker.onmessage = (e: MessageEvent<WorkerOut>) => {
@@ -201,7 +202,7 @@ function LichessSync({ onSummary }: { onSummary: (s: ImportSummary | null) => vo
     worker.postMessage({ lichess: name.trim(), token, full } satisfies WorkerIn);
   }
   function cancel() {
-    workerRef.current?.terminate();
+    if (workerRef.current) endImportWorker(workerRef.current);
     workerRef.current = null;
     setProgress(null);
     setError('Sync cancelled. Games already imported are kept; sync again to finish.');
@@ -313,6 +314,10 @@ export default function ImportView() {
   const [over, setOver] = useState(false);
   const [showRows, setShowRows] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const added = summary?.added ?? 0;
+  useEffect(() => {
+    if (added > 0) void protectImportedData();
+  }, [added]);
   const history = useLiveQuery(() => db.imports.orderBy('at').reverse().limit(10).toArray(), []);
 
   async function readFiles(files: FileList | File[]) {
@@ -329,25 +334,25 @@ export default function ImportView() {
     setSummary(null);
     setProgress(null);
     setShowRows(false);
-    const worker = newWorker();
+    const worker = newImportWorker();
     worker.onmessage = (e: MessageEvent<WorkerOut>) => {
       const m = e.data;
       if (m.type === 'progress') setProgress([m.done, m.total]);
       else if (m.type === 'done') {
         setSummary(m.summary);
         setBusy(false);
-        worker.terminate();
+        endImportWorker(worker);
         if (m.summary.added > 0) setText('');
       } else if (m.type === 'error') {
         setError(m.message);
         setBusy(false);
-        worker.terminate();
+        endImportWorker(worker);
       }
     };
     worker.onerror = (e) => {
       setError(e.message || 'The import crashed.');
       setBusy(false);
-      worker.terminate();
+      endImportWorker(worker);
     };
     worker.postMessage({ text, source } satisfies WorkerIn);
   }
@@ -511,6 +516,7 @@ export default function ImportView() {
               </div>
             </div>
           )}
+          {added > 0 && <KeepDataNote />}
           {summary.rows.length > 0 && (
             <>
               <Button variant="link" onClick={() => setShowRows((v) => !v)}>

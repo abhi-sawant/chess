@@ -36,6 +36,10 @@ AddType application/manifest+json .webmanifest
   RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:\d+)?$
   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
+  # The Puzzles page has the name of the folder of puzzle files, so it must come before the folder check below.
+  # Apache first redirects /puzzles to /puzzles/; the app drops the slash.
+  RewriteRule ^puzzles/?$ index.html [L]
+
   # The app routes on real paths (/games, /game/<id>/review). Serve index.html for any path that is not a file or
   # folder, so deep links and refreshes load the app. Missing assets (anything with an extension) still 404.
   RewriteCond %{REQUEST_FILENAME} !-f

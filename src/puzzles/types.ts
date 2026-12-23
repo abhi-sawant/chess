@@ -44,6 +44,10 @@ export interface PuzzleAttempt {
   ratingAfter?: number;
   vote?: 1 | -1;
   runId?: number;
+  /** the whole line (UCI, space separated), so the puzzle can be opened when its file can't be found */
+  moves?: string;
+  /** sync key of its run while that run hasn't arrived from the server yet (sync/kinds.ts); then `runId` */
+  runKey?: string;
 }
 
 export type RunMode = 'storm' | 'streak' | 'rush3' | 'rush5' | 'survival';
@@ -51,6 +55,7 @@ export type RunMode = 'storm' | 'streak' | 'rush3' | 'rush5' | 'survival';
 export interface PuzzleRun {
   id?: number;
   mode: RunMode;
+  /** when the run started; `mode` + `at` identify a run, also between devices */
   at: string;
   score: number;
   moves: number;
@@ -59,6 +64,12 @@ export interface PuzzleRun {
   highest: number;
   ms: number;
   puzzles: { id: string; rating: number; solved: boolean }[];
+  /** counts the saves: a run is saved after every puzzle, and sync sees a new `rev` as a change (absent = 1) */
+  rev?: number;
+  /** an untimed run that isn't over: it can be resumed */
+  open?: boolean;
+  /** open runs: the puzzle on the board, so leaving can't swap it for another */
+  current?: Puzzle;
 }
 
 /** Glicko-2 state. */

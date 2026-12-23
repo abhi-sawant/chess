@@ -4,7 +4,8 @@ import type { OpeningDrill } from '../db/schema';
 /**
  * Practice mode of the opening trainer. The user plays one side of a book line from the start, the app plays the
  * other; a move that isn't the line's is taken back and counted. A finished run grades the line, a spaced-repetition
- * card (`OpeningDrill`, a light SM-2): clean runs push the next review further out, a run with mistakes brings it back.
+ * card (`OpeningDrill`, a light SM-2): a clean run when the line is new or due pushes the next review further out, a run
+ * with mistakes brings it back. Repeating a line before it is due never moves the review away.
  */
 
 export interface PracticeMove {
@@ -85,10 +86,16 @@ const AGAIN_MS = 10 * 60_000;
 const START_EASE = 2.5;
 const MIN_EASE = 1.3;
 const MAX_EASE = 2.8;
+/** the longest wait between two reviews, in days */
+const MAX_INTERVAL = 90;
 
 export const drillId = (slug: string, sans: readonly string[]) => `${slug}|${sans.join(' ')}`;
 
-/** The card after a run with `errors` mistakes. */
+/**
+ * The card after a run with `errors` mistakes. A run before the line is due is extra practice: it leaves the card's
+ * schedule alone, unless it failed, which brings the review forward (once: a line already waiting for another try
+ * isn't marked down again).
+ */
 export function schedule(
   prev: OpeningDrill | undefined,
   line: Pick<OpeningDrill, 'slug' | 'name' | 'sans' | 'side'>,
@@ -99,24 +106,27 @@ export function schedule(
   const reps = prev?.reps ?? 0;
   const ease = prev?.ease ?? START_EASE;
   const interval = prev?.interval ?? 0;
+  const at = now.toISOString();
+  if (prev && !isDue(prev, now) && (grade !== 'again' || !interval))
+    return { ...prev, name: line.name, side: line.side, lastAt: at, updatedAt: at };
   let card: Pick<OpeningDrill, 'reps' | 'interval' | 'ease' | 'lapses'>;
   if (grade === 'good')
     card = {
       reps: reps + 1,
-      interval: reps === 0 ? 1 : reps === 1 ? 3 : Math.round(Math.max(interval, 1) * ease),
+      interval: reps === 0 ? 1 : reps === 1 ? 3 : Math.min(MAX_INTERVAL, Math.round(Math.max(interval, 1) * ease)),
       ease: Math.min(MAX_EASE, ease + 0.05),
       lapses: prev?.lapses ?? 0,
     };
   else if (grade === 'hard')
     card = {
       reps,
-      interval: Math.max(1, Math.round(interval * 1.2)),
+      interval: Math.min(MAX_INTERVAL, Math.max(1, Math.round(interval * 1.2))),
       ease: Math.max(MIN_EASE, ease - 0.15),
       lapses: prev?.lapses ?? 0,
     };
   else
     card = { reps: 0, interval: 0, ease: Math.max(MIN_EASE, ease - 0.2), lapses: (prev?.lapses ?? 0) + (prev ? 1 : 0) };
-  const at = now.toISOString();
+  const due = new Date(now.getTime() + (card.interval ? card.interval * DAY : AGAIN_MS)).toISOString();
   return {
     id: drillId(line.slug, line.sans),
     slug: line.slug,
@@ -124,7 +134,8 @@ export function schedule(
     sans: [...line.sans],
     side: line.side,
     ...card,
-    due: new Date(now.getTime() + (card.interval ? card.interval * DAY : AGAIN_MS)).toISOString(),
+    // a failed run before the review never puts it off
+    due: prev && !isDue(prev, now) && prev.due < due ? prev.due : due,
     lastAt: at,
     updatedAt: at,
   };

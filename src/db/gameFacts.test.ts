@@ -6,6 +6,7 @@ import {
   clearGames,
   clearReviews,
   deleteGames,
+  deleteLibrary,
   deleteReviews,
   ensureFacts,
   putGames,
@@ -122,7 +123,20 @@ describe('reviewed flag on the facts', () => {
     expect(await db.lichessSync.count()).toBe(0);
   });
 
+  it('deletes everything that belongs to the games in one go, and keeps the other settings', async () => {
+    await addGames(db, [game(0)]);
+    await putReviews(db, [review('g0'), review('orphan')]);
+    await db.annotations.put({ gameId: 'g0', tree: {} as never, shapes: {}, updatedAt: 'x' });
+    await db.settings.put({ key: 'bulkQueue', value: { ids: ['g0'], engine: 'lite', depth: 16, savedAt: 'x' } });
+    await db.settings.put({ key: 'usernames', value: [{ platform: 'lichess', name: 'me' }] });
+    await deleteLibrary(db);
+    const left = [db.games, db.gameFacts, db.reviews, db.reviewFacts, db.annotations, db.imports];
+    expect(await Promise.all(left.map((t) => t.count()))).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(await db.settings.get('bulkQueue')).toBeUndefined();
+    expect(await db.settings.get('usernames')).toBeDefined();
+  });
+
   it('stores search text and move count', async () => {
-    expect(toFact(game(3))).toMatchObject({ q: "me opp3 king's pawn game", plies: 2, reviewed: 0 });
+    expect(toFact(game(3))).toMatchObject({ q: 'me opp3 kings pawn game c20', plies: 2, reviewed: 0 });
   });
 });

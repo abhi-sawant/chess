@@ -1,12 +1,23 @@
 import type { GameFact } from '../db/gameFacts';
-import { byLength, byTimeOfDay, byWeekday, repertoire, scoreRow, sessionStats, type ScoreRow } from './insights';
-import { conversion, phaseStats, weakestPhase, type MyReview } from './reviewInsights';
+import {
+  byLength,
+  byTimeOfDay,
+  byWeekday,
+  repertoire,
+  scoreRow,
+  sessionStats,
+  type InsightGame,
+  type ScoreRow,
+} from './insights';
+import { conversion, phaseStats, reviewBias, weakestPhase, type MyReview, type ReviewBias } from './reviewInsights';
 import { clockUse, pressureErrors, troubleScores, type MyClock } from './timeInsights';
 
 /**
  * The Insights page's written findings: each candidate compares a group of games with the rest (or with what the
- * ratings predicted), and is kept only when the difference is both large and unlikely to be luck. They are ranked by
- * `weight` (the size of the difference, scaled down while the evidence is thin), so the strongest come first.
+ * ratings predicted), and is kept only when the difference is both large and unlikely to be luck. Dozens of groups are
+ * compared at once, so some would pass a plain 95% test by luck alone: `keep` corrects for how many were tried. The
+ * findings are ranked by `weight` (the size of the difference, scaled down while the evidence is thin), so the
+ * strongest come first.
  */
 
 export interface Finding {
@@ -23,8 +34,10 @@ export interface Finding {
 export const FINDING_MIN = 20;
 /** Smallest difference in score worth a sentence, percentage points. */
 const MIN_DELTA = 5;
-/** How sure a difference must be: about 95%. */
-const Z = 1.96;
+/** Smallest gap to your opponents' accuracy worth a sentence, points. */
+const MIN_ACC_DELTA = 3;
+/** Chance that random results give any finding at all, over every comparison made. */
+const ALPHA = 0.05;
 
 const r0 = (n: number) => Math.round(n);
 const pts = (r: Pick<ScoreRow, 'wins' | 'draws'>) => r.wins + r.draws / 2;
@@ -62,62 +75,117 @@ function minus(all: ScoreRow, group: ScoreRow): ScoreRow {
 
 const withPct = (r: Omit<ScoreRow, 'pct'>): ScoreRow => ({ ...r, pct: r.games ? (pts(r) / r.games) * 100 : 0 });
 
+interface Contrast {
+  delta: number;
+  z: number;
+}
+
 /** A group's score against the rest: the difference and its z-score, or undefined if either side is too small. */
-function contrast(group: ScoreRow, other: ScoreRow): { delta: number; z: number } | undefined {
+function contrast(group: ScoreRow, other: ScoreRow): Contrast | undefined {
   if (group.games < FINDING_MIN || other.games < FINDING_MIN) return undefined;
   const delta = group.pct - other.pct;
-  const z = delta / Math.sqrt(se(group.pct, group.games) ** 2 + se(other.pct, other.games) ** 2);
-  return { delta, z };
+  // the spread of both together: a small group's own spread is too narrow when its score is extreme by luck
+  const pooled = combine([group, other]).pct;
+  return { delta, z: delta / Math.hypot(se(pooled, group.games), se(pooled, other.games)) };
 }
 
 /** A group's score against what its rating gaps predicted. */
-function vsExpected(group: ScoreRow): { delta: number; z: number } | undefined {
+function vsExpected(group: ScoreRow): Contrast | undefined {
   if (group.ratedGames < FINDING_MIN || group.diff === undefined || group.expPct === undefined) return undefined;
   return { delta: group.diff, z: group.diff / se(group.expPct, group.ratedGames) };
 }
 
-const weight = (c: { delta: number; z: number }) => Math.abs(c.delta) * Math.min(1, Math.abs(c.z) / 3);
-const strong = (c: { delta: number; z: number } | undefined): c is { delta: number; z: number } =>
-  !!c && Math.abs(c.delta) >= MIN_DELTA && Math.abs(c.z) >= Z;
+/** An opening's score against your usual one with that colour (`repertoire`), over `total` rated games. */
+function vsUsual(group: ScoreRow, total: number): Contrast | undefined {
+  const n = group.ratedGames;
+  if (n < FINDING_MIN || total - n < FINDING_MIN || group.diff === undefined || group.expPct === undefined)
+    return undefined;
+  // the opening is part of the average it is compared with
+  return { delta: group.diff, z: group.diff / (se(group.expPct, n) * Math.sqrt(1 - n / total)) };
+}
 
-/** Findings from the game facts. `games` should carry pre-game ratings (`preGameRatings`). */
-export function resultFindings(games: GameFact[]): Finding[] {
+const weight = (c: Contrast) => Math.abs(c.delta) * Math.min(1, Math.abs(c.z) / 3);
+
+/** Chance of a z-score at least this far from 0 by luck (erfc, Numerical Recipes' rational fit). */
+function pValue(z: number): number {
+  const x = Math.abs(z) / Math.SQRT2;
+  const t = 1 / (1 + x / 2);
+  const poly = [
+    -1.26551223, 1.00002368, 0.37409196, 0.09678418, -0.18628806, 0.27886807, -1.13520398, 1.48851587, -0.82215223,
+    0.17087277,
+  ].reduceRight((a, k) => a * t + k, 0);
+  return t * Math.exp(-x * x + poly);
+}
+
+type Draft = Omit<Finding, 'weight' | 'tab'> & { tab?: Finding['tab'] };
+/** One comparison: every one with enough games counts as a try, whether or not it says anything. */
+interface Candidate {
+  c?: Contrast;
+  /** the sentence, or undefined when this direction is not worth one */
+  make: (c: Contrast) => Draft | undefined;
+  /** of the candidates that share this, only the strongest in each direction is kept */
+  pick?: string;
+  minDelta?: number;
+}
+
+/** The candidates that are large enough and hold up against the number of comparisons made (Holm's method). */
+function keep(cands: Candidate[]): Finding[] {
+  const tried = cands.flatMap((x) => (x.c ? [{ ...x, c: x.c }] : [])).sort((a, b) => Math.abs(b.c.z) - Math.abs(a.c.z));
   const out: Finding[] = [];
+  const best = new Map<string, Finding>();
+  for (let i = 0; i < tried.length; i++) {
+    const { c, make, pick, minDelta = MIN_DELTA } = tried[i];
+    if (pValue(c.z) > ALPHA / (tried.length - i)) break;
+    if (Math.abs(c.delta) < minDelta) continue;
+    const draft = make(c);
+    if (!draft) continue;
+    const f: Finding = { tab: 'results', ...draft, weight: weight(c) };
+    if (!pick) {
+      out.push(f);
+      continue;
+    }
+    const key = `${pick}${Math.sign(c.delta)}`;
+    const had = best.get(key);
+    if (!had || f.weight > had.weight) best.set(key, f);
+  }
+  return [...out, ...best.values()];
+}
+
+/** The comparisons made over the game facts. */
+function resultCandidates(games: InsightGame[]): Candidate[] {
+  const out: Candidate[] = [];
   const all = scoreRow('all', 'All', games);
-  const push = (f: Omit<Finding, 'weight' | 'tab'> & { tab?: Finding['tab'] }, c: { delta: number; z: number }) =>
-    out.push({ tab: 'results', ...f, weight: weight(c) });
 
   // tilt: the game after two or more losses in a row, against every other next game of a sitting
   const ss = sessionStats(games);
   const after = Object.fromEntries(ss.after.map((r) => [r.key, r]));
   const others = minus(combine(['win', 'draw', 'loss'].map((k) => after[k])), after.loss2);
-  const tilt = contrast(after.loss2, others);
-  if (strong(tilt) && tilt.delta < 0)
-    push(
-      {
-        id: 'tilt',
-        tone: 'bad',
-        text: `After two losses in a row you score ${r0(after.loss2.pct)}%, against ${r0(others.pct)}% in your other games of a sitting. A break after two losses could save you points.`,
-      },
-      tilt,
-    );
+  out.push({
+    c: contrast(after.loss2, others),
+    make: (c) =>
+      c.delta < 0
+        ? {
+            id: 'tilt',
+            tone: 'bad',
+            text: `After two losses in a row you score ${r0(after.loss2.pct)}%, against ${r0(others.pct)}% in your other games of a sitting. A break after two losses could save you points.`,
+          }
+        : undefined,
+  });
 
   // long sittings: the 5th game and later against the first four
   const late = ss.byIndex[4];
   const early = combine(ss.byIndex.slice(0, 4));
-  const tired = late && contrast(late, early);
-  if (strong(tired))
-    push(
-      {
-        id: 'long-sittings',
-        tone: tired.delta < 0 ? 'bad' : 'good',
-        text:
-          tired.delta < 0
-            ? `From the 5th game of a sitting on you score ${r0(late.pct)}%, against ${r0(early.pct)}% in the first four. Shorter sittings may suit you.`
-            : `You warm up: from the 5th game of a sitting on you score ${r0(late.pct)}%, against ${r0(early.pct)}% in the first four.`,
-      },
-      tired,
-    );
+  out.push({
+    c: contrast(late, early),
+    make: (c) => ({
+      id: 'long-sittings',
+      tone: c.delta < 0 ? 'bad' : 'good',
+      text:
+        c.delta < 0
+          ? `From the 5th game of a sitting on you score ${r0(late.pct)}%, against ${r0(early.pct)}% in the first four. Shorter sittings may suit you.`
+          : `You warm up: from the 5th game of a sitting on you score ${r0(late.pct)}%, against ${r0(early.pct)}% in the first four.`,
+    }),
+  });
 
   // time of day and weekday: the best and the worst against the rest
   const when: Record<string, string> = {
@@ -130,24 +198,18 @@ export function resultFindings(games: GameFact[]): Finding[] {
     ['time-of-day', byTimeOfDay(games)],
     ['weekday', byWeekday(games)],
   ] as const) {
-    const cands = rows.flatMap((r) => {
-      const c = contrast(r, minus(all, r));
-      return strong(c) ? [{ r, c }] : [];
-    });
-    for (const sign of [1, -1]) {
-      const best = cands
-        .filter(({ c }) => Math.sign(c.delta) === sign)
-        .sort((a, b) => Math.abs(b.c.delta) - Math.abs(a.c.delta))[0];
-      if (!best) continue;
-      const label = id === 'time-of-day' ? when[best.r.key] : `on ${best.r.label}s`;
-      push(
-        {
-          id: `${id}-${sign > 0 ? 'best' : 'worst'}`,
-          tone: sign > 0 ? 'good' : 'bad',
-          text: `You score ${r0(best.r.pct)}% ${label}, against ${r0(minus(all, best.r).pct)}% the rest of the time.`,
-        },
-        best.c,
-      );
+    for (const r of rows) {
+      const rest = minus(all, r);
+      const label = id === 'time-of-day' ? when[r.key] : `on ${r.label}s`;
+      out.push({
+        c: contrast(r, rest),
+        pick: id,
+        make: (c) => ({
+          id: `${id}-${c.delta > 0 ? 'best' : 'worst'}`,
+          tone: c.delta > 0 ? 'good' : 'bad',
+          text: `You score ${r0(r.pct)}% ${label}, against ${r0(rest.pct)}% the rest of the time.`,
+        }),
+      });
     }
   }
 
@@ -165,16 +227,14 @@ export function resultFindings(games: GameFact[]): Finding[] {
         return key === 'up' ? d > 25 : d < -25;
       }),
     );
-    const c = vsExpected(row);
-    if (!strong(c)) continue;
-    push(
-      {
+    out.push({
+      c: vsExpected(row),
+      make: (c) => ({
         id: `strength-${key}`,
         tone: c.delta > 0 ? 'good' : 'bad',
         text: `Against ${label} opponents you score ${r0(Math.abs(c.delta))} points ${c.delta > 0 ? 'above' : 'below'} what the ratings predict (${r0(row.pct)}% against ${r0(row.expPct!)}%, ${row.ratedGames} games).`,
-      },
-      c,
-    );
+      }),
+    });
   }
 
   // colour
@@ -188,83 +248,95 @@ export function resultFindings(games: GameFact[]): Finding[] {
     'Black',
     games.filter((g) => g.myColor === 'black'),
   );
-  const col = contrast(white, black);
-  if (strong(col))
-    push(
-      {
-        id: 'colour',
-        tone: 'neutral',
-        text: `You score ${r0(white.pct)}% with White and ${r0(black.pct)}% with Black: your ${col.delta > 0 ? 'Black' : 'White'} games have the most room to grow.`,
-      },
-      col,
-    );
+  out.push({
+    c: contrast(white, black),
+    make: (c) => ({
+      id: 'colour',
+      tone: 'neutral',
+      text: `You score ${r0(white.pct)}% with White and ${r0(black.pct)}% with Black: your ${c.delta > 0 ? 'Black' : 'White'} games have the most room to grow.`,
+    }),
+  });
 
-  // openings against expectation: the best and the worst family per colour
-  for (const color of ['white', 'black'] as const) {
-    const cands = repertoire(games, color, FINDING_MIN).flatMap((r) => {
-      const c = vsExpected(r);
-      return strong(c) ? [{ r, c }] : [];
-    });
-    for (const sign of [1, -1]) {
-      const pick = cands.filter(({ c }) => Math.sign(c.delta) === sign).sort((a, b) => weight(b.c) - weight(a.c))[0];
-      if (!pick) continue;
-      push(
-        {
-          id: `opening-${color}-${sign > 0 ? 'best' : 'worst'}`,
-          tone: sign > 0 ? 'good' : 'bad',
-          text: `The ${pick.r.label} as ${color === 'white' ? 'White' : 'Black'} scores ${r0(Math.abs(pick.c.delta))} points ${sign > 0 ? 'above' : 'below'} what the ratings predict, over ${pick.r.games} games.`,
-        },
-        pick.c,
-      );
-    }
+  // openings against your usual score with that colour: the best and the worst family per colour
+  for (const [color, total] of [
+    ['white', white.ratedGames],
+    ['black', black.ratedGames],
+  ] as const) {
+    const name = color === 'white' ? 'White' : 'Black';
+    for (const r of repertoire(games, color, FINDING_MIN))
+      out.push({
+        c: vsUsual(r, total),
+        pick: `opening-${color}`,
+        make: (c) => ({
+          id: `opening-${color}-${c.delta > 0 ? 'best' : 'worst'}`,
+          tone: c.delta > 0 ? 'good' : 'bad',
+          text: `The ${r.label} as ${name} scores ${r0(Math.abs(c.delta))} points ${c.delta > 0 ? 'above' : 'below'} your usual as ${name}, allowing for your opponents' ratings (${r.games} games).`,
+        }),
+      });
   }
 
   // short games: opening disasters
   const short = byLength(games)[0];
-  const sc = contrast(short, minus(all, short));
-  if (strong(sc) && sc.delta < 0 && short.games >= all.games * 0.1)
-    push(
-      {
-        id: 'short-games',
-        tone: 'bad',
-        text: `Games under 20 moves are ${r0((short.games / all.games) * 100)}% of yours and you score ${r0(short.pct)}% in them: the opening is where many of your games are decided.`,
-      },
-      sc,
-    );
+  if (short.games >= all.games * 0.1)
+    out.push({
+      c: contrast(short, minus(all, short)),
+      make: (c) =>
+        c.delta < 0
+          ? {
+              id: 'short-games',
+              tone: 'bad',
+              text: `Games under 20 moves are ${r0((short.games / all.games) * 100)}% of yours and you score ${r0(short.pct)}% in them: the opening is where many of your games are decided.`,
+            }
+          : undefined,
+    });
+  return out;
+}
 
-  // losses on time
+/** What the game facts say without a comparison. */
+function resultNotes(games: GameFact[]): Finding[] {
   const losses = games.filter((g) => g.myResult === 'loss');
   const onTime = losses.filter((g) => g.termination === 'timeout').length;
-  if (losses.length >= FINDING_MIN && onTime / losses.length >= 0.15) {
-    const share = (onTime / losses.length) * 100;
-    out.push({
+  if (losses.length < FINDING_MIN || onTime / losses.length < 0.15) return [];
+  const share = (onTime / losses.length) * 100;
+  return [
+    {
       id: 'lost-on-time',
       tab: 'time',
       tone: 'bad',
       text: `${r0(share)}% of your losses are on time (${onTime} games).`,
       weight: share / 2,
-    });
-  }
-  return out;
+    },
+  ];
 }
 
-/** Findings from your reviewed games. */
-export function qualityFindings(rs: MyReview[]): Finding[] {
-  if (rs.length < FINDING_MIN) return [];
-  const out: Finding[] = [];
+/** Findings from the game facts. `games` should carry pre-game ratings and sittings (`preGameRatings`, `withSittings`). */
+export function resultFindings(games: InsightGame[]): Finding[] {
+  return [...keep(resultCandidates(games)), ...resultNotes(games)];
+}
+
+/** Your accuracy against your opponents' in each phase; only the phase where you lose most ground gets a sentence. */
+function qualityCandidates(rs: MyReview[]): Candidate[] {
   const phases = phaseStats(rs);
   const weak = weakestPhase(phases);
-  const best = phases
-    .filter((p) => p !== weak && p.errPer10 !== undefined && p.games >= FINDING_MIN)
-    .sort((a, b) => a.errPer10! - b.errPer10!)[0];
-  if (weak && best && weak.errPer10! >= best.errPer10! * 1.3)
-    out.push({
-      id: 'weak-phase',
-      tab: 'quality',
-      tone: 'bad',
-      text: `Your ${weak.phase.toLowerCase()} is your weakest phase: ${weak.errPer10} mistakes per 10 moves, against ${best.errPer10} in the ${best.phase.toLowerCase()}.`,
-      weight: ((weak.errPer10! - best.errPer10!) / best.errPer10!) * 15,
-    });
+  return phases.map((p) => ({
+    c: p.games >= FINDING_MIN && p.gap !== undefined && p.gapZ ? { delta: p.gap, z: p.gapZ } : undefined,
+    minDelta: MIN_ACC_DELTA,
+    make: () =>
+      p === weak
+        ? {
+            id: 'weak-phase',
+            tab: 'quality',
+            tone: 'bad',
+            text: `You lose most ground in the ${p.phase.toLowerCase()}: your accuracy there is ${r0(p.acc!)}, your opponents' ${r0(p.oppAcc!)}.`,
+          }
+        : undefined,
+  }));
+}
+
+/** How you do in winning and losing positions; says nothing when the reviewed games are mostly wins or losses. */
+function qualityNotes(rs: MyReview[], bias: ReviewBias | undefined): Finding[] {
+  if (rs.length < FINDING_MIN || bias) return [];
+  const out: Finding[] = [];
   const c = conversion(rs);
   if (c.winning >= FINDING_MIN && c.convertedPct !== undefined && c.convertedPct < 80)
     out.push({
@@ -285,19 +357,27 @@ export function qualityFindings(rs: MyReview[]): Finding[] {
   return out;
 }
 
-/** Findings from the clocks (and, for errors in time trouble, the reviews). */
-export function timeFindings(cs: MyClock[], rs: MyReview[]): Finding[] {
-  const out: Finding[] = [];
+function timeCandidates(cs: MyClock[]): Candidate[] {
   const rows = Object.fromEntries(troubleScores(cs).map((r) => [r.key, r]));
-  const c = contrast(rows.me, rows.none);
-  if (strong(c) && c.delta < 0)
-    out.push({
-      id: 'time-trouble',
-      tab: 'time',
-      tone: 'bad',
-      text: `When only you get into time trouble you score ${r0(rows.me.pct)}%, against ${r0(rows.none.pct)}% when neither of you does.`,
-      weight: weight(c),
-    });
+  return [
+    {
+      c: contrast(rows.me, rows.none),
+      make: (c) =>
+        c.delta < 0
+          ? {
+              id: 'time-trouble',
+              tab: 'time',
+              tone: 'bad',
+              text: `When only you get into time trouble you score ${r0(rows.me.pct)}%, against ${r0(rows.none.pct)}% when neither of you does.`,
+            }
+          : undefined,
+    },
+  ];
+}
+
+/** Clock habits, and (from the reviews) errors in time trouble. */
+function timeNotes(cs: MyClock[], rs: MyReview[]): Finding[] {
+  const out: Finding[] = [];
   const at20 = clockUse(cs).find((u) => u.move === 20);
   if (at20 && at20.games >= FINDING_MIN && at20.opp - at20.me >= 8)
     out.push({
@@ -319,9 +399,15 @@ export function timeFindings(cs: MyClock[], rs: MyReview[]): Finding[] {
   return out;
 }
 
-/** Every finding, strongest first. */
-export function findings(games: GameFact[], rs: MyReview[], cs: MyClock[], n = 5): Finding[] {
-  return [...resultFindings(games), ...qualityFindings(rs), ...timeFindings(cs, rs)]
+/** Every finding, strongest first. `rs` are the reviewed ones of `games`. */
+export function findings(games: InsightGame[], rs: MyReview[], cs: MyClock[], n = 5): Finding[] {
+  const bias = reviewBias(games, rs);
+  return [
+    ...keep([...resultCandidates(games), ...(bias ? [] : qualityCandidates(rs)), ...timeCandidates(cs)]),
+    ...resultNotes(games),
+    ...qualityNotes(rs, bias),
+    ...timeNotes(cs, rs),
+  ]
     .sort((a, b) => b.weight - a.weight)
     .slice(0, n);
 }

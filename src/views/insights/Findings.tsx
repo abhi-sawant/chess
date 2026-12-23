@@ -2,10 +2,10 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
-import type { GameFact } from '../../db/gameFacts';
 import { useReviewFacts } from '../../db/useReviewFacts';
 import { loadPrefs } from '../../engine/prefs';
 import { findings, type Finding } from '../../stats/findings';
+import type { InsightGame } from '../../stats/insights';
 import { joinReviews } from '../../stats/reviewInsights';
 import { joinClocks } from '../../stats/timeInsights';
 import Icon from '../../ui/Icon';
@@ -24,7 +24,7 @@ const TAB_LINK: Record<Finding['tab'], string> = {
 const TAB_LABEL: Record<Finding['tab'], string> = { results: 'Results', quality: 'Play quality', time: 'Time' };
 
 /** The strongest findings over the filtered games, as sentences, at the top of the Results tab. */
-export default function Findings({ games }: { games: GameFact[] }) {
+export default function Findings({ games }: { games: InsightGame[] }) {
   const facts = useReviewFacts();
   const [method] = useState(() => loadPrefs().method);
   const list = useMemo(
@@ -36,7 +36,7 @@ export default function Findings({ games }: { games: GameFact[] }) {
     <Card>
       <Head
         title="What stands out"
-        note="The biggest differences in your games, kept only when they are too large to be chance"
+        note="The clearest differences in your games. Treat them as hints: one can still be luck."
       />
       <ul className="grid grid-cols-[minmax(0,1fr)] gap-2">
         {list.map((f) => (

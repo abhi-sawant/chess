@@ -5,7 +5,7 @@ import { sharesAt, type OpeningData } from './pitfalls';
 /**
  * The opening trainer's courses: one per opening family, built from every named line of the CC0 lichess-org
  * chess-openings dataset (`lines.json`, written by `npm run openings`). A course's lines form a move tree (`BookNode`);
- * its main line follows, at each position, the move club players choose most (`opening-data.json`, `npm run
+ * its main line starts with the opening's own moves (`root`), then follows, at each position, the move club players choose most (`opening-data.json`, `npm run
  * opening-data`), or the one with the most named lines behind it where there are too few games.
  */
 
@@ -30,7 +30,7 @@ export interface CourseInfo {
   eco: [string, string];
   /** the side that chooses this opening (`sideOf`) */
   side: 'white' | 'black';
-  /** the family's own line (the shortest named just after the family), e.g. ['e4', 'c5'] */
+  /** the opening's own moves, e.g. ['e4', 'c5']: the shortest line named just after the family, or its `ROOTS` entry */
   root: string[];
   lines: OpeningLine[];
   traps: OpeningLine[];
@@ -59,6 +59,23 @@ export function slugify(family: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
 }
+
+/**
+ * Openings whose shortest line is a poor place to start: a rare move order, a side line, or an end with nothing after
+ * it. Each entry is a position of the course's book that its usual lines go through.
+ */
+const ROOTS: Record<string, string> = {
+  // only a side line (…c5 and …Qa5+) is named after it: stop at White's Colle set-up
+  'Colle System': 'd4 g6 Nf3 Bg7 e3 c5 Bd3',
+  'Pterodactyl Defense': 'e4 g6 d4 Bg7 Nc3 c5',
+  'Old Indian Defense': 'd4 Nf6 c4 d6',
+  'Rat Defense': 'e4 d6 d4',
+  'Neo-Grünfeld Defense': 'd4 Nf6 c4 g6 g3 d5',
+  'English Defense': 'd4 e6 c4 b6',
+  // every way to decline is a variation of its own: none of them is the opening's
+  'Blackmar-Diemer Gambit Declined': 'd4 d5 e4 dxe4 Nc3 Nf6 f3',
+  'Benko Gambit Declined': 'd4 Nf6 c4 c5 d5 b5',
+};
 
 export const epdOf = (fen: string) => fen.split(' ').slice(0, 4).join(' ');
 
@@ -96,7 +113,9 @@ export function buildCourses(rows: readonly LineRow[]): CourseInfo[] {
   const courses: CourseInfo[] = [];
   for (const [family, lines] of byFamily) {
     const plain = lines.filter((l) => !l.variation);
-    const root = (plain.length ? plain : lines).reduce((a, b) => (b.sans.length < a.sans.length ? b : a)).sans;
+    const root =
+      (ROOTS[family] as string | undefined)?.split(' ') ??
+      (plain.length ? plain : lines).reduce((a, b) => (b.sans.length < a.sans.length ? b : a)).sans;
     const ecos = lines.map((l) => l.eco).sort();
     courses.push({
       family,
@@ -183,17 +202,20 @@ export function bookOf(course: CourseInfo): BookNode {
   return b;
 }
 
-/** `m` from an address (SAN joined by `_`), if it is a legal move order, extended along the main line; otherwise the
- * course's main line from the start. */
-export function bookLine(book: BookNode, m: string): string[] {
+/**
+ * The line a course opens on. `m` from an address (SAN joined by `_`), if it is a legal move order, extended along the
+ * main line; otherwise the course's default line, which goes through the opening's own position (`root`): following the
+ * most popular move from move 1 would lead into a transposition from another opening.
+ */
+export function bookLine(book: BookNode, m: string, root: readonly string[]): string[] {
   const prefix = m ? m.split('_') : [];
   try {
     const c = new Chess();
     for (const san of prefix) c.move(san);
   } catch {
-    return mainLine(book);
+    return mainLine(book, root);
   }
-  return mainLine(book, prefix);
+  return mainLine(book, prefix.every((san, i) => root[i] === san) ? root : prefix);
 }
 
 /** The node reached by `sans` from the root, if the book holds that move order. */
@@ -247,6 +269,15 @@ export function namedAt(book: BookNode, sans: readonly string[]): OpeningLine | 
 /** Contains a named trap at or below this node. */
 export function hasTrap(node: BookNode): boolean {
   return !!node.line?.trap || node.children.some(hasTrap);
+}
+
+/**
+ * Where an opening of the user's games is studied: its course, by the opening's or the family's name. With `sans` (the
+ * moves of a game up to the named position) it opens there instead of on the course's default line.
+ */
+export function courseHref(name: string, sans?: readonly string[]): string {
+  const to = `/openings/learn/${slugify(courseFamily(familyOf(name)))}`;
+  return sans?.length ? `${to}?m=${encodeURIComponent(sans.join('_'))}&ply=${sans.length}` : to;
 }
 
 /** The opening tag the lichess puzzle database uses for a family ("Queen's Gambit" -> "Queens_Gambit"). */

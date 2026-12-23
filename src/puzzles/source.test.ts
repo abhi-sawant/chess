@@ -51,6 +51,72 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+describe('finding a puzzle by id', () => {
+  const shard = (band: number, i: number) => ({
+    file: `r${band}-${i}.tsv.gz`,
+    band,
+    count: 1,
+    themes: {},
+    openings: {},
+  });
+  const row = (id: string, rating: number) => `${id}\t8/8/8/8/8/8/8/8 w - - 0 1\te2e4\t${rating}\t80\t90\t10\t\t\t`;
+  // 14 files per band, as around 1200
+  const bands = [1000, 1050, 1100, 1150, 1200, 1250, 1300];
+  const meta = { ...META, shards: bands.flatMap((b) => Array.from({ length: 14 }, (_, i) => shard(b, i))) };
+  let fetched: string[];
+  beforeEach(() => {
+    fetched = [];
+    respond = (url) => {
+      const [, band, i] = /r(\d+)-(\d+)/.exec(url)!;
+      fetched.push(`${band}-${i}`);
+      return new Response(row(`p${band}-${i}`, Number(band) + 40));
+    };
+  });
+
+  it("goes through every file of the puzzle's own band before any other", async () => {
+    const s = await reload();
+    expect((await s.findPuzzle('p1100-13', meta, 1140))?.id).toBe('p1100-13');
+    expect(fetched).toEqual(Array.from({ length: 14 }, (_, i) => `1100-${i}`));
+  });
+
+  it('starts with the files already on this device', async () => {
+    await (await reload()).loadShard('r1100-9.tsv.gz', meta);
+    fetched = [];
+    expect((await (await reload()).findPuzzle('p1100-9', meta, 1149))?.id).toBe('p1100-9');
+    expect(fetched).toEqual([]);
+  });
+
+  it('then tries a few files of the nearest bands, and gives up', async () => {
+    const s = await reload();
+    expect((await s.findPuzzle('p1150-3', meta, 1140))?.id).toBe('p1150-3');
+    fetched = [];
+    expect(await (await reload()).findPuzzle('nope', { ...meta, builtAt: 'b2' }, 1140)).toBeUndefined();
+    expect(fetched).toHaveLength(14 + 12);
+  });
+
+  it('rebuilds a puzzle from its attempt', async () => {
+    const { puzzleFromAttempt } = await reload();
+    const a = {
+      puzzleId: 'x',
+      at: '',
+      mode: 'storm' as const,
+      solved: false,
+      hinted: false,
+      ms: 1,
+      puzzleRating: 1140,
+      themes: ['fork'],
+      fen: 'f',
+      firstMove: 'e2e4',
+    };
+    expect(puzzleFromAttempt(a)).toBeUndefined();
+    expect(puzzleFromAttempt({ ...a, moves: 'e2e4 e7e5' })).toMatchObject({
+      id: 'x',
+      fen: 'f',
+      moves: ['e2e4', 'e7e5'],
+    });
+  });
+});
+
 describe('puzzle source offline', () => {
   it('uses the saved meta.json when the network is gone, and the network one otherwise', async () => {
     expect((await (await reload()).loadMeta())?.builtAt).toBe('b1');

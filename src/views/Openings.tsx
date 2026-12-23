@@ -13,8 +13,8 @@ import { Badge } from '@/components/ui/badge';
 import { EmptyState, PageHeader } from '@/components/page-header';
 import { cn } from '@/lib/utils';
 import Icon from '../ui/Icon';
-import { courseFamily, slugify } from '../openings/courses';
-import { UNCLASSIFIED } from '../openings/detectOpening';
+import { courseFamily, courseHref } from '../openings/courses';
+import { familyOf, UNCLASSIFIED } from '../openings/detectOpening';
 import { PLATFORM_LABEL } from '../ui/reviewQueue';
 
 const int = (n: number) => n.toLocaleString();
@@ -83,6 +83,12 @@ export default function Openings() {
   const exampleId = (selGames.find((g) => g.opening.name === sel) ?? selGames[0])?.id;
   // only this one game is loaded in full, for the opening's move list
   const example = useLiveQuery(async () => (exampleId ? await db.games.get(exampleId) : undefined), [exampleId]);
+
+  // a variation opens in the trainer at its own position, by the example game's moves
+  const learnAt =
+    sel && sel !== courseFamily(familyOf(sel)) && example?.opening.name === sel
+      ? example.moves.slice(0, example.opening.plies)
+      : undefined;
 
   if (!all)
     return (
@@ -265,7 +271,7 @@ export default function Openings() {
                 </div>
                 {sel && sel !== UNCLASSIFIED.family && (
                   <Button asChild variant="outline" size="sm" title="Study this opening's lines in the trainer">
-                    <Link to={`/openings/learn/${slugify(courseFamily(sel))}`}>
+                    <Link to={courseHref(sel, learnAt)}>
                       <Icon name="book" />
                       Learn
                     </Link>

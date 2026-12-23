@@ -3,6 +3,8 @@ import type { ReviewFact, SideFacts } from '../review/reviewFacts';
 import type { ReviewMethod } from '../review/types';
 import { MIN_GAMES, points } from './insights';
 
+type Result = 'win' | 'draw' | 'loss';
+
 /**
  * Play-quality stats for the Insights page: your reviewed games, read through the review facts
  * (review/reviewFacts.ts) with one review method. Pure functions; only games with a review fact count.
@@ -28,6 +30,62 @@ export function joinReviews(games: GameFact[], facts: Map<string, ReviewFact>, m
     out.push({ game, color, me: m[color], opp: m[color === 'w' ? 'b' : 'w'], fact });
   }
   return out;
+}
+
+/* ---------------- which games were reviewed ---------------- */
+
+export interface ReviewBias {
+  /** the result there is too much of among the reviewed games */
+  result: Result;
+  /** its share of the reviewed games and of all the games, percent */
+  reviewedPct: number;
+  allPct: number;
+}
+const RESULTS: Result[] = ['win', 'draw', 'loss'];
+const countResults = (games: GameFact[]) => {
+  const n: Record<Result, number> = { win: 0, draw: 0, loss: 0 };
+  for (const g of games) if (g.myResult) n[g.myResult]++;
+  return n;
+};
+/** Points a result's share may be off before the reviewed games stop standing for all of them. */
+const BIAS_MIN = 10;
+
+/**
+ * Whether the reviewed games have a different win/loss mix from all the games in view. Reviewing only losses (what the
+ * To review queue offers) makes every winning position a lost one, so accuracy, conversion and saved positions say
+ * nothing about your play in general. Undefined when the mix is close, or the gap could be luck in a small sample.
+ */
+export function reviewBias(games: GameFact[], rs: MyReview[]): ReviewBias | undefined {
+  if (!rs.length || !games.length) return undefined;
+  const all = countResults(games);
+  const got = countResults(rs.map((r) => r.game));
+  const rows = RESULTS.map((result) => {
+    const p = all[result] / games.length;
+    const q = got[result] / rs.length;
+    return { result, p, q, z: Math.abs(q - p) / Math.sqrt(Math.max(p * (1 - p), 0.01) / rs.length) };
+  });
+  if (!rows.some((r) => Math.abs(r.q - r.p) * 100 >= BIAS_MIN && r.z >= 1.96)) return undefined;
+  const over = rows.reduce((a, b) => (b.q - b.p > a.q - a.p ? b : a));
+  return { result: over.result, reviewedPct: Math.round(over.q * 100), allPct: Math.round(over.p * 100) };
+}
+
+/**
+ * The unreviewed games to review, newest first, so that the reviewed ones get the win/draw/loss mix of all of them: the
+ * fewest that do it, or `max` in the same proportion.
+ */
+export function balancedSample(games: GameFact[], max = 200): string[] {
+  const all = countResults(games);
+  const got = countResults(games.filter((g) => g.reviewed));
+  const total = Math.max(0, ...RESULTS.map((r) => (all[r] ? got[r] / (all[r] / games.length) : 0)));
+  const need = RESULTS.map((r) => Math.max(0, Math.round((total * all[r]) / games.length) - got[r]));
+  const sum = need.reduce((a, b) => a + b, 0);
+  const scale = sum > max ? max / sum : 1;
+  const open = games
+    .filter((g) => !g.reviewed)
+    .sort((a, b) => (a.playedAt < b.playedAt ? 1 : a.playedAt > b.playedAt ? -1 : 0));
+  return RESULTS.flatMap((r, i) => open.filter((g) => g.myResult === r).slice(0, Math.floor(need[i] * scale))).map(
+    (g) => g.id,
+  );
 }
 
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : undefined);
@@ -110,6 +168,16 @@ export interface PhaseRow {
   /** your mistakes, misses and blunders per 10 of your moves in this phase */
   errPer10?: number;
   oppErrPer10?: number;
+  /** your accuracy minus your opponent's, averaged over the games where both have one, and how sure it is (z-score) */
+  gap?: number;
+  gapZ?: number;
+}
+/** Mean of the differences and its z-score. */
+function paired(xs: number[]): { gap?: number; gapZ?: number } {
+  const m = avg(xs);
+  if (m === undefined) return {};
+  const v = xs.length > 1 ? xs.reduce((a, x) => a + (x - m) ** 2, 0) / (xs.length - 1) : 0;
+  return { gap: round1(m), gapZ: v ? m / Math.sqrt(v / xs.length) : 0 };
 }
 export function phaseStats(rs: MyReview[]): PhaseRow[] {
   return PHASE_LABEL.map((phase, i) => {
@@ -125,15 +193,27 @@ export function phaseStats(rs: MyReview[]): PhaseRow[] {
       oppAcc: r1(avg(rs.flatMap((r) => (r.opp.phaseAcc[i] === null ? [] : [r.opp.phaseAcc[i]])))),
       errPer10: moves ? round1((errs / moves) * 10) : undefined,
       oppErrPer10: oMoves ? round1((oErrs / oMoves) * 10) : undefined,
+      ...paired(
+        rs.flatMap((r) => {
+          const [a, b] = [r.me.phaseAcc[i], r.opp.phaseAcc[i]];
+          return a === null || b === null ? [] : [a - b];
+        }),
+      ),
     };
   });
 }
 
-/** The phase with the most errors per move, when every phase compared has at least MIN_GAMES games. */
+const errGap = (r: PhaseRow) => (r.errPer10 ?? 0) - (r.oppErrPer10 ?? 0);
+/**
+ * The phase where you lose most ground to your opponents: by accuracy, then by errors when that is equal. Some phases
+ * are harder for everyone, so your own error rates alone would always name the middlegame. Undefined when you are
+ * behind in none, or fewer than two phases have MIN_GAMES games.
+ */
 export function weakestPhase(rows: PhaseRow[]): PhaseRow | undefined {
-  const ok = rows.filter((r) => r.games >= MIN_GAMES && r.errPer10 !== undefined);
+  const ok = rows.filter((r) => r.games >= MIN_GAMES && r.gap !== undefined);
   if (ok.length < 2) return undefined;
-  return ok.reduce((a, b) => (b.errPer10! > a.errPer10! ? b : a));
+  const w = ok.reduce((a, b) => (b.gap! < a.gap! || (b.gap === a.gap && errGap(b) > errGap(a)) ? b : a));
+  return w.gap! < 0 || (w.gap === 0 && errGap(w) > 0) ? w : undefined;
 }
 
 export interface Conversion {

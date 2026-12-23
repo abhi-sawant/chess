@@ -10,7 +10,16 @@ import { Badge } from '@/components/ui/badge';
 import { RatingChart } from '../charts/Charts';
 import { provisional } from '../puzzles/glicko';
 import { useAttempts, usePuzzleProfile } from '../puzzles/store';
-import { ratingSeries, strengths, summary, themeStats, type ThemeStat } from '../puzzles/stats';
+import {
+  MIN_THEME,
+  inScope,
+  ratingSeries,
+  strengths,
+  summary,
+  themeStats,
+  type StatScope,
+  type ThemeStat,
+} from '../puzzles/stats';
 import { themeInfo } from '../puzzles/themes';
 import type { PuzzleAttempt } from '../puzzles/types';
 import { PuzzleNav } from '../puzzles/ui/common';
@@ -61,7 +70,7 @@ function ThemeTable({ title, rows, empty }: { title: string; rows: ThemeStat[]; 
                 <th className="left">Theme</th>
                 <th>Played</th>
                 <th>Solved</th>
-                <th>Performance</th>
+                <th title="Compared with the score expected from the puzzles' ratings and your own">vs expected</th>
                 <th />
               </tr>
             </thead>
@@ -80,8 +89,17 @@ function ThemeTable({ title, rows, empty }: { title: string; rows: ThemeStat[]; 
                       {r.pct}%
                     </span>
                   </td>
-                  <td className="c-stat" data-label="Performance">
-                    <b>{r.perf}</b>
+                  <td className="c-stat" data-label="vs expected">
+                    {r.played < MIN_THEME ? (
+                      <span className="text-muted-foreground" title={`Needs ${MIN_THEME} puzzles`}>
+                        —
+                      </span>
+                    ) : (
+                      <b title={`Expected ${r.expPct}%`}>
+                        {r.diff > 0 ? '+' : r.diff < 0 ? '−' : ''}
+                        {Math.abs(r.diff)}
+                      </b>
+                    )}
                   </td>
                   <td className="c-end">
                     <Link to={`/puzzles/train/${r.theme}`}>Train</Link>
@@ -99,31 +117,50 @@ function ThemeTable({ title, rows, empty }: { title: string; rows: ThemeStat[]; 
 export default function PuzzleDashboard() {
   const [days, setDays] = useState(30);
   const since = useMemo(() => sinceDays(days), [days]);
-  const attempts = useAttempts(since);
+  const [scope, setScope] = useState<StatScope>('rated');
+  const period = useAttempts(since);
+  const attempts = useMemo(() => inScope(period ?? [], scope), [period, scope]);
   const all = useAttempts();
   const profile = usePuzzleProfile();
-  const s = useMemo(() => summary(attempts ?? []), [attempts]);
-  const themes = useMemo(() => themeStats(attempts ?? []).filter((t) => !NOT_SKILLS.has(t.theme)), [attempts]);
-  const { weak, strong } = useMemo(() => strengths(themes, s.perf), [themes, s.perf]);
+  const s = useMemo(() => summary(attempts), [attempts]);
+  const rating = profile?.rating;
+  const themes = useMemo(
+    () => themeStats(attempts, rating).filter((t) => !NOT_SKILLS.has(t.theme)),
+    [attempts, rating],
+  );
+  const { weak, strong } = useMemo(() => strengths(themes), [themes]);
   const series = useMemo(() => ratingSeries(all ?? []), [all]);
 
   return (
     <>
       <PageHeader
         title="Puzzles"
+        // two selects don't fit beside the tabs on a small desktop: they go below, as on a phone
+        className="min-[961px]:max-[1360px]:[&>nav]:basis-[calc(100%-8rem)]"
         end={
-          <Select value={String(days)} onValueChange={(v) => setDays(Number(v))}>
-            <SelectTrigger aria-label="Period">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {PERIODS.map((p) => (
-                <SelectItem key={p.k} value={String(p.k)}>
-                  {p.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <>
+            <Select value={scope} onValueChange={(v) => setScope(v as StatScope)}>
+              <SelectTrigger aria-label="Puzzles counted">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="rated">Rated training</SelectItem>
+                <SelectItem value="all">All puzzles</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={String(days)} onValueChange={(v) => setDays(Number(v))}>
+              <SelectTrigger aria-label="Period">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {PERIODS.map((p) => (
+                  <SelectItem key={p.k} value={String(p.k)}>
+                    {p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </>
         }
       >
         <PuzzleNav />
@@ -180,9 +217,7 @@ export default function PuzzleDashboard() {
           </Tile>
           <div>
             <small className="block text-xs font-medium text-muted-foreground">Performance</small>
-            <div className="text-2xl leading-tight font-bold tracking-tight max-sm:text-xl">
-              {s.played ? s.perf : '—'}
-            </div>
+            <div className="text-2xl leading-tight font-bold tracking-tight max-sm:text-xl">{s.perf ?? '—'}</div>
             <em className="block text-xs font-medium text-muted-foreground not-italic">
               rating of the puzzles you solve
             </em>
@@ -206,11 +241,19 @@ export default function PuzzleDashboard() {
         <ThemeTable
           title="Improvement areas"
           rows={weak}
-          empty="Play at least 3 puzzles in a theme to see where you struggle."
+          empty={`Nothing stands out. A theme shows up here after ${MIN_THEME} or more puzzles with clearly fewer solved than expected.`}
         />
-        <ThemeTable title="Strengths" rows={strong} empty="Play at least 3 puzzles in a theme to see your strengths." />
+        <ThemeTable
+          title="Strengths"
+          rows={strong}
+          empty={`Nothing stands out. A theme shows up here after ${MIN_THEME} or more puzzles with clearly more solved than expected.`}
+        />
       </div>
-      <ThemeTable title="All themes this period" rows={themes} empty="No puzzles played in this period." />
+      <ThemeTable
+        title="All themes this period"
+        rows={themes}
+        empty={scope === 'rated' ? 'No rated puzzles in this period.' : 'No puzzles played in this period.'}
+      />
     </>
   );
 }

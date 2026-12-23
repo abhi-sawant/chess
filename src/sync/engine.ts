@@ -190,6 +190,7 @@ export async function applyRemote(db: ChessDB, adapters: Adapter[], items: WireI
     const needed = keys.filter((k) => {
       const it = group.get(k)!;
       const lv = local.get(k);
+      if (!it.deleted && adapter.wireStamp) return true;
       return !it.deleted && (lv === undefined ? undefined : adapter.stampOf(lv)) !== it.stamp;
     });
     const decoded = new Map<string, unknown>();
@@ -200,6 +201,7 @@ export async function applyRemote(db: ChessDB, adapters: Adapter[], items: WireI
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i];
       const item = group.get(key)!;
+      const stamp = !item.deleted && adapter.wireStamp ? adapter.wireStamp(decoded.get(key)) : item.stamp;
       const id = metaId(adapter.kind, key);
       const lv = local.get(key);
       const localStamp = lv === undefined ? undefined : adapter.stampOf(lv);
@@ -211,8 +213,8 @@ export async function applyRemote(db: ChessDB, adapters: Adapter[], items: WireI
         metaDel.push(id);
         continue;
       }
-      if (localStamp === item.stamp) {
-        metaPut.push({ id, stamp: item.stamp });
+      if (localStamp === stamp) {
+        metaPut.push({ id, stamp });
         continue;
       }
       const wire = decoded.get(key);
@@ -224,7 +226,7 @@ export async function applyRemote(db: ChessDB, adapters: Adapter[], items: WireI
         else if (r !== 'local') puts.push({ key, wire: r.merged });
         // 'local' or merged: the local stamp now differs from the server's, so it is pushed
       }
-      metaPut.push({ id, stamp: item.stamp });
+      metaPut.push({ id, stamp });
     }
 
     await adapter.put(puts);

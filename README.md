@@ -110,6 +110,8 @@ You can filter by platform, time control, colour and date range.
 
 **Games**:
 - A table you can search by opponent or opening, and filter by review status, time control, result and platform.
+  The search takes words in any order, without accents or punctuation (`queens gambit`), and ECO codes (`B12`). Going back
+  from a game returns to the same list, page and position.
 - Select games to review them in bulk.
 - **To review** in the sidebar is a shortcut to your unreviewed losses from the 30 days before your newest game. Its
   badge shows how many there are.
@@ -129,8 +131,8 @@ game. Groups with fewer than 10 games are dimmed and never treated as a pattern.
 
 **What stands out** opens the page: up to five plain sentences about the biggest differences in your games (a colour,
 a time of day, tilt after losses, long sittings, openings, time trouble, your weakest phase, converting winning
-positions). A sentence is only shown when the difference is large and the sample big enough that it is unlikely to be
-chance.
+positions). The comparisons allow for how many groups were looked at, so random results rarely produce one. Treat them
+as hints all the same.
 
 - **Score, against expectation, performance rating** (per site and time control) and your streaks.
 - **Against stronger and weaker opponents**: your score by rating gap, next to the expected score.
@@ -139,13 +141,17 @@ chance.
 - **Upsets**: your best wins and toughest losses by rating gap, one click from their review.
 - **When you play**: a weekday and hour heatmap, and your score by time of day and weekday.
 - **Game length** and **how games end** per time control (on time, resignation).
-- **Repertoire** as White and as Black: score and score against expectation per opening family.
+- **Repertoire** as White and as Black: score per opening family, and how it compares with your usual score
+  with that colour.
 - **Opponents you meet most**, with head-to-head records.
 
 **Play quality** (the second tab) reads your engine reviews, judged by your default review method. It covers the
-reviewed games in view, so review more games (in bulk from **Games**) for sharper numbers.
+reviewed games in view, so review more games (in bulk from **Games**) for sharper numbers. If you
+reviewed mostly losses, accuracy and the winning and lost position figures are left out, and a button offers the games
+that would even out the mix.
 - **Accuracy**, blunders per game, and how often you won a winning position (about +4 or better) or saved a lost one.
-- **By phase**: accuracy and errors per 10 moves in the opening, middlegame and endgame, with your weakest phase.
+- **By phase**: accuracy and errors per 10 moves in the opening, middlegame and endgame, next to your opponents',
+  and the phase where you lose most ground to them.
 - **Accuracy over time**, yours and your opponents', and accuracy in wins, draws and losses.
 - **Thrown games**: games you stood winning in but didn't win, each opening at the move that gave it away.
 - **Where your openings leave you**: your winning chances by the engine after move 10 and 15, per opening.
@@ -199,7 +205,8 @@ the board on the left, the move list on the right. The back button (or your brow
 - An eval graph and a move-time chart from the game's clock data.
 - Under every inaccuracy, mistake, miss and blunder in the move list: the best line, up to five moves for each side.
   Click a move to step through the line, or hover for a preview.
-- **Key moments** (button under the board): what went wrong or right at each turning point, the full best line with
+- **Key moments** (button under the board): what went wrong or right at each turning point (yours and your
+  opponent's), the full best line with
   "Play line", the engine's continuation after the move played, and the top 3 alternatives.
 - **Learn from your mistakes** (button under the board): replay your errors and try to find the better move.
 - Tabs under the moves: **Evaluation**, **Move times**, **Explorer** and **Share**.
@@ -209,7 +216,8 @@ the board on the left, the move list on the right. The back button (or your brow
 - The evaluation bar follows you into variations, and works on unreviewed games too.
 - The best-move arrow follows you into variations as well, even with the live engine off.
 - Right-click a move to comment on it, promote it or delete it.
-- Draw arrows and circles with right-click. Shift, Alt and Shift+Alt change the colour.
+- Draw arrows and circles with right-click. Shift, Alt and Shift+Alt change the colour. Draw one again to remove it, or
+  use **Clear all drawings** in the board options.
 - Live Stockfish arrows (1–5 moves) and a threat mode, in the board options or with `L` and `X`.
 - Your variations, comments and drawings are saved per game.
 - Optional opening explorer with three sources: your own games, Masters and the Lichess database.
@@ -274,7 +282,8 @@ faces the side that chooses the opening.
 and Black at the top) and the app plays the other. A move that isn't the line's is taken back and counted; after two
 tries the piece to move is highlighted, and **Show move** gives the answer. When you finish, the line is scheduled for
 review: a clean run pushes the next review further out (1 day, 3 days, then longer), and a run with mistakes brings it
-back sooner. Lines due for review are listed at the top of the trainer page and counted on the opening's page.
+back sooner. Practising a line again before it is due never pushes its review away. Lines due for review are listed at the
+top of the trainer page and counted on the opening's page.
 
 A warning sign in the move list marks a position where a mistake is common on the next move. The numbers come from
 Lichess blitz, rapid and classical games of players rated about 1200 to 1800; a move counts as a pitfall when at least
@@ -292,7 +301,7 @@ evaluation bar and the best-move arrow follow the position, and every move appea
 classification, with the better line under each error. Go back and play something else to start a variation; right-click a
 move to comment on it, promote it or delete it. The board controls and shortcuts are the ones of the game review, without
 Key moments and Learn from your mistakes. The moves are kept in this browser until you press **New** or start from a
-position you set up.
+position you set up; **Undo** brings them back for a few seconds after that, and after deleting moves.
 
 **Set up** creates any position without playing to it: drag pieces from the trays onto the board, around on it, or off it
 to remove them. You can also click a piece and then the squares to put it on, right-click a square to empty it, or paste a
@@ -316,9 +325,11 @@ puzzles).
 - **Puzzle Storm**: 3 minutes. Combos add time and a mistake costs 10 seconds.
 - **Puzzle Streak**: no clock, one mistake ends it, and you can skip one puzzle.
 - **Puzzle Rush**: 3 min, 5 min or Survival, with three strikes.
+- Runs are saved after every puzzle. You can leave a Streak or Survival run and resume it later.
 - **Daily puzzle**.
 - **My games**: puzzles made from the mistakes, misses and blunders in your 300 newest reviewed games.
-- **Dashboard**: rating history, performance, and strongest and weakest themes. **History** lists every puzzle you tried.
+- **Dashboard**: rating history, performance, and the themes where you solve clearly more or fewer puzzles than their ratings
+  predict. It counts rated training; switch to **All puzzles** to include runs and replays. **History** lists every puzzle you tried.
 
 Puzzles load in batches as you play, and fetched batches are cached. Without a connection you train on the batches you
 already have; puzzles from your own games always work offline.
@@ -342,12 +353,14 @@ already have; puzzles from your own games always work offline.
 - **Your data**:
   - **Export backup** downloads a `.jsonl` file with your usernames, games, engine reviews, annotations, puzzle rating,
     puzzle history and runs, and your practised opening lines. It is written in pages, so even a very large library exports.
-  - **Restore from backup** imports such a file (older `.json` backups still work). Games, reviews, annotations and
-    opening lines are merged with what is here; usernames and puzzle progress in the file replace yours.
+  - **Restore from backup** reads such a file (older `.json` backups still work) and first shows its date and what is in
+    it. It then adds what is missing here. Nothing is deleted, and when something is on both sides the newer copy stays.
+    A damaged file is restored as far as it can be read, and the result says what is missing.
   - **Delete all games** (with their reviews, annotations and the import history), **Delete all reviews** (keeps games and annotations) and **Reset puzzle progress**.
 
 > Browser storage is lost if you clear site data or switch browsers, so keep a backup (or sign in to sync). Backup
-> files do **not** include the Chess.com and Lichess sync state: the next sync re-fetches all months.
+> files do **not** include the Chess.com and Lichess sync state: the next sync re-fetches all months. While you are signed
+> out, Overview reminds you to export one; **Not now** hides that for 30 days.
 
 ## Account and sync (optional)
 
@@ -440,7 +453,8 @@ Upload `dist/` and make sure the host does the following:
   ```
   Without them the app still works, but uses the single-thread engine.
 - **SPA fallback**: serve `index.html` for any request that is not a file, so deep links and refreshes work
-  (Netlify `_redirects`, nginx `try_files $uri /index.html`, and so on).
+  (Netlify `_redirects`, nginx `try_files $uri /index.html`, and so on). `/puzzles` is both a page and the folder of
+  puzzle files: `/puzzles` and `/puzzles/` must serve `index.html` too.
 - **No caching** of `index.html`, `sw.js` and `manifest.webmanifest` (`Cache-Control: no-cache`), so users get new
   versions. Installing as an app needs HTTPS.
 - **Puzzles on another host**: that host must send CORS and `Cross-Origin-Resource-Policy: cross-origin` headers,

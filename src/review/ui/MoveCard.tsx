@@ -17,6 +17,8 @@ interface Props {
   /** plies of the key moments, in order */
   keyPlies: number[];
   openingName: string;
+  /** the colour the user played, so the text says whose mistake it was; absent when neither player is the user */
+  you?: 'w' | 'b';
   orientation: 'white' | 'black';
   /** add `ucis` after `parentId` and go to the i-th one */
   onLine: (parentId: string, ucis: string[], i: number) => void;
@@ -76,6 +78,7 @@ export default function MoveCard({
   move: m,
   keyPlies,
   openingName,
+  you,
   orientation,
   onLine,
   onPlayThrough,
@@ -90,12 +93,12 @@ export default function MoveCard({
   const data = useMemo(() => {
     if (!m) return null;
     return {
-      explain: explainMove(m, { openingName }),
+      explain: explainMove(m, { openingName, you }),
       best: pvToSan(m.fenBefore, m.bestPv),
       after: pvToSan(m.fenAfter, m.playedPv.slice(1)),
       alts: m.alternatives.map((a) => ({ ...a, line: pvToSan(m.fenBefore, a.pv) })),
     };
-  }, [m, openingName]);
+  }, [m, openingName, you]);
 
   const at = m ? keyPlies.indexOf(m.ply) : -1;
   const parentId = m ? gameNodeId(m.ply - 1) : '';

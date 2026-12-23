@@ -3,6 +3,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { putGames, putReviews } from './db/gameFacts';
 import { db, type Game, type MyResult, type TimeClass } from './db/schema';
 import type { StoredReview } from './review/types';
+import { NO_FILTER } from './gamesFilter';
+import { searchWords } from './searchText';
 import { allGameIds, countGames, pageGames, type GamesFilter } from './gamesQuery';
 
 const CLASSES: TimeClass[] = ['bullet', 'blitz', 'rapid'];
@@ -29,11 +31,7 @@ function game(i: number): Game {
 }
 
 const F = (f: Partial<GamesFilter> = {}): GamesFilter => ({
-  timeClass: 'all',
-  result: 'all',
-  review: 'all',
-  platform: 'all',
-  search: '',
+  ...NO_FILTER,
   ...f,
 });
 const N = 120;
@@ -43,13 +41,16 @@ const reviewed = new Set(games.filter((_, i) => i % 10 === 0).map((g) => g.id));
 
 /** the plain in-memory answer the indexed query has to match */
 function expected(f: GamesFilter): Game[] {
-  const needle = f.search.trim().toLowerCase();
+  const words = searchWords(f.search);
   return games
     .filter((g) => f.timeClass === 'all' || g.timeClass === f.timeClass)
     .filter((g) => f.platform === 'all' || g.platform === f.platform)
     .filter((g) => f.result === 'all' || g.myResult === f.result)
     .filter((g) => f.review === 'all' || (f.review === 'reviewed') === reviewed.has(g.id))
-    .filter((g) => !needle || `${g.white} ${g.black} ${g.opening.name}`.toLowerCase().includes(needle))
+    .filter((g) => {
+      const text = `${g.white} ${g.black} ${g.opening.name} ${g.opening.eco}`.toLowerCase();
+      return words.every((w) => text.includes(w));
+    })
     .sort((a, b) => b.playedAt.localeCompare(a.playedAt));
 }
 
@@ -74,6 +75,7 @@ describe('gamesQuery', () => {
     ['platform with result and search', { platform: 'other', result: 'loss', search: 'italian' }],
     ['platform with reviewed', { platform: 'chesscom', review: 'reviewed' }],
     ['search', { search: 'sicilian' }],
+    ['search in another order, with the ECO code', { search: 'Défense, SICILIAN c20' }],
     ['search and result', { search: 'opp3', result: 'draw' }],
     ['reviewed', { review: 'reviewed' }],
     ['reviewed with filters', { review: 'reviewed', timeClass: 'bullet', result: 'win' }],
@@ -116,5 +118,7 @@ describe('gamesQuery', () => {
     expect(want.length).toBeGreaterThan(0);
     expect((await pageGames(F({ review: 'todo' }), 0, 100)).map((g) => g.id)).toEqual(want);
     expect(await countGames(F({ review: 'todo' }))).toBe(want.length);
+    // the filters that the To review page hides don't thin the queue out
+    expect(await countGames(F({ review: 'todo', platform: 'lichess', search: 'nobody' }))).toBe(want.length);
   });
 });

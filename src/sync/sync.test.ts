@@ -2,7 +2,8 @@ import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { addGames } from '../db/gameFacts';
 import { ChessDB, type Game } from '../db/schema';
-import type { PuzzleAttempt } from '../puzzles/types';
+import { closeOpenRuns, saveRun } from '../puzzles/store';
+import type { PuzzleAttempt, PuzzleRun } from '../puzzles/types';
 import { SCORES_VERSION, type StoredReview } from '../review/types';
 import { schedule } from '../openings/drill';
 import { ApiError, type PullResult, type PushResult, type SyncApi, type WireItem } from './api';
@@ -327,6 +328,112 @@ describe('runSync', () => {
     // and b's own run reached a
     await sync(a, server);
     expect(await a.puzzleRuns.count()).toBe(2);
+  });
+
+  it('syncs a puzzle run as it grows, and links attempts that arrive before it', async () => {
+    const server = new FakeServer();
+    const a = device();
+    const b = device();
+    const at = '2026-01-01T00:00:00Z';
+    const run = (score: number): PuzzleRun => ({
+      mode: 'streak',
+      at,
+      score,
+      moves: score,
+      errors: 0,
+      bestCombo: score,
+      highest: 900,
+      ms: 1,
+      puzzles: Array.from({ length: score }, (_, i) => ({ id: `p${i}`, rating: 900, solved: true })),
+      open: true,
+    });
+    const attempt = (i: number): PuzzleAttempt => ({
+      puzzleId: `p${i}`,
+      at: `2026-01-01T00:00:0${i}Z`,
+      mode: 'streak',
+      solved: true,
+      hinted: false,
+      ms: 1,
+      puzzleRating: 900,
+      themes: [],
+      fen: '',
+      firstMove: 'e2e4',
+    });
+    await saveRun(a, run(1), attempt(0));
+    await sync(a, server);
+    await saveRun(a, run(2), attempt(1));
+    await sync(a, server); // the run now has a higher seq than its first attempt
+
+    server.pullLimit = 1;
+    await sync(b, server);
+    const [got] = await b.puzzleRuns.toArray();
+    expect(got).toMatchObject({ score: 2, rev: 2, open: true });
+    const linked = await b.puzzleAttempts.toArray();
+    expect(linked.map((x) => x.runId)).toEqual([got.id, got.id]);
+    expect(linked.some((x) => 'runKey' in x)).toBe(false);
+
+    // resumed and ended on the other device: still one run everywhere
+    await saveRun(b, run(3), attempt(2));
+    await closeOpenRuns(b, 'streak');
+    await sync(b, server);
+    await sync(a, server);
+    const [back, ...more] = await a.puzzleRuns.toArray();
+    expect(more).toEqual([]);
+    expect(back).toMatchObject({ score: 3, rev: 4 });
+    expect(back.open).toBeUndefined();
+    expect(await a.puzzleAttempts.count()).toBe(3);
+    expect(await sync(a, server)).toMatchObject({ pushed: 0, pulled: 0 });
+  });
+
+  it('keeps the copy of a run that got further when both sides have it', async () => {
+    const server = new FakeServer();
+    const a = device();
+    const b = device();
+    const run = { mode: 'streak', at: 't', moves: 0, errors: 0, bestCombo: 0, highest: 0, ms: 0, puzzles: [] } as const;
+    await a.puzzleRuns.add({ ...run, puzzles: [], score: 5, rev: 6 });
+    await b.puzzleRuns.add({ ...run, puzzles: [], score: 2, rev: 3 });
+    await sync(a, server);
+    await sync(b, server);
+    expect((await b.puzzleRuns.toArray()).map((r) => r.score)).toEqual([5]);
+    await saveRun(a, { ...run, puzzles: [], score: 6 });
+    await resetSyncState(b);
+    await saveRun(b, { ...run, puzzles: [], score: 5 });
+    await saveRun(b, { ...run, puzzles: [], score: 7 });
+    await sync(a, server);
+    await sync(b, server);
+    await sync(a, server);
+    expect((await a.puzzleRuns.toArray()).map((r) => r.score)).toEqual([7]);
+  });
+
+  it('is not confused by an older app, which sends every run back with the stamp 1', async () => {
+    const server = new FakeServer();
+    const a = device();
+    const c = device();
+    const run = (score: number): PuzzleRun => ({
+      ...{ mode: 'streak', at: 't', moves: 0, errors: 0, bestCombo: 0, highest: 0, ms: 0, puzzles: [] },
+      score,
+    });
+    const echo = async (score: number, rev: number) => {
+      const data = await encode({ ...run(score), rev });
+      await server.api(1).push(1, [{ kind: 'puzzleRun', key: 'streak|t', stamp: '1', deleted: false, data }]);
+    };
+    await saveRun(a, run(1));
+    await sync(a, server);
+    await sync(c, server);
+    await saveRun(a, run(2));
+    await sync(a, server);
+    await echo(2, 2);
+    expect(await sync(a, server)).toMatchObject({ pulled: 1, pushed: 0 }); // no endless back and forth
+    await sync(c, server);
+    expect((await c.puzzleRuns.toArray()).map((r) => r.score)).toEqual([2]);
+
+    // sent back late, over a newer save: the newer one stays and goes up again
+    await saveRun(a, run(3));
+    await sync(a, server);
+    await echo(2, 2);
+    expect(await sync(a, server)).toMatchObject({ pushed: 1 });
+    await sync(c, server);
+    for (const d of [a, c]) expect((await d.puzzleRuns.toArray()).map((r) => r.score)).toEqual([3]);
   });
 
   it('starts over after the cloud copy is wiped, and after an account switch', async () => {

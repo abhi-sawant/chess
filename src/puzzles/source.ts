@@ -1,8 +1,8 @@
 // Loads the puzzle database built by scripts/build-puzzles.ts. The base URL is configurable so the shards
 // can move to another host (it must then send CORS and Cross-Origin-Resource-Policy headers, since the app
 // runs cross-origin isolated).
-import { decodeShard, type PuzzleMeta } from './codec';
-import type { Puzzle } from './types';
+import { BAND, bandOf, decodeShard, type PuzzleMeta, type ShardInfo } from './codec';
+import type { Puzzle, PuzzleAttempt } from './types';
 
 export const PUZZLE_BASE: string =
   (import.meta.env?.VITE_PUZZLES_BASE as string | undefined) ?? `${import.meta.env?.BASE_URL ?? '/'}puzzles/`;
@@ -91,17 +91,48 @@ export function loadShard(file: string, meta: PuzzleMeta): Promise<Puzzle[]> {
   return p;
 }
 
-/** Find one puzzle by id. Ids carry no rating, so this scans shards; `ratingHint` narrows it to one band. */
+/** files of other bands to try when a puzzle isn't in its own (its rating moved in a newer build of the database) */
+const NEARBY = 12;
+
+/**
+ * Find one puzzle by id. Ids carry no rating, so this scans shards. With `ratingHint` it goes through every shard of
+ * that rating's band, the ones already on this device first, then the nearest few of the other bands.
+ */
 export async function findPuzzle(id: string, meta: PuzzleMeta, ratingHint?: number): Promise<Puzzle | undefined> {
-  const order = [...meta.shards].sort((a, b) =>
-    ratingHint === undefined ? 0 : Math.abs(a.band - ratingHint) - Math.abs(b.band - ratingHint),
-  );
-  const limit = ratingHint === undefined ? order.length : Math.min(order.length, 12);
-  for (let i = 0; i < limit; i++) {
-    const hit = (await loadShard(order[i].file, meta)).find((p) => p.id === id);
+  let order = meta.shards;
+  if (ratingHint !== undefined) {
+    const saved = new Set((await savedMeta(meta)).shards.map((s) => s.file));
+    const dist = (s: ShardInfo) => Math.abs(s.band + BAND / 2 - ratingHint);
+    const own = meta.shards.filter((s) => s.band === bandOf(ratingHint));
+    const others = meta.shards.filter((s) => s.band !== bandOf(ratingHint)).sort((a, b) => dist(a) - dist(b));
+    order = [
+      ...own.filter((s) => saved.has(s.file)),
+      ...own.filter((s) => !saved.has(s.file)),
+      ...others.slice(0, NEARBY),
+    ];
+  }
+  for (const s of order) {
+    const hit = (await loadShard(s.file, meta)).find((p) => p.id === id);
     if (hit) return hit;
   }
   return undefined;
+}
+
+/** The puzzle as its attempt remembers it: enough to replay it, without the lichess game and counts. */
+export function puzzleFromAttempt(a: PuzzleAttempt): Puzzle | undefined {
+  if (!a.moves) return undefined;
+  return {
+    id: a.puzzleId,
+    fen: a.fen,
+    moves: a.moves.split(' '),
+    rating: a.puzzleRating,
+    rd: 0,
+    popularity: 0,
+    plays: 0,
+    themes: a.themes,
+    openings: [],
+    source: 'lichess',
+  };
 }
 
 /** Drop cached shards (Settings). */

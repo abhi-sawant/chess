@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import { isRealDate, withRealDate } from '../import/dates';
 import { reviewAccuracy } from '../review/buildReview';
 import { toFact, type GameFact } from './gameFacts';
 import type { PoolMode } from '../engine/reviewEngine';
@@ -447,6 +448,36 @@ export class ChessDB extends Dexie {
       syncMeta: 'id',
       lichessSync: 'username',
     });
+    // one-time: games stored with an impossible date (31 as the month), which broke every page that sorts by date
+    this.version(17)
+      .stores({
+        games: 'id',
+        gameFacts:
+          'id, playedAt, [platform+playedAt], [timeClass+playedAt], [myResult+playedAt], [timeClass+myResult+playedAt], [reviewed+playedAt], [reviewed+myResult+playedAt], [myResult+opening.family]',
+        imports: '++id, at',
+        settings: 'key',
+        reviews: 'gameId, createdAt, version, scored',
+        reviewFacts: 'gameId, createdAt, v',
+        annotations: 'gameId, updatedAt',
+        openingDrills: 'id, due, slug, updatedAt',
+        puzzleAttempts: '++id, puzzleId, at, mode, *themes, runId',
+        puzzleRuns: '++id, mode, at',
+        chesscomMonths: 'id, username',
+        chesscomStats: 'username',
+        syncMeta: 'id',
+        lichessSync: 'username',
+      })
+      .upgrade(async (tx) => {
+        const games = tx.table<Game, string>('games');
+        const facts = tx.table<GameFact, string>('gameFacts');
+        // the dates come from the index, so only the broken rows are loaded
+        const bad = (await facts.orderBy('playedAt').uniqueKeys()).filter((d) => !isRealDate(d));
+        for (const fact of await facts.where('playedAt').anyOf(bad).toArray()) {
+          await facts.put(withRealDate(fact));
+          const game = await games.get(fact.id);
+          if (game) await games.put(withRealDate(game));
+        }
+      });
   }
 }
 

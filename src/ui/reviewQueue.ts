@@ -1,4 +1,5 @@
 import type { Game } from '../db/schema';
+import { isRealDate } from '../import/dates';
 
 export const QUEUE_DAYS = 30;
 
@@ -11,7 +12,8 @@ export function reviewQueue<G extends Pick<Game, 'id' | 'myResult' | 'playedAt'>
 ): G[] {
   const losses = games.filter((g) => g.myResult === 'loss' && !g.reviewed);
   if (!losses.length) return [];
-  const newest = games.reduce((m, g) => (g.playedAt > m ? g.playedAt : m), '');
+  const newest = games.reduce((m, g) => (g.playedAt > m && isRealDate(g.playedAt) ? g.playedAt : m), '');
+  if (!newest) return [];
   const cutoff = new Date(Date.parse(newest) - QUEUE_DAYS * 86_400_000).toISOString();
   return losses.filter((g) => g.playedAt >= cutoff).sort((a, b) => (a.playedAt < b.playedAt ? 1 : -1));
 }

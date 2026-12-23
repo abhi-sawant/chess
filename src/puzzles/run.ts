@@ -1,5 +1,5 @@
 // Timed / survival runs: Storm, Streak and Rush. Pure reducer; the view feeds it `now` (ms).
-import type { RunMode } from './types';
+import type { Puzzle, PuzzleRun, RunMode } from './types';
 
 export interface RunConfig {
   label: string;
@@ -195,6 +195,40 @@ export function runReducer(s: RunState, e: RunEvent): RunState {
         puzzles: [...s.puzzles, { id: e.id, rating: e.rating, solved: false }],
       };
   }
+}
+
+/** The run as it is stored, after every puzzle. A timed run is complete as it stands; an untimed one stays open. */
+export function toRun(s: RunState, at: string, now: number, current?: Puzzle): PuzzleRun {
+  const open = !s.over && !RUNS[s.mode].timeMs;
+  return {
+    mode: s.mode,
+    at,
+    score: s.score,
+    moves: s.moves,
+    errors: s.errors,
+    bestCombo: s.bestCombo,
+    highest: s.highest,
+    ms: s.startedAt === undefined ? 0 : Math.round((s.endedAt ?? now) - s.startedAt),
+    puzzles: s.puzzles,
+    ...(open && { open, ...(current && { current }) }),
+  };
+}
+
+/** Picks a stored open run up where it was left. */
+export function resumeRun(r: PuzzleRun, now: number): RunState {
+  // a skipped puzzle is the only kind that is neither solved nor a mistake
+  const skipped = r.puzzles.filter((p) => !p.solved).length - r.errors;
+  return {
+    ...newRun(r.mode),
+    startedAt: now - r.ms,
+    score: r.score,
+    moves: r.moves,
+    errors: r.errors,
+    bestCombo: r.bestCombo,
+    highest: r.highest,
+    skipsLeft: Math.max(0, RUNS[r.mode].skips - skipped),
+    puzzles: r.puzzles,
+  };
 }
 
 export const fmtClock = (ms: number) => {

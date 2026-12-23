@@ -2,7 +2,7 @@ import { DEFAULT_POSITION } from 'chess.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { loadPrefs } from '../engine/prefs';
 import { openingAt } from '../openings/detectOpening';
-import { emptyAnalysis, loadAnalysis, saveAnalysis, type SavedAnalysis } from '../review/analysis';
+import { addedSince, emptyAnalysis, hasWork, loadAnalysis, saveAnalysis, type SavedAnalysis } from '../review/analysis';
 import { pvToSan } from '../review/lines';
 import { checkSetup, setupFromFen, withPieces, type Setup } from '../review/setup';
 import { addMove, ROOT } from '../review/tree';
@@ -12,6 +12,7 @@ import { formatScore } from '../review/winProbability';
 import BoardEditor from '../review/ui/BoardEditor';
 import PositionPanel from '../review/ui/PositionPanel';
 import ShortcutHelp from '../review/ui/ShortcutHelp';
+import UndoBar from '../review/ui/UndoBar';
 import TreeBoard, { TreeEvalBar, TreeMoves } from '../review/ui/TreeBoard';
 import { TREE_BOARD_CARD, TREE_GRID, TREE_HEADER, TREE_PANEL_CARD, TREE_TITLE } from '../review/ui/treeLayout';
 import Icon from '../ui/Icon';
@@ -28,6 +29,9 @@ export default function Analysis() {
   const [orientation, setOrientation] = useState<'white' | 'black'>('white');
   /** the position being set up; null while moves are played */
   const [setup, setSetup] = useState<Setup | null>(null);
+  /** the analysis as it was before New, Play from here or a delete, offered back for a few seconds */
+  const [undo, setUndo] = useState<{ id: number; label: string; before: SavedAnalysis } | null>(null);
+  const keep = (label: string) => setUndo((u) => (hasWork(state) ? { id: (u?.id ?? 0) + 1, label, before: state } : u));
 
   useEffect(() => saveAnalysis(state), [state]);
 
@@ -75,7 +79,10 @@ export default function Analysis() {
   const finishSetup = () => {
     if (!checked?.fen) return;
     // nothing changed: keep the moves
-    if (checked.fen !== node.fen) setState(emptyAnalysis(checked.fen));
+    if (checked.fen !== node.fen) {
+      keep('New position set up');
+      setState(emptyAnalysis(checked.fen));
+    }
     setSetup(null);
   };
   const reply = setup && boardFen && liveTop ? pvToSan(boardFen, liveTop.pv, 1)[0] : undefined;
@@ -97,7 +104,10 @@ export default function Analysis() {
               <Button
                 variant="outline"
                 disabled={empty && !custom}
-                onClick={() => setState(emptyAnalysis())}
+                onClick={() => {
+                  keep('Analysis cleared');
+                  setState(emptyAnalysis());
+                }}
                 title="Clear the moves and go back to the starting position"
               >
                 <Icon name="retry" />
@@ -176,11 +186,34 @@ export default function Analysis() {
               Play a move on the board. Each move shows up here with its evaluation.
             </p>
           ) : (
-            <TreeMoves<SavedAnalysis> b={b} ui={ui} orientation={orientation} update={setState} />
+            <TreeMoves<SavedAnalysis>
+              b={b}
+              ui={ui}
+              orientation={orientation}
+              update={setState}
+              onBeforeDelete={() => keep('Moves deleted')}
+            />
           )}
         </Card>
       </div>
 
+      {undo && !setup && (
+        <UndoBar
+          key={undo.id}
+          label={undo.label}
+          onUndo={() => {
+            b.setAutoplay(false);
+            setState(undo.before);
+            // moves made since then would be lost: offer them back the same way
+            setUndo(
+              addedSince(undo.before, state)
+                ? { id: undo.id + 1, label: 'Earlier analysis restored', before: state }
+                : null,
+            );
+          }}
+          onDone={() => setUndo(null)}
+        />
+      )}
       {b.help && <ShortcutHelp analysis onClose={() => b.setHelp(false)} />}
     </>
   );

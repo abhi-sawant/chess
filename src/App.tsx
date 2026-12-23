@@ -21,6 +21,7 @@ import BulkReviewStatus from './ui/BulkReviewStatus';
 import SyncStatus from './ui/SyncStatus';
 import PwaPrompt from './ui/PwaPrompt';
 import FirstSyncDialog from './ui/FirstSyncDialog';
+import ErrorBoundary from './ui/ErrorBoundary';
 import { promptInstall, usePwa } from './pwa/pwa';
 import { useAccount } from './sync/account';
 import { useGamesCount, useOpeningCount, useReviewQueueCount } from './gamesQuery';
@@ -302,31 +303,33 @@ export default function App() {
             )}
           </header>
         )}
-        <Routes>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/games" element={<Games />} />
-          <Route path="/game/:id/review" element={<Review />} />
-          <Route path="/analysis" element={<Analysis />} />
-          <Route path="/openings" element={<Openings />} />
-          <Route path="/openings/learn" element={<OpeningTrainer />} />
-          <Route path="/openings/learn/:slug" element={<OpeningCourse />} />
-          <Route path="/insights" element={<Insights />} />
-          <Route path="/import" element={<ImportView />} />
-          <Route path="/settings" element={<Settings />} />
-          <Route path="/puzzles" element={<PuzzleDashboard />} />
-          <Route path="/puzzles/train" element={<Puzzles />} />
-          <Route path="/puzzles/train/:angle" element={<PuzzleTrain />} />
-          <Route path="/puzzles/p/:id" element={<PuzzleSingle />} />
-          <Route path="/puzzles/daily" element={<PuzzleDaily />} />
-          <Route path="/puzzles/themes" element={<PuzzleThemes />} />
-          <Route path="/puzzles/openings" element={<PuzzleOpenings />} />
-          <Route path="/puzzles/storm" element={<PuzzleRun kind="storm" />} />
-          <Route path="/puzzles/streak" element={<PuzzleRun kind="streak" />} />
-          <Route path="/puzzles/rush" element={<PuzzleRun kind="rush" />} />
-          {/* <Route path="/puzzles/dashboard" element={<PuzzleDashboard />} /> */}
-          <Route path="/puzzles/history" element={<PuzzleHistory />} />
-          <Route path="*" element={<NotFound />} />
-        </Routes>
+        <ErrorBoundary level="page" resetKey={loc.key}>
+          <Routes>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/games" element={<Games />} />
+            <Route path="/game/:id/review" element={<Review />} />
+            <Route path="/analysis" element={<Analysis />} />
+            <Route path="/openings" element={<Openings />} />
+            <Route path="/openings/learn" element={<OpeningTrainer />} />
+            <Route path="/openings/learn/:slug" element={<OpeningCourse />} />
+            <Route path="/insights" element={<Insights />} />
+            <Route path="/import" element={<ImportView />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="/puzzles" element={<PuzzleDashboard />} />
+            <Route path="/puzzles/train" element={<Puzzles />} />
+            <Route path="/puzzles/train/:angle" element={<PuzzleTrain />} />
+            <Route path="/puzzles/p/:id" element={<PuzzleSingle />} />
+            <Route path="/puzzles/daily" element={<PuzzleDaily />} />
+            <Route path="/puzzles/themes" element={<PuzzleThemes />} />
+            <Route path="/puzzles/openings" element={<PuzzleOpenings />} />
+            <Route path="/puzzles/storm" element={<PuzzleRun kind="storm" />} />
+            <Route path="/puzzles/streak" element={<PuzzleRun kind="streak" />} />
+            <Route path="/puzzles/rush" element={<PuzzleRun kind="rush" />} />
+            {/* <Route path="/puzzles/dashboard" element={<PuzzleDashboard />} /> */}
+            <Route path="/puzzles/history" element={<PuzzleHistory />} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </ErrorBoundary>
       </div>
       <PwaPrompt />
       <FirstSyncDialog />

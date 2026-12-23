@@ -1,5 +1,7 @@
 import Dexie from 'dexie';
+import { withRealDate } from '../import/dates';
 import type { StoredReview } from '../review/types';
+import { foldText } from '../searchText';
 import { clockFact, type ClockFact } from './clockFacts';
 import type { ChessDB, Game } from './schema';
 
@@ -22,7 +24,7 @@ export interface GameFact {
   opening: { eco: string; name: string; family: string };
   /** 1 when the game has a stored engine review (kept in step with `db.reviews` by the helpers below). Indexed. */
   reviewed?: 0 | 1;
-  /** Lowercased "white black opening", what the Games search matches against. */
+  /** Folded "white black opening eco" (searchText.ts), what the Games search matches against. */
   q?: string;
   /** Moves in the game, for bulk-review time estimates. */
   plies?: number;
@@ -32,9 +34,9 @@ export interface GameFact {
 
 /**
  * Bump when `toFact` starts writing a new field: `refreshFacts` then rewrites every stored fact from its game, once,
- * in the background (1: `clk`).
+ * in the background (1: `clk`, 2: `q` without accents and punctuation, with the ECO code).
  */
-export const FACTS_VERSION = 1;
+export const FACTS_VERSION = 2;
 
 export function toFact(g: Game, reviewed: 0 | 1 = 0): GameFact {
   return {
@@ -51,7 +53,7 @@ export function toFact(g: Game, reviewed: 0 | 1 = 0): GameFact {
     // tolerant of hand-made rows (a very old or test database): a missing field must not abort a whole upgrade
     opening: { eco: g.opening?.eco ?? '', name: g.opening?.name ?? '', family: g.opening?.family ?? '' },
     reviewed,
-    q: `${g.white ?? ''} ${g.black ?? ''} ${g.opening?.name ?? ''}`.toLowerCase(),
+    q: foldText(`${g.white ?? ''} ${g.black ?? ''} ${g.opening?.name ?? ''} ${g.opening?.eco ?? ''}`),
     plies: g.moves?.length ?? 0,
     clk: clockFact(g),
   };
@@ -75,15 +77,18 @@ async function writeFacts(db: ChessDB, games: Game[]) {
 /**
  * Every write to `games` goes through these helpers so `gameFacts` is updated in the same transaction.
  * (A Dexie table hook can't do this: implicit transactions only cover the table being written.)
+ * They also repair impossible dates, whichever way the games arrive.
  */
-export async function addGames(db: ChessDB, games: Game[]): Promise<void> {
+export async function addGames(db: ChessDB, input: Game[]): Promise<void> {
+  const games = input.map(withRealDate);
   await db.transaction('rw', db.games, db.gameFacts, db.reviews, async () => {
     await db.games.bulkAdd(games);
     await writeFacts(db, games);
   });
 }
 
-export async function putGames(db: ChessDB, games: Game[]): Promise<void> {
+export async function putGames(db: ChessDB, input: Game[]): Promise<void> {
+  const games = input.map(withRealDate);
   await db.transaction('rw', db.games, db.gameFacts, db.reviews, async () => {
     await db.games.bulkPut(games);
     await writeFacts(db, games);
@@ -140,6 +145,32 @@ export async function clearReviews(db: ChessDB): Promise<void> {
       .where('[reviewed+playedAt]')
       .between([1, Dexie.minKey], [1, Dexie.maxKey])
       .modify({ reviewed: 0 });
+  });
+}
+
+/**
+ * "Delete all games": everything that belongs to a game goes in one transaction, so nothing is left half deleted. Stop
+ * a running bulk review and imports first (`stopLibraryWork`), or they write again afterwards.
+ */
+export async function deleteLibrary(db: ChessDB): Promise<void> {
+  const tables = [
+    db.games,
+    db.gameFacts,
+    db.chesscomMonths,
+    db.lichessSync,
+    db.reviews,
+    db.reviewFacts,
+    db.annotations,
+    db.imports,
+    db.settings,
+  ];
+  await db.transaction('rw', tables, async () => {
+    await clearGames(db);
+    await db.reviews.clear();
+    await db.reviewFacts.clear();
+    await db.annotations.clear();
+    await db.imports.clear();
+    await db.settings.delete('bulkQueue');
   });
 }
 

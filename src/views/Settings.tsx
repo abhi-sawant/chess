@@ -1,6 +1,7 @@
 import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Platform, type UsernameEntry } from '../db/schema';
 import { clearPuzzleCache } from '../puzzles/source';
 import { puzzleStore } from '../puzzles/store';
@@ -9,13 +10,18 @@ import MethodSetting from '../review/MethodSetting';
 import { useUiPrefs } from '../review/uiPrefs';
 import { useUsernames } from '../useGames';
 import { useGamesCount } from '../gamesQuery';
-import { buildBackup, restoreBackup } from '../backup';
-import { clearGames, clearReviews } from '../db/gameFacts';
+import { inspectBackup, type BackupInfo } from '../backup';
+import { downloadBackup, useBackupState } from '../ui/backupReminder';
+import { clearReviews, deleteLibrary } from '../db/gameFacts';
+import { importRunning, stopImports } from '../import/worker';
+import { bulkReview } from '../review/bulkReview';
 import { getThemePref, setThemePref, useTheme, type ThemePref } from '../theme';
 import Icon from '../ui/Icon';
 import AccountCard from '../ui/AccountCard';
 import InstallCard from '../ui/InstallCard';
+import RestoreDialog from '../ui/RestoreDialog';
 import { useAccount } from '../sync/account';
+import { downloadsDone, getSyncStatus } from '../sync/scheduler';
 import { PLATFORM_LABEL } from '../ui/reviewQueue';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -28,16 +34,28 @@ const PLATFORMS: Platform[] = ['chesscom', 'lichess', 'other'];
 
 const COLUMN = 'contents min-[1181px]:grid min-[1181px]:min-w-0 min-[1181px]:gap-4';
 
+/** Ends a running bulk review and any import, so nothing is written after a delete. */
+async function stopLibraryWork() {
+  stopImports();
+  const runner = bulkReview();
+  runner.cancel();
+  // an engine that is still starting can hold this up; its review is dropped anyway once the game is gone
+  await Promise.race([runner.whenIdle(), new Promise((r) => setTimeout(r, 5000))]);
+}
+
 export default function Settings() {
   const usernames = useUsernames();
   const gameCount = useGamesCount();
+  const reviewCount = useLiveQuery(() => db.reviews.count(), []);
   const [name, setName] = useState('');
   const [platform, setPlatform] = useState<Platform>('chesscom');
   const [msg, setMsg] = useState('');
+  const [backup, setBackup] = useState<{ file: File; info: BackupInfo } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [ui, setUi] = useUiPrefs();
   useTheme();
   const account = useAccount();
+  const { exportedAt } = useBackupState();
   const loc = useLocation();
   useEffect(() => {
     if (loc.hash === '#data' || loc.hash === '#account' || loc.hash === '#app')
@@ -59,38 +77,38 @@ export default function Settings() {
   async function exportAll() {
     setMsg('Preparing the backup…');
     try {
-      const url = URL.createObjectURL(await buildBackup());
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `chess-stats-backup-${new Date().toISOString().slice(0, 10)}.jsonl`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      await downloadBackup();
       setMsg('');
     } catch (e) {
       setMsg(`Export failed: ${(e as Error).message}`);
     }
   }
-  async function restore(file: File) {
-    setMsg('Restoring…');
+  /** Reads what is in the file; the dialog then asks before anything is stored. */
+  async function openBackup(file: File) {
+    setMsg('Reading the backup…');
     try {
-      const r = await restoreBackup(file);
-      setMsg(
-        `Restored ${r.games.toLocaleString()} games${r.reviews ? `, ${r.reviews.toLocaleString()} reviews` : ''}${r.puzzleResults ? ` and ${r.puzzleResults.toLocaleString()} puzzle results` : ''}.`,
-      );
+      setBackup({ file, info: await inspectBackup(file) });
+      setMsg('');
     } catch (e) {
-      setMsg(`Restore failed: ${(e as Error).message}`);
+      setMsg((e as Error).message);
     }
   }
   async function clearAll() {
-    const msg = account
+    const working = bulkReview().getState().status !== 'idle' || importRunning();
+    const ask = account
       ? "Delete all games, reviews and annotations from this browser AND from your account's cloud copy? Export a backup first if you want to keep them."
       : 'Delete all games, reviews, annotations and import history from this browser? Export a backup first if you want to keep them.';
-    if (!window.confirm(msg)) return;
-    await clearGames(db);
-    await db.imports.clear();
-    await clearReviews(db);
-    await db.annotations.clear();
-    setMsg('All games deleted.');
+    if (!window.confirm(working ? `${ask} The running review or import will be stopped.` : ask)) return;
+    try {
+      if (getSyncStatus().state === 'syncing') setMsg('Waiting for the download from your account to finish…');
+      await downloadsDone();
+      setMsg('Deleting…');
+      await stopLibraryWork();
+      await deleteLibrary(db);
+      setMsg('All games deleted.');
+    } catch (e) {
+      setMsg(`Nothing was deleted: ${(e as Error).message}`);
+    }
   }
   async function clearAllReviews() {
     const n = await db.reviews.count();
@@ -195,7 +213,10 @@ export default function Settings() {
                   {gameCount !== undefined ? gameCount.toLocaleString() : '…'} games). Clearing site data or switching
                   browsers loses it, so keep a backup or sign in above to sync.
                 </>
-              )}
+              )}{' '}
+              {exportedAt
+                ? `Last backup exported here: ${new Date(exportedAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}.`
+                : 'No backup exported from this browser yet.'}
             </p>
             <div className="flex flex-wrap items-center gap-2.5">
               <Button onClick={() => void exportAll()} disabled={gameCount === undefined}>
@@ -210,19 +231,35 @@ export default function Settings() {
                 type="file"
                 accept=".jsonl,.json"
                 hidden
-                onChange={(e) => e.target.files?.[0] && void restore(e.target.files[0])}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = ''; // so the same file can be picked again
+                  if (file) void openBackup(file);
+                }}
               />
               <Button variant="danger" onClick={() => void clearAll()} disabled={!gameCount}>
                 Delete all games
               </Button>
-              <Button variant="danger" onClick={() => void clearAllReviews()} disabled={!gameCount}>
+              <Button variant="danger" onClick={() => void clearAllReviews()} disabled={!reviewCount}>
                 Delete all reviews
               </Button>
               <Button variant="danger" onClick={() => void resetPuzzles()}>
                 Reset puzzle progress
               </Button>
             </div>
-            {msg && <p className="mt-2 text-sm text-muted-foreground">{msg}</p>}
+            <p className="mt-2 text-sm text-muted-foreground empty:hidden" role="status">
+              {msg}
+            </p>
+            {backup && (
+              <RestoreDialog
+                {...backup}
+                onClose={() => setBackup(null)}
+                onDone={(m) => {
+                  setBackup(null);
+                  setMsg(m);
+                }}
+              />
+            )}
           </Card>
 
           <Card className="max-[1180px]:order-last">

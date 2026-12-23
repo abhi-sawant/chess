@@ -5,7 +5,8 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import EvalGraph from '../charts/EvalGraph';
 import MoveTimeChart from '../charts/MoveTimeChart';
 import { putReviews } from '../db/gameFacts';
-import { db, type Shape } from '../db/schema';
+import { backToGames } from '../gamesFilter';
+import { db } from '../db/schema';
 import { createReviewEngine, reviewLimits, reviewPoolSize } from '../engine/reviewEngine';
 import { ENGINES, type EngineId } from '../engine/engines';
 import { loadPrefs, savePrefs, type ReviewPrefs } from '../engine/prefs';
@@ -32,16 +33,15 @@ import {
   promote,
   removeNode,
   ROOT,
-  sameGame,
   setComment,
   STEP_KEYS,
   stepTo,
-  type MoveTree,
 } from '../review/tree';
 import { bulkProgress, useBulkReview } from '../review/bulkReview';
 import { REVIEW_MULTIPV, REVIEW_VERSION, type Cls, type MoveReview } from '../review/types';
 import { useUiPrefs } from '../review/uiPrefs';
 import { useLiveEngine } from '../review/useLiveEngine';
+import { useNotes } from '../review/useNotes';
 import { moverPct, winPct } from '../review/winProbability';
 import BoardControls from '../review/ui/BoardControls';
 import Captured from '../review/ui/Captured';
@@ -71,8 +71,13 @@ type Tab = 'eval' | 'time' | 'explorer' | 'share';
 /** The stored engine lines of the position before a reviewed move. */
 const storedLines = (m: MoveReview) => m.alternatives.map((a) => ({ ...a.score, pv: a.pv }));
 
+/** One page per game: going from one review to another starts clean, so nothing of the first game reaches the second. */
 export default function Review() {
   const { id = '' } = useParams();
+  return <GameReviewPage key={id} id={id} />;
+}
+
+function GameReviewPage({ id }: { id: string }) {
   const [search, setSearch] = useSearchParams();
   const startPly = Number(search.get('ply')) || 0;
   // Two screens on one page: the game's numbers first, then the moves. The screen is in the URL, so Back returns to the
@@ -88,7 +93,6 @@ export default function Review() {
   }, [atMoves, setSearch]);
   const game = useLiveQuery(async () => (await db.games.get(id)) ?? null, [id]);
   const stored = useLiveQuery(async () => (await db.reviews.get(id)) ?? null, [id]);
-  const annotation = useLiveQuery(async () => (await db.annotations.get(id)) ?? null, [id]);
 
   const [prefs, setPrefs] = useState<ReviewPrefs>(loadPrefs);
   /** The method tab the review is shown with: every method scores the same analysis. Opens at the Settings default. */
@@ -101,10 +105,8 @@ export default function Review() {
   const [showSetup, setShowSetup] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
-  const [tree, setTree] = useState<MoveTree | null>(null);
-  const [shapes, setShapes] = useState<Record<string, Shape[]>>({});
-  const loadedFor = useRef<string | null>(null);
-  const [nodeId, setNodeId] = useState(ROOT);
+  // ?ply=N opens the game at the position after move N (e.g. from a puzzle)
+  const [nodeId, setNodeId] = useState(startPly > 0 ? gameNodeId(startPly) : ROOT);
   const [flipped, setFlipped] = useState(false);
   const [tab, setTab] = useState<Tab>('eval');
   const [keyOpen, setKeyOpen] = useState(false);
@@ -137,33 +139,12 @@ export default function Review() {
   const outdated = Boolean(review && stored && stored.version < REVIEW_VERSION);
   const clocks = useMemo(() => (game ? parseClocks(game.pgn, game.timeControl, game.moves.length) : null), [game]);
 
-  // load saved variations/shapes once per game
-  useEffect(() => {
-    if (!game || !baseTree || annotation === undefined || loadedFor.current === game.id) return;
-    loadedFor.current = game.id;
-    if (annotation && sameGame(annotation.tree, baseTree)) {
-      setTree(annotation.tree);
-      setShapes(annotation.shapes ?? {});
-    } else {
-      setTree(baseTree);
-      setShapes({});
-    }
-    // ?ply=N opens the game at the position after move N (e.g. from a puzzle)
-    setNodeId(startPly > 0 && startPly <= game.moves.length ? gameNodeId(startPly) : ROOT);
-  }, [game, baseTree, annotation, startPly]);
-
-  // persist them (debounced); nothing is stored for an untouched game
-  useEffect(() => {
-    if (!game || !tree || loadedFor.current !== game.id) return;
-    const t = setTimeout(() => {
-      const nodes = Object.values(tree.nodes);
-      const used = nodes.some((n) => !n.game || n.comment) || Object.values(shapes).some((s) => s.length);
-      if (used) void db.annotations.put({ gameId: game.id, tree, shapes, updatedAt: new Date().toISOString() });
-      else void db.annotations.delete(game.id);
-    }, 500);
-    return () => clearTimeout(t);
-  }, [game, tree, shapes]);
-
+  const { tree, shapes, setTree, setShapes } = useNotes(id, baseTree, (next, prev) => {
+    // newer notes from another device: stay on the same position, or go back to the game where the variation is gone
+    if (next.nodes[nodeId]?.fen === prev.nodes[nodeId]?.fen) return;
+    setQueue([]);
+    setNodeId(gameNodeId(mainlinePly(prev, nodeId)));
+  });
   const t = tree ?? baseTree;
   const node = t?.nodes[nodeId] ?? t?.nodes[ROOT];
   const mainPly = t && node ? mainlinePly(t, node.id) : 0;
@@ -204,7 +185,7 @@ export default function Review() {
       setTree(r.tree);
       select(r.ids[i] ?? r.ids.at(-1) ?? parentId);
     },
-    [t, select],
+    [t, setTree, select],
   );
 
   const playThrough = useCallback(
@@ -215,7 +196,7 @@ export default function Review() {
       setNodeId(parentId);
       setQueue(r.ids);
     },
-    [t],
+    [t, setTree],
   );
 
   // step through a queued line, then autoplay
@@ -317,7 +298,7 @@ export default function Review() {
                     : v === 'good'
                       ? `Good move. ${m.bestSan ?? 'The engine move'} was slightly better.`
                       : uci === m.uci
-                        ? 'That is the move you played in the game.'
+                        ? `That is the move ${m.color === retryColor ? 'you' : m.color === 'w' ? 'White' : 'Black'} played in the game.`
                         : "That's not it. Try again.",
                 results: { ...r.results, [m.ply]: r.results[m.ply] === 'failed' ? 'failed' : ok ? 'solved' : 'failed' },
               }
@@ -338,7 +319,7 @@ export default function Review() {
         finish('bad');
       }
     },
-    [retry, retryMove, probe, play],
+    [retry, retryMove, retryColor, probe, play],
   );
 
   const retryNav = (d: 1 | -1) =>
@@ -371,7 +352,7 @@ export default function Review() {
       setTree(r.tree);
       select(r.id);
     },
-    [retry, attemptRetry, t, node, select],
+    [retry, attemptRetry, t, node, setTree, select],
   );
 
   const bestUciHere = (): string | undefined => {
@@ -702,7 +683,7 @@ export default function Review() {
             </Button>
           ) : (
             <Button asChild variant="outline" size="icon">
-              <Link to="/games" aria-label="All games" title="All games">
+              <Link {...backToGames()} aria-label="All games" title="All games">
                 <Icon name="back" />
               </Link>
             </Button>
@@ -820,7 +801,7 @@ export default function Review() {
                 if (on) setLiveOn(true);
                 setThreat(on);
               }}
-              onClearShapes={Object.values(shapes).some((s) => s.length) ? () => setShapes({}) : undefined}
+              onClearShapes={Object.values(shapes).some((s) => s.length) ? () => setShapes(() => ({})) : undefined}
             />
           )}
         </Card>
@@ -877,6 +858,7 @@ export default function Review() {
                       move={review?.moves[cardPly - 1]}
                       keyPlies={keyPlies}
                       openingName={game.opening.name}
+                      you={retryColor}
                       orientation={orientation}
                       onLine={addLineAt}
                       onPlayThrough={playThrough}
@@ -908,7 +890,7 @@ export default function Review() {
                 }}
                 onComment={(nid) => {
                   const text = window.prompt('Comment for this move', t.nodes[nid]?.comment ?? '');
-                  if (text !== null) setTree(setComment(t, nid, text.trim()));
+                  if (text !== null) setTree(setComment(t, nid, text.trim()), true);
                 }}
               />
               <Tabs
