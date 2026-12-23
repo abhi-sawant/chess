@@ -12,6 +12,11 @@ const isolation = {
   'Cross-Origin-Embedder-Policy': 'require-corp',
 };
 
+// The production policy, so that `npm run preview` shows its violations in the console too.
+const policy = 'Content-Security-Policy-Report-Only';
+const htaccess = readFileSync(new URL('./public/.htaccess', import.meta.url), 'utf8');
+const csp = new RegExp(`Header always set ${policy} "([^"]+)"`).exec(htaccess)![1];
+
 // package.json's version, shown in the sidebar (src/App.tsx)
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
 
@@ -66,7 +71,7 @@ export default defineConfig({
   ],
   resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
   server: { headers: isolation },
-  preview: { headers: isolation },
+  preview: { headers: { ...isolation, [policy]: csp } },
   worker: { format: 'es' },
   test: { environment: 'node', include: ['src/**/*.test.ts'] },
 });

@@ -7,9 +7,26 @@ import { playMove, playReply, startSolve, giveUp, retry, type MoveResult, type S
 import { loadMeta } from '../source';
 import type { Puzzle } from '../types';
 
-/** undefined while loading, null when the database is not installed. */
+const metaUsers = new Set<() => void>();
+/** Looks for the puzzle data again, on everything that shows it. */
+export const retryMeta = () => {
+  for (const again of [...metaUsers]) again();
+};
+
+/** undefined while loading, null when there is no database (source.ts `metaProblem` says why). */
 export function usePuzzleMeta(): PuzzleMeta | null | undefined {
   const [meta, setMeta] = useState<PuzzleMeta | null | undefined>(undefined);
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    const again = () => {
+      setMeta(undefined);
+      setTries((n) => n + 1);
+    };
+    metaUsers.add(again);
+    return () => {
+      metaUsers.delete(again);
+    };
+  }, []);
   useEffect(() => {
     let live = true;
     void loadMeta().then((m) => {
@@ -18,7 +35,7 @@ export function usePuzzleMeta(): PuzzleMeta | null | undefined {
     return () => {
       live = false;
     };
-  }, []);
+  }, [tries]);
   return meta;
 }
 
@@ -47,7 +64,7 @@ export function useSolver(
     sounds: boolean;
     setupDelay?: number;
     replyDelay?: number;
-    onResult?: (r: MoveResult, s: SolveState) => void;
+    onResult?: (r: MoveResult, s: SolveState, uci: string) => void;
     resume?: SolveState;
   },
 ): Solver {
@@ -94,7 +111,7 @@ export function useSolver(
         sound(sanSound(s.fen, uci));
         window.setTimeout(() => sound('correct'), 120);
       } else sound(sanSound(s.fen, uci));
-      onResult.current?.(result, next);
+      onResult.current?.(result, next, uci);
       if (result === 'correct') {
         timer.current = window.setTimeout(() => {
           const cur = stateRef.current;

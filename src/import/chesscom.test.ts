@@ -109,6 +109,7 @@ describe('runChesscomSync', () => {
     expect(r.fetched).toEqual(['2024/01']);
     expect(r.error).toMatch(/Stopped at 2024\/02/);
     expect(r.summary?.added).toBe(2);
+    expect((await db.imports.toArray()).at(-1)).toMatchObject({ added: 2, finished: false, error: r.error });
     expect((await db.chesscomMonths.toArray()).map((m) => m.month)).toEqual(['2024/01']);
   });
 

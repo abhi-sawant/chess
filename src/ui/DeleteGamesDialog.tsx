@@ -22,7 +22,7 @@ export default function DeleteGamesDialog({
         </DialogDescription>
         <ul className="m-0 grid list-disc gap-1.5 pl-5 text-sm">
           <li>
-            <b>Everywhere</b> deletes them from this browser, from your account’s cloud copy and from every other
+            <b>Everywhere</b> deletes them from this browser, from your account's cloud copy and from every other
             signed-in device.
           </li>
           <li>

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import * as d3 from 'd3';
-import { dataMonthTicks } from './ticks';
+import { ChartTable } from './ChartTable';
+import { dataMonthTicks, monthName } from './ticks';
 import { bindTip, hideTip, showTip, useWidth } from './useWidth';
 
 export interface TrendLine {
@@ -42,13 +43,7 @@ export function TrendChart({
     const flat = all.flatMap((l) => l.rows);
     const h = height;
     const m = { t: 12, r: 28, b: 28, l: 40 };
-    const svg = d3
-      .select(el)
-      .append('svg')
-      .attr('width', w)
-      .attr('height', h)
-      .attr('role', 'img')
-      .attr('aria-label', label);
+    const svg = d3.select(el).append('svg').attr('width', w).attr('height', h).attr('aria-hidden', 'true');
     const [d0, d1] = d3.extent(flat, (r) => r.d) as [Date, Date];
     const x = d3
       .scaleUtc()
@@ -160,8 +155,24 @@ export function TrendChart({
         hideTip(el);
       },
     );
-  }, [lines, w, label, ref, height, format]);
-  return <div className="chart" ref={ref} />;
+  }, [lines, w, ref, height, format]);
+  const months = [...new Set(lines.flatMap((l) => l.data.map((r) => r.date)))].sort();
+  return (
+    <>
+      <div className="chart" ref={ref} />
+      <ChartTable
+        caption={label}
+        head={['Month', ...lines.map((l) => l.label)]}
+        rows={months.map((m) => [
+          monthName(m.slice(0, 7)),
+          ...lines.map((l) => {
+            const v = l.data.find((r) => r.date === m)?.value;
+            return v === undefined ? 'no games' : format(v);
+          }),
+        ])}
+      />
+    </>
+  );
 }
 
 /** The key under a TrendChart. */

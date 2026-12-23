@@ -1,3 +1,4 @@
+import type { Shape } from '../db/schema';
 import type { ClockData } from './clocks';
 import { pvToSan } from './lines';
 import { ROOT, type MoveTree, type TreeNode } from './tree';
@@ -32,7 +33,20 @@ function pgnClock(sec: number): string {
   return `${h}:${String(m).padStart(2, '0')}:${s.toFixed(1).padStart(4, '0').replace(/\.0$/, '')}`;
 }
 
-const escape = (s: string) => s.replace(/[{}]/g, '');
+const escape = (s: string) => s.replace(/[{}]/g, '').replace(/\s+/g, ' ').trim();
+
+/** Header lines: a name and a quoted value, which may hold brackets and escaped quotes. */
+const HEADER = /^\s*\[\w+\s+"(?:[^"\\]|\\.)*"\s*\]\s*$/gm;
+
+const BRUSH = { green: 'G', red: 'R', blue: 'B', yellow: 'Y' } as const;
+
+/** Drawings as lichess and ChessBase write them: circles as `[%csl Ge4]`, arrows as `[%cal Ge2e4]`. */
+function pgnShapes(shapes: Shape[] | undefined): string[] {
+  const of = (list: Shape[]) => list.map((s) => BRUSH[s.brush] + s.from + (s.to ?? '')).join(',');
+  const circles = shapes?.filter((s) => !s.to) ?? [];
+  const arrows = shapes?.filter((s) => s.to) ?? [];
+  return [circles.length ? `[%csl ${of(circles)}]` : '', arrows.length ? `[%cal ${of(arrows)}]` : ''].filter(Boolean);
+}
 
 export interface ExportInput {
   pgn: string;
@@ -40,13 +54,13 @@ export interface ExportInput {
   review: GameReview | null;
   clocks: ClockData | null;
   annotator?: string;
+  /** the user's drawings, by tree node */
+  shapes?: Record<string, Shape[]>;
 }
 
-/** PGN with NAGs, [%eval]/[%clk] comments, engine best lines for errors, and user variations. */
-export function exportPgn({ pgn, tree, review, clocks, annotator }: ExportInput): string {
-  const headers = (pgn.match(/^\s*\[[^\]]*\]\s*$/gm) ?? [])
-    .map((h) => h.trim())
-    .filter((h) => !/^\[Annotator /.test(h));
+/** PGN with NAGs, [%eval]/[%clk] comments, engine best lines for errors, and the user's variations and drawings. */
+export function exportPgn({ pgn, tree, review, clocks, annotator, shapes }: ExportInput): string {
+  const headers = (pgn.match(HEADER) ?? []).map((h) => h.trim()).filter((h) => !/^\[Annotator /.test(h));
   if (annotator) headers.push(`[Annotator "${annotator.replace(/"/g, '')}"]`);
   const result = /\[Result "([^"]+)"\]/.exec(pgn)?.[1] ?? '*';
 
@@ -63,11 +77,13 @@ export function exportPgn({ pgn, tree, review, clocks, annotator }: ExportInput)
       const m = review.moves[n.ply - 1];
       if (m) {
         if (NAG[m.cls]) parts.push(NAG[m.cls]!);
-        comment.push(`[%eval ${pgnEval(m.scoreAfter)}]`);
+        // the mating move leaves nothing to evaluate
+        if (!m.san.endsWith('#')) comment.push(`[%eval ${pgnEval(m.scoreAfter)}]`);
       }
     }
     if (n.game && clocks?.clocks[n.ply - 1] !== undefined)
       comment.push(`[%clk ${pgnClock(clocks.clocks[n.ply - 1]!)}]`);
+    comment.push(...pgnShapes(shapes?.[n.id]));
     if (n.game && review) {
       const m = review.moves[n.ply - 1];
       if (m && ERROR_CLS.has(m.cls)) comment.push(`${CLS_LABEL[m.cls]}.${m.bestSan ? ` ${m.bestSan} was best.` : ''}`);
@@ -114,7 +130,8 @@ export function exportPgn({ pgn, tree, review, clocks, annotator }: ExportInput)
     return out;
   };
 
-  const body = [...line(ROOT, false), result].join(' ');
+  const first = [...pgnShapes(shapes?.[ROOT]), escape(tree.nodes[ROOT].comment ?? '')].filter(Boolean).join(' ');
+  const body = [...(first ? [`{ ${first} }`] : []), ...line(ROOT, false), result].join(' ');
   return `${headers.join('\n')}\n\n${wrap(body)}\n`;
 }
 

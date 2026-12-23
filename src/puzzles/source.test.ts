@@ -26,7 +26,10 @@ const network: Record<string, string> = {
   [abs('/puzzles/meta.json')]: JSON.stringify(META),
   [abs('/puzzles/1500-0.tsv.gz')]: '',
 };
-const online = (url: string) => (url in network ? new Response(network[url]) : new Response('', { status: 404 }));
+const online = (url: string) => {
+  const file = url.split('?')[0];
+  return file in network ? new Response(network[file]) : new Response('', { status: 404 });
+};
 const offline = (): Response => {
   throw new TypeError('Failed to fetch');
 };
@@ -44,8 +47,12 @@ beforeEach(() => {
     match: (k: string) => Promise.resolve(store.has(abs(k)) ? new Response(store.get(abs(k))) : undefined),
     put: async (k: string, r: Response) => void store.set(abs(k), await r.text()),
     keys: () => Promise.resolve([...store.keys()].map((url) => ({ url }))),
+    delete: (k: string) => Promise.resolve(store.delete(abs(k))),
   };
-  vi.stubGlobal('caches', { open: () => Promise.resolve(cache) });
+  vi.stubGlobal('caches', {
+    open: () => Promise.resolve(cache),
+    delete: () => Promise.resolve(store.clear()),
+  });
   vi.stubGlobal('self', { location: { href: `${ORIGIN}/assets/worker.js` } });
   vi.stubGlobal('fetch', (u: string) => new Promise<Response>((ok) => ok(respond(abs(u)))));
 });
@@ -145,6 +152,11 @@ describe('finding a puzzle by id', () => {
       fen: 'f',
       moves: ['e2e4', 'e7e5'],
     });
+    expect(puzzleFromAttempt({ ...a, puzzleId: 'g-ab-1-24', moves: 'e2e4 e7e5' })).toMatchObject({
+      source: 'mine',
+      gameId: 'ab-1',
+      ply: 24,
+    });
   });
 });
 
@@ -174,5 +186,43 @@ describe('puzzle source offline', () => {
     await s.loadShard('1500-0.tsv.gz', META);
     expect([...(await s.savedFiles(META))]).toEqual(['1500-0.tsv.gz']);
     expect([...(await s.savedFiles({ ...META, builtAt: 'b2' }))]).toEqual([]);
+  });
+
+  it('asks for a file by its build, and deletes the files of older builds', async () => {
+    const asked: string[] = [];
+    respond = (url) => {
+      asked.push(url);
+      return online(url);
+    };
+    await (await reload()).loadShard('1500-0.tsv.gz', META);
+    expect(asked).toEqual([abs('/puzzles/1500-0.tsv.gz?v=b1')]);
+    respond = (url) =>
+      url.endsWith('meta.json') ? new Response(JSON.stringify({ ...META, builtAt: 'b2' })) : online(url);
+    const s = await reload();
+    const meta = (await s.loadMeta())!;
+    expect([...store.keys()]).toEqual([abs('/puzzles/meta.json')]);
+    await s.loadShard('1500-0.tsv.gz', meta);
+    await (await reload()).loadMeta(); // the same build: its file stays
+    expect(store.size).toBe(2);
+    expect(await s.clearPuzzleCache()).toBe(1);
+    expect(store.size).toBe(0);
+  });
+
+  it('tells a server that has no database from one that does not answer', async () => {
+    const problem = async (r: typeof respond) => {
+      respond = r;
+      const s = await reload();
+      expect(await s.loadMeta()).toBeNull();
+      return s.metaProblem();
+    };
+    expect(await problem(offline)).toBe('unreachable');
+    expect(await problem(() => new Response('', { status: 503 }))).toBe('unreachable');
+    expect(await problem(() => new Response('', { status: 429 }))).toBe('unreachable');
+    expect(await problem(() => new Response('', { status: 404 }))).toBe('missing');
+    expect(await problem(() => new Response('<!doctype html>'))).toBe('missing');
+    respond = online;
+    const s = await reload();
+    await s.loadMeta();
+    expect(s.metaProblem()).toBeUndefined();
   });
 });

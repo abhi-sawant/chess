@@ -8,7 +8,7 @@ declare(strict_types=1);
  */
 final class Sync
 {
-    public const KINDS = ['game', 'review', 'annotation', 'setting', 'puzzleAttempt', 'puzzleRun', 'openingDrill'];
+    public const KINDS = ['game', 'review', 'annotation', 'setting', 'puzzleAttempt', 'puzzleRun', 'openingDrill', 'pref'];
     private const PULL_BYTES = 4 * 1024 * 1024;
 
     public static function pull(array $user): array
@@ -25,20 +25,23 @@ final class Sync
         $rows = Db::all('SELECT kind, item_key, stamp, deleted, seq, data FROM items WHERE user_id = ? AND seq > ? ORDER BY seq LIMIT ' . $limit,
             [$user['id'], $since]);
         $items = [];
+        // A device that starts from zero gets the settings (usernames) with the first games, wherever they are in the
+        // order, or nothing would count as the user's own until the end. They come again in their place, unchanged.
+        if ($clientEpoch !== $epoch) {
+            foreach (Db::all("SELECT kind, item_key, stamp, deleted, seq, data FROM items WHERE user_id = ? AND kind = 'setting' AND deleted = 0", [$user['id']]) as $r) {
+                $items[] = self::wire($r);
+            }
+        }
+        $first = true;
         $bytes = 0;
         $cursor = $since;
         $cut = false;
         foreach ($rows as $r) {
             $size = $r['data'] === null ? 0 : strlen($r['data']);
-            if ($items && $bytes + $size > self::PULL_BYTES) { $cut = true; break; }
+            if (!$first && $bytes + $size > self::PULL_BYTES) { $cut = true; break; }
+            $first = false;
             $bytes += $size;
-            $items[] = [
-                'kind' => $r['kind'],
-                'key' => $r['item_key'],
-                'stamp' => $r['stamp'],
-                'deleted' => (bool) $r['deleted'],
-                'data' => $r['data'] === null ? null : base64_encode($r['data']),
-            ];
+            $items[] = self::wire($r);
             $cursor = (int) $r['seq'];
         }
         return [
@@ -48,6 +51,18 @@ final class Sync
             'epoch' => $epoch,
             'head' => $head,
             'reset' => $clientEpoch !== $epoch,
+        ];
+    }
+
+    /** An item as the app gets it. */
+    private static function wire(array $row): array
+    {
+        return [
+            'kind' => $row['kind'],
+            'key' => $row['item_key'],
+            'stamp' => $row['stamp'],
+            'deleted' => (bool) $row['deleted'],
+            'data' => $row['data'] === null ? null : base64_encode($row['data']),
         ];
     }
 
@@ -80,7 +95,14 @@ final class Sync
         }
         $clean = array_values($clean);
 
-        return Db::tx(static function () use ($user, $clean, $epoch): array {
+        $added = array_sum(array_map(static fn ($c) => $c['data'] === null ? 0 : strlen($c['data']), $clean));
+        // 200: about what a row takes besides its data, so that many tiny items count too
+        $kb = (int) ceil(($added + 200 * count($clean)) / 1024);
+        RateLimit::add('upload', (string) $user['id'], $kb, (int) cfg('limits.upload_mb_per_day', 1500) * 1024, 86400,
+            'This account has uploaded too much today.');
+        if ($added > 0) Storage::requireSpace();
+
+        return Db::tx(static function () use ($user, $clean, $added, $epoch): array {
             // locks the user row, so pushes from two devices are applied one after the other
             $state = Db::one('SELECT seq, epoch FROM users WHERE id = ? FOR UPDATE', [$user['id']]);
             if ((int) $state['epoch'] !== $epoch) {
@@ -91,13 +113,16 @@ final class Sync
             // quota: current usage, minus what these items replace, plus what they add
             $usage = (int) Db::value('SELECT COALESCE(SUM(size), 0) FROM items WHERE user_id = ?', [$user['id']]);
             $replaced = 0;
+            $known = [];
             foreach (array_chunk($clean, 200) as $chunk) {
                 $where = implode(' OR ', array_fill(0, count($chunk), '(kind = ? AND item_key = ?)'));
                 $params = [$user['id']];
                 foreach ($chunk as $c) { $params[] = $c['kind']; $params[] = $c['key']; }
-                $replaced += (int) Db::value("SELECT COALESCE(SUM(size), 0) FROM items WHERE user_id = ? AND ($where)", $params);
+                foreach (Db::all("SELECT kind, item_key, size FROM items WHERE user_id = ? AND ($where)", $params) as $r) {
+                    $known[$r['kind'] . "\0" . $r['item_key']] = true;
+                    $replaced += (int) $r['size'];
+                }
             }
-            $added = array_sum(array_map(static fn ($c) => $c['data'] === null ? 0 : strlen($c['data']), $clean));
             $quota = (int) cfg('limits.quota_bytes', 1000 * 1024 * 1024);
             if ($added > $replaced && $usage - $replaced + $added > $quota) {
                 throw new ApiError(413, 'quota_exceeded', 'Your cloud storage is full.');
@@ -112,6 +137,8 @@ final class Sync
                                          size = VALUES(size), data = VALUES(data), updated_at = VALUES(updated_at)'
             );
             foreach ($clean as $c) {
+                // no other device can know this item, so none needs to hear that it is gone
+                if ($c['deleted'] && !isset($known[$c['kind'] . "\0" . $c['key']])) continue;
                 $seq++;
                 $stmt->bindValue(1, $user['id'], PDO::PARAM_INT);
                 $stmt->bindValue(2, $c['kind']);

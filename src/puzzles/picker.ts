@@ -1,10 +1,13 @@
 import { BAND, type PuzzleMeta, type ShardInfo } from './codec';
 import type { Angle, Puzzle } from './types';
 
+/** The tags of an `opening:<tag>` angle; an opening the database knows by several names has them joined by commas. */
+const openingTags = (angle: Angle) => angle.slice(8).split(',');
+
 /** Does a puzzle belong to an angle (mix, a theme key or `opening:<family>`)? */
 export function matches(p: Puzzle, angle: Angle): boolean {
   if (angle === 'mix') return true;
-  if (angle.startsWith('opening:')) return p.openings.includes(angle.slice(8));
+  if (angle.startsWith('opening:')) return openingTags(angle).some((t) => p.openings.includes(t));
   return p.themes.includes(angle);
 }
 
@@ -12,8 +15,10 @@ export function matches(p: Puzzle, angle: Angle): boolean {
 export function shardCount(meta: Pick<PuzzleMeta, 'themes' | 'openings'>, s: ShardInfo, angle: Angle): number {
   if (angle === 'mix') return s.count;
   if (angle.startsWith('opening:')) {
-    const i = meta.openings.indexOf(angle.slice(8));
-    return i < 0 ? 0 : (s.openings[i] ?? 0);
+    return openingTags(angle).reduce((n, t) => {
+      const i = meta.openings.indexOf(t);
+      return n + (i < 0 ? 0 : (s.openings[i] ?? 0));
+    }, 0);
   }
   const i = meta.themes.indexOf(angle);
   return i < 0 ? 0 : (s.themes[i] ?? 0);
@@ -58,6 +63,11 @@ export interface ChooseOpts {
   rand: () => number;
   /** e.g. Storm prefers short puzzles */
   maxMoves?: number;
+  /**
+   * Rated training: leaves out puzzles that players dislike or whose rating is still uncertain, unless there is nothing
+   * else near the target.
+   */
+  settled?: boolean;
   /** only puzzles solved by this side */
   color?: 'w' | 'b';
   /**
@@ -70,6 +80,9 @@ export interface ChooseOpts {
 /** The solver's colour: the side NOT to move in the starting FEN (the opponent plays moves[0]). */
 export const solverColor = (p: Puzzle): 'w' | 'b' => (p.fen.split(' ')[1] === 'w' ? 'b' : 'w');
 
+/** Can a rating be built on it? About nine in ten puzzles; fewer at the very top and bottom. */
+const isSettled = (p: Puzzle) => p.rd <= 110 && p.popularity >= 50;
+
 /** Pick from loaded puzzles: unseen, matching, near the target, favouring popular ones. */
 export function chooseFrom(puzzles: Puzzle[], o: ChooseOpts): Puzzle | undefined {
   const ok = puzzles.filter(
@@ -77,7 +90,8 @@ export function chooseFrom(puzzles: Puzzle[], o: ChooseOpts): Puzzle | undefined
       !o.exclude.has(p.id) &&
       matches(p, o.angle) &&
       (!o.maxMoves || p.moves.length <= o.maxMoves) &&
-      (!o.color || solverColor(p) === o.color),
+      (!o.color || solverColor(p) === o.color) &&
+      (!o.settled || isSettled(p)),
   );
   if (!ok.length) return undefined;
   for (const win of [75, 150, 300, 600]) {
@@ -138,6 +152,12 @@ export function missingFor(meta: PuzzleMeta, targets: number[], saved: ReadonlyS
 
 const NOTHING: OnDevice = { loaded: new Set(), saved: new Set() };
 
+/**
+ * A selection this small is gone through to its last puzzle. Its files come nearest first, so another one is only
+ * loaded when those before it have nothing left to play.
+ */
+const SMALL = 500;
+
 /** Pick the next puzzle, loading shards as needed. */
 export async function pickPuzzle(
   meta: PuzzleMeta,
@@ -145,12 +165,23 @@ export async function pickPuzzle(
   o: ChooseOpts,
   here = NOTHING,
 ): Promise<Puzzle | undefined> {
+  if (angleTotal(meta, o.angle) <= SMALL) {
+    const dist = (s: ShardInfo) => Math.abs(middle(s) - o.target);
+    const files = meta.shards.filter((s) => shardCount(meta, s, o.angle) > 0).sort((a, b) => dist(a) - dist(b));
+    for (const s of files) {
+      const puzzles = await load(s.file, meta);
+      const p = chooseFrom(puzzles, o) ?? (o.settled ? chooseFrom(puzzles, { ...o, settled: false }) : undefined);
+      if (p) return p;
+    }
+    return undefined;
+  }
   const order = preferOnDevice(shardOrder(meta, o.angle, o.target, o.rand), here, o);
   let fallback: Puzzle | undefined;
   for (const s of order.slice(0, 6)) {
-    const p = chooseFrom(await load(s.file, meta), o);
+    const puzzles = await load(s.file, meta);
+    const p = chooseFrom(puzzles, o);
     if (p && Math.abs(p.rating - o.target) <= 300) return p;
-    fallback ??= p;
+    fallback ??= p ?? (o.settled ? chooseFrom(puzzles, { ...o, settled: false }) : undefined);
   }
   return fallback;
 }

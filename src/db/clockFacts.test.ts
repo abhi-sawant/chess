@@ -34,6 +34,14 @@ describe('clock facts', () => {
     expect(f.b.low).toBeUndefined();
     expect(f.b.left[0]).toBe(50);
   });
+
+  it('counts running out of time as time trouble, even in one long think', () => {
+    const moves = ['e4', 'e5', 'Nf3'];
+    const over = { pgn: pgn(moves, [58, 57, 50]), timeControl: '60', moves, result: '1-0' as const };
+    const f = clockFact({ ...over, termination: 'timeout' })!;
+    expect([f.w.low, f.b.low, f.b.min]).toEqual([undefined, 4, 57]);
+    expect(clockFact({ ...over, termination: 'resignation' })!.b.low).toBeUndefined();
+  });
 });
 
 describe('refreshing facts', () => {

@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { loadPrefs, savePrefs } from '../engine/prefs';
+import { onPrefChange } from '../sync/prefEvents';
 import MethodPicker from './MethodPicker';
 import type { ReviewMethod } from './methods';
 
@@ -9,11 +10,8 @@ import type { ReviewMethod } from './methods';
  * list and on the Dashboard, and how puzzles from games and the analysis board judge moves.
  */
 export default function MethodSetting() {
-  const [method, setMethodState] = useState<ReviewMethod>(() => loadPrefs().method);
-  const setMethod = (m: ReviewMethod) => {
-    savePrefs({ ...loadPrefs(), method: m });
-    setMethodState(m);
-  };
+  const method = useSyncExternalStore(onPrefChange, () => loadPrefs().method); // the account sync can change it too
+  const setMethod = (m: ReviewMethod) => savePrefs({ ...loadPrefs(), method: m });
   return (
     <div className="grid gap-2">
       <b>Review method</b>

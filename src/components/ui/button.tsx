@@ -4,14 +4,13 @@ import { cn } from '@/lib/utils';
 import { Slot } from 'radix-ui';
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg border border-transparent text-sm font-medium whitespace-nowrap no-underline transition-colors outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-[variant=link]:inline data-[variant=link]:h-auto data-[variant=link]:border-0 data-[variant=link]:p-0 data-[variant=link]:text-left data-[variant=link]:text-[length:inherit] dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg border border-transparent text-sm font-medium whitespace-nowrap no-underline transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-[variant=link]:inline data-[variant=link]:h-auto data-[variant=link]:border-0 data-[variant=link]:p-0 data-[variant=link]:text-left data-[variant=link]:text-[length:inherit] dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
         default:
           'border-primary bg-primary font-semibold text-primary-foreground hover:border-primary-hover hover:bg-primary-hover',
-        destructive:
-          'border-destructive bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:ring-destructive/20',
+        destructive: 'border-destructive bg-destructive text-destructive-foreground hover:bg-destructive/90',
         outline: 'border-border bg-card text-foreground hover:bg-muted',
         danger: 'border-border bg-card text-destructive hover:border-destructive/40 hover:bg-destructive/10',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',

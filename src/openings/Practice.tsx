@@ -8,7 +8,16 @@ import Board from '../review/Board';
 import { useUiPrefs } from '../review/uiPrefs';
 import TypedMove from '../review/ui/TypedMove';
 import { soundForSan, useSounds } from '../review/ui/useSounds';
-import { TREE_BOARD_CARD, TREE_GRID, TREE_HEADER, TREE_PANEL_CARD, TREE_TITLE } from '../review/ui/treeLayout';
+import ShortMenu from '../review/ui/ShortMenu';
+import {
+  TREE_BOARD,
+  TREE_BOARD_CARD,
+  TREE_GRID,
+  TREE_HEADER,
+  TREE_HEADLINE,
+  TREE_PANEL_CARD,
+  TREE_TITLE,
+} from '../review/ui/treeLayout';
 import Icon from '../ui/Icon';
 import { formatSans, openingData, type CourseInfo } from './courses';
 import {
@@ -20,6 +29,7 @@ import {
   reply,
   schedule,
   showMove,
+  sideMoves,
   startPractice,
   tryMove,
   userMoves,
@@ -67,7 +77,9 @@ export default function Practice({
 }) {
   const [ui] = useUiPrefs();
   const play = useSounds(ui.sounds);
-  const [side, setSide] = useState<Side>(startSide);
+  /** a line of one move is played by White alone */
+  const canPlay = (s: Side) => sideMoves(sans, s) > 0;
+  const [side, setSide] = useState<Side>(() => (canPlay(startSide) ? startSide : 'white'));
   /** sides that need no first look: practised before, or walked through on this page */
   const [seen, setSeen] = useState(practised);
   const [p, setP] = useState(() => startPractice(sans, side, { guided: !practised.includes(side) }));
@@ -95,7 +107,7 @@ export default function Practice({
   );
 
   const finish = async (s: State) => {
-    if (!practiceDone(s)) return;
+    if (!practiceDone(s) || !userMoves(s)) return;
     setSeen((list) => [...list, side]);
     if (s.guided) return;
     const prev = await db.openingDrills.get(id);
@@ -159,7 +171,8 @@ export default function Practice({
   return (
     <div className={TREE_GRID}>
       <header className={TREE_HEADER}>
-        <div className="flex w-full min-w-0 items-center gap-2">
+        <div className={TREE_HEADLINE}>
+          <ShortMenu />
           <Button
             variant="outline"
             size="icon"
@@ -173,7 +186,13 @@ export default function Practice({
         </div>
         <ButtonGroup aria-label="Your side">
           {(['white', 'black'] as const).map((s) => (
-            <ButtonGroupItem key={s} active={side === s} onClick={() => playAs(s)}>
+            <ButtonGroupItem
+              key={s}
+              active={side === s}
+              disabled={!canPlay(s)}
+              title={canPlay(s) ? undefined : `${SIDE[s]} has no moves in this line`}
+              onClick={() => playAs(s)}
+            >
               {SIDE[s]}
             </ButtonGroupItem>
           ))}
@@ -184,22 +203,26 @@ export default function Practice({
       </header>
 
       <Card className={TREE_BOARD_CARD}>
-        <Board
-          fen={practiceFen(p)}
-          orientation={side}
-          lastMove={last ? { from: last.slice(0, 2), to: last.slice(2, 4) } : undefined}
-          arrows={want && p.shown ? [{ from: want.uci.slice(0, 2), to: want.uci.slice(2, 4), color: ARROW.best }] : []}
-          marks={marks}
-          movable={p.side}
-          onMove={userTurn(p) ? onMove : undefined}
-        />
-        <TypedMove
-          fen={practiceFen(p)}
-          lastMove={last ? { from: last.slice(0, 2), to: last.slice(2, 4) } : undefined}
-          san={p.ply ? p.moves[p.ply - 1].san : undefined}
-          movable={p.side}
-          onMove={userTurn(p) ? onMove : undefined}
-        />
+        <div className={TREE_BOARD}>
+          <Board
+            fen={practiceFen(p)}
+            orientation={side}
+            lastMove={last ? { from: last.slice(0, 2), to: last.slice(2, 4) } : undefined}
+            arrows={
+              want && p.shown ? [{ from: want.uci.slice(0, 2), to: want.uci.slice(2, 4), color: ARROW.best }] : []
+            }
+            marks={marks}
+            movable={p.side}
+            onMove={userTurn(p) ? onMove : undefined}
+          />
+          <TypedMove
+            fen={practiceFen(p)}
+            lastMove={last ? { from: last.slice(0, 2), to: last.slice(2, 4) } : undefined}
+            san={p.ply ? p.moves[p.ply - 1].san : undefined}
+            movable={p.side}
+            onMove={userTurn(p) ? onMove : undefined}
+          />
+        </div>
       </Card>
 
       <Card className={`${TREE_PANEL_CARD} gap-4 p-4`}>

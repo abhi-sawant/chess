@@ -2,7 +2,8 @@ name: Backend test
 
 # Reusable check of the PHP sync API, called by deploy.yml and release.yml before they ship backend/.
 # Lints every PHP file on the oldest supported PHP (8.1), then runs backend/tools/smoke-test.php against the real
-# API (PHP's built-in server) backed by a throwaway MySQL, with the `log` mail driver the smoke test needs.
+# API (PHP's built-in server) backed by a throwaway MySQL, with the `log` mail driver the smoke test needs, and
+# backend/tools/limits-test.php, which tests the limits with small numbers.
 on:
   workflow_call:
   workflow_dispatch:
@@ -26,9 +27,9 @@ jobs:
           --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
           --health-interval=5s --health-timeout=5s --health-retries=20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.1'
           extensions: pdo_mysql, openssl, mbstring, curl
@@ -56,6 +57,9 @@ jobs:
           php -S 127.0.0.1:8080 -t backend/public backend/public/index.php > php-server.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8080/health > /dev/null && break; sleep 1; done
           php backend/tools/smoke-test.php http://127.0.0.1:8080
+
+      - name: Limits test
+        run: php backend/tools/limits-test.php
 
       - name: Server log
         if: failure()

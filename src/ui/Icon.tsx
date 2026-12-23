@@ -2,6 +2,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  Bookmark,
   BookOpen,
   Calendar,
   ChartColumn,
@@ -25,7 +26,6 @@ import {
   Keyboard,
   Lightbulb,
   List,
-  Lock,
   Menu,
   Microscope,
   Moon,
@@ -41,7 +41,6 @@ import {
   SlidersVertical,
   SquareCheckBig,
   Sun,
-  Swords,
   Target,
   ThumbsDown,
   ThumbsUp,
@@ -65,7 +64,6 @@ const ICONS = {
   review: SquareCheckBig,
   import: Download,
   settings: Settings,
-  lock: Lock,
   search: Search,
   sun: Sun,
   moon: Moon,
@@ -110,8 +108,8 @@ const ICONS = {
   database: Database,
   insights: ChartNoAxesCombined,
   scale: Scale,
-  swords: Swords,
   book: BookOpen,
+  bookmark: Bookmark,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

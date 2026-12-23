@@ -4,8 +4,9 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { db } from '../db/schema';
 import { dueLabel } from '../openings/drill';
 import { useGameFacts } from '../db/useGameFacts';
-import { courseFamily, formatSans, type CourseInfo } from '../openings/courses';
+import { formatSans, type CourseInfo } from '../openings/courses';
 import CoursesFailed from '../openings/CoursesFailed';
+import { mostlyAs, playedCourses } from '../openings/playedSide';
 import { searchOpenings } from '../openings/search';
 import { drillHref, lineHref, useCourses } from '../openings/useCourses';
 import { useNow } from '../openings/useDue';
@@ -54,15 +55,9 @@ export default function OpeningTrainer() {
   }, [now]);
   const familyOfSlug = new Map((courses ?? []).map((c) => [c.slug, c.family]));
 
-  const played = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const f of facts ?? []) {
-      if (!f.myResult || !f.opening.family) continue;
-      const k = courseFamily(f.opening.family);
-      m.set(k, (m.get(k) ?? 0) + 1);
-    }
-    return m;
-  }, [facts]);
+  const played = useMemo(() => playedCourses(facts ?? []), [facts]);
+  /** lines and openings open from the side the user mostly has them from */
+  const asOf = (c: CourseInfo) => mostlyAs(played.get(c.family));
 
   const set = (patch: Record<string, string | null>) =>
     setParams(
@@ -81,7 +76,11 @@ export default function OpeningTrainer() {
   const { courses: shown, lines } = useMemo(
     () =>
       searchOpenings(
-        (courses ?? []).filter((c) => inGroup(c, group) && (!mine || played.has(c.family))),
+        mine
+          ? (courses ?? [])
+              .filter((c) => inGroup(c, group) && played.has(c.family))
+              .sort((a, b) => played.get(b.family)!.games - played.get(a.family)!.games)
+          : (courses ?? []).filter((c) => inGroup(c, group)),
         // one letter would match nearly every line
         needle.length > 1 ? needle : '',
       ),
@@ -134,7 +133,7 @@ export default function OpeningTrainer() {
       {!courses && failed ? (
         <CoursesFailed retry={retry} />
       ) : !courses ? (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3">
           {Array.from({ length: 12 }, (_, i) => (
             <Skeleton key={i} className="h-24 rounded-xl" />
           ))}
@@ -181,17 +180,18 @@ export default function OpeningTrainer() {
               <EmptyState title="No opening matches">Try another name, or clear the filters.</EmptyState>
             </Card>
           ) : shown.length === 0 ? null : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3">
               {shown.map((c) => {
-                const n = played.get(c.family);
+                const n = played.get(c.family)?.games;
+                const as = asOf(c);
                 return (
                   <Link
                     key={c.slug}
-                    to={`/openings/learn/${c.slug}`}
-                    className="grid content-start gap-1 rounded-xl border bg-card px-4 py-3 text-foreground no-underline shadow-xs transition-colors hover:border-primary"
+                    to={`/openings/learn/${c.slug}${as ? `?as=${as}` : ''}`}
+                    className="grid grid-cols-[minmax(0,1fr)] content-start gap-1 rounded-xl border bg-card px-4 py-3 text-foreground no-underline shadow-xs transition-colors hover:border-primary"
                   >
-                    <span className="flex items-start gap-2">
-                      <strong className="min-w-0 flex-1 leading-snug">{c.family}</strong>
+                    <span className="flex flex-wrap items-start gap-2">
+                      <strong className="min-w-0 flex-[1_1_5rem] leading-snug">{c.family}</strong>
                       {n ? (
                         <Badge variant="tag" title={`You have played it in ${n.toLocaleString()} games`}>
                           {n.toLocaleString()} played
@@ -231,7 +231,7 @@ export default function OpeningTrainer() {
                 {lines.slice(0, limit).map(({ c, l }) => (
                   <li key={l.name + l.sans.join()}>
                     <Link
-                      to={lineHref(c, l)}
+                      to={lineHref(c, l, asOf(c))}
                       className="flex flex-wrap items-baseline gap-x-2 px-4 py-2 text-sm text-foreground no-underline hover:bg-muted"
                     >
                       <span className="font-medium">{l.name}</span>

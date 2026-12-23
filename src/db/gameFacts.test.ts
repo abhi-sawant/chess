@@ -11,6 +11,7 @@ import {
   ensureFacts,
   putGames,
   putReviews,
+  refreshFacts,
   toFact,
 } from './gameFacts';
 import { db, type Game } from './schema';
@@ -140,5 +141,14 @@ describe('reviewed flag on the facts', () => {
     expect(toFact(game(3))).toMatchObject({ q: 'opp3 kings pawn game c20', plies: 2, reviewed: 0 });
     // a game that isn't yours is found by either player
     expect(toFact(game(3, { opponent: undefined })).q).toBe('me opp3 kings pawn game c20');
+  });
+
+  it('puts right games that an older version read wrongly, with their facts, when they are refreshed', async () => {
+    await putGames(db, [game(1), game(2)]);
+    await db.games.update('g1', { platform: 'other', timeControl: '40/7200:3600', timeClass: 'daily' });
+    await db.settings.put({ key: 'factsVersion', value: 3 });
+    await refreshFacts(db);
+    expect((await db.games.get('g1'))?.timeClass).toBe('classical');
+    expect((await facts()).map((f) => f.timeClass)).toEqual(['classical', 'rapid']);
   });
 });

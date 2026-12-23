@@ -3,7 +3,7 @@
 import { Chess } from 'chess.js';
 import Dexie from 'dexie';
 import type { ChessDB, Game } from '../db/schema';
-import { chesscomRating, moveWins, uciToSan, type ReviewGame } from '../review/buildReview';
+import { chesscomRating, moveWins, uciToSan, withDrawnEnd, type ReviewGame } from '../review/buildReview';
 import { SCORERS } from '../review/methods';
 import { lichessDivision } from '../review/methods/lichess';
 import { chesscomMayBeError } from '../review/methods/chesscom';
@@ -14,6 +14,7 @@ import { judgeByWin } from '../review/retry';
 import type { Phases, ReviewMethod, StoredReview } from '../review/types';
 import { moverPct, winPct } from '../review/winProbability';
 import { MY_PUZZLE_GAMES } from './mine';
+import { lineThemes, solveLine } from './ownLine';
 import type { Puzzle } from './types';
 
 const KINDS = new Set(['mistake', 'miss', 'blunder']);
@@ -29,19 +30,27 @@ function phasesOf(plies: StoredReview['plies'], bookPlies: number, method: Revie
   return { middlegame: middle, endgame: end };
 }
 
+type OwnGame = Pick<
+  Game,
+  'id' | 'moves' | 'opening' | 'myColor' | 'myRating' | 'opponent' | 'playedAt' | 'partialDate'
+> &
+  ReviewGame;
+
 /**
  * Gives the same mistakes as `buildReview` with `method` (the default from Settings), about 9x faster: the stored evals alone rule
  * out most moves, so legal moves and SAN are only worked out for the few that lost enough to count.
  */
 export function puzzlesFromGame(
-  game: Pick<Game, 'id' | 'moves' | 'opening' | 'myColor' | 'myRating' | 'opponent' | 'playedAt'> & ReviewGame,
+  game: OwnGame,
   stored: Pick<StoredReview, 'plies'>,
   method: ReviewMethod,
+  /** just this move, whatever the method calls it: a puzzle that was tried before still opens */
+  only?: number,
 ): Puzzle[] {
   if (!game.myColor) return [];
   const me = game.myColor === 'white' ? 'w' : 'b';
-  const { plies } = stored;
-  const n = Math.min(game.moves.length, plies.length - 1);
+  const plies = [...stored.plies];
+  const n = Math.min(only ?? Infinity, game.moves.length, plies.length - 1);
   const chess = new Chess();
   const out: Puzzle[] = [];
   let uci = '';
@@ -54,11 +63,12 @@ export function puzzlesFromGame(
     const m = chess.move(game.moves[ply - 1]);
     uci = m.from + m.to + (m.promotion ?? '');
     setupSan = m.san;
-    if (m.color !== me || ply < 2) continue;
+    if (ply === game.moves.length) plies[ply] = withDrawnEnd(chess, game.result, plies[ply]);
+    if (m.color !== me || ply < 2 || (only !== undefined && ply !== only)) continue;
 
     const before = plies[ply - 1];
     const { bestUci, winBest, winAfter } = moveWins(before, plies[ply], uci, me);
-    if (!bestUci) continue;
+    if (!bestUci || (only !== undefined && bestUci === uci)) continue;
     /** `legal`: work the legal moves out (chess.js), only for the methods that need them */
     const input = (p: number, san: string, u: string, c: 'w' | 'b', legal = true): MoveInput => ({
       ply: p,
@@ -79,7 +89,10 @@ export function puzzlesFromGame(
       cls = judgeLichess(input(ply, m.san, uci, me, false)).cls;
     } else {
       if (
-        method === 'chesscom' ? !chesscomMayBeError(input(ply, m.san, uci, me, false)) : winBest - winAfter <= MIN_LOSS
+        only === undefined &&
+        (method === 'chesscom'
+          ? !chesscomMayBeError(input(ply, m.san, uci, me, false))
+          : winBest - winAfter <= MIN_LOSS)
       ) {
         continue;
       }
@@ -88,31 +101,46 @@ export function puzzlesFromGame(
       const prev: JudgedMove = { ...prevInput, ...SCORERS[method].judge(prevInput) };
       cls = SCORERS[method].judge(input(ply, m.san, uci, me), prev).cls;
     }
-    if (!KINDS.has(cls)) continue;
+    if (!KINDS.has(cls) && only === undefined) continue;
 
     phases ??= phasesOf(plies, game.opening.plies, method);
     const alsoOk = before.lines
       .filter((l) => judgeByWin(winBest, moverPct(winPct(l), me)) === 'best')
       .map((l) => l.pv[0])
       .filter((u) => u && u !== bestUci && u !== uci && uciToSan(before.fen, u));
+    // another first move that is just as good would be called wrong in a longer line
+    const line = [bestUci, ...solveLine(before, alsoOk.length > 0).slice(1)];
     out.push({
       id: `g-${game.id}-${ply}`,
       fen: plies[ply - 2].fen,
-      moves: [setup, bestUci],
+      moves: [setup, ...line],
       rating: game.myRating ?? 1500,
       rd: 0,
       popularity: 0,
       plays: 0,
-      themes: ['mine', cls, phaseOf(ply, phases)],
+      themes: ['mine', ...(KINDS.has(cls) ? [cls] : []), phaseOf(ply, phases), ...lineThemes(before.fen, line)],
       openings: game.opening.family ? [game.opening.family.replace(/ /g, '_')] : [],
       source: 'mine',
       gameId: game.id,
       ply,
-      from: { opponent: game.opponent, playedAt: game.playedAt, played: m.san },
+      from: {
+        opponent: game.opponent,
+        playedAt: game.playedAt,
+        ...(game.partialDate && { partialDate: game.partialDate }),
+        played: m.san,
+      },
       alsoOk,
     });
   }
   return out;
+}
+
+/** One puzzle by its id (`g-<game>-<ply>`); undefined when its game or review is gone, or the move was fine after all. */
+export async function ownPuzzle(db: ChessDB, id: string, method: ReviewMethod): Promise<Puzzle | undefined> {
+  const [, gameId, ply] = /^g-(.+)-(\d+)$/.exec(id) ?? [];
+  if (!gameId) return undefined;
+  const [game, review] = await Promise.all([db.games.get(gameId), db.reviews.get(gameId)]);
+  return game && review && puzzlesFromGame(game, review, method, Number(ply))[0];
 }
 
 /** Puzzles already built, per game. `stamp` changes when the game is re-reviewed or its owner's side changes. */

@@ -14,6 +14,8 @@ export interface PwaState {
   needRefresh: boolean;
   /** another tab switched to the new version: this one still runs the old one and reloads when the user says so */
   updated: boolean;
+  /** Later was pressed: the prompt stays away until the next version, Settings still offers the update */
+  later: boolean;
   /** the app shell was just cached for the first time */
   offlineReady: boolean;
   /** the browser offered an install prompt we can show (Chromium) */
@@ -26,6 +28,9 @@ export interface PwaState {
   persisted: boolean | null;
 }
 
+/** What each version changed. */
+export const CHANGELOG_URL = 'https://github.com/abhi-sawant/chess/blob/master/CHANGELOG.md';
+
 const UPDATE_CHECK_MS = 60 * 60 * 1000;
 
 const standalone = () =>
@@ -37,6 +42,7 @@ const isIos = () =>
 let state: PwaState = {
   needRefresh: false,
   updated: false,
+  later: false,
   offlineReady: false,
   canInstall: false,
   installed: false,
@@ -62,12 +68,12 @@ export function startPwa() {
   set({ installed, iosManual: !installed && isIos() });
 
   updateSW = registerSW({
-    onNeedRefresh: () => set({ needRefresh: true }),
+    onNeedRefresh: () => set({ needRefresh: true, later: false }),
     // Every open tab gets the new service worker. Only the one that asked reloads: another may be busy importing or
     // in a timed puzzle run.
     onNeedReload: () => {
       if (asked) location.reload();
-      else set({ needRefresh: false, updated: true });
+      else set({ needRefresh: false, updated: true, later: false });
     },
     onOfflineReady: () => set({ offlineReady: true }),
     onRegisteredSW(_url, reg) {
@@ -141,7 +147,7 @@ export async function applyUpdate() {
 }
 
 export function dismissUpdate() {
-  set({ needRefresh: false, updated: false });
+  set({ later: true });
 }
 export function dismissOfflineReady() {
   set({ offlineReady: false });

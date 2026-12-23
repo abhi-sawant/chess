@@ -3,9 +3,10 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import type { GameFact } from './db/gameFacts';
 import { db, type Game, type MyResult, type Platform, type TimeClass } from './db/schema';
 import { effectiveFilter, NO_FILTER } from './gamesFilter';
-import { isRealDate } from './import/dates';
+import type { ReviewMethod } from './review/methods';
+import { savedAccuracy } from './review/types';
 import { hasWords, searchWords } from './searchText';
-import { QUEUE_DAYS } from './ui/reviewQueue';
+import { countsAsNewest, queueStart, worthReview } from './ui/reviewQueue';
 
 /**
  * Indexed, paged reads for the Games page and the app shell, so nothing here holds the whole library in memory.
@@ -27,17 +28,22 @@ const lo = Dexie.minKey;
 const hi = Dexie.maxKey;
 
 type Facts = Collection<GameFact, string>;
+/** `scan`: the index can't tell the matches, so their rows are read one by one */
+type Match = { facts: Facts; scan: boolean };
 
 /** Newest-first facts matching the filter, narrowed by the best index and the rest while the cursor walks. */
-function matching(f: GamesFilter, cutoff?: string): Facts {
+function matching(f: GamesFilter, cutoff?: string): Match {
   const t = db.gameFacts;
   const { timeClass: tc, result: res, review: rv, platform: pf } = f;
   let c: Facts;
   let tcDone = false;
   let pfDone = false;
   if (rv === 'todo') {
-    // unreviewed losses from the QUEUE_DAYS before the newest game
-    c = t.where('[reviewed+myResult+playedAt]').between([0, 'loss', cutoff ?? hi], [0, 'loss', hi], true, true);
+    // unreviewed losses from the QUEUE_DAYS before the newest game; no other filter applies (`effectiveFilter`)
+    const losses = t
+      .where('[reviewed+myResult+playedAt]')
+      .between([0, 'loss', cutoff ?? hi], [0, 'loss', hi], true, true);
+    return { facts: losses.reverse().filter(worthReview), scan: true };
   } else if (rv === 'reviewed' || rv === 'unreviewed') {
     const r = rv === 'reviewed' ? 1 : 0;
     c =
@@ -63,48 +69,104 @@ function matching(f: GamesFilter, cutoff?: string): Facts {
   const vs = f.opponent.toLowerCase();
   const wantTc = tc !== 'all' && !tcDone;
   const wantPf = pf !== 'all' && !pfDone;
-  if (!wantTc && !wantPf && !vs && !words.length) return c;
-  return c.filter(
+  if (!wantTc && !wantPf && !vs && !words.length) return { facts: c, scan: false };
+  const facts = c.filter(
     (g) =>
       (!wantTc || g.timeClass === tc) &&
       (!wantPf || g.platform === pf) &&
       (!vs || g.opponent?.toLowerCase() === vs) &&
       hasWords(g.q ?? '', words),
   );
+  return { facts, scan: true };
 }
 
+/** Start of the To review queue: read from the newest of your games of each result, so no library is walked. */
 async function queueCutoff(): Promise<string | undefined> {
-  const newest = await db.gameFacts
-    .orderBy('playedAt')
-    .reverse()
-    .filter((g) => !!g.myResult && !g.partialDate && isRealDate(g.playedAt))
-    .first();
-  return newest ? new Date(Date.parse(newest.playedAt) - QUEUE_DAYS * 86_400_000).toISOString() : undefined;
+  const now = Date.now();
+  const newest = await Promise.all(
+    ['win', 'loss', 'draw'].map((r) =>
+      db.gameFacts
+        .where('[myResult+playedAt]')
+        .between([r, lo], [r, hi])
+        .reverse()
+        .filter((g) => countsAsNewest(g, now))
+        .first(),
+    ),
+  );
+  const dates = newest.flatMap((g) => g?.playedAt ?? []).sort();
+  return dates.length ? queueStart(dates[dates.length - 1]) : undefined;
 }
 
-async function collection(asked: GamesFilter): Promise<Facts | null> {
+async function matches(asked: GamesFilter): Promise<Match | null> {
   const f = effectiveFilter(asked);
   if (f.review !== 'todo') return matching(f);
   const cutoff = await queueCutoff();
   return cutoff ? matching(f, cutoff) : null;
 }
 
-export async function countGames(f: GamesFilter): Promise<number> {
-  return (await (await collection(f))?.count()) ?? 0;
+/** How many games match. When that takes reading their rows, also their ids, so no page has to read them again. */
+export async function findGames(f: GamesFilter): Promise<{ total: number; ids?: string[] }> {
+  const m = await matches(f);
+  if (!m) return { total: 0 };
+  if (!m.scan) return { total: await m.facts.count() };
+  const ids = await m.facts.primaryKeys();
+  return { total: ids.length, ids };
 }
 
-/** One page of full games, newest first. */
-export async function pageGames(f: GamesFilter, offset: number, limit: number): Promise<Game[]> {
-  const c = await collection(f);
-  if (!c) return [];
-  const ids = await c.offset(offset).limit(limit).primaryKeys();
-  const rows = await db.games.bulkGet(ids);
+export const countGames = async (f: GamesFilter): Promise<number> => (await findGames(f)).total;
+
+/** One page of full games, newest first. `ids`: every match, when `findGames` gave them. */
+export async function pageGames(f: GamesFilter, offset: number, limit: number, ids?: string[]): Promise<Game[]> {
+  const page =
+    ids?.slice(offset, offset + limit) ??
+    (await (await matches(f))?.facts.offset(offset).limit(limit).primaryKeys()) ??
+    [];
+  const rows = await db.games.bulkGet(page);
   return rows.filter((g): g is Game => !!g);
 }
 
 /** Ids of every matching game, newest first: for "select all" and "review these". */
 export async function allGameIds(f: GamesFilter): Promise<string[]> {
-  return (await (await collection(f))?.primaryKeys()) ?? [];
+  return (await (await matches(f))?.facts.primaryKeys()) ?? [];
+}
+
+/**
+ * Your accuracy in these games, by game id; reviewed games of your own only. From the slim review facts, or from the
+ * review itself while its fact is still being made.
+ */
+export async function accuraciesOf(
+  games: Pick<Game, 'id' | 'myColor'>[],
+  method: ReviewMethod,
+): Promise<Map<string, number>> {
+  const mine = games.filter((g) => g.myColor);
+  const facts = await db.reviewFacts.bulkGet(mine.map((g) => g.id));
+  const out = new Map<string, number>();
+  const rest = mine.filter((g, i) => {
+    const acc = facts[i]?.m?.[method][g.myColor === 'black' ? 'b' : 'w'].acc;
+    if (acc !== undefined) out.set(g.id, acc);
+    return acc === undefined;
+  });
+  const reviews = rest.length ? await db.reviews.bulkGet(rest.map((g) => g.id)) : [];
+  rest.forEach((g, i) => {
+    const r = reviews[i];
+    const acc = r && savedAccuracy(r, method)?.[g.myColor === 'black' ? 'black' : 'white'];
+    if (acc !== undefined) out.set(g.id, acc);
+  });
+  return out;
+}
+
+/** Whether any game counts as yours. undefined while loading. */
+export function useHasOwnGames(): boolean | undefined {
+  return useLiveQuery(async () => (await db.gameFacts.orderBy('[myResult+playedAt]').limit(1).count()) > 0, []);
+}
+
+/** Whether there are games without a known time control, which get a filter of their own only then. */
+export function useHasOtherClass(): boolean | undefined {
+  return useLiveQuery(
+    async () =>
+      (await db.gameFacts.where('[timeClass+playedAt]').between(['other', lo], ['other', hi]).limit(1).count()) > 0,
+    [],
+  );
 }
 
 /** Number of games in the library. undefined while loading. */

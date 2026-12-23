@@ -43,6 +43,16 @@ describe('first sync estimates', () => {
     expect(remainingSeconds(usage, p, 10_000, 10)).toBeCloseTo(30);
   });
 
+  it('measures only the present attempt of a download that was interrupted', () => {
+    const all = downloadChars(usage);
+    // half was here already; another quarter took 10 s, so the last quarter takes 10 s too
+    const p = { phase: 'pull' as const, done: 3000, chars: all * 0.75 };
+    expect(remainingSeconds(usage, p, 10_000, 10, all / 2)).toBeCloseTo(10);
+    expect(remainingSeconds(usage, { ...p, chars: all / 2 }, 1000, 10, all / 2)).toBeCloseTo(
+      estimateSeconds(usage, 10) / 2 - 1,
+    );
+  });
+
   it('formats durations and sizes', () => {
     expect(formatDuration(4)).toBe('a few seconds');
     expect(formatDuration(37)).toBe('about 35 s');

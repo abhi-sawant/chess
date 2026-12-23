@@ -90,4 +90,8 @@ specific mistakes, without handing their games to a service.
 
 ## Accessibility & Inclusion
 
-No specific requirement established beyond working on phone and desktop in both light and dark mode.
+- Works on phone and desktop, in both light and dark mode, with the browser's text size at 200% and with reduced motion.
+- Text has at least 4.5:1 contrast. Results, moves and on/off states are never told by colour alone.
+- Every page can be used by keyboard: moves can be typed on every board, and screen readers hear the last move, page
+  changes and finished work. Reading a whole position square by square is not covered yet.
+- Runs in Chrome and Edge 111, Firefox 128 and Safari 16.4, or newer.

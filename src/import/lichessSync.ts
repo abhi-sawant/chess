@@ -115,7 +115,9 @@ export async function runLichessSync(rawName: string, opts: LichessSyncOptions):
           },
         },
         async (g) => {
-          items.push({ label: `https://lichess.org/${g.id}`, pgn: g.pgn, rated: g.rated });
+          // only a correspondence game can end after a newer one, so only there does the end matter
+          const ended = g.speed === 'correspondence' && g.lastMoveAt ? new Date(g.lastMoveAt).toISOString() : undefined;
+          items.push({ label: `https://lichess.org/${g.id}`, pgn: g.pgn, rated: g.rated, endedAt: ended });
           if (g.createdAt > newest) newest = g.createdAt;
           if (++received % 50 === 0) report();
           if (items.length >= BATCH) await flush();
@@ -143,6 +145,6 @@ export async function runLichessSync(rawName: string, opts: LichessSyncOptions):
   // A sync that only saw the overlap again is not worth a line in the import history.
   const idle = !downloaded && !badLines;
   if (idle && session.log.id !== undefined) await db.imports.delete(session.log.id);
-  const summary = idle ? undefined : await session.finish();
+  const summary = idle ? undefined : await session.finish(error);
   return { username, downloaded, upToDate: !error && !downloaded, summary, error };
 }

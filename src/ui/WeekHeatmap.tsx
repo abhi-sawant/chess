@@ -31,7 +31,7 @@ export function WeekHeatmap({ grid }: { grid: HourCell[][] }) {
   return (
     <div>
       <div
-        className="grid touch-pan-y grid-cols-[2.25rem_repeat(24,minmax(0,1fr))] rounded-md text-xs text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/25"
+        className="grid touch-pan-y grid-cols-[2.25rem_repeat(24,minmax(0,1fr))] rounded-md text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
         role="group"
         aria-label="Games played by weekday and hour. Use the arrow keys to read a square."
         tabIndex={0}

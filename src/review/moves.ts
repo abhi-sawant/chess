@@ -15,6 +15,42 @@ export function materialDiff(chess: Chess, mover: 'w' | 'b'): number {
   return d;
 }
 
+/** White's win% where the game is over on the board: 100 or 0 after mate, 50 after stalemate or with too few pieces. */
+export function endedWhiteWin(fen: string): number | undefined {
+  let c: Chess;
+  try {
+    c = new Chess(fen);
+  } catch {
+    return undefined;
+  }
+  if (c.isCheckmate()) return c.turn() === 'w' ? 0 : 100;
+  return c.isStalemate() || c.isInsufficientMaterial() ? 50 : undefined;
+}
+
+/**
+ * The last position of a game drawn by repetition or the fifty-move rule, as a draw: the engine only saw the position,
+ * so it evaluated it as if the game went on. `chess` stands after the last move with all moves replayed.
+ */
+export function withDrawnEnd(chess: Chess, result: string | undefined, last: PlyAnalysis): PlyAnalysis {
+  if (last.terminalWhiteWin !== undefined || !drawnByRule(chess, result)) return last;
+  return { fen: last.fen, lines: [], terminalWhiteWin: 50 };
+}
+
+/** A game that was lost after a repetition nobody claimed did not end in it. */
+const drawnByRule = (chess: Chess, result: string | undefined) =>
+  result !== '1-0' && result !== '0-1' && (chess.isThreefoldRepetition() || chess.isDrawByFiftyMoves());
+
+/** Did the game end in a draw by repetition or the fifty-move rule? The position alone doesn't tell. */
+export function endedByRule(moves: string[], result: string | undefined): boolean {
+  const chess = new Chess();
+  try {
+    for (const san of moves) chess.move(san);
+  } catch {
+    return false;
+  }
+  return drawnByRule(chess, result);
+}
+
 export function uciToMove(uci: string) {
   return { from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci.length > 4 ? uci[4] : undefined };
 }

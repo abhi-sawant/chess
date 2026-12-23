@@ -5,8 +5,12 @@ export interface ImportItem {
   label: string;
   pgn: string;
   api?: ApiGame;
+  /** the file it is from, when there are several */
+  file?: string;
   /** the site's rated flag, when it isn't in `api` */
   rated?: boolean;
+  /** when a correspondence game finished (ISO), if the PGN doesn't say */
+  endedAt?: string;
 }
 export interface Extracted {
   kind: ImportKind;
@@ -14,13 +18,35 @@ export interface Extracted {
   errors: string[];
 }
 
-export function splitPgn(text: string): string[] {
-  const parts = text
-    .split(/^(?=\[Event\s)/m)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return parts.length ? parts : text.trim() ? [text.trim()] : [];
+const MOVE = /(?:^|[\s.])(?:[KQRBN]?[a-h]?[1-8]?[x-]?[a-h][1-8]|O-O|0-0)(?![\w])/;
+const RESULT = /(?:^|\s)(?:1-0|0-1|1\/2-1\/2|\*)(?=\s|$)/;
+
+/** Whether the text between two tags is the end of a game, and not a comment line or a tag written in an odd way. */
+function endsGame(gap: string): boolean {
+  if (!gap.trim()) return false;
+  const text = gap.replace(/^\s*[[;%].*$/gm, '');
+  return MOVE.test(text) || RESULT.test(text);
 }
+
+/** One text per game. A new game starts at a tag that follows moves, or at a second Event tag. */
+export function splitPgn(text: string): string[] {
+  const starts = [0];
+  let events = 0;
+  let end = 0; // of the last tag line
+  for (const m of text.matchAll(/^\[(\w+)\s+".*$/gm)) {
+    const isEvent = m[1] === 'Event';
+    if (endsGame(text.slice(end, m.index)) || (isEvent && events > 0)) {
+      starts.push(m.index);
+      events = 0;
+    }
+    if (isEvent) events++;
+    end = m.index + m[0].length;
+  }
+  return starts.map((from, i) => text.slice(from, starts[i + 1]).trim()).filter(Boolean);
+}
+
+/** Something a game could be read from: a tag, or a move. */
+const looksLikePgn = (t: string) => /^\[\w+\s+"/m.test(t) || MOVE.test(t);
 
 export function fromApiGames(games: unknown, prefix: string, errors: string[]): ImportItem[] {
   if (!Array.isArray(games)) return [];
@@ -67,6 +93,7 @@ export function extract(text: string): Extracted {
     throw new Error('Unrecognised JSON. Expected a Chess.com month ({"games":[...]}) or an object of months.');
   }
 
+  if (!looksLikePgn(t)) throw new Error('This is not a PGN: there are no moves or game tags in it.');
   const items = splitPgn(t).map((pgn, i) => ({ label: `PGN game ${i + 1}`, pgn }));
   return { kind: 'pgn', items, errors };
 }
@@ -88,7 +115,7 @@ export function extractFiles(files: { name: string; text: string | Error }[]): E
   for (const { name, text } of files) {
     try {
       const one = read(text);
-      for (const item of one.items) items.push({ ...item, label: `${name}: ${item.label}` });
+      for (const item of one.items) items.push({ ...item, label: `${name}: ${item.label}`, file: name });
       for (const e of one.errors) errors.push(`${name}: ${e}`);
       kinds.add(one.kind);
     } catch (e) {

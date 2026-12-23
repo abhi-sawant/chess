@@ -26,7 +26,7 @@ export function PageHeader({
       <h1 className="mr-2 whitespace-nowrap max-[960px]:sr-only">{title}</h1>
       {children}
       {note && <p className="text-xs text-muted-foreground">{note}</p>}
-      {end && <div className="ml-auto flex items-center gap-2">{end}</div>}
+      {end && <div className="ml-auto flex flex-wrap items-center gap-2">{end}</div>}
     </div>
   );
 }

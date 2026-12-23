@@ -4,6 +4,8 @@ import { judgeTree } from './analysis';
 import { engineArrows } from './arrows';
 import { keyIsTaken } from './keys';
 import { nullMoveFen } from './lines';
+import { endedWhiteWin } from './moves';
+import { switchLive, switchThreat } from './liveSwitch';
 import { pathTo, STEP_KEYS, stepTo, type MoveTree } from './tree';
 import type { UiPrefs } from './uiPrefs';
 import { useLiveEngine } from './useLiveEngine';
@@ -33,8 +35,8 @@ export function useTreeBoard(opts: {
 }) {
   const { tree, nodeId, select, onMove, onFlip, prefs, ui } = opts;
   const node = tree.nodes[nodeId];
-  const [liveOn, setLiveOn] = useState(false);
-  const [threat, setThreat] = useState(false);
+  const [liveSwitch, setLiveSwitch] = useState({ on: false, threat: false });
+  const liveOn = liveSwitch.on;
   const [autoplay, setAutoplay] = useState(false);
   const [help, setHelp] = useState(false);
   const play = useSounds(ui.sounds);
@@ -65,7 +67,7 @@ export function useTreeBoard(opts: {
 
   // The live engine keeps searching the position on the board: it feeds the eval bar and the best-move arrow.
   const boardFen = opts.boardFen === undefined ? node.fen : opts.boardFen;
-  const showThreat = liveOn && threat;
+  const showThreat = liveOn && liveSwitch.threat;
   const searchFen = showThreat && boardFen ? nullMoveFen(boardFen) : boardFen;
   const live = useLiveEngine(
     liveOn || ui.evalBar || ui.arrows || !!opts.engineOn,
@@ -78,7 +80,9 @@ export function useTreeBoard(opts: {
   const liveTop = !showThreat && boardFen && live.fen === boardFen ? live.lines[0] : undefined;
   const stored = boardFen ? evals.get(boardFen) : undefined;
   const score = liveTop ? { cp: liveTop.cp, mate: liveTop.mate } : stored && scoreOfPly(stored);
-  const whiteWin = liveTop ? winPct(liveTop) : stored && whiteWinOfPly(stored);
+  /** the game is over on the board: known without an engine */
+  const over = useMemo(() => (boardFen ? endedWhiteWin(boardFen) : undefined), [boardFen]);
+  const whiteWin = over ?? (liveTop ? winPct(liveTop) : stored && whiteWinOfPly(stored));
   const arrows =
     (liveOn || ui.arrows) && searchFen && live.fen === searchFen
       ? engineArrows(searchFen, live.lines, { max: liveOn ? ui.liveLines : 1, threat: showThreat })
@@ -101,11 +105,10 @@ export function useTreeBoard(opts: {
         break;
       }
       case 'l':
-        setLiveOn((v) => !v);
+        setLiveSwitch((s) => switchLive(s));
         break;
       case 'x':
-        setLiveOn(true);
-        setThreat((v) => !v);
+        setLiveSwitch((s) => switchThreat(s));
         break;
       case 'f':
         onFlip();
@@ -140,9 +143,9 @@ export function useTreeBoard(opts: {
     moves,
     judged: moves.get(node.id),
     liveOn,
-    setLiveOn,
+    setLiveOn: (on: boolean) => setLiveSwitch((s) => switchLive(s, on)),
     showThreat,
-    setThreat,
+    setThreat: (on: boolean) => setLiveSwitch((s) => switchThreat(s, on)),
     autoplay,
     setAutoplay,
     help,
@@ -151,8 +154,10 @@ export function useTreeBoard(opts: {
     stored,
     score,
     whiteWin,
+    ended: over !== undefined,
     arrows,
     engineError,
+    engineNotice: live.notice,
   };
 }
 

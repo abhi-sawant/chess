@@ -20,6 +20,8 @@ export interface StreamOptions {
   limit?: { depth: number; ms: number };
   /** the search ended by itself, at its limit */
   onDone?: () => void;
+  /** the engine crashed or stopped answering: this one is of no more use */
+  onError?: (err: Error) => void;
 }
 
 export interface StreamHandle {
@@ -35,6 +37,11 @@ export interface Analyser {
   terminate(): void;
 }
 
+/** An engine this far past the time a search may take is asked to stop, */
+export const OVERDUE_MS = 30_000;
+/** and given up on when it still says nothing (a computer that slept also passes the first limit, but then answers). */
+export const STOP_MS = 15_000;
+
 /** Thin promise wrapper over a Stockfish WASM Web Worker speaking UCI. */
 export class UciEngine implements Analyser {
   private worker: Worker;
@@ -42,6 +49,8 @@ export class UciEngine implements Analyser {
   private errorListeners = new Set<(err: Error) => void>();
   private chain: Promise<unknown> = Promise.resolve();
   private multipv = 1;
+  /** set once the worker has crashed, gone silent or been terminated: nothing asked of it later is answered */
+  private broken: Error | null = null;
 
   private constructor(worker: Worker) {
     this.worker = worker;
@@ -53,8 +62,20 @@ export class UciEngine implements Analyser {
       const err = new Error(
         e.message && e.message !== 'undefined' ? e.message : 'The engine worker crashed or failed to start.',
       );
-      for (const l of [...this.errorListeners]) l(err);
+      this.fail(err);
     };
+  }
+
+  private fail(err: Error) {
+    this.broken ??= err;
+    for (const l of [...this.errorListeners]) l(err);
+  }
+
+  /** After a stop was sent: gives up on the engine when the search has not `settled` by then. */
+  private expectStop(settled: () => boolean): void {
+    setTimeout(() => {
+      if (!settled()) this.fail(new Error('The engine stopped answering.'));
+    }, STOP_MS);
   }
 
   static async create(id: EngineId, opts: { threads?: number; hashMB?: number } = {}): Promise<UciEngine> {
@@ -82,6 +103,7 @@ export class UciEngine implements Analyser {
   }
 
   private waitFor(match: (line: string) => boolean, timeoutMs = 30_000): Promise<void> {
+    if (this.broken) return Promise.reject(this.broken);
     return new Promise((resolve, reject) => {
       const done = () => {
         clearTimeout(t);
@@ -140,6 +162,7 @@ export class UciEngine implements Analyser {
   }
 
   private async run(fen: string, opts: AnalyseOptions): Promise<AnalysisResult> {
+    if (this.broken) throw this.broken;
     const mpv = Math.max(1, opts.multipv ?? 1);
     if (mpv !== this.multipv) {
       this.send(`setoption name MultiPV value ${mpv}`);
@@ -147,10 +170,21 @@ export class UciEngine implements Analyser {
     }
     const white = sideToMove(fen) === 'w';
     const byRank = new Map<number, PvLine>();
+    const limitMs = opts.movetimeMs || (opts.maxMs ?? 10_000);
     return new Promise<AnalysisResult>((resolve, reject) => {
-      const onErr = (err: Error) => {
+      let settled = false;
+      const end = () => {
+        settled = true;
+        clearTimeout(overdue);
         this.listeners.delete(fn);
         this.errorListeners.delete(onErr);
+      };
+      const overdue = setTimeout(() => {
+        this.send('stop');
+        this.expectStop(() => settled);
+      }, limitMs + OVERDUE_MS);
+      const onErr = (err: Error) => {
+        end();
         reject(err);
       };
       this.errorListeners.add(onErr);
@@ -163,8 +197,7 @@ export class UciEngine implements Analyser {
         }
         const bm = parseBestmove(line);
         if (bm !== undefined) {
-          this.listeners.delete(fn);
-          this.errorListeners.delete(onErr);
+          end();
           resolve({ lines: [...byRank.values()].sort((a, b) => a.multipv - b.multipv), bestmove: bm });
         }
       };
@@ -173,7 +206,7 @@ export class UciEngine implements Analyser {
       this.send(
         opts.movetimeMs
           ? `go movetime ${opts.movetimeMs}`
-          : `go depth ${opts.depth ?? 16}${opts.nodes ? ` nodes ${opts.nodes}` : ''} movetime ${opts.maxMs ?? 10_000}`,
+          : `go depth ${opts.depth ?? 16}${opts.nodes ? ` nodes ${opts.nodes}` : ''} movetime ${limitMs}`,
       );
     });
   }
@@ -208,6 +241,12 @@ export class UciEngine implements Analyser {
         finished();
         return done;
       }
+      if (this.broken) {
+        ended = true;
+        finished();
+        opts.onError?.(this.broken);
+        return done;
+      }
       started = true;
       const mpv = Math.max(1, opts.multipv ?? 1);
       if (mpv !== this.multipv) {
@@ -222,7 +261,10 @@ export class UciEngine implements Analyser {
         this.errorListeners.delete(onErr);
         finished();
       };
-      const onErr = () => end();
+      const onErr = (err: Error) => {
+        end();
+        opts.onError?.(err);
+      };
       const fn = (line: string) => {
         const info = parseInfo(line, white);
         if (info) {
@@ -251,7 +293,10 @@ export class UciEngine implements Analyser {
           cancelled = true;
           // a search that ended by itself must not stop the one that came after it
           if (!started) finished();
-          else if (!ended) this.send('stop');
+          else if (!ended) {
+            this.send('stop');
+            this.expectStop(() => ended);
+          }
         }
         return done;
       },
@@ -263,8 +308,10 @@ export class UciEngine implements Analyser {
   }
 
   terminate() {
+    this.worker.terminate();
+    // whoever still waits for an answer is told that none will come
+    this.fail(new Error('The engine was stopped.'));
     this.listeners.clear();
     this.errorListeners.clear();
-    this.worker.terminate();
   }
 }

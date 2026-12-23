@@ -18,10 +18,18 @@ const TONE: Record<Finding['tone'], { icon: 'thumbup' | 'thumbdown' | 'bulb'; cl
 };
 const TAB_LINK: Record<Finding['tab'], string> = {
   results: '/insights',
+  when: '/insights?tab=when',
+  openings: '/insights?tab=openings',
   quality: '/insights?tab=quality',
   time: '/insights?tab=time',
 };
-const TAB_LABEL: Record<Finding['tab'], string> = { results: 'Results', quality: 'Play quality', time: 'Time' };
+const TAB_LABEL: Record<Finding['tab'], string> = {
+  results: 'Results',
+  when: 'When you play',
+  openings: 'Openings',
+  quality: 'Play quality',
+  time: 'Clock',
+};
 
 /** The strongest findings over the filtered games, as sentences, at the top of the Results tab. */
 export default function Findings({ games }: { games: InsightGame[] }) {

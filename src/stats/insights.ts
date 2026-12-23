@@ -1,7 +1,7 @@
 import type { GameFact } from '../db/gameFacts';
 import type { Platform, TimeClass } from '../db/schema';
 import { hasDay, hasTime, weekday } from './dates';
-import { accountKey, isRatedGame, sharedSites } from './index';
+import { accountKey, isRatedGame, ratingOrder, sharedSites } from './index';
 
 /**
  * Stats for the Insights page, pure functions over the facts (a `Game` fits too). Everything here works with the
@@ -10,6 +10,19 @@ import { accountKey, isRatedGame, sharedSites } from './index';
  * different pools: the expected score of a game only uses that game's two ratings, so it can be summed across pools,
  * but a performance rating can't, so it is given per pool (`performanceByPool`).
  */
+
+/**
+ * A stat that is worked out once per list of games. The cards of a tab and the findings read the same ones, and coming
+ * back to a tab must not freeze a large library again.
+ */
+function perList<G extends GameFact, R>(stat: (games: G[]) => R): (games: G[]) => R {
+  const done = new WeakMap<G[], R>();
+  return (games) => {
+    let r = done.get(games);
+    if (r === undefined) done.set(games, (r = stat(games)));
+    return r;
+  };
+}
 
 /** Below this many games a percentage is shown as "few games" and never ranked or turned into a finding. */
 export const MIN_GAMES = 10;
@@ -35,18 +48,26 @@ function chrono(games: GameFact[]): GameFact[] {
  * time control), and the opponent's is moved back by the same change (Glicko moves both by about as much), but never by more
  * than a settled player's rating moves: yours can jump 50 points while it is still settling, theirs doesn't. The first
  * game of each pool has no rating before it and counts as unrated. Lichess and PGN ratings are already from before the
- * game and are kept. Pass every game of yours, oldest first, then filter: the previous game must be there.
+ * game and are kept. "Previous" is by when the games ended (`ratingOrder`). Pass every game of yours, oldest first, then
+ * filter: the previous game must be there.
  */
 const MAX_GAME_CHANGE = 100;
 /** Most points the opponent's rating is moved back: nearly every game between settled players changes both by 5-9. */
 const MAX_OPP_CHANGE = 10;
 export function preGameRatings(games: GameFact[]): GameFact[] {
   const last = new Map<string, number>();
-  return chrono(games).map((g) => {
-    if (g.platform !== 'chesscom' || !g.myResult) return g;
+  const previous = new Map<GameFact, number>();
+  const sorted = chrono(games);
+  for (const g of ratingOrder(sorted)) {
+    if (g.platform !== 'chesscom' || !g.myResult || !g.myRating) continue;
     const pool = `${accountKey(g)}|${g.timeClass}`;
     const before = last.get(pool);
-    if (g.myRating) last.set(pool, g.myRating);
+    if (before !== undefined) previous.set(g, before);
+    last.set(pool, g.myRating);
+  }
+  return sorted.map((g) => {
+    if (g.platform !== 'chesscom' || !g.myResult) return g;
+    const before = previous.get(g);
     // a casual game changes no rating, so its ratings are the ones both had before it
     if (!g.myRating || !isRatedGame(g)) return g;
     // no earlier game, or a jump no single game makes (games missing in between)
@@ -60,11 +81,17 @@ export function preGameRatings(games: GameFact[]): GameFact[] {
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
-/** Half-width of the 95% range of a percentage measured over `n` games (normal approximation), in points. */
-export function margin(pct: number, n: number): number {
-  if (!n) return 100;
-  const p = Math.min(Math.max(pct / 100, 0.02), 0.98);
-  return round1(196 * Math.sqrt((p * (1 - p)) / n));
+/**
+ * The 95% range of a percentage measured over `n` games, in whole percent. Wilson's interval: unlike "give or take", it
+ * stays wide next to 0% and 100%, where ten wins out of ten still leave a true score of 72% possible.
+ */
+export function likelyRange(pct: number, n: number): [from: number, to: number] {
+  if (!n) return [0, 100];
+  const p = pct / 100;
+  const zz = 1.96 ** 2;
+  const mid = (p + zz / (2 * n)) / (1 + zz / n);
+  const half = (1.96 * Math.sqrt((p * (1 - p)) / n + zz / (4 * n * n))) / (1 + zz / n);
+  return [Math.round(Math.max(0, mid - half) * 100), Math.round(Math.min(1, mid + half) * 100)];
 }
 
 export interface ScoreRow {
@@ -83,6 +110,12 @@ export interface ScoreRow {
   /** pct minus expPct over the rated games only: above 0 is better than the ratings predicted. */
   diff?: number;
 }
+
+/**
+ * Whether `diff` speaks for the whole group: it is worked out over the rated games only, so with many unrated ones it
+ * can point the other way than the score beside it.
+ */
+export const mostlyRated = (r: ScoreRow) => r.diff !== undefined && r.ratedGames * 2 > r.games;
 
 /** Tally of any group of games. */
 export function scoreRow(key: string, label: string, games: GameFact[]): ScoreRow {
@@ -158,12 +191,14 @@ export function overall(games: GameFact[]): Overall {
 export function performanceRating(games: GameFact[]): number | undefined {
   const r = games.filter(rated);
   if (!r.length) return undefined;
-  const opp = r.map((g) => g.oppRating!);
-  const avg = opp.reduce((a, b) => a + b, 0) / opp.length;
+  // games per opponent rating: the sum below runs 40 times, and a large library has few different ratings
+  const opp = new Map<number, number>();
+  for (const g of r) opp.set(g.oppRating!, (opp.get(g.oppRating!) ?? 0) + 1);
+  const avg = r.reduce((a, g) => a + g.oppRating!, 0) / r.length;
   const score = r.reduce((a, g) => a + points(g), 0);
   let lo = avg - 800;
   let hi = avg + 800;
-  const exp = (R: number) => opp.reduce((a, o) => a + expectedScore(R, o), 0);
+  const exp = (R: number) => [...opp].reduce((a, [o, n]) => a + n * expectedScore(R, o), 0);
   if (exp(lo) >= score) return Math.round(lo);
   if (exp(hi) <= score) return Math.round(hi);
   for (let i = 0; i < 40; i++) {
@@ -231,6 +266,14 @@ function gapKey(g: GameFact): string | undefined {
   if (d < 200) return '100';
   return '200';
 }
+/** Score with each colour. */
+export function byColor(games: GameFact[]): ScoreRow[] {
+  return groupScores(games, (g) => g.myColor, [
+    ['white', 'As White'],
+    ['black', 'As Black'],
+  ]);
+}
+
 /** Score against expectation by the opponent's rating compared with yours. */
 export function byRatingGap(games: GameFact[]): ScoreRow[] {
   return groupScores(games, gapKey, GAP_BUCKETS);
@@ -241,16 +284,18 @@ export interface Upset {
   /** Opponent's rating minus yours. */
   gap: number;
 }
+/** Rating points under which two players count as level, as in the "Within 25" group. */
+const LEVEL = 25;
 /** Wins against the highest-rated opponents (relative to you) and losses to the lowest, biggest gap first. */
 export function upsets(games: GameFact[], n = 5): { wins: Upset[]; losses: Upset[] } {
   const r = games.filter(rated).map((g) => ({ game: g, gap: g.oppRating! - g.myRating! }));
   return {
     wins: r
-      .filter((u) => u.game.myResult === 'win' && u.gap > 0)
+      .filter((u) => u.game.myResult === 'win' && u.gap > LEVEL)
       .sort((a, b) => b.gap - a.gap)
       .slice(0, n),
     losses: r
-      .filter((u) => u.game.myResult === 'loss' && u.gap < 0)
+      .filter((u) => u.game.myResult === 'loss' && u.gap < -LEVEL)
       .sort((a, b) => a.gap - b.gap)
       .slice(0, n),
   };
@@ -364,7 +409,7 @@ export interface SessionStats {
   byLength: ScoreRow[];
 }
 /** Sitting stats over games from `withSittings`; games without it are taken as the whole list and get it here. */
-export function sessionStats(games: InsightGame[]): SessionStats {
+export const sessionStats = perList((games: InsightGame[]): SessionStats => {
   const gs = games.some((g) => g.sit) ? games : withSittings(games);
   const sizes = new Map<number, number>();
   const idx: GameFact[][] = [[], [], [], [], []];
@@ -410,7 +455,7 @@ export function sessionStats(games: InsightGame[]): SessionStats {
       scoreRow('7+', '7 or more', len.get('7+')!),
     ],
   };
-}
+});
 
 /* ---------------- when you play ---------------- */
 
@@ -424,9 +469,9 @@ const WEEKDAYS = [
   ['0', 'Sunday'],
 ] as const;
 /** Score by weekday, in the browser's time zone. */
-export function byWeekday(games: GameFact[]): ScoreRow[] {
-  return groupScores(games, (g) => (hasDay(g) ? String(weekday(g.playedAt)) : undefined), WEEKDAYS);
-}
+export const byWeekday = perList((games: GameFact[]) =>
+  groupScores(games, (g) => (hasDay(g) ? String(weekday(g.playedAt)) : undefined), WEEKDAYS),
+);
 
 export const HOUR_BLOCKS = [
   ['0', 'Night (0–5)'],
@@ -435,13 +480,13 @@ export const HOUR_BLOCKS = [
   ['18', 'Evening (18–23)'],
 ] as const;
 /** Score by time of day, in the browser's time zone. */
-export function byTimeOfDay(games: GameFact[]): ScoreRow[] {
-  return groupScores(
+export const byTimeOfDay = perList((games: GameFact[]) =>
+  groupScores(
     games,
     (g) => (hasTime(g) ? String(Math.floor(new Date(g.playedAt).getHours() / 6) * 6) : undefined),
     HOUR_BLOCKS,
-  );
-}
+  ),
+);
 
 export type HourCell = Pick<ScoreRow, 'games' | 'pct' | 'wins' | 'draws' | 'losses'>;
 /** Games and score per weekday (rows, Monday first) and hour (columns), for the heatmap. */
@@ -472,8 +517,8 @@ export const LENGTH_BUCKETS = [
   ['60', '60 moves or more'],
 ] as const;
 /** Score by the number of moves (full moves) in the game. */
-export function byLength(games: GameFact[]): ScoreRow[] {
-  return groupScores(
+export const byLength = perList((games: GameFact[]) =>
+  groupScores(
     games,
     (g) => {
       if (g.plies === undefined) return undefined;
@@ -481,8 +526,8 @@ export function byLength(games: GameFact[]): ScoreRow[] {
       return m < 20 ? '0' : m < 30 ? '20' : m < 40 ? '30' : m < 60 ? '40' : '60';
     },
     LENGTH_BUCKETS,
-  );
-}
+  ),
+);
 
 /* ---------------- how games end ---------------- */
 

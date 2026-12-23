@@ -6,7 +6,10 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
+import type { Shape } from '../../db/schema';
 import Board from '../../review/Board';
+import ShortcutHelp from '../../review/ui/ShortcutHelp';
+import { keyIsTaken } from '../../review/keys';
 import TypedMove from '../../review/ui/TypedMove';
 import Icon from '../../ui/Icon';
 import { requestPuzzle, requestReady } from '../client';
@@ -28,10 +31,12 @@ import {
 import type { MoveResult, SolveState } from '../solve';
 import { puzzleStore, useRuns } from '../store';
 import type { Puzzle, PuzzleAttempt, PuzzleMode, PuzzleRun, RunMode } from '../types';
-import { NotInstalled } from './common';
+import { NotInstalled, SideKing } from './common';
 import { useFlash, usePuzzleMeta, useSolver } from './hooks';
 import { PUZZLE_BOARD, PUZZLE_GRID, PUZZLE_PANEL } from './layout';
-import { LoadingBoard } from './Loading';
+import { RUN_KEYS } from './keys';
+import { LoadingBoard, RetryButton } from './Loading';
+import { loadProblem } from './loadProblem';
 import { RunPuzzles } from './RunResult';
 
 const EMPTY_FEN = '8/8/8/8/8/8/8/8 w - - 0 1';
@@ -42,7 +47,7 @@ const INFO: Record<RunKind, { title: string; blurb: string }> = {
   storm: {
     title: 'Puzzle Storm',
     blurb:
-      'Solve as many puzzles as you can in 3 minutes. They get harder as you go. Every 5, 12, 20 and 30 correct moves in a row add time; a wrong move costs 10 seconds and moves on.',
+      'Solve as many puzzles as you can in 3 minutes. They get harder as you go. 5, 12, 20 and 30 correct moves in a row add time, then every 10 more. A wrong move costs 10 seconds and moves on.',
   },
   streak: {
     title: 'Puzzle Streak',
@@ -83,7 +88,10 @@ export default function RunView({ kind }: { kind: RunKind }) {
   const note = useRef<string>(undefined);
   /** the next puzzle is on its way */
   const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<unknown>();
+  /** drawn by the user on the position with this FEN */
+  const [shapes, setShapes] = useState<{ fen: string; list: Shape[] }>();
+  const [help, setHelp] = useState(false);
 
   const idx = useRef(0);
   const used = useRef(new Set<string>());
@@ -142,15 +150,15 @@ export default function RunView({ kind }: { kind: RunKind }) {
   const show = useCallback(
     async (i: number) => {
       const requests = prefetch.current; // a new run starts a new map
-      setFailed(false);
+      setFailed(undefined);
       setLoading(true);
       dispatch({ type: 'wait', now: performance.now() }); // the clock doesn't run while a puzzle loads
       let p: Puzzle | undefined;
       try {
         p = await fetchAt(i);
-      } catch {
+      } catch (e) {
         if (requests === prefetch.current) {
-          setFailed(true);
+          setFailed(e ?? true);
           setLoading(false);
         }
         return;
@@ -203,7 +211,7 @@ export default function RunView({ kind }: { kind: RunKind }) {
   );
 
   const onResult = useCallback(
-    (r: MoveResult, s: SolveState) => {
+    (r: MoveResult, s: SolveState, uci: string) => {
       const t = performance.now();
       const p = s.puzzle;
       if (r === 'correct') dispatch({ type: 'move', now: t });
@@ -213,7 +221,8 @@ export default function RunView({ kind }: { kind: RunKind }) {
         record(p, true);
         window.setTimeout(advance, 150);
       } else {
-        dispatch({ type: 'wrong', now: t, id: p.id, rating: p.rating });
+        const miss = { fen: s.fen, best: p.moves[s.ply], played: uci };
+        dispatch({ type: 'wrong', now: t, id: p.id, rating: p.rating, miss });
         record(p, false);
         window.setTimeout(advance, 450);
       }
@@ -268,6 +277,16 @@ export default function RunView({ kind }: { kind: RunKind }) {
     startAgain();
   }, [again, ready]);
 
+  // ? opens the list of keys, as on the other boards
+  const onKey = useEffectEvent((e: KeyboardEvent) => {
+    if (phase === 'play' && e.key === '?' && !keyIsTaken(e)) setHelp(true);
+  });
+  useEffect(() => {
+    const fn = (e: KeyboardEvent) => onKey(e);
+    window.addEventListener('keydown', fn);
+    return () => window.removeEventListener('keydown', fn);
+  }, []);
+
   // clock
   useEffect(() => {
     if (phase !== 'play') return;
@@ -303,7 +322,9 @@ export default function RunView({ kind }: { kind: RunKind }) {
             </Tile>
             <div>
               <b className="block text-lg font-semibold">{info.title}</b>
-              <small className="block text-xs text-muted-foreground">Unrated · best {best}</small>
+              <small className="block text-xs text-muted-foreground">
+                {best ? `Unrated, best score ${best}` : 'Unrated'}
+              </small>
             </div>
           </div>
           <p className="my-3.5 text-fg-2">{info.blurb}</p>
@@ -357,6 +378,7 @@ export default function RunView({ kind }: { kind: RunKind }) {
         }
       : undefined;
 
+  const shownFen = puzzle ? solver.fen : EMPTY_FEN;
   const combo = run.combo;
   const nextAt = nextComboAt(combo);
   const lives = Number.isFinite(cfg.lives) ? cfg.lives - run.errors : undefined;
@@ -377,6 +399,8 @@ export default function RunView({ kind }: { kind: RunKind }) {
             onMove={onMove}
             movable={color}
             marks={marks}
+            shapes={shapes?.fen === shownFen ? shapes.list : []}
+            onShapes={(list) => setShapes({ fen: shownFen, list })}
           />
         </LoadingBoard>
         {/* outside the loader, so the field keeps the focus from one puzzle to the next */}
@@ -417,15 +441,14 @@ export default function RunView({ kind }: { kind: RunKind }) {
           )}
           {failed ? (
             <div className="my-2.5 flex flex-wrap items-center gap-2.5" role="alert">
-              <span className="text-sm text-muted-foreground">Couldn't load the next puzzle.</span>
-              <Button size="sm" onClick={() => void show(idx.current)}>
-                <Icon name="retry" />
-                Try again
-              </Button>
+              <span className="text-sm text-muted-foreground">
+                {loadProblem(failed, "Couldn't load the next puzzle.")}
+              </span>
+              <RetryButton size="sm" error={failed} onRetry={() => void show(idx.current)} />
             </div>
           ) : puzzle ? (
-            <p className="my-2.5">
-              <i className={`side${color === 'b' ? ' b' : ''}`} />
+            <p className="my-2.5 flex flex-wrap items-center gap-1.5">
+              <SideKing side={color} className="size-7 rounded-lg" />
               Your turn: <b>{color === 'w' ? 'White' : 'Black'}</b> to move
               <span className="text-xs text-muted-foreground"> · rated {puzzle.rating}</span>
             </p>
@@ -473,6 +496,16 @@ export default function RunView({ kind }: { kind: RunKind }) {
             <Button variant="outline" onClick={() => dispatch({ type: 'end', now: performance.now() })}>
               End run
             </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              className="max-sm:hidden"
+              onClick={() => setHelp(true)}
+              aria-label="Keyboard shortcuts"
+              title="Keyboard shortcuts (?)"
+            >
+              <Icon name="keyboard" />
+            </Button>
           </div>
         </Card>
         <Card>
@@ -484,6 +517,7 @@ export default function RunView({ kind }: { kind: RunKind }) {
           )}
         </Card>
       </div>
+      {help && <ShortcutHelp keys={RUN_KEYS} onClose={() => setHelp(false)} />}
     </div>
   );
 }
@@ -522,7 +556,7 @@ function RecentRuns({ runs }: { runs?: PuzzleRun[] }) {
                 <td>
                   <b>{r.score}</b>
                 </td>
-                <td>{r.highest || '—'}</td>
+                <td>{r.highest || '–'}</td>
               </tr>
             ))}
           </tbody>

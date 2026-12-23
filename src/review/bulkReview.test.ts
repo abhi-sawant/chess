@@ -41,6 +41,8 @@ function setup(
     delayMs?: number;
     pool?: number;
     engineFails?: boolean;
+    /** engines load until this resolves */
+    loading?: Promise<void>;
     /** this many engines fail to start, the rest start */
     failStarts?: number;
     /** saving a review fails once this many are stored */
@@ -82,6 +84,7 @@ function setup(
       return () => disk.held--;
     },
     makeEngine: async () => {
+      await opts.loading;
       if (opts.engineFails) throw new Error('no engine');
       if (starts++ < (opts.failStarts ?? 0)) throw new Error('out of memory');
       engines++;
@@ -122,6 +125,18 @@ describe('bulk review runner', () => {
     // scored by every method
     expect(Object.keys(stored.get('b')?.scores ?? {}).sort()).toEqual(['chesscom', 'custom', 'lichess']);
     expect(stored.get('b')?.scored).toBe(SCORES_VERSION);
+  });
+
+  it('is cancelled at once while the engine is still loading', async () => {
+    let loaded!: () => void;
+    const { runner, stored } = setup({ pool: 1, loading: new Promise<void>((r) => (loaded = r)) });
+    await runner.enqueue(['a'], { engine: 'lite', depth: 12 });
+    await new Promise((r) => setTimeout(r, 5));
+    runner.cancel();
+    await runner.whenIdle();
+    expect(runner.getState().status).toBe('idle');
+    loaded();
+    expect(stored.size).toBe(0);
   });
 
   it("hands an engine's positions to the others when it cannot start", async () => {

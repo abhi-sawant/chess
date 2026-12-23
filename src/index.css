@@ -38,18 +38,11 @@
   small {
     font-size: smaller;
   }
-  option {
-    padding: 0 2px 1px;
-  }
-  :where(input[type='checkbox']) {
-    margin: 3px 3px 3px 4px;
-  }
   :where(input[type='radio']) {
     margin: 3px 3px 0 5px;
   }
   button,
   input,
-  select,
   textarea {
     letter-spacing: normal;
   }
@@ -60,15 +53,21 @@
 
 /*
   The review page puts its panel next to the board only where the board stays big. Between 960 and 1079 the sidebar takes
-  that room, so the page stacks there as it does on phones.
+  that room, so the page stacks there as it does on phones. A wide but very low window (a phone on its side) is always
+  side by side, with the board as tall as the window: `review-short`, which comes after `review-wide` to override it.
 */
 @custom-variant review-wide {
-  @media (860px <= width < 960px), (width >= 1080px) {
+  @media (860px <= width < 960px), (width >= 1080px), (width >= 640px) and (height < 500px) {
     @slot;
   }
 }
 @custom-variant review-stacked {
-  @media (width < 860px), (960px <= width < 1080px) {
+  @media (width < 640px), ((width < 860px) or (960px <= width < 1080px)) and (height >= 500px) {
+    @slot;
+  }
+}
+@custom-variant review-short {
+  @media (width >= 640px) and (height < 500px) {
     @slot;
   }
 }
@@ -109,7 +108,7 @@
   --color-destructive: var(--bad);
   --color-destructive-foreground: var(--onbad);
   --color-border: var(--line);
-  --color-input: var(--line);
+  --color-input: var(--field);
   --color-ring: var(--focus);
 
   /* Beyond shadcn: chess results, the hero card and the platform colours. */
@@ -166,4 +165,30 @@
 
 :root {
   --radius: 10px;
+}
+
+/*
+  A phone with its text set much larger (20rem is 320px at the normal size, so nothing else gets here): the text of a
+  button wraps, and buttons may be narrower than their text, instead of pushing the page wider than the screen. Outside
+  the layers, so that it wins over the utilities.
+*/
+@media (width < 20rem) {
+  [data-slot='button'] {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+  }
+  [data-slot='button']:not([data-size='icon'], [data-variant='link']) {
+    height: auto;
+    min-height: 2.25rem;
+    flex-shrink: 1;
+    flex-wrap: wrap;
+  }
+  [data-slot='tabs-list'] {
+    height: auto;
+    flex-wrap: wrap;
+  }
+  [data-slot='tabs-trigger'] {
+    flex: 1 1 auto;
+  }
 }

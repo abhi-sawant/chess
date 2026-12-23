@@ -5,14 +5,25 @@ import { useSearchBox } from '../ui/useSearchBox';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { RowSelectionState } from '@tanstack/react-table';
 import { db, type Platform } from '../db/schema';
+import { loadPrefs } from '../engine/prefs';
 import BulkReviewDialog from '../review/BulkReviewDialog';
 import { useBulkReview } from '../review/bulkReview';
-import { allGameIds, countGames, pageGames, useGamesCount, type GamesFilter } from '../gamesQuery';
+import {
+  accuraciesOf,
+  allGameIds,
+  findGames,
+  pageGames,
+  useGamesCount,
+  useHasOtherClass,
+  useHasOwnGames,
+  type GamesFilter,
+} from '../gamesQuery';
 import {
   effectiveFilter,
   filterCount,
   gamesScroll,
   leaveGames,
+  NO_FILTER,
   readGamesUrl,
   TIME_CLASSES,
   writeGamesUrl,
@@ -21,8 +32,10 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { DataTable } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 import { EmptyState, PageHeader } from '@/components/page-header';
+import { games_ } from '../ui/format';
 import Icon from '../ui/Icon';
 import { PAGE_SIZES, usePageSize } from '../ui/pageSize';
 import { gamesColumns } from './gamesColumns';
@@ -73,6 +86,8 @@ function useListScroll(ready: boolean) {
 
 export default function Games() {
   const library = useGamesCount();
+  const hasOwn = useHasOwnGames();
+  const hasOther = useHasOtherClass();
   const [params, setParams] = useSearchParams();
   // every filter, the search and the page live in the URL (gamesFilter.ts)
   const { filter: asked, page: pageRaw } = readGamesUrl(params);
@@ -97,11 +112,17 @@ export default function Games() {
   // a selection only makes sense for the rows it was made on
   useEffect(() => setSelected(new Set()), [filterKey]);
 
-  // The table reads one indexed page at a time (gamesQuery.ts); the library is never loaded whole.
-  const total = useKept(useLiveQuery(() => countGames(filter), [filter]));
+  // The table reads one indexed page at a time (gamesQuery.ts); the library is never loaded whole. A search has to read
+  // a row of every game: once, for the count and all pages. Until it has, the last list stays, marked as busy.
+  const found = useLiveQuery(async () => ({ filter, ...(await findGames(filter)) }), [filter]);
+  const total = found?.total;
+  const busy = !!found && (found.filter !== filter || q !== asked.search);
   const page = total === undefined ? pageRaw : Math.min(pageRaw, Math.max(1, Math.ceil(total / pageSize)));
   const rows = useKept(
-    useLiveQuery(() => pageGames(filter, (page - 1) * pageSize, pageSize), [filter, page, pageSize]),
+    useLiveQuery(
+      async () => found && pageGames(found.filter, (page - 1) * pageSize, pageSize, found.ids),
+      [found, page, pageSize],
+    ),
   );
 
   const listRef = useListScroll(total !== undefined && rows !== undefined);
@@ -112,6 +133,8 @@ export default function Games() {
       new Set((await db.gameFacts.bulkGet((rows ?? []).map((g) => g.id))).filter((f) => f?.reviewed).map((f) => f!.id)),
     [rows],
   );
+  const { method } = loadPrefs();
+  const accuracy = useLiveQuery(() => accuraciesOf(rows ?? [], method), [rows, method]);
   // the runner takes ids off the queue in place, so the length is what says it changed
   const queueLen = bulk.queue.length;
   const waiting = useMemo(() => new Set(queueLen ? bulk.queue : []), [bulk.queue, queueLen]);
@@ -121,9 +144,8 @@ export default function Games() {
   const reviewMatching = async () => {
     setBulkFor(await allGameIds(filter));
   };
-  const reviewSelected = async () => {
-    setBulkFor([...selected]);
-  };
+  const reviewSelected = () => setBulkFor([...selected]);
+  const selectMatching = async () => setSelected(new Set(await allGameIds(filter)));
   const pageRows = useMemo(() => rows ?? [], [rows]);
   const rowSelection = useMemo(
     () => Object.fromEntries(pageRows.filter((g) => selected.has(g.id)).map((g) => [g.id, true as const])),
@@ -143,11 +165,20 @@ export default function Games() {
     () =>
       gamesColumns({
         reviewed: pageReviewed,
+        accuracy,
+        method,
         waiting,
         active: bulk.active,
       }),
-    [pageReviewed, waiting, bulk.active],
+    [pageReviewed, accuracy, method, waiting, bulk.active],
   );
+
+  const which = count === library && count > 1 ? 'all' : count === 1 ? 'this' : 'these';
+  const reviewWhat = count === 1 ? 'this game' : `${which} ${games_(count)}`;
+  const clearFilters = () => {
+    setQ('');
+    update(NO_FILTER);
+  };
 
   const title = rv === 'todo' ? 'To review' : 'Games';
   if (library === undefined || total === undefined || rows === undefined)
@@ -197,23 +228,21 @@ export default function Games() {
     <div
       ref={listRef}
       // only in a window tall enough to leave the list some room; else the page scrolls
-      className="flex flex-col gap-4 sm:[@media(min-height:600px)]:h-[calc(100dvh-6.125rem)] min-[961px]:[@media(min-height:600px)]:h-[calc(100dvh-2rem)]"
+      className="flex flex-col gap-4 sm:[@media(min-height:600px)]:h-[calc(100dvh-6.125rem)] min-[60.0625rem]:[@media(min-height:600px)]:h-[calc(100dvh-2rem)]"
     >
       <PageHeader
         title={title}
-        note={rv === 'todo' && `Losses from the last ${QUEUE_DAYS} days with no engine review yet`}
+        note={rv === 'todo' && `Losses in the ${QUEUE_DAYS} days before your newest game, with no engine review yet`}
         end={
           count > 0 && (
             <Button
               variant="outline"
-              className="max-sm:px-3"
+              className="max-sm:hidden"
               onClick={() => void reviewMatching()}
-              aria-label={`Review ${count === library ? 'all' : 'these'} ${count.toLocaleString()} games`}
+              aria-label={`Review ${reviewWhat}`}
             >
               <Icon name="cpu" />
-              <span className={rv === 'todo' ? undefined : 'max-sm:hidden'}>
-                Review {count === library ? 'all' : 'these'} {count.toLocaleString()}
-              </span>
+              Review {which} {count.toLocaleString()}
             </Button>
           )
         }
@@ -222,13 +251,16 @@ export default function Games() {
           statusSelect
         ) : (
           <>
-            <Input
-              placeholder="Search opponent or opening"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              aria-label="Search opponent or opening"
-              className="min-w-30 flex-1 sm:max-w-55"
-            />
+            <div className="relative min-w-30 flex-1 sm:max-w-55">
+              <Input
+                placeholder="Search opponent or opening"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                aria-label="Search opponent or opening"
+                className={cn('w-full', busy && 'pr-9')}
+              />
+              {busy && <Spinner className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground" />}
+            </div>
             {asked.opponent && (
               <Button
                 variant="outline"
@@ -271,7 +303,7 @@ export default function Games() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All time controls</SelectItem>
-                  {TIME_CLASSES.map((c) => (
+                  {TIME_CLASSES.filter((c) => c !== 'other' || hasOther || tc === 'other').map((c) => (
                     <SelectItem key={c} value={c}>
                       {c[0].toUpperCase() + c.slice(1)}
                     </SelectItem>
@@ -306,11 +338,54 @@ export default function Games() {
           </>
         )}
       </PageHeader>
-      <Card flush className="sm:flex sm:min-h-0 sm:flex-col">
+      {/* phones: the header row is hidden there, and the pages are counted only under the list */}
+      {count > 0 && (
+        <div className="-mt-1 flex flex-wrap items-center gap-x-4 text-sm sm:hidden">
+          <span className="mr-auto text-muted-foreground tabular-nums">{games_(count)}</span>
+          <Button variant="link" className="py-2.5" onClick={() => void selectMatching()}>
+            Select all
+          </Button>
+          <Button
+            variant="link"
+            className="py-2.5"
+            onClick={() => void reviewMatching()}
+            aria-label={`Review ${reviewWhat}`}
+          >
+            Review {which}
+          </Button>
+        </div>
+      )}
+      <Card
+        flush
+        aria-busy={busy}
+        className={cn('sm:flex sm:min-h-0 sm:flex-col', busy && 'opacity-60 transition-opacity delay-200')}
+      >
         {count === 0 ? (
-          <EmptyState title={rv === 'todo' ? 'All caught up' : 'No games match'}>
-            {rv === 'todo' ? 'Every recent loss has a review.' : 'Clear the search or pick another filter.'}
-          </EmptyState>
+          rv !== 'todo' ? (
+            <EmptyState
+              title="No games match"
+              actions={
+                <Button variant="outline" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              }
+            >
+              No game fits this search and these filters.
+            </EmptyState>
+          ) : hasOwn !== false ? (
+            <EmptyState title="All caught up">No recent losses left to review.</EmptyState>
+          ) : (
+            <EmptyState
+              title="None of your games are matched to you"
+              actions={
+                <Button asChild>
+                  <Link to="/settings">Add usernames</Link>
+                </Button>
+              }
+            >
+              Add the names you play under, and your recent losses are listed here.
+            </EmptyState>
+          )
         ) : (
           <DataTable
             className="cards"
@@ -348,7 +423,7 @@ export default function Games() {
           <Button variant="link" onClick={() => setSelected(new Set())}>
             Clear
           </Button>
-          <Button className="rounded-full" onClick={() => void reviewSelected()}>
+          <Button className="rounded-full" onClick={reviewSelected}>
             <Icon name="cpu" />
             Review selected
           </Button>

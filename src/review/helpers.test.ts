@@ -109,6 +109,13 @@ describe('keyIsTaken', () => {
     expect(keyIsTaken(key('ArrowRight', true))).toBe(false);
   });
 
+  it("leaves the browser's shortcuts and an open dialog alone", () => {
+    expect(keyIsTaken({ ...key('ArrowLeft', false), altKey: true })).toBe(true);
+    const inDialog = key('ArrowLeft', false);
+    Object.assign(inDialog.target!, { closest: (q: string) => (q.includes('[role=dialog]') ? {} : null) });
+    expect(keyIsTaken(inDialog)).toBe(true);
+  });
+
   it('does not play a move when the button Space was pressing turns itself off', () => {
     let off = false;
     const previous = key(' ', true);

@@ -1,7 +1,9 @@
 import { extractFiles } from './detect';
+import { importError, onlyOne } from './importError';
 import { runImport, type ImportSummary } from './importer';
 import { runChesscomSync, type SyncProgress, type SyncResult } from './chesscomSync';
 import { runLichessSync, type LichessProgress, type LichessSyncResult } from './lichessSync';
+import { readFileText } from './readFile';
 
 export type WorkerIn =
   | { files: File[]; source: string }
@@ -21,45 +23,44 @@ export type WorkerOut =
 
 const post = (m: WorkerOut) => (self as unknown as Worker).postMessage(m);
 
-self.onmessage = async (e: MessageEvent<WorkerIn>) => {
-  const msg = e.data;
-  try {
-    if ('chesscom' in msg) {
-      const result = await runChesscomSync(msg.chesscom, {
-        full: msg.full,
-        mine: msg.mine,
-        onProgress: (progress) => post({ type: 'sync-progress', progress }),
-      });
-      post({ type: 'sync-done', result });
-      return;
-    }
-    if ('lichess' in msg) {
-      const result = await runLichessSync(msg.lichess, {
-        token: msg.token,
-        full: msg.full,
-        mine: msg.mine,
-        onProgress: (progress) => post({ type: 'lichess-progress', progress }),
-      });
-      post({ type: 'lichess-done', result });
-      return;
-    }
-    const input =
-      'files' in msg
-        ? extractFiles(
-            await Promise.all(
-              msg.files.map(async (f) => ({
-                name: f.name,
-                text: await f.text().catch(() => new Error('The browser could not read this file.')),
-              })),
-            ),
-          )
-        : msg.text;
-    const summary = await runImport(input, {
-      source: msg.source,
-      onProgress: (done, total, added) => post({ type: 'progress', done, total, added }),
+async function run(msg: WorkerIn): Promise<void> {
+  if ('chesscom' in msg) {
+    const result = await runChesscomSync(msg.chesscom, {
+      full: msg.full,
+      mine: msg.mine,
+      onProgress: (progress) => post({ type: 'sync-progress', progress }),
     });
-    post({ type: 'done', summary });
-  } catch (err) {
-    post({ type: 'error', message: (err as Error).message });
+    post({ type: 'sync-done', result });
+    return;
   }
+  if ('lichess' in msg) {
+    const result = await runLichessSync(msg.lichess, {
+      token: msg.token,
+      full: msg.full,
+      mine: msg.mine,
+      onProgress: (progress) => post({ type: 'lichess-progress', progress }),
+    });
+    post({ type: 'lichess-done', result });
+    return;
+  }
+  const input =
+    'files' in msg
+      ? extractFiles(
+          await Promise.all(
+            msg.files.map(async (f) => ({
+              name: f.name,
+              text: await readFileText(f),
+            })),
+          ),
+        )
+      : msg.text;
+  const summary = await runImport(input, {
+    source: msg.source,
+    onProgress: (done, total, added) => post({ type: 'progress', done, total, added }),
+  });
+  post({ type: 'done', summary });
+}
+
+self.onmessage = (e: MessageEvent<WorkerIn>) => {
+  onlyOne(() => run(e.data)).catch((err: unknown) => post({ type: 'error', message: importError(err) }));
 };

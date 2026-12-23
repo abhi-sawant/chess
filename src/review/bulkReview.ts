@@ -145,6 +145,16 @@ interface Claim {
   part: [number, number];
 }
 
+/** What `p` gives, or undefined as soon as `signal` aborts. */
+function orAborted<T>(p: Promise<T>, signal: AbortSignal): Promise<T | undefined> {
+  return new Promise((resolve, reject) => {
+    const stop = () => resolve(undefined);
+    if (signal.aborted) stop();
+    signal.addEventListener('abort', stop, { once: true });
+    p.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+  });
+}
+
 export function createBulkRunner(deps: BulkDeps) {
   let state: BulkState = IDLE;
   let ctrl: AbortController | null = null;
@@ -316,7 +326,18 @@ export function createBulkRunner(deps: BulkDeps) {
         const { g, part } = c;
         if (!created) {
           try {
-            created = await deps.makeEngine(state.engine);
+            const made = deps.makeEngine(state.engine);
+            const first = await orAborted(made, signal);
+            if (!first) {
+              // cancelled while it was loading: don't wait for it, only throw it away when it is there
+              made.then(
+                (c) => c.engine.terminate(),
+                () => undefined,
+              );
+              live--;
+              return;
+            }
+            created = first;
             lastAt ||= Date.now();
             if (created.notice && !state.notice) set({ notice: created.notice });
           } catch (e) {
@@ -690,7 +711,7 @@ export function bulkReview(): BulkRunner {
     sizes: positionsOf,
     expectedMs: (engine, depth, mode) => knownSpeed(engine, depth, mode)?.ms,
     recordSpeed,
-    makeEngine: createReviewEngine,
+    makeEngine: (id) => createReviewEngine(id),
     poolSize: reviewPoolSize,
   });
   const keepScreenOn = screenWakeLock();

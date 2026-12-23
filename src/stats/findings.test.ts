@@ -48,6 +48,29 @@ describe('findings', () => {
     expect(resultFindings(small).find((x) => x.id === 'colour')).toBeUndefined();
   });
 
+  it('allow for stronger opponents at some times of the day', () => {
+    const hour = (h: number, k: number, pattern: ('win' | 'loss')[], over: Partial<GameFact> = {}) =>
+      Array.from({ length: k }, (_, i) =>
+        game(pattern[i % pattern.length], {
+          playedAt: new Date(2026, 0, 1 + i, h).toISOString(),
+          myColor: i % 8 < 4 ? 'white' : 'black',
+          ...over,
+        }),
+      );
+    // 25% in the evening against players rated 191 higher, which is what the ratings predict; 50% in the morning
+    const evening = hour(20, 120, ['loss', 'loss', 'loss', 'win'], { oppRating: 1691 });
+    const morning = hour(8, 120, ['loss', 'win']);
+    const of = (gs: GameFact[]) => resultFindings(gs).filter((f) => f.id.startsWith('time-of-day'));
+    expect(of([...evening, ...morning])).toEqual([]);
+    // the same scores against equal opponents are a finding
+    const [f] = of([...evening.map((g) => ({ ...g, oppRating: 1500 })), ...morning]);
+    expect(f.tab).toBe('when');
+    expect(f.text).toMatch(/what the ratings predict/);
+    // without ratings the scores are compared as they are
+    const plain = of([...evening, ...morning].map((g) => ({ ...g, oppRating: undefined })));
+    expect(plain[0].text).toMatch(/^You score \d+% in the/);
+  });
+
   it('flag losses on time and rank the strongest first', () => {
     const gs = [
       ...cycle(40, ['loss'], { termination: 'timeout', myColor: 'white' }),

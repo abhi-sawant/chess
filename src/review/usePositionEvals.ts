@@ -23,7 +23,7 @@ export function usePositionEvals(fens: string[], prefs: ReviewPrefs): { evals: E
   useEffect(() => {
     if (kept.key !== key) kept = { key, evals: new Map() };
     const queue = new PositionQueue({
-      open: async () => (await createReviewEngine(engine)).engine,
+      open: async () => (await createReviewEngine(engine, true)).engine,
       opts: { depth, multipv: REVIEW_MULTIPV, ...reviewLimits(engine, depth) },
       has: (fen) => kept.evals.has(fen),
       onResult: (ply) => {

@@ -80,7 +80,7 @@ export async function runChesscomSync(rawName: string, opts: SyncOptions = {}): 
   const { added } = session.log;
   report({ phase: 'months', done: fetched.length, total: todo.length, added });
 
-  const summary = fetched.length ? await session.finish() : undefined;
+  const summary = fetched.length ? await session.finish(error) : undefined;
 
   let statsOk = false;
   if (!error) {

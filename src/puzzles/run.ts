@@ -1,6 +1,6 @@
 // Timed / survival runs: Storm, Streak and Rush. Pure reducer; the view feeds it `now` (ms).
 import type { IconName } from '../ui/Icon';
-import type { Puzzle, PuzzleRun, RunMode } from './types';
+import type { Puzzle, PuzzleRun, RunMode, RunPuzzle } from './types';
 
 export interface RunConfig {
   label: string;
@@ -97,13 +97,13 @@ export interface RunState {
   skipsLeft: number;
   /** last combo bonus in ms, for a flash in the UI */
   bonus?: { ms: number; at: number };
-  puzzles: { id: string; rating: number; solved: boolean }[];
+  puzzles: RunPuzzle[];
 }
 
 export type RunEvent =
   | { type: 'move'; now: number } // a correct move
   | { type: 'solved'; now: number; id: string; rating: number }
-  | { type: 'wrong'; now: number; id: string; rating: number }
+  | { type: 'wrong'; now: number; id: string; rating: number; miss?: RunPuzzle['miss'] }
   | { type: 'skip'; now: number; id: string; rating: number }
   | { type: 'tick'; now: number }
   | { type: 'wait'; now: number } // the next puzzle is needed but not here yet
@@ -208,7 +208,7 @@ export function runReducer(s: RunState, e: RunEvent): RunState {
         errors,
         combo: 0,
         deadline,
-        puzzles: [...s.puzzles, { id: e.id, rating: e.rating, solved: false }],
+        puzzles: [...s.puzzles, { id: e.id, rating: e.rating, solved: false, ...(e.miss && { miss: e.miss }) }],
       };
       if (errors >= cfg.lives) return finish(next, e.now);
       if (deadline !== undefined && e.now >= deadline) return finish({ ...next, endedAt: deadline }, deadline);
@@ -219,7 +219,7 @@ export function runReducer(s: RunState, e: RunEvent): RunState {
       return {
         ...s,
         skipsLeft: s.skipsLeft - 1,
-        puzzles: [...s.puzzles, { id: e.id, rating: e.rating, solved: false }],
+        puzzles: [...s.puzzles, { id: e.id, rating: e.rating, solved: false, skipped: true }],
       };
   }
 }
@@ -257,9 +257,12 @@ export function parseRunId(id: string): Pick<PuzzleRun, 'mode' | 'at'> | undefin
 export const runHome = (mode: RunMode) =>
   mode === 'storm' || mode === 'streak' ? `/puzzles/${mode}` : '/puzzles/rush';
 
+/** The puzzles answered wrong; one that was skipped isn't. */
+export const missedIn = (r: Pick<PuzzleRun, 'puzzles'>) => r.puzzles.filter((p) => !p.solved && !p.skipped);
+
 /** Picks a stored open run up where it was left. */
 export function resumeRun(r: PuzzleRun, now: number): RunState {
-  // a skipped puzzle is the only kind that is neither solved nor a mistake
+  // a skipped puzzle is the only kind that is neither solved nor a mistake (runs before 3.0 don't mark it)
   const skipped = r.puzzles.filter((p) => !p.solved).length - r.errors;
   return {
     ...newRun(r.mode),

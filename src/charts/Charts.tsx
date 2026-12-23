@@ -2,7 +2,8 @@ import { useEffect } from 'react';
 import * as d3 from 'd3';
 import { dateTicks, monthBarTicks, monthName } from './ticks';
 import { bindTip, hideTip, showTip, useWidth } from './useWidth';
-import type { MonthRow, RatingPoint, SplitRow } from '../stats';
+import type { MonthRow, RatingPoint } from '../stats';
+import { ChartTable } from './ChartTable';
 
 const AXIS_LINE = 'color-mix(in srgb, var(--muted) 22%, transparent)';
 const grid = (a: d3.Selection<SVGGElement, unknown, null, undefined>, color = AXIS_LINE) => {
@@ -57,16 +58,7 @@ export function RatingChart({
     const m = { t: 12, r: 26, b: 28, l: 46 };
     const ink = hero ? 'var(--hero-fg)' : 'var(--accent)';
     d3.select(el).select('svg').remove();
-    const svg = d3
-      .select(el)
-      .append('svg')
-      .attr('width', w)
-      .attr('height', h)
-      .attr('role', 'img')
-      .attr(
-        'aria-label',
-        all.map((l) => `${l.label} rating by day, from ${l.rows[0].v} to ${l.rows[l.rows.length - 1].v}`).join('. '),
-      );
+    const svg = d3.select(el).append('svg').attr('width', w).attr('height', h).attr('aria-hidden', 'true');
     const [d0, d1] = d3.extent(flat, (r) => r.d) as [Date, Date];
     const x = d3
       .scaleUtc()
@@ -207,7 +199,19 @@ export function RatingChart({
       },
     );
   }, [data, lines, w, label, ref, hero, height]);
-  return <div className="chart" ref={ref} />;
+  return (
+    <>
+      <div className="chart" ref={ref} />
+      {(lines ?? (data ? [{ key: 'one', label, data }] : [])).map((l) => (
+        <ChartTable
+          key={l.key}
+          caption={`${l.label} rating at the end of each month`}
+          head={['Month', 'Rating']}
+          rows={[...new Map(l.data.map((r) => [r.date.slice(0, 7), r.rating]))].map(([m, r]) => [monthName(m), r])}
+        />
+      ))}
+    </>
+  );
 }
 
 export function MonthChart({ data }: { data: MonthRow[] }) {
@@ -218,13 +222,7 @@ export function MonthChart({ data }: { data: MonthRow[] }) {
     const h = 240;
     const m = { t: 10, r: 8, b: 28, l: 40 };
     d3.select(el).select('svg').remove();
-    const svg = d3
-      .select(el)
-      .append('svg')
-      .attr('width', w)
-      .attr('height', h)
-      .attr('role', 'img')
-      .attr('aria-label', 'Stacked bar chart of wins, draws and losses per month');
+    const svg = d3.select(el).append('svg').attr('width', w).attr('height', h).attr('aria-hidden', 'true');
     const x = d3
       .scaleBand()
       .domain(data.map((r) => r.month))
@@ -307,68 +305,14 @@ export function MonthChart({ data }: { data: MonthRow[] }) {
       () => hideTip(el),
     );
   }, [data, w, ref]);
-  return <div className="chart" ref={ref} />;
-}
-
-export function SplitChart({ data }: { data: SplitRow[] }) {
-  const [ref, w] = useWidth<HTMLDivElement>();
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || !w || !data.length) return;
-    const rh = 34;
-    const h = data.length * rh + 8;
-    d3.select(el).select('svg').remove();
-    const svg = d3
-      .select(el)
-      .append('svg')
-      .attr('width', w)
-      .attr('height', h)
-      .attr('role', 'img')
-      .attr('aria-label', 'Bar chart of win rate by colour and opponent strength');
-    const labs = svg
-      .selectAll('text.l')
-      .data(data)
-      .join('text')
-      .attr('class', 'l')
-      .attr('y', (_, i) => i * rh + rh / 2 + 4)
-      .text((r) => r.label);
-    let lw = 0;
-    labs.each(function () {
-      lw = Math.max(lw, (this as SVGTextElement).getComputedTextLength());
-    });
-    const l = Math.ceil(lw) + 10;
-    const x = d3
-      .scaleLinear()
-      .domain([0, 100])
-      .range([l, Math.max(l + 20, w - 100)]);
-    svg
-      .selectAll('rect')
-      .data(data)
-      .join('rect')
-      .attr('x', l)
-      .attr('y', (_, i) => i * rh + 6)
-      .attr('height', rh - 14)
-      .attr('width', (r) => x(r.winPct) - l)
-      .attr('rx', 4)
-      .style('fill', (r) =>
-        r.group === 'color' ? 'var(--accent)' : 'color-mix(in srgb, var(--accent) 45%, var(--sunken))',
-      );
-    svg
-      .selectAll('text.v')
-      .data(data)
-      .join('text')
-      .attr('class', 'v')
-      .attr('x', (r) => x(r.winPct) + 6)
-      .attr('y', (_, i) => i * rh + rh / 2 + 4)
-      .text((r) => (r.games ? `${d3.format('.1f')(r.winPct)}% · ${d3.format(',')(r.games)}` : 'no games'));
-    svg
-      .append('line')
-      .attr('x1', x(50))
-      .attr('x2', x(50))
-      .attr('y1', 0)
-      .attr('y2', h)
-      .attr('stroke', 'var(--muted)')
-      .attr('stroke-dasharray', '3 3');
-  }, [data, w, ref]);
-  return <div className="chart" ref={ref} />;
+  return (
+    <>
+      <div className="chart" ref={ref} />
+      <ChartTable
+        caption="Games per month"
+        head={['Month', 'Won', 'Drawn', 'Lost']}
+        rows={data.filter((r) => r.games).map((r) => [monthName(r.month), r.wins, r.draws, r.losses])}
+      />
+    </>
+  );
 }

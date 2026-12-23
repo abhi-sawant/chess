@@ -263,6 +263,19 @@ export function bookLine(
   return [...prefix, ...mainLine(book, other, stop).slice(other.length)];
 }
 
+/** The moves of an address exactly as they are; undefined if there are none or they can't be played. */
+export function exactLine(m: string): string[] | undefined {
+  if (!m) return undefined;
+  const sans = m.split('_');
+  const c = new Chess();
+  try {
+    for (const san of sans) c.move(san);
+  } catch {
+    return undefined;
+  }
+  return sans;
+}
+
 /** The book's next move at `at` (after `ply` moves) is the learner's and a common mistake. */
 const ownMistake = (data: OpeningData, side: 'white' | 'black', at: BookNode, ply: number) =>
   (ply % 2 === 0) === (side === 'white') && !!data.pitfalls[at.epd]?.some((r) => r[0] === at.children[0].san);
@@ -381,11 +394,15 @@ export function hasTrap(node: BookNode): boolean {
 
 /**
  * Where an opening of the user's games is studied: its course, by the opening's or the family's name. With `sans` (the
- * moves of a game up to the named position) it opens there instead of on the course's default line.
+ * moves of a game up to the named position) it opens there instead of on the course's default line. `as`: the side the
+ * user has it from, which the board is shown from.
  */
-export function courseHref(name: string, sans?: readonly string[]): string {
-  const to = `/openings/learn/${slugify(courseFamily(familyOf(name)))}`;
-  return sans?.length ? `${to}?m=${encodeURIComponent(sans.join('_'))}&ply=${sans.length}` : to;
+export function courseHref(name: string, sans?: readonly string[], as?: 'white' | 'black'): string {
+  const params = [
+    ...(sans?.length ? [`m=${encodeURIComponent(sans.join('_'))}`, `ply=${sans.length}`] : []),
+    ...(as ? [`as=${as}`] : []),
+  ];
+  return `/openings/learn/${slugify(courseFamily(familyOf(name)))}${params.length ? `?${params.join('&')}` : ''}`;
 }
 
 /** The opening tag the lichess puzzle database uses for a family ("Queen's Gambit" -> "Queens_Gambit"). */
@@ -393,8 +410,26 @@ export const puzzleTag = (family: string) =>
   family
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/['’.]/g, '')
+    .replace(/['’.,]/g, '')
     .replace(/\s+/g, '_');
+
+/** Openings that some puzzles are tagged with under another name. */
+const PUZZLE_ALIASES: Record<string, readonly string[]> = {
+  'Englund Gambit': ['Englund_Gambit_Complex'],
+  'Englund Gambit Declined': ['Englund_Gambit_Complex_Declined'],
+  Formation: ['System'],
+  'Italian Game': ['Giuoco_Piano'],
+  "King's Pawn Game": ['Kings_Pawn'],
+  'Owen Defense': ['Guatemala_Defense'],
+  "Petrov's Defense": ['Russian_Game'],
+};
+
+/** The puzzle database's tags for a course, of those it has (`known`): the family, its set-ups and its other names. */
+export function puzzleTags(course: Pick<CourseInfo, 'family' | 'lines'>, known: readonly string[]): string[] {
+  const names = [course.family, ...course.lines.map((l) => familyOf(l.name))];
+  const aliases = (PUZZLE_ALIASES as Record<string, readonly string[] | undefined>)[course.family] ?? [];
+  return [...new Set([...names.map(puzzleTag), ...aliases])].filter((t) => known.includes(t));
+}
 
 /** "1.e4 c5 2.Nf3" */
 export function formatSans(sans: readonly string[], startPly = 0): string {

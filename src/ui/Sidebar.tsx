@@ -11,6 +11,7 @@ import BulkReviewStatus from './BulkReviewStatus';
 import ImportStatus from './ImportStatus';
 import Icon, { type IconName } from './Icon';
 import Search from './Search';
+import { cleanPath } from './pageTitle';
 import SyncStatus from './SyncStatus';
 import { Button } from '@/components/ui/button';
 import { DialogOverlay } from '@/components/ui/dialog';
@@ -39,7 +40,7 @@ function NavItem({
   extra?: React.ReactNode;
   active?: boolean;
 }) {
-  const { pathname } = useLocation();
+  const pathname = cleanPath(useLocation().pathname);
   const on = active ?? (end ? pathname === to : pathname === to || pathname.startsWith(`${to}/`));
   return (
     <Link to={to} className={NAV} data-active={on} aria-current={on ? 'page' : undefined}>
@@ -60,10 +61,11 @@ function Content({ narrow }: { narrow: boolean }) {
   const account = useAccount();
   const pwa = usePwa();
   const loc = useLocation();
+  const onGames = cleanPath(loc.pathname) === '/games';
   const queueCount = useReviewQueueCount() ?? 0;
   const openingCount = useOpeningCount() ?? 0;
   const linesDue = useDueDrills()?.count ?? 0;
-  const toReview = loc.pathname === '/games' && loc.search.includes('review=todo');
+  const toReview = onGames && loc.search.includes('review=todo');
   const n = (v: number) => (
     <span className="ml-auto text-xs font-medium text-muted-foreground">{v.toLocaleString()}</span>
   );
@@ -95,7 +97,7 @@ function Content({ narrow }: { narrow: boolean }) {
           icon="games"
           label="Games"
           extra={gameCount !== undefined ? n(gameCount) : null}
-          active={loc.pathname === '/games' && !toReview}
+          active={onGames && !toReview}
         />
         <NavItem to="/openings" end icon="openings" label="Openings" extra={openingCount ? n(openingCount) : null} />
         <NavItem to="/insights" icon="insights" label="Insights" />
@@ -205,6 +207,8 @@ export function MenuDrawer() {
   const { pathname, search } = useLocation();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
+  /** a link closed it, so the focus belongs in the page and not back on the button */
+  const left = useRef(false);
   useEffect(() => setOpen(false), [pathname, search]);
   return (
     <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
@@ -225,10 +229,15 @@ export function MenuDrawer() {
           // the button is at the top of the page: a plain focus() would undo the scroll of a link to a section
           onCloseAutoFocus={(e) => {
             e.preventDefault();
-            button.current?.focus({ preventScroll: true });
+            (left.current ? document.querySelector('main') : button.current)?.focus({ preventScroll: true });
+            left.current = false;
           }}
           // a link to the page that is already open changes nothing else
-          onClick={(e) => (e.target as HTMLElement).closest('a') && setOpen(false)}
+          onClick={(e) => {
+            if (!(e.target as HTMLElement).closest('a')) return;
+            left.current = true;
+            setOpen(false);
+          }}
         >
           <DialogPrimitive.Title className="sr-only">Menu</DialogPrimitive.Title>
           <Content narrow />

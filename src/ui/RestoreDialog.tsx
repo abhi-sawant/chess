@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { describeCounts, describeRestore, restoreBackup, type BackupInfo } from '../backup';
 import { useAccount } from '../sync/account';
+import { loadUi, saveUi } from '../review/uiPrefs';
+import { applyTheme } from '../theme';
 import { PLATFORM_LABEL } from './reviewQueue';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -27,7 +29,13 @@ export default function RestoreDialog({
   async function restore() {
     setDone(0);
     try {
-      onDone(describeRestore(await restoreBackup(file, setDone)));
+      const result = await restoreBackup(file, setDone);
+      if (result.prefs) {
+        // tell what is on screen now
+        saveUi(loadUi());
+        applyTheme();
+      }
+      onDone(describeRestore(result));
     } catch (e) {
       onDone(`Restore failed: ${(e as Error).message}`);
     }

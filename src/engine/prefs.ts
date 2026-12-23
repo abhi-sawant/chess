@@ -1,4 +1,5 @@
 import { DEFAULT_REVIEW_METHOD, isReviewMethod, type ReviewMethod } from '../review/methods';
+import { prefChanged } from '../sync/prefEvents';
 import { DEFAULT_ENGINE, ENGINES, type EngineId } from './engines';
 import { DEFAULT_POOL_MODE, type PoolMode } from './reviewEngine';
 
@@ -29,4 +30,5 @@ export function loadPrefs(): ReviewPrefs {
 
 export function savePrefs(p: ReviewPrefs) {
   localStorage.setItem(KEY, JSON.stringify(p));
+  prefChanged();
 }

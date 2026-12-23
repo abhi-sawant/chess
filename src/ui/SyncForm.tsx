@@ -28,11 +28,7 @@ export function TaskStatus({ task }: { task: ImportTask }) {
     );
   if (!s.message) return null;
   const color = s.outcome === 'ok' ? 'text-ok' : s.outcome === 'failed' ? 'text-destructive' : 'text-muted-foreground';
-  return (
-    <p role="status" className={cn('mt-2.5', color)}>
-      {s.message}
-    </p>
-  );
+  return <p className={cn('mt-2.5', color)}>{s.message}</p>;
 }
 
 /**
@@ -43,12 +39,15 @@ export default function SyncForm({
   platform,
   synced,
   ready = true,
+  check,
   onSync,
 }: {
   platform: 'chesscom' | 'lichess';
   /** the last sync of a name (lowercase): when, and what it stored ("12 months"). undefined if never synced */
   synced: (name: string) => { at: string; detail: string } | undefined;
   ready?: boolean;
+  /** false when something else is needed first; it then shows what */
+  check?: () => boolean;
   onSync: (name: string, mine: boolean, full: boolean) => void;
 }) {
   const usernames = useUsernames();
@@ -63,13 +62,14 @@ export default function SyncForm({
   const site = PLATFORM_LABEL[platform];
 
   const go = (asMine: boolean, full = false) => {
+    if (check && !check()) return;
     setAsking(false);
     onSync(name, asMine, full);
   };
   const sync = () => {
     if (!name || running || !ready || !usernames) return;
     if (mine || last) go(mine);
-    else setAsking(true);
+    else if (!check || check()) setAsking(true);
   };
 
   return (

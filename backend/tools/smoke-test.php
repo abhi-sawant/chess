@@ -62,7 +62,7 @@ function latestCode(string $email): ?string
     $log = file_get_contents($mailLog);
     $pos = strrpos($log, "To: $email\n");
     if ($pos === false) return null;
-    return preg_match('/sign-in code is: (\d{6})/', substr($log, $pos), $m) ? $m[1] : null;
+    return preg_match('/code is: (\d{6})/', substr($log, $pos), $m) ? $m[1] : null;
 }
 
 /** Signs in again with a new code. */
@@ -128,6 +128,15 @@ $r = call('POST', '/sync/push', ['epoch' => $epoch, 'items' => [
 ]], $token);
 check('Push 3 items', $r['status'] === 200 && $r['body']['cursor'] === 3, $r['body']);
 
+$r = call('GET', '/sync/pull?since=0&epoch=0&limit=1', null, $token);
+$r2 = call('GET', "/sync/pull?since=1&epoch=$epoch&limit=2", null, $token);
+check('A device that starts from zero gets the settings first, and again in their place',
+    array_column($r['body']['items'], 'kind') === ['setting', 'game'] && $r['body']['cursor'] === 1 && $r['body']['more'] === true
+    && array_column($r2['body']['items'], 'kind') === ['review', 'setting'], [$r['body'], $r2['body']]);
+
+$r = call('POST', '/sync/push', ['epoch' => $epoch, 'items' => [['kind' => 'game', 'key' => 'never-seen', 'stamp' => '1', 'deleted' => true]]], $token);
+check('A delete of an unknown item stores nothing', $r['status'] === 200 && $r['body']['cursor'] === 3, $r['body']);
+
 $r = call('POST', '/sync/push', ['epoch' => $epoch + 5, 'items' => []], $token);
 check('Push with a stale epoch is 409', $r['status'] === 409, $r['body']);
 
@@ -176,8 +185,54 @@ $r = call('POST', '/auth/logout', null, $token);
 $r2 = call('GET', '/me', null, $token);
 check('Logout ends the session', $r['status'] === 200 && $r2['status'] === 401, $r2['body']);
 
-// sign in again to delete the account
+// sign in again to change the email and delete the account
 $token = signIn($email);
+
+$new = 'smoke-' . bin2hex(random_bytes(4)) . '@example.test';
+$r = call('POST', '/account/request-email-code', ['email' => $new], $token);
+$code = latestCode($new);
+check('A code for a new email goes to the new address', $r['status'] === 200 && $code !== null, $r['body']);
+$r = call('POST', '/auth/verify', ['email' => $new, 'code' => $code]);
+check('That code does not sign in', $r['status'] === 400, $r['body']);
+$r = call('POST', '/account/email', ['email' => $email . '.x', 'code' => $code], $token);
+check('Nor does it fit another address', $r['status'] === 400, $r['body']);
+$r = call('POST', '/account/email', ['email' => $new, 'code' => $code], $token);
+$r2 = call('GET', '/me', null, $token);
+check('The code changes the email and the sign-in stays', $r['status'] === 200 && ($r2['body']['user']['email'] ?? '') === $new, [$r['body'], $r2['body']]);
+check('The old address is told', str_contains(substr(file_get_contents($mailLog), strrpos(file_get_contents($mailLog), "To: $email\n") ?: 0), "changed to $new"));
+
+// two more codes for a third address: both are valid, and wrong guesses count against both
+$third = 'smoke-' . bin2hex(random_bytes(4)) . '@example.test';
+call('POST', '/auth/request-code', ['email' => $third]);
+$one = latestCode($third);
+call('POST', '/auth/request-code', ['email' => $third]);
+$two = latestCode($third);
+$r = call('POST', '/account/request-email-code', ['email' => $third], $token);
+$change = latestCode($third);
+$r = call('POST', '/auth/verify', ['email' => $third, 'code' => $one]);
+check('An earlier code still works after a new one was sent', $r['status'] === 200, $r['body']);
+$thirdToken = $r['body']['token'] ?? '';
+$r = call('POST', '/account/email', ['email' => $third, 'code' => $change], $token);
+check('An email that has an account cannot be taken', $r['status'] === 409 && $r['body']['error'] === 'email_taken', $r['body']);
+
+call('POST', '/auth/request-code', ['email' => $third]);
+$code = latestCode($third);
+$wrong = $code === '000000' ? '111111' : '000000';
+$multi = curl_multi_init();
+$guesses = [];
+for ($i = 0; $i < 8; $i++) {
+    $ch = curl_init($base . '/auth/verify');
+    curl_setopt_array($ch, [CURLOPT_POSTFIELDS => json_encode(['email' => $third, 'code' => $wrong]), CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30]);
+    curl_multi_add_handle($multi, $ch);
+    $guesses[] = $ch;
+}
+do { curl_multi_exec($multi, $active); curl_multi_select($multi); } while ($active);
+$errors = array_count_values(array_map(static fn ($ch) => json_decode((string) curl_multi_getcontent($ch), true)['error'] ?? '?', $guesses));
+check('Of 8 wrong guesses at once only 4 may be followed by another', ($errors['invalid_code'] ?? 0) === 4 && ($errors['code_expired'] ?? 0) === 4, $errors);
+$r = call('POST', '/auth/verify', ['email' => $third, 'code' => $code]);
+check('After five wrong guesses the right code is refused too', $r['status'] === 400 && $r['body']['error'] === 'code_expired', $r['body']);
+call('DELETE', '/account', null, $thirdToken);
+
 $r = call('DELETE', '/account', null, $token);
 $r2 = call('GET', '/me', null, $token);
 check('Delete account removes it and its sessions', $r['status'] === 200 && $r2['status'] === 401, $r2['body']);

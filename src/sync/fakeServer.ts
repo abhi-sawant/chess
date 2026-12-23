@@ -6,24 +6,27 @@ export class FakeServer {
   users = new Map<number, { seq: number; epoch: number; items: Map<string, WireItem & { seq: number }> }>();
   pullLimit = 500;
   pushes = 0;
+  /** what the server refuses to store */
+  refuse: (i: WireItem) => boolean = () => false;
   user(id: number) {
     if (!this.users.has(id)) this.users.set(id, { seq: 0, epoch: 1, items: new Map() });
     return this.users.get(id)!;
   }
   api(userId: number): SyncApi {
     return {
-      pull: async (since, epoch): Promise<PullResult> => {
+      pull: async (since, epoch, limit = 1000): Promise<PullResult> => {
+        limit = Math.min(limit, this.pullLimit);
         const u = this.user(userId);
         const reset = epoch !== u.epoch;
         const from = reset ? 0 : since;
         const rows = [...u.items.values()]
           .filter((i) => i.seq > from)
           .sort((a, b) => a.seq - b.seq)
-          .slice(0, this.pullLimit);
+          .slice(0, limit);
         return {
           items: rows.map(({ seq: _s, ...i }) => i),
           cursor: rows.length ? rows[rows.length - 1].seq : from,
-          more: rows.length === this.pullLimit,
+          more: rows.length === limit,
           epoch: u.epoch,
           head: u.seq,
           reset,
@@ -33,6 +36,8 @@ export class FakeServer {
         const u = this.user(userId);
         if (epoch !== u.epoch) throw new ApiError(409, 'epoch_changed', 'reset');
         this.pushes++;
+        if (items.some(this.refuse))
+          throw new ApiError(413, 'item_too_large', 'Item 0 is larger than the server allows.');
         for (const it of items) {
           u.seq++;
           u.items.set(`${it.kind}:${it.key}`, { ...it, data: it.deleted ? null : it.data, seq: u.seq });

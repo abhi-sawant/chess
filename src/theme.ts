@@ -8,8 +8,12 @@ const media = typeof matchMedia === 'function' ? matchMedia('(prefers-color-sche
 const subs = new Set<() => void>();
 
 export function getThemePref(): ThemePref {
-  const v = typeof localStorage !== 'undefined' ? localStorage.getItem(KEY) : null;
-  return v === 'light' || v === 'dark' ? v : 'system';
+  try {
+    const v = localStorage.getItem(KEY);
+    return v === 'light' || v === 'dark' ? v : 'system';
+  } catch {
+    return 'system'; // storage is blocked
+  }
 }
 
 export function resolvedTheme(pref = getThemePref()): 'light' | 'dark' {
@@ -27,14 +31,25 @@ export function applyTheme() {
 }
 
 export function setThemePref(p: ThemePref) {
-  if (p === 'system') localStorage.removeItem(KEY);
-  else localStorage.setItem(KEY, p);
+  try {
+    if (p === 'system') localStorage.removeItem(KEY);
+    else localStorage.setItem(KEY, p);
+  } catch {
+    /* storage is blocked or full: the theme stays as it is */
+  }
   applyTheme();
 }
 
 media?.addEventListener('change', () => {
   if (getThemePref() === 'system') applyTheme();
 });
+
+// The theme was changed in another tab (`key` is null when all of the site's storage was cleared).
+if (typeof addEventListener === 'function') {
+  addEventListener('storage', (e: StorageEvent) => {
+    if (e.key === KEY || e.key === null) applyTheme();
+  });
+}
 
 const subscribe = (f: () => void) => {
   subs.add(f);

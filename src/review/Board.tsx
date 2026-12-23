@@ -279,7 +279,11 @@ export default function Board({
     const sq = squareAt(p.x, p.y);
     if (!sq) return;
     if (e.button === 2) {
-      if (onShapes) setDrawing({ from: sq, to: sq, brush: brushFor(e) });
+      if (onShapes) {
+        setDrawing({ from: sq, to: sq, brush: brushFor(e) });
+        // the release must reach the board wherever it happens
+        svgRef.current?.setPointerCapture?.(e.pointerId);
+      }
       return;
     }
     if (e.button !== 0) return;
@@ -299,6 +303,10 @@ export default function Board({
 
   const onPointerMove = (e: RPointerEvent<SVGSVGElement>) => {
     if (drawing) {
+      if (!(e.buttons & 2)) {
+        setDrawing(null); // the release was missed
+        return;
+      }
       const p = toBoard(e.clientX, e.clientY);
       const sq = squareAt(p.x, p.y);
       if (sq && sq !== drawing.to) setDrawing({ ...drawing, to: sq });
@@ -316,6 +324,11 @@ export default function Board({
 
   const onPointerUp = (e: RPointerEvent<SVGSVGElement>) => {
     if (drawing && e.button === 2) {
+      const p = toBoard(e.clientX, e.clientY);
+      if (!squareAt(p.x, p.y)) {
+        setDrawing(null); // let go outside the board: called off
+        return;
+      }
       const s: Shape =
         drawing.from === drawing.to
           ? { from: drawing.from, brush: drawing.brush }

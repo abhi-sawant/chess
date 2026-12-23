@@ -2,13 +2,11 @@
 
 The visual system for Chess Stats. Mode: **Operate**. People use it to study their own games, so the screens must be easy to scan, behave the same way everywhere, and stay calm. Brand shows in small details: the board-green accent, the checker logo, and one filled hero card per screen.
 
-Approved reference mock: `.impeccable/mocks/v2/board.tpl.html` (light and dark builds sit next to it).
-
 ## Shell
 All of it is Tailwind utilities in `src/App.tsx`, `src/ui/Sidebar.tsx` and `src/ui/Search.tsx`.
 - **Floating sidebar** (236 px): a sticky card with a gap around it. It holds the brand (3×3 checker logo), global search (`Ctrl K`, matches opponents and openings), the main nav (Overview, Games, Openings, Insights, To review), the **Train** (Puzzles, Opening trainer, Analysis board) and **Data** groups, and at the bottom the bulk-review status, a small green **Private by design** card that links to the backup section, and a row with the theme toggle, sync status and version.
   - Nav items have a `Tile`. The active item's tile fills with the accent colour. Counts are muted; the unreviewed-loss count is a red pill.
-  - At ≤960 px the sidebar becomes an off-canvas drawer: the menu button (`aria-expanded`) opens it, and the scrim, Escape or a route change closes it.
+  - At ≤960 px the sidebar becomes an off-canvas drawer: the menu button (`aria-expanded`) opens it, and the scrim, Escape or any link in it closes it.
 - **No top bar on desktop.** Content starts at the first row of the page. At ≤960 px a slim bar holds the menu button, page title, status indicators and a search button.
 - **Page head**: `PageHeader`, one row per page: the h1, then the page's filters or tabs, then a count or action on the right. The page name appears once. No sentence that only describes the page.
 
@@ -19,7 +17,9 @@ Tokens live in `src/styles.css`. Light values are on `:root` and dark values on 
 |---|---|---|
 | Page `--bg` | #F4F6F4 | #090D0C |
 | Card `--panel` | #FFFFFF | #111816 |
-| Text `--fg` / `--muted` | #111816 / #66726C | near-white / grey-green |
+| Text `--fg` / `--muted` | #111816 / #66726C | #E8EFEB / #8A988F |
+| Lines `--line` | #E3E7E4 | #1F2A26 |
+| Field outline `--field` | #7F8B85 | #5F6E67 |
 | Accent `--accent` | #127A55 | #38C98F (with dark text `--onaccent`) |
 | Hero card `--hero` | #0F5C42 | #0E3B2C |
 | Win / loss / draw | `--ok` / `--bad` / `--draw` | brighter versions in dark |
@@ -27,18 +27,19 @@ Tokens live in `src/styles.css`. Light values are on `:root` and dark values on 
 
 - There is one filled green hero per screen at most (the rating card on Overview). Everything else is a white or near-black card on a tinted page.
 - Win, loss and draw colours are used only for results data, never for decoration.
-- Board squares are #EBEFE7 and #7C9F8A. They are the same in both themes and match the `.mini` board.
-- Theme: `src/theme.ts` handles system, light and dark, stored in `localStorage['chess-stats:theme']`. An inline script in `index.html` sets `data-theme` before first paint so the page never flashes the wrong theme.
+- Board squares are #EEEED2 and #769656 (Chess.com's green). They are the same in both themes and match the `.mini` board.
+- Theme: `src/theme.ts` handles system, light and dark, stored in `localStorage['chess-stats:theme']`; a change applies in every open tab. An inline script in `index.html` sets `data-theme` before first paint so the page never flashes the wrong theme.
 
 ## Type
 - **Onest Variable**, self-hosted through `@fontsource-variable/onest`. Never load fonts from Google: the app makes no network calls it does not need.
 - Sizes:
-  - Page h1: 26 px / 700.
-  - Card h2: 15 px / 600.
-  - Body text: 14 px.
+  - Page h1: 24 px / 700 (21 px on phones).
+  - Card h2: 16 px / 600.
+  - Body text: 14 px. Text fields: 16 px on phones, so iPhones don't zoom in.
   - Table headers: 11.5 px, uppercase, muted.
   - KPI values: 24 px / 700 with tabular numbers.
-  - Hero rating: 52 px.
+  - Hero rating: 48 px (36 px on phones, or with several sites).
+- Set sizes in `rem`, so pages follow the browser's text size, and let rows wrap: nothing may be cut off at 200%.
 
 ## Components
 The UI is Tailwind CSS v4 with shadcn/ui components in `src/components/ui/`. Palette variables stay in `src/styles.css`
@@ -48,13 +49,16 @@ Type sizes follow Tailwind (`text-xs` 12, `text-sm` 14, `text-base` 16, `text-lg
 is `text-sm`, short meta lines are `text-xs`. See CLAUDE.md "Styling" for the layer order and conventions.
 - **Cards:** `Card` has a 16 px radius, a soft shadow and a 1 px line border. `<Card flush>` is for cards whose table runs edge to edge; give it a `CardHeader` (title, subtitle and an action link). Never nest one card inside another; use a `bg-accent` tinted block instead. Page tops use `PageHeader`, empty states `EmptyState`.
 - **Filters:** `Chip` pills or `Select`s in the `PageHeader` row. Use a `Select` when the choices would push the row onto a second line. The count sits at the right end.
-- **Segmented control:** `ButtonGroup` + `ButtonGroupItem`. Use it for two to four mutually exclusive choices. `Tabs` for panel switching.
+- **Segmented control:** `ButtonGroup` + `ButtonGroupItem`. Use it for mutually exclusive choices; it wraps when it runs out of room. `Tabs` for panel switching.
 - **Tables:**
   - Plain `table` markup styled by `styles.css`; the phone card layout (`table.cards`, `c-*` cells) is a custom pattern.
   - Cells are numeric and right-aligned by default; use `.left` for text cells.
   - Result is shown as `Badge variant="win|loss|draw"` and side as a `.side` swatch.
   - Openings get an `.eco` badge. Win rate is shown as `.prog` or `.wdlbar`.
 - **Buttons:** `Button` (default variant) for the single main action, `variant="outline"` for secondary actions, `variant="danger"` for destructive ones, `variant="link"` for inline links; `asChild` around a `Link` for navigation buttons.
+- **Focus:** a solid 2 px ring in the accent colour on every control. A state is never shown by colour alone (retry dots carry a check or a cross).
+- **Touch:** at least 44 px on phones for small controls, with an invisible hit area where the control looks smaller.
+- **No value:** an en dash (–).
 - **Forms:** `Input`, `Textarea`, `Select`, `Checkbox`. Overlays: `Dialog`, `Popover`.
 - **Icons:** `lucide-react`, mapped by name in `src/ui/Icon.tsx`. Don't use emoji or Unicode glyphs for controls.
 - **KPI tiles:** a `Card` with a `Tile`, a label, a value and a muted subline (see the Overview and Puzzle dashboard).
@@ -75,4 +79,4 @@ is `text-sm`, short meta lines are `text-xs`. See CLAUDE.md "Styling" for the la
 - Hover and press transitions, 120–180 ms.
 - Loading is the only looping motion: `Skeleton` pulse, `Spinner` in a busy button, and the puzzle board's 3×3 diagonal wave (`board-wave`). A loading board has no pieces and is dimmed, so it never looks playable.
 - The drawer slides in.
-- `prefers-reduced-motion` turns all of this off (looping animations use `motion-safe:`).
+- `prefers-reduced-motion` turns all of this off, dialogs and menus included (looping animations use `motion-safe:`).

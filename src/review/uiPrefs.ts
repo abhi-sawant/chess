@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { prefChanged } from '../sync/prefEvents';
 
 /** Review-page preferences (board, live engine arrows, opt-in network features). */
 export interface UiPrefs {
@@ -47,6 +48,7 @@ const subs = new Set<(p: UiPrefs) => void>();
 export function saveUi(p: UiPrefs) {
   localStorage.setItem(KEY, JSON.stringify(p));
   for (const s of subs) s(p);
+  prefChanged();
 }
 
 export function useUiPrefs(): [UiPrefs, (patch: Partial<UiPrefs>) => void] {

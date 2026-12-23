@@ -5,22 +5,30 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import type { DataTableMeta } from '@/components/ui/data-table';
 import type { Game } from '../db/schema';
+import { endingOf } from '../db/ratingFacts';
 import { dayLabel } from '../import/dates';
-import GameAccuracy from '../ui/GameAccuracy';
+import { formatAccuracy, METHOD_INFO, type ReviewMethod } from '../review/methods';
+import { TERMINATION_LABEL } from '../stats';
 import { PLATFORM_LABEL } from '../ui/reviewQueue';
 
 const RESULT_LABEL = { win: 'Won', loss: 'Lost', draw: 'Drawn' } as const;
 
 export type GamesColumnsContext = {
   reviewed: Set<string> | undefined;
+  /** your accuracy in this page's games, by `method` */
+  accuracy: Map<string, number> | undefined;
+  method: ReviewMethod;
   waiting: Set<string>;
   active: Record<string, [number, number] | undefined>;
 };
 
+/** What only a wide window has room for. */
+const WIDE = 'max-[1399px]:hidden max-sm:hidden';
+
 const col = (meta: DataTableMeta) => meta;
 
 export function gamesColumns(ctx: GamesColumnsContext): LegacyColumnDef<Game, never>[] {
-  const { reviewed, waiting, active } = ctx;
+  const { reviewed, accuracy, method, waiting, active } = ctx;
   const name = (g: Game) => (g.opponent ? `game vs ${g.opponent}` : `${g.white} vs ${g.black}`);
   return [
     {
@@ -51,16 +59,25 @@ export function gamesColumns(ctx: GamesColumnsContext): LegacyColumnDef<Game, ne
     {
       id: 'opponent',
       header: 'Opponent',
-      meta: col({ className: 'text-left max-sm:col-span-4 max-sm:col-start-2 max-sm:row-start-1' }),
+      meta: col({
+        className:
+          'text-left max-sm:col-span-4 max-sm:col-start-2 max-sm:row-start-1 max-sm:flex max-sm:min-w-0 max-sm:items-baseline',
+      }),
       cell: ({ row }) => {
         const g = row.original;
         return (
           <>
-            <b className="font-semibold">{g.opponent ?? `${g.white} vs ${g.black}`}</b>
-            <div className="text-xs text-muted-foreground max-sm:ml-1.5 max-sm:inline max-sm:whitespace-nowrap">
+            {/* wider screens: a long name wraps, or it would push the Review button out of the table */}
+            <b className="font-semibold max-sm:truncate sm:block sm:max-w-44 sm:break-words sm:whitespace-normal min-[73.75rem]:max-w-60">
+              {g.opponent ?? `${g.white} vs ${g.black}`}
+            </b>
+            <div className="text-xs text-muted-foreground max-sm:ml-1.5 max-sm:shrink-0">
               {g.oppRating ?? ''}
-              {g.oppRating ? ' · ' : ''}
-              {PLATFORM_LABEL[g.platform]}
+              {/* phones: the site is on the date line */}
+              <span className="max-sm:hidden">
+                {g.oppRating ? ' · ' : ''}
+                {PLATFORM_LABEL[g.platform]}
+              </span>
             </div>
           </>
         );
@@ -80,7 +97,8 @@ export function gamesColumns(ctx: GamesColumnsContext): LegacyColumnDef<Game, ne
       header: 'Side',
       meta: col({
         className:
-          'text-left text-muted-foreground max-sm:col-start-2 max-sm:row-start-3 max-sm:text-xs max-sm:whitespace-nowrap',
+          // just above 960px the sidebar takes its room: hidden, so that the Review button stays in view
+          'text-left text-muted-foreground max-sm:col-start-2 max-sm:row-start-3 max-sm:text-xs max-sm:whitespace-nowrap min-[961px]:max-[1130px]:hidden',
       }),
       cell: ({ row }) => {
         const c = row.original.myColor;
@@ -96,19 +114,34 @@ export function gamesColumns(ctx: GamesColumnsContext): LegacyColumnDef<Game, ne
       },
     },
     {
+      id: 'rating',
+      header: 'Your rating',
+      meta: col({ className: `text-right text-muted-foreground tabular-nums ${WIDE}` }),
+      cell: ({ row }) => row.original.myRating ?? '–',
+    },
+    {
       id: 'result',
       header: 'Result',
       meta: col({ className: 'text-left max-sm:col-start-6 max-sm:row-start-1 max-sm:ml-3 max-sm:justify-self-end' }),
       cell: ({ row }) => {
         const g = row.original;
         return g.myResult ? (
-          <Badge variant={g.myResult} className="max-sm:bg-transparent max-sm:p-0 max-sm:text-sm">
-            {RESULT_LABEL[g.myResult]}
-          </Badge>
+          <>
+            <Badge variant={g.myResult} className="max-sm:bg-transparent max-sm:p-0 max-sm:text-sm">
+              {RESULT_LABEL[g.myResult]}
+            </Badge>
+            <div className={`mt-0.5 text-xs text-muted-foreground ${WIDE}`}>{TERMINATION_LABEL[endingOf(g)]}</div>
+          </>
         ) : (
           g.result
         );
       },
+    },
+    {
+      id: 'moves',
+      header: 'Moves',
+      meta: col({ className: `text-right text-muted-foreground tabular-nums ${WIDE}` }),
+      cell: ({ row }) => Math.ceil(row.original.moves.length / 2),
     },
     {
       id: 'accuracy',
@@ -117,20 +150,23 @@ export function gamesColumns(ctx: GamesColumnsContext): LegacyColumnDef<Game, ne
         className:
           'text-right text-muted-foreground max-sm:col-start-6 max-sm:row-start-2 max-sm:ml-3 max-sm:justify-self-end max-sm:text-sm max-sm:whitespace-nowrap max-sm:text-foreground',
       }),
-      cell: ({ row }) =>
-        reviewed?.has(row.original.id) ? (
-          <GameAccuracy game={row.original} />
-        ) : (
-          // phones: an unreviewed game says so with its Review button instead
-          <span className="max-sm:hidden">–</span>
-        ),
+      cell: ({ row }) => {
+        const acc = accuracy?.get(row.original.id);
+        // phones: an unreviewed game says so with its Review button instead
+        if (acc === undefined) return <span className="max-sm:hidden">–</span>;
+        return (
+          <b className="font-semibold" title={`${METHOD_INFO[method].label} method`}>
+            {formatAccuracy(method, acc)}
+          </b>
+        );
+      },
     },
     {
       id: 'type',
       header: 'Type',
       meta: col({
         className:
-          "text-left text-muted-foreground capitalize max-[1180px]:hidden max-sm:col-start-3 max-sm:row-start-3 max-sm:block max-sm:text-xs max-sm:before:mx-1.5 max-sm:before:content-['·']",
+          "text-left text-muted-foreground [td&]:capitalize max-[1180px]:hidden max-sm:col-start-3 max-sm:row-start-3 max-sm:block max-sm:text-xs max-sm:before:mx-1.5 max-sm:before:content-['·']",
       }),
       cell: ({ row }) => row.original.timeClass,
     },
@@ -141,7 +177,12 @@ export function gamesColumns(ctx: GamesColumnsContext): LegacyColumnDef<Game, ne
         className:
           "text-right text-muted-foreground max-sm:col-start-4 max-sm:row-start-3 max-sm:text-xs max-sm:whitespace-nowrap max-sm:before:mx-1.5 max-sm:before:content-['·']",
       }),
-      cell: ({ row }) => dayLabel(row.original),
+      cell: ({ row }) => (
+        <>
+          {dayLabel(row.original)}
+          <span className="sm:hidden"> · {PLATFORM_LABEL[row.original.platform]}</span>
+        </>
+      ),
     },
     {
       id: 'review',
@@ -161,13 +202,13 @@ export function gamesColumns(ctx: GamesColumnsContext): LegacyColumnDef<Game, ne
             <Button
               asChild
               variant={done || act || queued ? 'outline' : 'default'}
-              className="h-8 max-[900px]:h-7 max-[900px]:px-2.5 max-[900px]:text-xs max-sm:hidden"
+              className="h-8 max-[900px]:h-7 max-[900px]:px-2.5 max-[900px]:text-xs max-sm:hidden min-[961px]:max-[1130px]:h-7 min-[961px]:max-[1130px]:px-2.5 min-[961px]:max-[1130px]:text-xs"
             >
               <Link to={to}>
                 {status ||
                   (done ? (
                     <>
-                      Open<span className="max-[900px]:sr-only"> review</span>
+                      Open<span className="max-[900px]:sr-only min-[961px]:max-[1130px]:sr-only"> review</span>
                     </>
                   ) : (
                     'Review'

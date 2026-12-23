@@ -17,6 +17,11 @@ describe('setup FEN', () => {
       expect(setupFromFen(bad)).toBeNull();
   });
 
+  it('reads a FEN pasted with its quotes', () => {
+    const fen = '4k3/8/8/8/8/8/8/4K3 w - - 0 1';
+    for (const s of [`"${fen}"`, ` “${fen}” `, `'${fen}'`]) expect(setupToFen(setupFromFen(s)!)).toBe(fen);
+  });
+
   it('drops castling rights and en passant that no longer fit', () => {
     const start = setupFromFen(DEFAULT_POSITION)!;
     const { h1: _, ...rest } = start.pieces;

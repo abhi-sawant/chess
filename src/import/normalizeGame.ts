@@ -1,7 +1,9 @@
 import type { Game, Platform, TimeClass, Termination } from '../db/schema';
-import { playedAtOf, tagsToIso } from './dates';
+import { playedAtOf } from './dates';
 import { fingerprint } from './fingerprint';
+import { identity, moveText, parseHeaders, timeClassFromControl } from './gameTags';
 import { replayPgn } from './replay';
+import { termFromHeader } from './termination';
 
 /** Subset of a Chess.com archive game that we use. */
 export interface ApiGame {
@@ -15,26 +17,14 @@ export interface ApiGame {
   black?: { rating?: number; result?: string; username?: string };
 }
 
-export class SkipGame extends Error {}
-
-export function parseHeaders(pgn: string): Record<string, string> {
-  const h: Record<string, string> = {};
-  const re = /^\[(\w+)\s+"((?:[^"\\]|\\.)*)"\]\s*$/gm;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(pgn))) h[m[1]] = m[2].replace(/\\"/g, '"');
-  return h;
-}
-
-export function timeClassFromControl(tc: string | undefined): TimeClass {
-  if (!tc || tc === '-' || tc === '?') return 'other';
-  if (tc.includes('/')) return 'daily'; // "1/86400" = correspondence
-  const [base, inc = '0'] = tc.split('+');
-  const est = Number(base) + 40 * Number(inc);
-  if (!Number.isFinite(est)) return 'other';
-  if (est < 180) return 'bullet';
-  if (est < 480) return 'blitz';
-  if (est < 1500) return 'rapid';
-  return 'classical';
+/** A game that is not stored: a variant or one without a result, or (`unreadable`) one that could not be read. */
+export class SkipGame extends Error {
+  constructor(
+    message: string,
+    readonly unreadable = false,
+  ) {
+    super(message);
+  }
 }
 
 const API_TERM: Record<string, Termination> = {
@@ -47,20 +37,8 @@ const API_TERM: Record<string, Termination> = {
   agreed: 'agreement',
   insufficient: 'insufficient',
   timevsinsufficient: 'insufficient',
+  '50move': 'fifty',
 };
-
-function termFromHeader(text: string): Termination | undefined {
-  const t = text.toLowerCase();
-  if (t.includes('checkmate')) return 'checkmate';
-  if (t.includes('resign')) return 'resignation';
-  if (t.includes('abandon')) return 'abandoned';
-  if (t.includes('time')) return 'timeout'; // "on time", "Time forfeit"
-  if (t.includes('repetition')) return 'repetition';
-  if (t.includes('stalemate')) return 'stalemate';
-  if (t.includes('agreement') || t.includes('agreed')) return 'agreement';
-  if (t.includes('insufficient')) return 'insufficient';
-  return undefined;
-}
 
 function slugToName(urlOrSlug: string): string {
   const s = urlOrSlug.split('/openings/').pop() ?? urlOrSlug;
@@ -82,11 +60,13 @@ function detectPlatform(h: Record<string, string>, api?: ApiGame): Platform {
   return 'other';
 }
 
+const END_RESULT = /(?:^|\s)(1-0|0-1|1\/2-1\/2)\s*$/;
+
 export function normalizeGame(pgn: string, api?: ApiGame): Game {
   const h = parseHeaders(pgn);
   const variant = (h.Variant ?? '').toLowerCase();
   if ((api?.rules && api.rules !== 'chess') || (variant && variant !== 'standard' && variant !== 'chess')) {
-    throw new SkipGame(`Unsupported variant (${api?.rules ?? h.Variant})`);
+    throw new SkipGame(`A variant, not standard chess (${h.Variant ?? api?.rules})`);
   }
   // with or without the SetUp tag that should come with it; some files spell the tag "Fen"
   const fen = Object.entries(h).find(([tag]) => tag.toUpperCase() === 'FEN')?.[1];
@@ -98,18 +78,24 @@ export function normalizeGame(pgn: string, api?: ApiGame): Game {
   try {
     read = replayPgn(pgn);
   } catch (e) {
-    throw new SkipGame(`Could not read moves: ${(e as Error).message.split('\n')[0]}`);
+    const move = /^Invalid move in PGN: (.+)/.exec((e as Error).message)?.[1];
+    throw new SkipGame(move ? `The move "${move}" is not possible there` : 'The moves could not be read', true);
   }
   const { chess, moves, opening } = read;
-  if (moves.length === 0) throw new SkipGame('No moves');
+  if (moves.length === 0) {
+    if (Object.keys(h).length) throw new SkipGame('No moves were played');
+    throw new SkipGame('This is not a PGN game', true);
+  }
 
   // result
   let result = h.Result as Game['result'] | undefined;
   if (api?.white?.result) {
     result = api.white.result === 'win' ? '1-0' : api.black?.result === 'win' ? '0-1' : '1/2-1/2';
   }
+  // without a tag, the result at the end of the moves counts
+  if (!result || result === ('?' as string)) result = END_RESULT.exec(moveText(pgn))?.[1] as typeof result;
   if (result !== '1-0' && result !== '0-1' && result !== '1/2-1/2') {
-    throw new SkipGame('Game unfinished or has no result');
+    throw new SkipGame('Unfinished, or it has no result');
   }
 
   // termination
@@ -119,19 +105,18 @@ export function normalizeGame(pgn: string, api?: ApiGame): Game {
     const key = result === '1-0' ? api.black?.result : result === '0-1' ? api.white?.result : api.white?.result;
     termination = API_TERM[key ?? ''];
   }
-  termination ??= termFromHeader(h.Termination ?? '');
+  termination ??= termFromHeader(h.Termination ?? '', result === '1/2-1/2');
   if (!termination) {
     if (result !== '1/2-1/2') termination = 'resignation';
     else if (chess.isStalemate()) termination = 'stalemate';
     else if (chess.isThreefoldRepetition()) termination = 'repetition';
     else if (chess.isInsufficientMaterial()) termination = 'insufficient';
+    else if (chess.isDrawByFiftyMoves()) termination = 'fifty';
     else termination = 'agreement';
   }
 
-  const white = h.White ?? api?.white?.username ?? 'White';
-  const black = h.Black ?? api?.black?.username ?? 'Black';
-  // for the id only: what the file says, so the same file always gives the same game
-  const startedAt = tagsToIso(h.UTCDate ?? h.Date, h.UTCTime ?? h.Time) ?? '';
+  const { white, black, startedAt } = identity(h, api);
+  const platform = detectPlatform(h, api);
   const timeControl = h.TimeControl ?? '';
   const apiClass = api?.time_class;
   const timeClass: TimeClass =
@@ -139,11 +124,10 @@ export function normalizeGame(pgn: string, api?: ApiGame): Game {
       ? (apiClass as TimeClass)
       : timeControl === '-' && /correspondence/i.test(h.Event ?? '') // Lichess writes no TimeControl for these
         ? 'daily'
-        : timeClassFromControl(timeControl);
+        : timeClassFromControl(timeControl, platform);
 
   const elo = (v?: string) => (v && /^\d+$/.test(v) ? Number(v) : undefined);
   const sourceRaw = api?.eco ?? h.ECOUrl ?? h.Opening;
-  const platform = detectPlatform(h, api);
   const url = api?.url ?? (h.Link?.startsWith('http') ? h.Link : /^https?:/.test(h.Site ?? '') ? h.Site : undefined);
 
   return {

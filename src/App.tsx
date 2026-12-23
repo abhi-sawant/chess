@@ -9,13 +9,18 @@ import BulkReviewStatus from './ui/BulkReviewStatus';
 import ImportStatus from './ui/ImportStatus';
 import SyncStatus from './ui/SyncStatus';
 import PwaPrompt from './ui/PwaPrompt';
+import DownloadNote from './ui/DownloadNote';
 import FirstSyncDialog from './ui/FirstSyncDialog';
 import ErrorBoundary from './ui/ErrorBoundary';
 import { forgetFailedPages, lazyPage } from './ui/lazyPage';
 import PageProgress from './ui/PageProgress';
+import { cleanPath, pageTitle, useOwnTitle } from './ui/pageTitle';
+import Status from './ui/Status';
+import { announce } from './ui/announce';
 import { useNarrow } from './ui/useNarrow';
 import { useScrollMemory } from './ui/scrollMemory';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/skeleton';
 
 // Every page but the first screen is a chunk of its own, loaded when it is opened.
@@ -39,26 +44,6 @@ const PuzzleOpenings = lazyPage(() => import('./views/PuzzleThemes').then((m) =>
 const PuzzleDashboard = lazyPage(() => import('./views/PuzzleDashboard').then((m) => m.default));
 const PuzzleHistory = lazyPage(() => import('./views/PuzzleDashboard').then((m) => m.PuzzleHistory));
 
-const TITLES: Record<string, string> = {
-  '/': 'Overview',
-  '/games': 'Games',
-  '/openings': 'Openings',
-  '/insights': 'Insights',
-  '/analysis': 'Analysis board',
-  '/openings/learn': 'Opening trainer',
-  '/import': 'Import',
-  '/settings': 'Settings',
-  '/puzzles': 'Puzzles',
-  '/puzzles/train': 'Training',
-  '/puzzles/themes': 'Themes',
-  '/puzzles/openings': 'Openings',
-  '/puzzles/storm': 'Storm',
-  '/puzzles/streak': 'Streak',
-  '/puzzles/rush': 'Rush',
-  '/puzzles/daily': 'Daily puzzle',
-  '/puzzles/history': 'History',
-};
-
 /** Only for the first page of a visit: after that the page before stays up (ui/lazyPage.tsx). */
 function PageSkeleton() {
   return (
@@ -75,21 +60,13 @@ export default function App() {
   const [searching, setSearching] = useState(false); // small screens: the search is open over the page title
   useEffect(() => setSearching(false), [loc.pathname, loc.search]);
 
-  const inReview = /^\/game\/[^/]+\/review\/?$/.test(loc.pathname);
-  const title = inReview
-    ? 'Game review'
-    : loc.pathname === '/games' && loc.search.includes('review=todo')
-      ? 'To review'
-      : (TITLES[loc.pathname] ??
-        (loc.pathname.startsWith('/puzzles/train/')
-          ? 'Training'
-          : loc.pathname.startsWith('/puzzles/p/')
-            ? 'Puzzle'
-            : loc.pathname.startsWith('/puzzles/runs/')
-              ? 'Puzzle run'
-              : loc.pathname.startsWith('/openings/learn/')
-                ? 'Opening trainer'
-                : ''));
+  const path = cleanPath(loc.pathname);
+  const title = pageTitle(loc.pathname, loc.search);
+  const own = useOwnTitle();
+  // the review page shows the players under the bar as well
+  const barOwn = path.startsWith('/game/') ? undefined : own;
+  // In a very low window these have the menu button in their own header (review/ui/ShortMenu.tsx).
+  const boardPage = /^\/game\/[^/]+\/review$|^\/analysis$|^\/openings\/learn\/[^/]+$/.test(path);
   // The search itself handles Ctrl K while it is on screen; on small screens it has to be opened first.
   useEffect(() => {
     if (!narrow) return;
@@ -102,17 +79,31 @@ export default function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [narrow]);
-  const known = inReview || title !== '';
 
   useEffect(() => {
-    document.title = known ? `${title} · Chess Stats` : 'Page not found · Chess Stats';
-  }, [title, known]);
+    document.title = `${own ?? title ?? 'Page not found'} · Chess Stats`;
+  }, [own, title]);
   useScrollMemory();
   useLayoutEffect(() => forgetFailedPages(), [loc.pathname]);
 
   const main = useRef<HTMLElement>(null);
+  // A new page: say its name, and put the focus in it unless the page took it. The first page needs neither.
+  const page = `${path} ${title}`;
+  const shown = useRef(page);
+  useEffect(() => {
+    if (shown.current === page) return;
+    shown.current = page;
+    announce(title ?? 'Page not found');
+    if (!main.current?.contains(document.activeElement)) main.current?.focus({ preventScroll: true });
+  }, [page, title]);
+
   return (
-    <div className="mx-auto grid max-w-420 grid-cols-[236px_minmax(0,1fr)] gap-6 pt-4 pr-7 pb-4 pl-4 max-[960px]:grid-cols-[minmax(0,1fr)] max-[960px]:gap-3.5 max-[960px]:px-3 max-[960px]:pt-2.5 max-[960px]:pb-8">
+    <div
+      className={cn(
+        'mx-auto grid max-w-420 grid-cols-[min(14.75rem,30vw)_minmax(0,1fr)] gap-6 pt-4 pr-7 pb-4 pl-4 max-[960px]:grid-cols-[minmax(0,1fr)] max-[960px]:gap-3.5 max-[960px]:px-3 max-[960px]:pt-2.5 max-[960px]:pb-8',
+        boardPage && 'review-short:py-1.5',
+      )}
+    >
       {/* a button, because a #fragment link would add a history entry */}
       <Button
         className="fixed top-3 left-3 z-70 not-focus-visible:sr-only"
@@ -124,19 +115,27 @@ export default function App() {
         Skip to content
       </Button>
       <PageProgress />
+      <Status />
       {!narrow && <Sidebar />}
 
       <div className="flex min-w-0 flex-col gap-4">
         {narrow && (
-          <header className="flex h-10 items-center gap-2">
+          <header className={cn('flex h-10 items-center gap-2', boardPage && 'review-short:hidden')}>
             <MenuDrawer />
             {searching ? (
               <Search onClose={() => setSearching(false)} />
             ) : (
               <>
                 {/* the page's own h1 is for screen readers at this width */}
-                <span className="min-w-0 flex-1 truncate px-1 text-xl font-bold tracking-tight" aria-hidden="true">
-                  {!known ? 'Not found' : loc.pathname.startsWith('/puzzles') ? 'Puzzles' : title}
+                <span
+                  className={cn(
+                    'min-w-0 flex-1 px-1 font-bold tracking-tight',
+                    // an opening's name can be long: two lines rather than half of it
+                    barOwn ? 'line-clamp-2 text-base leading-5' : 'truncate text-xl',
+                  )}
+                  aria-hidden="true"
+                >
+                  {!title ? 'Not found' : path.startsWith('/puzzles') ? 'Puzzles' : (barOwn ?? title)}
                 </span>
                 <ImportStatus compact />
                 <BulkReviewStatus compact />
@@ -155,6 +154,7 @@ export default function App() {
           </header>
         )}
         <main ref={main} tabIndex={-1} className="flex min-w-0 flex-1 flex-col gap-4 outline-none">
+          <DownloadNote />
           <ErrorBoundary level="page" resetKey={loc.key}>
             <Suspense fallback={<PageSkeleton />}>
               <Routes>

@@ -8,8 +8,12 @@ name: Deploy
 # When a run covers both parts, web waits for backend: a new app must not go live before the API it needs. If the
 # backend tests or upload fail, or the schema guard stops them, web is not deployed either.
 #
-# Secrets: FTP_SERVER, FTP_USERNAME, FTP_PASSWORD, plus the target folders as the FTP account sees them, each ending
-# in `/`: FTP_WEB_DIR (e.g. `/chess.slowatcoding.com/`) and FTP_API_DIR (e.g. `/api.chess.slowatcoding.com/`).
+# Secrets: FTP_SERVER; FTP_WEB_USERNAME and FTP_WEB_PASSWORD, FTP_API_USERNAME and FTP_API_PASSWORD (one FTP account per
+# folder, see backend/SETUP.md 7.1; without them FTP_USERNAME and FTP_PASSWORD are used for both); and the target
+# folders as the FTP accounts see them, each ending in `/`: FTP_WEB_DIR and FTP_API_DIR.
+#
+# Third-party actions are pinned to commits: they see the FTP passwords, and a tag can be moved. The comment after each
+# is its version; change both together.
 # Until they are set, the upload steps are skipped with a warning.
 #
 # What is never touched on the server: puzzle shards (dist/puzzles is not built here; upload them by hand), and the
@@ -54,11 +58,11 @@ jobs:
       backend: ${{ steps.pick.outputs.backend }}
       schema: ${{ steps.filter.outputs.schema }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - id: filter
         if: github.event_name == 'push'
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         with:
           filters: |
             web:
@@ -108,9 +112,9 @@ jobs:
       (needs.changes.outputs.backend != 'true' || needs.backend.result == 'success')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 26
           cache: npm
@@ -133,12 +137,12 @@ jobs:
         name: Check FTP secrets
         env:
           SERVER: ${{ secrets.FTP_SERVER }}
-          USERNAME: ${{ secrets.FTP_USERNAME }}
-          PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          USERNAME: ${{ secrets.FTP_WEB_USERNAME || secrets.FTP_USERNAME }}
+          PASSWORD: ${{ secrets.FTP_WEB_PASSWORD || secrets.FTP_PASSWORD }}
           DIR: ${{ secrets.FTP_WEB_DIR }}
         run: |
           if [[ -z "$SERVER" || -z "$USERNAME" || -z "$PASSWORD" || -z "$DIR" ]]; then
-            echo "::warning::FTP_SERVER, FTP_USERNAME, FTP_PASSWORD or FTP_WEB_DIR is not set; the web app was built but not uploaded."
+            echo "::warning::FTP_SERVER, FTP_WEB_USERNAME, FTP_WEB_PASSWORD or FTP_WEB_DIR is not set; the web app was built but not uploaded."
             echo "ok=false" >> "$GITHUB_OUTPUT"
           elif [[ "$DIR" != */ ]]; then
             echo "::error::FTP_WEB_DIR must end with /"
@@ -150,11 +154,11 @@ jobs:
       # Only changed files are uploaded; the action keeps its state in .ftp-deploy-sync-state.json on the server
       # (public/.htaccess blocks web access to it). dist/.htaccess sends COOP/COEP and the SPA fallback.
       - if: steps.ftp.outputs.ok == 'true'
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        uses: SamKirkland/FTP-Deploy-Action@8e83cea8672e3fbcbb9fdafff34debf6ae4c5f65 # v4.3.5
         with:
           server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
+          username: ${{ secrets.FTP_WEB_USERNAME || secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_WEB_PASSWORD || secrets.FTP_PASSWORD }}
           protocol: ftps
           local-dir: ./dist/
           server-dir: ${{ secrets.FTP_WEB_DIR }}
@@ -182,18 +186,18 @@ jobs:
           echo "::error::backend/database/ changed. Import the migration SQL on the host (phpMyAdmin), then run Deploy manually with target 'both' (the web app was held back too)."
           exit 1
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - id: ftp
         name: Check FTP secrets
         env:
           SERVER: ${{ secrets.FTP_SERVER }}
-          USERNAME: ${{ secrets.FTP_USERNAME }}
-          PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          USERNAME: ${{ secrets.FTP_API_USERNAME || secrets.FTP_USERNAME }}
+          PASSWORD: ${{ secrets.FTP_API_PASSWORD || secrets.FTP_PASSWORD }}
           DIR: ${{ secrets.FTP_API_DIR }}
         run: |
           if [[ -z "$SERVER" || -z "$USERNAME" || -z "$PASSWORD" || -z "$DIR" ]]; then
-            echo "::warning::FTP_SERVER, FTP_USERNAME, FTP_PASSWORD or FTP_API_DIR is not set; the backend was not uploaded."
+            echo "::warning::FTP_SERVER, FTP_API_USERNAME, FTP_API_PASSWORD or FTP_API_DIR is not set; the backend was not uploaded."
             echo "ok=false" >> "$GITHUB_OUTPUT"
           elif [[ "$DIR" != */ ]]; then
             echo "::error::FTP_API_DIR must end with /"
@@ -205,11 +209,11 @@ jobs:
       # Uploads into the folder above the docroot: public/ stays the only web-exposed folder. The server's own
       # config/config.php and storage/ are excluded, so they are never overwritten or deleted.
       - if: steps.ftp.outputs.ok == 'true'
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        uses: SamKirkland/FTP-Deploy-Action@8e83cea8672e3fbcbb9fdafff34debf6ae4c5f65 # v4.3.5
         with:
           server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
+          username: ${{ secrets.FTP_API_USERNAME || secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_API_PASSWORD || secrets.FTP_PASSWORD }}
           protocol: ftps
           local-dir: ./backend/
           server-dir: ${{ secrets.FTP_API_DIR }}

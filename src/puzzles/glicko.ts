@@ -64,9 +64,16 @@ export function glickoUpdate(p: Glicko, results: GlickoResult[], tau = 0.75): Gl
   };
 }
 
-/** Rating change for one puzzle. */
-export function ratePuzzle(p: Glicko, puzzle: { rating: number; rd: number }, solved: boolean): Glicko {
-  return glickoUpdate(p, [{ rating: puzzle.rating, rd: Math.max(puzzle.rd, 50), score: solved ? 1 : 0 }]);
+/** Rating change for one puzzle. `weight` below 1 takes only that part of it. */
+export function ratePuzzle(p: Glicko, puzzle: { rating: number; rd: number }, solved: boolean, weight = 1): Glicko {
+  const after = glickoUpdate(p, [{ rating: puzzle.rating, rd: Math.max(puzzle.rd, 50), score: solved ? 1 : 0 }]);
+  const part = (from: number, to: number) => from + (to - from) * weight;
+  return {
+    rating: part(p.rating, after.rating),
+    rd: part(p.rd, after.rd),
+    vol: part(p.vol, after.vol),
+    games: after.games,
+  };
 }
 
 /** Lichess shows a "?" until the rating settles. */

@@ -1,16 +1,17 @@
-import { useCallback, useRef } from 'react';
+import { useCallback } from 'react';
 
 export type SoundKind = 'move' | 'capture' | 'check' | 'castle' | 'correct' | 'wrong';
 
+/** One for the whole app: a browser allows only a few, and leaving a page does not close its own. */
+let context: AudioContext | undefined;
+
 /** Tiny synthesized move sounds (no audio files). */
 export function useSounds(enabled: boolean) {
-  const ctxRef = useRef<AudioContext | null>(null);
   return useCallback(
     (kind: SoundKind) => {
       if (!enabled) return;
       try {
-        ctxRef.current ??= new AudioContext();
-        const ctx = ctxRef.current;
+        const ctx = (context ??= new AudioContext());
         if (ctx.state === 'suspended') void ctx.resume();
         const tone = (freq: number, at: number, dur: number, type: OscillatorType = 'triangle', vol = 0.18) => {
           const o = ctx.createOscillator();

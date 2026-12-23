@@ -5,6 +5,7 @@ import { pvToSan } from '../review/lines';
 import LineView from '../review/ui/LineView';
 import { ClsDot } from '../review/ui/MoveCard';
 import Icon from '../ui/Icon';
+import { games_ } from '../ui/format';
 import { formatSans, type CourseInfo } from './courses';
 import { pitfallUcis, type CoursePitfall, type Pitfall } from './pitfalls';
 import { lineHref, pitfallHref } from './useCourses';
@@ -43,7 +44,7 @@ export function PitfallNote({
       </div>
       <LineView moves={line} orientation={orientation} onPick={(i) => onPlay(ucis, i)} />
       <span className="text-xs text-muted-foreground">
-        They scored {p.score}% after it, in {p.games.toLocaleString()} games.
+        They scored {p.score}% after it, in {games_(p.games)}.
       </span>
     </div>
   );
@@ -54,8 +55,11 @@ export default function PitfallsPanel({
   course,
   pitfalls,
   here,
+  as,
 }: {
   course: CourseInfo;
+  /** the side the course is studied from, when it isn't its own */
+  as?: 'white' | 'black';
   pitfalls: CoursePitfall[];
   /** notes on the position on the board */
   here: ReactNode;
@@ -71,7 +75,7 @@ export default function PitfallsPanel({
           <ul>
             {pitfalls.slice(0, shown).map((p) => (
               <li key={`${p.epd}|${p.san}`}>
-                <Link to={pitfallHref(course, p)} className={ROW} title={formatSans([...p.path, p.san])}>
+                <Link to={pitfallHref(course, p, as)} className={ROW} title={formatSans([...p.path, p.san])}>
                   <span className="self-center">
                     <ClsDot cls={p.cls} small />
                   </span>
@@ -97,7 +101,7 @@ export default function PitfallsPanel({
           <ul>
             {course.traps.map((l) => (
               <li key={l.name + l.sans.join()}>
-                <Link to={lineHref(course, l)} className={ROW}>
+                <Link to={lineHref(course, l, as)} className={ROW}>
                   <span className="text-warn">
                     <Icon name="flame" size="sm" />
                   </span>

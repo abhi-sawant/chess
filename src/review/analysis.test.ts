@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Analyser } from '../engine/uci';
 import { addedSince, bookNodes, emptyAnalysis, hasWork, judgeTree, PositionQueue } from './analysis';
+import { emptySetup } from './setup';
 import { addLine, addMove, fromMoves, removeNode, ROOT, setComment, stepTo, type MoveTree } from './tree';
 import type { PlyAnalysis } from './types';
 
@@ -133,6 +134,7 @@ describe('the saved analysis in two tabs', () => {
         writes.push(k);
         store.set(k, v);
       },
+      removeItem: (k: string) => store.delete(k),
     });
     const a = await import('./analysis');
     vi.resetModules();
@@ -143,6 +145,17 @@ describe('the saved analysis in two tabs', () => {
     const r = addMove(s.tree, s.nodeId, uci)!;
     return { tree: r.tree, nodeId: r.id };
   };
+
+  it('keeps the position being set up over a reload', async () => {
+    const { a, b } = await tabs();
+    expect(b.loadSetup()).toBeNull();
+    // it may be unfinished
+    const s = { ...emptySetup(), pieces: { a1: 'K' }, turn: 'b' as const };
+    a.saveSetup(s);
+    expect(b.loadSetup()).toEqual(s);
+    a.saveSetup(null);
+    expect(b.loadSetup()).toBeNull();
+  });
 
   it('stepping in an old tab does not write over newer moves', async () => {
     const { a, b, writes } = await tabs();

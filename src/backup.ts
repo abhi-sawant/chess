@@ -1,8 +1,9 @@
 import Dexie, { type Table } from 'dexie';
+import { readPrefs, restorePrefs, type SavedPrefs } from './backupPrefs';
 import { db, getUsernames, type Game, type OpeningDrill, type UsernameEntry } from './db/schema';
 import { rederiveGames } from './import/rederive';
 import { withSideId } from './openings/drillCard';
-import { puzzleStore } from './puzzles/store';
+import { puzzleStore, settleRating } from './puzzles/store';
 import type { Glicko, PuzzleAttempt, PuzzleRun } from './puzzles/types';
 import type { SyncKind } from './sync/api';
 import { makeAdapters, type Adapter } from './sync/kinds';
@@ -11,7 +12,7 @@ import { makeAdapters, type Adapter } from './sync/kinds';
  * Backup file, version 5: newline-delimited JSON, one record per line, so a library of 50k games and its reviews is
  * written and read a page at a time instead of as one giant string (which can exceed the browser's string limit).
  * Line 1 is the header; every other line is `{"t": <kind>, "v": <record>}`.
- * Version 5 added the record counts to the header, version 4 the opening trainer's practised lines (`drill`). Versions
+ * Version 5 added the record counts and the preferences (backupPrefs.ts) to the header, version 4 the opening trainer's practised lines (`drill`). Versions
  * 1 and 2 were a single JSON object (games, usernames, puzzle progress); restore still reads them all.
  *
  * Restore only ever adds: a record that is missing here is stored, and of a record that is on both sides the newer one
@@ -35,6 +36,8 @@ interface Header {
   puzzleRating?: Glicko;
   /** records in the file (version 5+), which shows when the end is missing */
   counts?: BackupCounts;
+  /** small preferences and the analysis board (version 5+) */
+  prefs?: SavedPrefs;
 }
 
 /** The old single-object file. */
@@ -93,6 +96,7 @@ export async function buildBackup(): Promise<Blob> {
     usernames: await getUsernames(),
     puzzleRating: await puzzleStore.profile(),
     counts,
+    prefs: readPrefs(),
   };
   return new Blob([JSON.stringify(header) + '\n', ...parts], { type: 'application/x-ndjson' });
 }
@@ -189,6 +193,8 @@ export interface RestoreResult {
   updated: number;
   /** records already here, the same or newer */
   kept: number;
+  /** preferences or the analysis board were taken from the file */
+  prefs?: boolean;
   /** lines that could not be read */
   damaged: number;
   /** records the file should hold but doesn't */
@@ -335,6 +341,7 @@ export async function restoreBackup(file: Blob, onProgress?: (done: number) => v
           header = parseHeader(line);
           if (!header.format) out.damaged++;
           await start(header);
+          out.prefs = restorePrefs(header.prefs);
           return;
         }
         let rec: { t?: BackupKind; v?: unknown } | null;
@@ -348,6 +355,7 @@ export async function restoreBackup(file: Blob, onProgress?: (done: number) => v
       });
     }
     for (const kind of KINDS) await flush(kind);
+    if (out.added.attempt) await settleRating(db);
   } catch (e) {
     if (!legacy && !header) throw e; // refused before anything was stored
     out.error = (e as Error).message || 'The browser could not store the data.';
@@ -417,6 +425,7 @@ export function describeRestore(r: RestoreResult): string {
   const n = (v: number, one: string, many: string) => `${v.toLocaleString()} ${v === 1 ? one : many}`;
   const added = describeCounts(r.added);
   const s = [added.length ? `Restored ${added.join(', ')}.` : 'Nothing new was in the backup.'];
+  if (r.prefs) s.push('Preferences that were not set here were taken from it.');
   if (r.updated)
     s.push(`Updated ${n(r.updated, 'record', 'records')} that ${r.updated === 1 ? 'was' : 'were'} older here.`);
   if (r.kept)

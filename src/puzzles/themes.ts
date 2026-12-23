@@ -178,9 +178,27 @@ export function yourOpenings(families: string[], tags: string[], limit = 8): { t
 /** "Sicilian_Defense_Najdorf_Variation" -> "Sicilian Defense Najdorf Variation" */
 export const openingName = (tag: string) => tag.replace(/_/g, ' ');
 
+/** The opening a puzzle comes from: its family (what can be trained) and the rest of its name. */
+export function puzzleOpening(tags: string[]): { tag: string; family: string; variation: string } | undefined {
+  if (!tags.length) return undefined;
+  const family = openingName(tags[0]);
+  const full = openingName(tags[tags.length - 1]);
+  return { tag: tags[0], family, variation: full.startsWith(`${family} `) ? full.slice(family.length + 1) : '' };
+}
+
+const HINTS = new Set(
+  THEME_GROUPS.filter((g) => ['Motifs', 'Advanced', 'Mates', 'Special moves'].includes(g.name)).flatMap((g) =>
+    g.themes.map((x) => x.key),
+  ),
+);
+
+/** Training one motif or mate tells what to look for, so those puzzles move the rating only this much. */
+const HINT_WEIGHT = 0.5;
+export const angleWeight = (angle: string): number | undefined => (HINTS.has(angle) ? HINT_WEIGHT : undefined);
+
 export function angleLabel(angle: string): string {
   if (angle === 'mix') return 'Healthy mix';
-  if (angle === 'mine') return 'From my games';
-  if (angle.startsWith('opening:')) return openingName(angle.slice(8));
+  if (angle === 'mine') return 'My games';
+  if (angle.startsWith('opening:')) return openingName(angle.slice(8).split(',')[0]);
   return themeInfo(angle).name;
 }

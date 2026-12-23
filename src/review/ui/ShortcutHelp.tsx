@@ -1,5 +1,5 @@
-import { Card } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+
 const KEYS: [string, string][] = [
   ['← / →', 'Previous / next move'],
   ['Home / End', 'Start / end of the line'],
@@ -23,18 +23,26 @@ const KEYS: [string, string][] = [
 /** Keys that need a reviewed game. */
 const REVIEW_ONLY = new Set(['R', 'N / P', 'Esc']);
 
-export default function ShortcutHelp({ onClose, analysis = false }: { onClose: () => void; analysis?: boolean }) {
-  const keys = analysis ? KEYS.filter(([k]) => !REVIEW_ONLY.has(k)) : KEYS;
+export default function ShortcutHelp({
+  onClose,
+  analysis = false,
+  keys = analysis ? KEYS.filter(([k]) => !REVIEW_ONLY.has(k)) : KEYS,
+}: {
+  onClose: () => void;
+  analysis?: boolean;
+  /** the keys of another board */
+  keys?: [string, string][];
+}) {
   return (
-    <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/45 p-4" onClick={onClose}>
-      <Card className="w-full max-w-115" onClick={(e) => e.stopPropagation()}>
-        <div className="flex flex-wrap items-center gap-2.5 justify-between">
-          <h2 className="m-0">Keyboard shortcuts</h2>
-          <Button variant="link" onClick={onClose} aria-label="Close">
-            ✕
-          </Button>
-        </div>
-        <table className="mt-2">
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-115"
+        aria-describedby={undefined}
+        // the key that opened it closes it too
+        onKeyDown={(e) => e.key === '?' && onClose()}
+      >
+        <DialogTitle>Keyboard shortcuts</DialogTitle>
+        <table className="[&_td]:whitespace-normal">
           <tbody>
             {keys.map(([k, d]) => (
               <tr key={k}>
@@ -46,7 +54,7 @@ export default function ShortcutHelp({ onClose, analysis = false }: { onClose: (
             ))}
           </tbody>
         </table>
-      </Card>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

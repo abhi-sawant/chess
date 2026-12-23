@@ -5,6 +5,7 @@ import { openingAt } from '../openings/detectOpening';
 import { analysePosition, type PositionOptions } from './analyzeGame';
 import { reviewMove } from './buildReview';
 import { DEFAULT_REVIEW_METHOD, type ReviewMethod } from './methods';
+import { setupFromFen, setupToFen, type Setup } from './setup';
 import { fromMoves, ROOT, type MoveTree, type TreeNode } from './tree';
 import type { MoveReview, PlyAnalysis } from './types';
 
@@ -19,6 +20,9 @@ export interface SavedAnalysis {
 const KEY = 'chess-stats:analysis';
 /** the position the board was left at, apart from the moves: stepping never writes them */
 const AT_KEY = 'chess-stats:analysis-at';
+
+/** the position being set up, so that a reload keeps it */
+const SETUP_KEY = 'chess-stats:analysis-setup';
 
 /** An analysis without moves, from the start of a game or from the given position. */
 export const emptyAnalysis = (fen?: string): SavedAnalysis => ({
@@ -75,6 +79,25 @@ export function saveAnalysis(a: SavedAnalysis) {
     synced = { raw, tree: a.tree, shapes: a.shapes };
   } catch {
     /* storage full: the board still works, it just isn't remembered */
+  }
+}
+
+export function loadSetup(): Setup | null {
+  try {
+    const fen = localStorage.getItem(SETUP_KEY);
+    return fen ? setupFromFen(fen) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Null when no position is being set up. */
+export function saveSetup(s: Setup | null) {
+  try {
+    if (s) localStorage.setItem(SETUP_KEY, setupToFen(s));
+    else localStorage.removeItem(SETUP_KEY);
+  } catch {
+    /* storage full: only a reload would lose it */
   }
 }
 

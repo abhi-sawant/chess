@@ -3,7 +3,9 @@ import { useSyncExternalStore } from 'react';
 /** The board and its panel are side by side. Keep it equal to the `review-wide` variant in index.css. */
 const query =
   typeof matchMedia === 'function'
-    ? matchMedia('(min-width: 860px) and (max-width: 959.98px), (min-width: 1080px)')
+    ? matchMedia(
+        '(min-width: 860px) and (max-width: 959.98px), (min-width: 1080px), (min-width: 640px) and (max-height: 499.98px)',
+      )
     : undefined;
 
 function subscribe(onChange: () => void): () => void {

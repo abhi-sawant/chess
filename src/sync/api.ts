@@ -3,7 +3,8 @@
 export const API_BASE: string =
   (import.meta.env?.VITE_API_BASE as string | undefined)?.replace(/\/$/, '') || 'https://api.chess.slowatcoding.com';
 
-export type SyncKind = 'setting' | 'game' | 'review' | 'annotation' | 'puzzleRun' | 'puzzleAttempt' | 'openingDrill';
+export type SyncKind =
+  'setting' | 'game' | 'review' | 'annotation' | 'puzzleRun' | 'puzzleAttempt' | 'openingDrill' | 'pref';
 
 /** An item as the server stores it: data is base64 of gzip-compressed JSON, null for a delete. */
 export interface WireItem {
@@ -39,7 +40,7 @@ export interface Me {
 
 /** What the sync engine needs from the server; tests pass an in-memory fake. */
 export interface SyncApi {
-  pull(since: number, epoch: number): Promise<PullResult>;
+  pull(since: number, epoch: number, limit?: number): Promise<PullResult>;
   push(epoch: number, items: WireItem[]): Promise<PushResult>;
 }
 
@@ -56,7 +57,36 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, opts: { token?: string; body?: unknown } = {}): Promise<T> {
+const TIMEOUT_MS = 30_000;
+const SYNC_TIMEOUT_MS = 180_000; // up to 4 MB each way, on a slow connection; or a large account to delete
+
+interface RequestOpts {
+  token?: string;
+  body?: unknown;
+  /** ends the request early */
+  signal?: AbortSignal;
+  timeout?: number;
+}
+
+async function request<T>(method: string, path: string, opts: RequestOpts = {}): Promise<T> {
+  const stop = new AbortController();
+  const cancel = () => stop.abort();
+  if (opts.signal?.aborted) cancel();
+  opts.signal?.addEventListener('abort', cancel);
+  const timer = setTimeout(cancel, opts.timeout ?? TIMEOUT_MS);
+  try {
+    return await send<T>(method, path, opts, stop.signal);
+  } catch (e) {
+    if (stop.signal.aborted && !opts.signal?.aborted)
+      throw new ApiError(0, 'timeout', 'The sync server took too long to answer.');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+    opts.signal?.removeEventListener('abort', cancel);
+  }
+}
+
+async function send<T>(method: string, path: string, opts: RequestOpts, signal: AbortSignal): Promise<T> {
   const headers: Record<string, string> = {};
   if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
@@ -68,6 +98,7 @@ async function request<T>(method: string, path: string, opts: { token?: string; 
       mode: 'cors',
       credentials: 'omit',
       cache: 'no-store',
+      signal,
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
     });
   } catch {
@@ -100,16 +131,21 @@ export const api = {
     request<{ token: string; user: { id: number; email: string } }>('POST', '/auth/verify', { body: { email, code } }),
   logout: (token: string) => request<{ ok: true }>('POST', '/auth/logout', { token }),
   me: (token: string) => request<Me>('GET', '/me', { token }),
-  wipe: (token: string) => request<{ ok: true }>('DELETE', '/sync/data', { token }),
-  deleteAccount: (token: string) => request<{ ok: true }>('DELETE', '/account', { token }),
+  wipe: (token: string) => request<{ ok: true }>('DELETE', '/sync/data', { token, timeout: SYNC_TIMEOUT_MS }),
+  requestEmailCode: (token: string, email: string) =>
+    request<{ ok: true }>('POST', '/account/request-email-code', { token, body: { email } }),
+  changeEmail: (token: string, email: string, code: string) =>
+    request<{ user: { id: number; email: string } }>('POST', '/account/email', { token, body: { email, code } }),
+  deleteAccount: (token: string) => request<{ ok: true }>('DELETE', '/account', { token, timeout: SYNC_TIMEOUT_MS }),
 };
 
 export type AccountApi = typeof api;
 
-export function syncApi(token: string): SyncApi {
+export function syncApi(token: string, signal?: AbortSignal): SyncApi {
+  const opts = { token, signal, timeout: SYNC_TIMEOUT_MS };
   return {
-    pull: (since, epoch) =>
-      request<PullResult>('GET', `/sync/pull?since=${since}&epoch=${epoch}&limit=1000`, { token }),
-    push: (epoch, items) => request<PushResult>('POST', '/sync/push', { token, body: { epoch, items } }),
+    pull: (since, epoch, limit = 1000) =>
+      request<PullResult>('GET', `/sync/pull?since=${since}&epoch=${epoch}&limit=${limit}`, opts),
+    push: (epoch, items) => request<PushResult>('POST', '/sync/push', { ...opts, body: { epoch, items } }),
   };
 }

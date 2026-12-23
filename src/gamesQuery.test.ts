@@ -1,11 +1,13 @@
 import 'fake-indexeddb/auto';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { putGames, putReviews } from './db/gameFacts';
+import { deleteGames, putGames, putReviews } from './db/gameFacts';
 import { db, type Game, type MyResult, type TimeClass } from './db/schema';
+import type { ReviewFact } from './review/reviewFacts';
 import type { StoredReview } from './review/types';
 import { NO_FILTER } from './gamesFilter';
 import { searchWords } from './searchText';
-import { allGameIds, countGames, pageGames, type GamesFilter } from './gamesQuery';
+import { accuraciesOf, allGameIds, countGames, findGames, pageGames, type GamesFilter } from './gamesQuery';
+import { reviewQueue } from './ui/reviewQueue';
 
 const CLASSES: TimeClass[] = ['bullet', 'blitz', 'rapid'];
 const RESULTS: Array<MyResult | undefined> = ['win', 'loss', 'draw', undefined];
@@ -23,7 +25,7 @@ function game(i: number): Game {
     black: i % 2 ? `opp${i % 7}` : 'me',
     result: '1-0',
     termination: 'resignation',
-    moves: [],
+    moves: Array<string>(20).fill('x'),
     pgn: '',
     opening: { eco: 'C20', name: i % 5 === 0 ? 'Sicilian Defense' : 'Italian Game', family: 'x', plies: 3 },
     myResult: RESULTS[i % 4],
@@ -95,6 +97,10 @@ describe('gamesQuery', () => {
       expect(await countGames(f)).toBe(want.length);
       expect((await pageGames(f, 0, 1000)).map((g) => g.id)).toEqual(want);
       expect(await allGameIds(f)).toHaveLength(want.length);
+      // a page taken from the ids of the one scan is the same page
+      const { ids } = await findGames(f);
+      if (ids) expect((await pageGames(f, 3, 5, ids)).map((g) => g.id)).toEqual(want.slice(3, 8));
+      expect(!!ids).toBe(!!(f.search || f.opponent) || !!name.match(/platform with|not reviewed with|with filters/));
     });
   }
 
@@ -125,5 +131,46 @@ describe('gamesQuery', () => {
     expect(await countGames(F({ review: 'todo' }))).toBe(want.length);
     // the filters that the To review page hides don't thin the queue out
     expect(await countGames(F({ review: 'todo', platform: 'lichess', search: 'nobody' }))).toBe(want.length);
+  });
+
+  it('counts the queue back from your newest real date, not from one in the future', async () => {
+    const wrong = { ...game(200), playedAt: '2099-01-01T00:00:00Z', myResult: 'win' as const };
+    const before = await countGames(F({ review: 'todo' }));
+    await putGames(db, [wrong]);
+    expect(await countGames(F({ review: 'todo' }))).toBe(before);
+    expect(reviewQueue(await db.gameFacts.toArray())).toHaveLength(before);
+    await deleteGames(db, [wrong.id]);
+  });
+
+  it('leaves games that ended after a few moves out of the queue', async () => {
+    const before = await countGames(F({ review: 'todo' }));
+    // just before the newest loss, so the queue covers the same days
+    const at = { playedAt: new Date(T0 + 110 * DAY).toISOString(), myResult: 'loss' as const, moves: ['e4', 'e5'] };
+    const mate = { ...game(202), ...at, termination: 'checkmate' as const };
+    await putGames(db, [{ ...game(201), ...at }, mate]);
+    expect(await countGames(F({ review: 'todo' }))).toBe(before + 1);
+    expect((await pageGames(F({ review: 'todo' }), 0, 100)).map((g) => g.id)).toContain(mate.id);
+    await deleteGames(db, ['g0201', 'g0202']);
+  });
+
+  it('reads accuracies from the review facts, or from the review when it has none yet', async () => {
+    const side = (acc: number) => ({ acc });
+    const m = { lichess: { w: side(80), b: side(70) } };
+    await db.reviewFacts.put({ gameId: 'a', createdAt: '', v: 1, m } as unknown as ReviewFact);
+    const scores = { lichess: { white: 60, black: 50 } };
+    await db.reviews.bulkPut([
+      { gameId: 'a', version: 2, plies: [], scores: {} },
+      { gameId: 'b', version: 2, plies: [], scores },
+    ] as unknown as StoredReview[]);
+    const rows = [
+      { id: 'a', myColor: 'black' as const },
+      { id: 'b', myColor: 'white' as const },
+      { id: 'c', myColor: 'white' as const },
+      { id: 'a2' },
+    ];
+    expect([...(await accuraciesOf(rows, 'lichess'))]).toEqual([
+      ['a', 70],
+      ['b', 60],
+    ]);
   });
 });

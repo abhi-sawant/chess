@@ -1,8 +1,9 @@
 import 'fake-indexeddb/auto';
 import { Chess } from 'chess.js';
 import Dexie from 'dexie';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { putGames, putReviews } from '../db/gameFacts';
+import type { GameFact } from '../db/gameFacts';
 import { ChessDB, type Game } from '../db/schema';
 import type { Analyser } from '../engine/uci';
 import { analyzeGame, gameFens } from '../review/analyzeGame';
@@ -11,12 +12,13 @@ import type { PlyAnalysis } from '../review/types';
 import { decodeRow, decodeShard, encodeRow, parseCsvLine, rng32, type PuzzleMeta, type ShardInfo } from './codec';
 import { buildReview } from '../review/buildReview';
 import { REVIEW_METHODS } from '../review/methods';
-import { buildMyPuzzles, puzzlesFromGame, type MineCache } from './fromGames';
+import { buildMyPuzzles, ownPuzzle, puzzlesFromGame, type MineCache } from './fromGames';
 import { glickoUpdate, ratePuzzle, DEFAULT_GLICKO } from './glicko';
 import { APART, fitsMine, pickMine } from './mine';
 import { chooseFrom, missingFor, pickPuzzle, preferOnDevice, shardOrder, solverColor } from './picker';
 import {
   comboBonus,
+  missedIn,
   newRun,
   parseRunId,
   remainingMs,
@@ -27,10 +29,25 @@ import {
   type RunEvent,
   type RunState,
 } from './run';
+import { readDays, saveDays } from './days';
+import { afterBreak, canPickStart, mergedRating, startAt, suggestedStart } from './rating';
+import { loadOpenPuzzle, saveOpenPuzzle } from './openPuzzle';
+import { fmtTime, Stopwatch } from './stopwatch';
 import { finishedState, giveUp, playMove, playReply, retry, solutionFens, startSolve } from './solve';
-import { expectedScore, inScope, performance, ratingSeries, strengths, summary, themeStats } from './stats';
-import { closeOpenRuns, dailyAttempt, saveRun } from './store';
-import { yourOpenings } from './themes';
+import {
+  expectedScore,
+  performance,
+  ratingChange,
+  ratingSeries,
+  ratingSteps,
+  strengths,
+  sumTotals,
+  themeStats,
+  totalsOf,
+} from './stats';
+import { addSolve, closeOpenRuns, dailyAttempt, gameRating, history, saveRun, setSaved, settleRating } from './store';
+import { lineThemes, solveLine } from './ownLine';
+import { angleWeight, puzzleOpening, yourOpenings } from './themes';
 import type { Puzzle, PuzzleAttempt } from './types';
 
 const CSV =
@@ -175,6 +192,233 @@ describe('glicko-2', () => {
   });
 });
 
+describe('puzzle rating', () => {
+  const solve = (id: string, at: string, solved = true, over: Partial<PuzzleAttempt> = {}): PuzzleAttempt => ({
+    puzzleId: id,
+    at,
+    mode: 'rated',
+    solved,
+    hinted: false,
+    ms: 1,
+    puzzleRating: 1500,
+    puzzleRd: 80,
+    themes: [],
+    fen: '',
+    firstMove: '',
+    ...over,
+  });
+  const rating = async (db: ChessDB) => {
+    const row = await db.settings.get('puzzleRating');
+    return row?.key === 'puzzleRating' ? row.value : undefined;
+  };
+
+  it('moves less when the theme hints at the answer', () => {
+    const full = ratePuzzle(DEFAULT_GLICKO, { rating: 1500, rd: 80 }, true);
+    const half = ratePuzzle(DEFAULT_GLICKO, { rating: 1500, rd: 80 }, true, 0.5);
+    expect(half.rating - 1500).toBeCloseTo((full.rating - 1500) / 2);
+    expect(half.games).toBe(1);
+  });
+
+  it('is less certain after a long break only', () => {
+    const p = { rating: 1700, rd: 60, vol: 0.09, games: 200 };
+    expect(afterBreak(p, '2026-01-01T00:00:00Z', '2026-01-10T00:00:00Z')).toBe(p);
+    expect(afterBreak(p, undefined, '2026-01-10T00:00:00Z')).toBe(p);
+    expect(afterBreak(p, '2025-01-01T00:00:00Z', '2026-01-01T00:00:00Z').rd).toBeCloseTo(110);
+    expect(afterBreak(p, '2000-01-01T00:00:00Z', '2026-01-01T00:00:00Z').rd).toBe(200);
+    expect(afterBreak(DEFAULT_GLICKO, '2025-01-01T00:00:00Z', '2026-01-01T00:00:00Z').rd).toBe(500);
+  });
+
+  it('suggests a start from the newest rated games, before the first puzzle only', async () => {
+    expect(suggestedStart({ platform: 'lichess', timeClass: 'blitz', rating: 1812 })).toBe(1800);
+    expect(suggestedStart({ platform: 'chesscom', timeClass: 'rapid', rating: 900 })).toBe(1250);
+    expect(suggestedStart({ platform: 'chesscom', timeClass: 'rapid', rating: 2300 })).toBe(2300);
+    expect(canPickStart(DEFAULT_GLICKO)).toBe(true);
+    expect(canPickStart(startAt(1500))).toBe(false);
+    const db = new ChessDB('start-test');
+    const game = (id: string, timeClass: string, myRating: number, day: number, rated = true) =>
+      ({
+        id,
+        timeClass,
+        myRating,
+        rated,
+        platform: 'lichess',
+        myResult: 'win',
+        playedAt: `2026-01-0${day}T00:00:00Z`,
+      }) as GameFact;
+    await db.gameFacts.bulkAdd([
+      game('a', 'blitz', 1700, 1),
+      game('b', 'blitz', 1750, 2),
+      game('c', 'blitz', 1300, 3, false),
+    ]);
+    expect(await gameRating(db)).toEqual({ platform: 'lichess', timeClass: 'blitz', rating: 1750 });
+    db.close();
+  });
+
+  it('counts the puzzles of two devices that were offline, in the order they were solved', async () => {
+    const [a, b, one] = ['rate-a', 'rate-b', 'rate-one'].map((n) => new ChessDB(n));
+    const day = (h: number) => `2026-02-01T${String(h).padStart(2, '0')}:00:00.000Z`;
+    for (const db of [a, b, one]) for (let i = 0; i < 5; i++) await addSolve(db, solve(`s${i}`, day(i), i % 2 === 0));
+    expect(mergedRating(await a.puzzleAttempts.toArray())).toEqual(await rating(a)); // nothing to rebuild
+    // each goes on alone, then gets the other's attempts and the rating of the one with more games
+    const mine = [solve('a1', day(6)), solve('a2', day(9))];
+    const theirs = [solve('b1', day(7), false), solve('b2', day(8)), solve('b3', day(10))];
+    for (const x of mine) await addSolve(a, x);
+    for (const x of theirs) await addSolve(b, x);
+    for (const x of [...mine, ...theirs].sort((p, q) => p.at.localeCompare(q.at))) await addSolve(one, x);
+    const from = (db: ChessDB) => db.puzzleAttempts.toArray();
+    const [ofA, ofB] = [await from(a), await from(b)];
+    const send = (rows: PuzzleAttempt[]) => rows.map(({ id: _id, ...r }) => r);
+    await a.puzzleAttempts.bulkAdd(send(ofB.filter((x) => x.puzzleId.startsWith('b'))));
+    await b.puzzleAttempts.bulkAdd(send(ofA.filter((x) => x.puzzleId.startsWith('a'))));
+    expect([await settleRating(a), await settleRating(b)]).toEqual([true, true]);
+    const want = await rating(one);
+    expect(want!.games).toBe(10);
+    for (const db of [a, b]) {
+      expect((await rating(db))!.games).toBe(10);
+      expect((await rating(db))!.rating).toBeCloseTo(want!.rating, 6);
+      expect(await settleRating(db)).toBe(false); // settled
+    }
+    // the next puzzle builds on it
+    await addSolve(a, solve('a3', day(12)));
+    expect(await settleRating(a)).toBe(false);
+    for (const db of [a, b, one]) db.close();
+  });
+
+  it('keeps the rating while some of the attempts behind it are missing', async () => {
+    const db = new ChessDB('rate-part');
+    const day = (h: number) => `2026-02-01T0${h}:00:00.000Z`;
+    for (let i = 0; i < 6; i++) await addSolve(db, solve(`s${i}`, day(i), i % 3 !== 0));
+    const full = await rating(db);
+    // a backup file that was cut short, or an upload that stopped half-way
+    const [, , third, , , last] = await db.puzzleAttempts.toArray();
+    await db.puzzleAttempts.delete(last.id!);
+    expect(await settleRating(db)).toBe(false);
+    await db.puzzleAttempts.delete(third.id!);
+    expect(await settleRating(db)).toBe(false);
+    expect(await rating(db)).toEqual(full);
+    db.close();
+  });
+
+  it('leaves ratings from before 3.0 alone unless their attempts disagree', () => {
+    const old = (at: string, before: number, after: number) =>
+      solve(at, `2026-01-0${at}T00:00:00Z`, after > before, { ratingBefore: before, ratingAfter: after });
+    expect(mergedRating([old('1', 1500, 1600), old('2', 1600, 1580)])).toBeUndefined();
+    const merged = mergedRating([old('1', 1500, 1600), old('2', 1500, 1400), old('3', 1600, 1650)])!;
+    expect(merged.games).toBe(3);
+  });
+});
+
+describe('themes and openings', () => {
+  it('gives fewer points where the theme is a hint', () => {
+    expect(['fork', 'mateIn2', 'enPassant', 'quietMove'].map(angleWeight)).toEqual([0.5, 0.5, 0.5, 0.5]);
+    expect(['mix', 'endgame', 'short', 'crushing', 'opening:Italian_Game'].map(angleWeight).some(Boolean)).toBe(false);
+  });
+  it('splits the opening of a puzzle in the family that can be trained and the variation', () => {
+    expect(puzzleOpening(['Italian_Game', 'Italian_Game_Anti-Fried_Liver_Defense'])).toEqual({
+      tag: 'Italian_Game',
+      family: 'Italian Game',
+      variation: 'Anti-Fried Liver Defense',
+    });
+    expect(puzzleOpening(['Italian_Game'])?.variation).toBe('');
+    expect(puzzleOpening([])).toBeUndefined();
+  });
+});
+
+describe('the open puzzle', () => {
+  it('is kept per angle until it is over, without storing the puzzle twice', () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    });
+    const p = puzzle({
+      id: 'open',
+      fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+      moves: ['e2e4', 'e7e5'],
+    });
+    const open = { puzzle: p, rated: true, picked: 'normal|any', hinted: true, ms: 1200 };
+    saveOpenPuzzle('mix', { ...open, state: startSolve(p) });
+    saveOpenPuzzle('fork', { ...open, puzzle: puzzle({ id: 'other' }) });
+    const back = loadOpenPuzzle('mix')!;
+    expect(back).toMatchObject(open);
+    expect(back.state).toBeDefined();
+    expect(back.state).not.toHaveProperty('puzzle');
+    saveOpenPuzzle('mix', undefined);
+    expect(loadOpenPuzzle('mix')).toBeUndefined();
+    expect(loadOpenPuzzle('fork')?.puzzle.id).toBe('other');
+    for (const bad of ['{', '{}', '[["mix",null]]', '[["mix",{"puzzle":{}}]]']) {
+      store.set('chess-stats:puzzle-open', bad);
+      expect(loadOpenPuzzle('mix')).toBeUndefined();
+    }
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('time spent', () => {
+  it('stands still while the tab is hidden', () => {
+    let now = 0;
+    const w = new Stopwatch(() => now);
+    now = 5;
+    expect(w.ms).toBe(0);
+    w.start();
+    now = 105;
+    w.start();
+    w.pause();
+    now = 9000;
+    expect(w.ms).toBe(100);
+    w.start();
+    now = 9050;
+    expect(w.ms).toBe(150);
+    w.reset(70);
+    expect(w.ms).toBe(70);
+    expect([fmtTime(300), fmtTime(8400), fmtTime(84_000), fmtTime(3_725_000)]).toEqual([
+      '1 s',
+      '8 s',
+      '1:24',
+      '1:02:05',
+    ]);
+  });
+});
+
+describe('puzzle history', () => {
+  it('pages newest first, filtered by result, mode, theme or saved', async () => {
+    const db = new ChessDB('history-test');
+    const add = (n: number, over: Partial<PuzzleAttempt>) =>
+      addSolve(db, {
+        puzzleId: `p${n}`,
+        at: `2026-01-01T00:0${n}:00.000Z`,
+        mode: 'casual',
+        solved: true,
+        hinted: false,
+        ms: 1,
+        puzzleRating: 1500,
+        themes: ['fork'],
+        fen: '',
+        firstMove: '',
+        ...over,
+      });
+    await add(1, {});
+    await add(3, { solved: false });
+    await add(2, { mode: 'storm', themes: ['pin'] });
+    await add(4, { hinted: true });
+    const ids = async (...a: [Parameters<typeof history>[1], number?]) =>
+      (await history(db, a[0], a[1] ?? 10)).map((x) => x.puzzleId);
+    expect(await ids({})).toEqual(['p4', 'p3', 'p2', 'p1']);
+    expect(await ids({}, 2)).toEqual(['p4', 'p3']);
+    expect(await ids({ mode: 'casual', result: 'solved' })).toEqual(['p1']);
+    expect(await ids({ result: 'hint' })).toEqual(['p4']);
+    expect(await ids({ theme: 'pin' })).toEqual(['p2']);
+    await setSaved(db, 'p2', true);
+    await setSaved(db, 'p3', true);
+    expect(await ids({ saved: true })).toEqual(['p3', 'p2']);
+    expect(await ids({ saved: true, mode: 'storm' })).toEqual(['p2']);
+    await setSaved(db, 'p3', false);
+    expect(await ids({ saved: true })).toEqual(['p2']);
+    db.close();
+  });
+});
+
 describe('picker', () => {
   const themes = ['fork', 'pin'];
   const meta: PuzzleMeta = {
@@ -218,6 +462,9 @@ describe('picker', () => {
     expect(p?.id).toBe('b0');
     const q = await pickPuzzle(meta, load, { angle: 'opening:Italian_Game', target: 1500, exclude: new Set(), rand });
     expect(q?.id).toBe('b0');
+    // an opening with several tags
+    const both = { angle: 'opening:Other,Italian_Game', target: 1500, exclude: new Set<string>(), rand };
+    expect((await pickPuzzle(meta, load, both))?.id).toBe('b0');
   });
   it('widens when the target band has nothing unseen', async () => {
     const p = await pickPuzzle(meta, load, { angle: 'pin', target: 1500, exclude: new Set(['b0']), rand });
@@ -286,6 +533,49 @@ describe('picker: files on the device first', () => {
     const targets = [1325, 1425, 1525];
     expect(missingFor(meta, targets, new Set())).toEqual(['1300-0', '1500-0']);
     expect(missingFor(meta, targets, new Set(['1350-3', '1450-2']))).toEqual([]);
+  });
+});
+
+describe('picker: what is left out', () => {
+  const shard = (band: number, count: number): ShardInfo => ({
+    file: `${band}-0`,
+    band,
+    count,
+    themes: { 0: count },
+    openings: {},
+  });
+  const meta = (...shards: ShardInfo[]) => ({ themes: ['fork'], openings: [], shards }) as unknown as PuzzleMeta;
+  const rand = () => 0.5;
+
+  it('trains on puzzles with a reliable rating while there are any', async () => {
+    const themes = ['fork'];
+    const rough = [puzzle({ id: 'rd', rd: 140, themes }), puzzle({ id: 'disliked', popularity: 10, themes })];
+    const good = puzzle({ id: 'good', rating: 1560, themes });
+    const o = { angle: 'fork', target: 1500, exclude: new Set<string>(), rand, settled: true };
+    expect(chooseFrom([...rough, good], o)?.id).toBe('good');
+    const load = () => Promise.resolve([...rough, good]);
+    for (const count of [3, 900]) {
+      expect((await pickPuzzle(meta(shard(1500, count)), load, o))?.id).toBe('good');
+      const seen = { ...o, exclude: new Set(['good']) };
+      expect(['rd', 'disliked']).toContain((await pickPuzzle(meta(shard(1500, count)), load, seen))?.id);
+    }
+  });
+
+  it('goes through every file of a small selection, nearest first', async () => {
+    const files = Array.from({ length: 12 }, (_, i) => shard(1000 + i * 100, 2));
+    const loaded: string[] = [];
+    const load = (file: string) => {
+      loaded.push(file);
+      const rating = Number(file.split('-')[0]) + 10;
+      return Promise.resolve([0, 1].map((n) => puzzle({ id: `${file}/${n}`, rating, themes: ['fork'] })));
+    };
+    const exclude = new Set<string>();
+    const pick = () => pickPuzzle(meta(...files), load, { angle: 'fork', target: 1500, exclude, rand });
+    const first = await pick();
+    expect(loaded).toEqual(['1500-0']);
+    exclude.add(first!.id);
+    for (let p = await pick(); p; p = await pick()) exclude.add(p.id);
+    expect(exclude.size).toBe(24);
   });
 });
 
@@ -362,6 +652,27 @@ describe('daily puzzle', () => {
     expect(await dailyAttempt(db, now, 'other')).toBeUndefined();
     db.close();
   });
+  it("doesn't count yesterday's puzzle, finished after midnight, as today's", async () => {
+    const db = new ChessDB('daily-midnight');
+    const now = new Date(2026, 2, 5, 0, 20);
+    const solved = {
+      puzzleId: 'late',
+      at: new Date(2026, 2, 5, 0, 10).toISOString(),
+      mode: 'daily' as const,
+      solved: true,
+      hinted: false,
+      ms: 1,
+      puzzleRating: 1,
+      themes: [],
+      fen: '',
+      firstMove: '',
+    };
+    await addSolve(db, { ...solved, day: '2026-03-04' });
+    expect(await dailyAttempt(db, now)).toBeUndefined();
+    await addSolve(db, { ...solved, puzzleId: 'today', day: '2026-03-05' });
+    expect(await dailyAttempt(db, now)).toMatchObject({ puzzleId: 'today' });
+    db.close();
+  });
 });
 
 describe('runs', () => {
@@ -425,6 +736,18 @@ describe('runs', () => {
     expect(s.over).toBe(true);
     expect(s.score).toBe(1);
     expect(s.highest).toBe(950);
+  });
+  it('tells a skipped puzzle from a missed one, and keeps the move that was wrong', () => {
+    const miss = { fen: 'f', best: 'e2e4', played: 'd2d4' };
+    const s = play(newRun('streak'), [
+      { type: 'skip', now: 0, id: 'a', rating: 900 },
+      { type: 'solved', now: 1, id: 'b', rating: 930 },
+      { type: 'wrong', now: 2, id: 'c', rating: 960, miss },
+    ]);
+    const run = toRun(s, 't', 3);
+    expect(missedIn(run)).toEqual([{ id: 'c', rating: 960, solved: false, miss }]);
+    expect(run.puzzles[0]).toMatchObject({ solved: false, skipped: true });
+    expect(run.errors).toBe(1);
   });
   it('rush: three strikes', () => {
     const w = (n: number): RunEvent => ({ type: 'wrong', now: n, id: `${n}`, rating: 1000 });
@@ -520,16 +843,12 @@ describe('stats', () => {
     ratingAfter: after,
   });
   it('performance shifts the average rating by the score', () => {
-    expect(
-      performance([
-        { puzzleRating: 1500, solved: true },
-        { puzzleRating: 1500, solved: false },
-      ]),
-    ).toBe(1500);
-    expect(performance([{ puzzleRating: 1500, solved: true }])).toBe(1900);
+    const perf = (as: PuzzleAttempt[]) => performance(totalsOf(as));
+    expect(perf([at(1, true, []), at(1, false, [])])).toBe(1500);
+    expect(perf([at(1, true, [])])).toBe(1900);
   });
   const names = (as: PuzzleAttempt[]) => {
-    const { weak, strong } = strengths(themeStats(as));
+    const { weak, strong } = strengths(themeStats(totalsOf(as)));
     return { weak: weak.map((s) => s.theme), strong: strong.map((s) => s.theme) };
   };
   const times = (n: number, a: (i: number) => PuzzleAttempt) => Array.from({ length: n }, (_, i) => a(i));
@@ -557,7 +876,7 @@ describe('stats', () => {
     const as = times(120, (i) =>
       at(1, i % 6 === 0, [['fork', 'pin', 'skewer'][i % 3 === 0 ? 0 : i % 5 ? 1 : 2]], 1500, 1500),
     );
-    expect(themeStats(as).reduce((n, s) => n + s.z, 0)).toBeLessThan(6);
+    expect(themeStats(totalsOf(as)).reduce((n, s) => n + s.z, 0)).toBeLessThan(6);
     const same = times(120, (i) => at(1, i % 12 < 3, [['fork', 'pin', 'skewer'][Math.floor(i / 12) % 3]], 1500, 1500));
     expect(names(same)).toEqual({ weak: [], strong: [] });
   });
@@ -578,22 +897,54 @@ describe('stats', () => {
     const rated = at(1, true, ['fork'], 1500, 1500, 1510);
     const storm: PuzzleAttempt = { ...at(1, true, ['fork'], 800), mode: 'storm' };
     const mine: PuzzleAttempt = { ...at(1, false, ['mine', 'opening'], 1200), mode: 'mine' };
-    expect(inScope([rated, storm, mine], 'rated')).toEqual([rated]);
-    expect(themeStats([rated, storm, mine], 1500).map((s) => [s.theme, s.played])).toEqual([['fork', 2]]);
-    expect(summary([mine])).toMatchObject({ played: 1, perf: undefined });
-    expect(summary([rated, mine]).perf).toBe(1900);
+    const all = totalsOf([rated, storm, mine], 1500);
+    expect(themeStats(all).map((s) => [s.theme, s.played])).toEqual([['fork', 2]]);
+    expect(all.played).toBe(3);
+    expect(performance(totalsOf([mine]))).toBeUndefined();
+    expect(performance(totalsOf([rated, mine]))).toBe(1900);
   });
-  it('rating series keeps the last rating per day', () => {
-    expect(
-      ratingSeries([
-        at(1, true, [], 1500, 1500, 1510),
-        at(1, true, [], 1500, 1510, 1520),
-        at(2, false, [], 1500, 1520, 1505),
-      ]),
-    ).toEqual([
+  it('totals of several days add up to the totals of all their attempts', () => {
+    const a = [at(1, true, ['fork'], 1400, 1500), at(1, false, ['fork', 'pin'], 1600, 1510)];
+    const b = [at(2, true, ['pin'], 1450, 1490)];
+    expect(themeStats(sumTotals([totalsOf(a), totalsOf(b)]))).toEqual(themeStats(totalsOf([...a, ...b])));
+  });
+
+  it('adds up one row per local day, again only for days whose attempts changed', async () => {
+    const db = new ChessDB('days-test');
+    const local = (d: number, h: number) => new Date(2026, 0, d, h).toISOString();
+    await db.puzzleAttempts.bulkAdd([
+      { ...at(1, true, ['fork'], 1500, 1500, 1510), at: local(1, 0) }, // still 31 December in UTC east of Greenwich
+      { ...at(1, true, ['fork'], 1500, 1510, 1520), at: local(1, 23) },
+      { ...at(2, false, ['pin'], 1500, 1520, 1505), at: local(2, 12) },
+      { ...at(2, true, ['pin'], 900), mode: 'storm', at: local(2, 13) },
+    ]);
+    const first = await readDays(db);
+    expect(first.fresh.map((d) => d.day)).toEqual(['2026-01-01', '2026-01-02']);
+    expect(ratingSeries(first.days)).toEqual([
       { date: '2026-01-01', rating: 1520 },
       { date: '2026-01-02', rating: 1505 },
     ]);
+    expect(ratingChange(first.days)).toBe(5);
+    expect(first.days.map((d) => [d.all.played, d.rated.played])).toEqual([
+      [2, 2],
+      [2, 1],
+    ]);
+    await saveDays(db, first);
+    expect(await readDays(db)).toMatchObject({ fresh: [], gone: [], days: first.days });
+    // solved on another device, or restored
+    const id = await db.puzzleAttempts.add({ ...at(1, true, ['fork'], 1500), mode: 'casual', at: local(1, 5) });
+    const second = await readDays(db);
+    expect(second.fresh.map((d) => [d.day, d.all.played])).toEqual([['2026-01-01', 3]]);
+    await db.puzzleAttempts.where('at').above(local(2, 0)).delete();
+    await db.puzzleAttempts.delete(id);
+    expect((await readDays(db)).gone).toEqual(['2026-01-02']);
+    db.close();
+  });
+  it('shows every result while there is only one day', () => {
+    expect(
+      ratingSteps([at(1, true, [], 1500, 1510, 1520), at(1, true, [], 900), at(1, true, [], 1500, 1520, 1504)]),
+    ).toEqual([1510, 1520, 1504]);
+    expect(ratingSteps([])).toEqual([]);
   });
 });
 
@@ -652,6 +1003,65 @@ describe('puzzles from my games', () => {
     }
     expect(seen).toContain('endgame');
   }, 60000);
+
+  it('opens one puzzle by its id, also when the method no longer calls the move a mistake', async () => {
+    const db = new ChessDB('own-test');
+    const { moves, plies } = randomReviewed(rng32(3), 40);
+    const game = {
+      id: 'g-1',
+      moves,
+      opening: { eco: 'A00', name: '', family: '', plies: 0 },
+      myColor: 'white',
+      playedAt: '2026-01-01',
+      white: 'a',
+      black: 'b',
+    } as unknown as Game;
+    await putGames(db, [game]);
+    await putReviews(db, [{ gameId: 'g-1', engine: 'lite', depth: 8, multipv: 3, version: 2, createdAt: '1', plies }]);
+    const listed = await buildMyPuzzles(db, new Map(), 'custom');
+    expect(await ownPuzzle(db, listed[0].id, 'custom')).toEqual(listed[0]);
+    const other = Array.from({ length: 19 }, (_, i) => `g-g-1-${3 + i * 2}`).filter(
+      (id) => !listed.some((p) => p.id === id),
+    );
+    const built = await Promise.all(other.map((id) => ownPuzzle(db, id, 'custom')));
+    expect(built.filter(Boolean).length).toBeGreaterThan(0);
+    expect(await ownPuzzle(db, 'g-gone-3', 'custom')).toBeUndefined();
+    db.close();
+  });
+
+  const line = (fen: string, moves: string): PlyAnalysis =>
+    ({ fen, lines: [{ cp: 900, pv: moves.split(' ') }] }) as PlyAnalysis;
+  it('goes on while the next move is clearly best, and stops where it is not', () => {
+    // mate in 2: 1.Ra8+ Rd8 2.Rxd8#
+    const mate = '3r2k1/5ppp/8/8/8/8/R4PPP/R5K1 w - - 0 1';
+    expect(solveLine(line(mate, 'a2a8 d8a8 a1a8'), false)).toEqual(['a2a8', 'd8a8', 'a1a8']);
+    expect(lineThemes(mate, ['a2a8', 'd8a8', 'a1a8'])).toEqual(['short', 'mate', 'mateIn2', 'backRankMate']);
+    // other first moves are just as good: only the first is asked for
+    expect(solveLine(line(mate, 'a2a8 d8a8 a1a8'), true)).toEqual(['a2a8']);
+    // a quiet move after it: nothing says it is the only one
+    expect(solveLine(line(mate, 'g2g3 h7h6 h2h4'), false)).toEqual(['g2g3']);
+    // the knight forks king and queen, then takes the queen
+    const fork = '3qk3/8/8/3N4/8/8/8/4K3 w - - 0 1';
+    expect(solveLine(line(fork, 'd5c7'), false)).toEqual(['d5c7']);
+    const royal = 'q3k3/8/8/3N4/8/8/8/4K3 w - - 0 1';
+    expect(solveLine(line(royal, 'd5c7 e8d7 c7a8 d7c8'), false)).toEqual(['d5c7', 'e8d7', 'c7a8']);
+    expect(lineThemes(royal, ['d5c7', 'e8d7', 'c7a8'])).toEqual(['short', 'fork']);
+    // two rooks to take, both free: neither is the one answer
+    const two = 'r6k/8/8/8/8/8/1P6/QK5r w - - 0 1';
+    expect(solveLine(line(two, 'b1c2 h8g7 a1h1'), false)).toEqual(['b1c2']);
+  });
+  it('names simple motifs', () => {
+    expect(lineThemes('4k3/8/8/3n4/8/8/8/3RK3 w - - 0 1', ['d1d5'])).toEqual(['oneMove', 'hangingPiece']);
+    expect(lineThemes('4k3/8/2p5/3n4/8/8/8/3RK3 w - - 0 1', ['d1d5'])).toEqual(['oneMove']);
+    expect(lineThemes('7k/P7/8/8/8/8/8/4K3 w - - 0 1', ['a7a8q'])).toEqual(['oneMove', 'promotion']);
+    // the bishop steps off the file and the rook checks; it checks as well from b5
+    expect(lineThemes('4k3/8/8/8/8/8/4B3/4RK2 w - - 0 1', ['e2h5'])).toEqual([
+      'oneMove',
+      'doubleCheck',
+      'discoveredCheck',
+    ]);
+    expect(lineThemes('4k3/8/8/8/8/8/4B3/4RK2 w - - 0 1', ['e2d3'])).toEqual(['oneMove', 'discoveredCheck']);
+  });
 
   // puzzlesFromGame rules most moves out without a full review, so it must still find exactly the review's mistakes
   it('finds the same mistakes as the full review', () => {

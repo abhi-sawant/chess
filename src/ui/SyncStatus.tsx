@@ -33,7 +33,9 @@ export default function SyncStatus() {
   const fs = s.firstSync;
   if (fs && !fs.open && !fs.finishedAt) {
     const pct = Math.min(99, Math.round(downloadFraction(fs.usage, s.progress) * 100));
-    const label = stopped ? `Download stopped: ${s.error}` : `Downloading your data · ${pct}%`;
+    const label = stopped
+      ? `${s.progress?.phase === 'push' ? 'Upload' : 'Download'} stopped: ${s.error}`
+      : `Downloading your data · ${pct}%`;
     return (
       <Button
         variant="outline"

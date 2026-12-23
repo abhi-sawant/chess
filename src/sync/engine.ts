@@ -4,11 +4,14 @@
 // the stamp this browser and the server last agreed on. A local stamp that differs (or a key missing
 // from syncMeta) means "changed here"; a syncMeta key with no local row means "deleted here".
 import type { ChessDB, SyncState } from '../db/schema';
-import type { SyncApi, SyncKind, WireItem } from './api';
+import { ApiError, type SyncApi, type SyncKind, type WireItem } from './api';
 import { decode, encode } from './codec';
-import { KNOWN, makeAdapters, type Adapter } from './kinds';
+import { knownTo, makeAdapters, type Adapter, type SyncScope } from './kinds';
 
-/** `chars`: base64 data received so far in this run's pull (≈ stored bytes × 4/3), for download ETAs. */
+/**
+ * `chars`: base64 data received so far (≈ stored bytes × 4/3), for download ETAs. During a first download both it and
+ * `done` include what earlier, interrupted runs brought.
+ */
 export interface SyncProgress {
   phase: 'pull' | 'push';
   done: number;
@@ -18,6 +21,8 @@ export interface SyncProgress {
 export interface SyncResult {
   pulled: number;
   pushed: number;
+  /** items the server refuses to store, by kind */
+  rejected: Partial<Record<SyncKind, number>>;
   at: string;
 }
 export interface SyncDeps {
@@ -30,6 +35,14 @@ export interface SyncDeps {
    * doesn't read every game key and stamp. Omit it (or reset the sync state) to diff everything.
    */
   kinds?: ReadonlySet<SyncKind>;
+  scope?: SyncScope;
+  /** stops the run between two requests; what was done so far is kept */
+  signal?: AbortSignal;
+  /**
+   * Items the server refused, with their stamp. They are not sent again until they change, so pass the same map to
+   * every run.
+   */
+  rejected?: Map<string, string>;
 }
 
 /** What every version could store; a sync state without `known` (before 3.0.0) may have missed anything else. */
@@ -37,6 +50,10 @@ const KNOWN_AT_FIRST = ['setting:usernames', 'setting:puzzleRating'];
 const MAX_BATCH_ITEMS = 800; // the server accepts 1000 by default
 const MAX_BATCH_CHARS = 3_000_000; // base64 chars per push request (the server accepts 8 MB by default)
 const READ_CHUNK = 50;
+const PAGE_ITEMS = 1000; // most items per pull
+const FIRST_PAGE = 150; // a pull starts small, so that the first games show soon, and grows while pages come in fast
+const FAST_MS = 1500;
+const SLOW_MS = 6000;
 const CODEC_PARALLEL = 16; // items compressed or decompressed at once
 
 /** Runs fn over items with at most `n` in flight, keeping the order of results. */
@@ -85,7 +102,7 @@ export async function forgetSynced(db: ChessDB, kinds: (SyncKind | 'setting:puzz
         .delete();
     const s = await loadSyncState(db);
     // no lastSyncedAt: what comes back counts as a first download (ui/FirstSyncDialog.tsx)
-    if (s) await saveSyncState(db, { ...s, cursor: 0, lastSyncedAt: undefined });
+    if (s) await saveSyncState(db, { ...s, cursor: 0, lastSyncedAt: undefined, received: undefined });
   });
 }
 
@@ -100,7 +117,11 @@ export async function localItems(db: ChessDB): Promise<Partial<Record<SyncKind, 
 }
 
 const holdsItems = (kinds: Partial<Record<SyncKind, number>>) =>
-  Object.entries(kinds).some(([k, n]) => k !== 'setting' && n > 0);
+  Object.entries(kinds).some(([k, n]) => k !== 'setting' && k !== 'pref' && n > 0);
+
+/** The server does not want an item of this request, whatever happens to the others. */
+const refusesItem = (e: unknown) =>
+  e instanceof ApiError && (e.code === 'bad_item' || (e.status === 413 && e.code !== 'quota_exceeded'));
 
 /**
  * Whether signing in must ask before it combines this browser's library with the account's: 'other' when the library
@@ -120,21 +141,26 @@ export function mergeQuestion(
 }
 
 /** What changed here since the last sync: keys to upload and keys to delete on the server. */
-async function localChanges(db: ChessDB, adapter: Adapter) {
+async function localChanges(db: ChessDB, adapter: Adapter, rejected?: Map<string, string>) {
   const local = await adapter.stamps();
   const meta = await metaFor(db, adapter.kind);
+  for (const id of rejected?.keys() ?? [])
+    if (id.startsWith(`${adapter.kind}:`) && local.get(id.slice(adapter.kind.length + 1)) !== rejected!.get(id))
+      rejected!.delete(id); // changed or gone since
   return {
     adapter,
     meta,
-    changed: [...local].filter(([k, s]) => meta.get(k) !== s).map(([k]) => k),
+    changed: [...local]
+      .filter(([k, s]) => meta.get(k) !== s && !rejected?.has(metaId(adapter.kind, k)))
+      .map(([k]) => k),
     deleted: [...meta.keys()].filter((k) => !local.has(k)),
   };
 }
 
 /** How many local changes the server does not have yet. */
-export async function countUnsynced(db: ChessDB): Promise<number> {
+export async function countUnsynced(db: ChessDB, scope?: SyncScope): Promise<number> {
   let n = 0;
-  for (const adapter of makeAdapters(db)) {
+  for (const adapter of makeAdapters(db, scope)) {
     const { changed, deleted } = await localChanges(db, adapter);
     n += changed.length + deleted.length;
   }
@@ -147,75 +173,122 @@ async function metaFor(db: ChessDB, kind: SyncKind): Promise<Map<string, string>
   return new Map(rows.map((r) => [r.id.slice(prefix.length), r.stamp]));
 }
 
-export async function runSync({ db, api, userId, onProgress, kinds }: SyncDeps): Promise<SyncResult> {
-  const adapters = makeAdapters(db);
+export async function runSync(deps: SyncDeps): Promise<SyncResult> {
+  const { db, api, userId, onProgress, kinds, scope, signal, rejected = new Map<string, string>() } = deps;
+  const goOn = () => {
+    if (signal?.aborted) throw new Error('The sync was cancelled.');
+  };
+  const adapters = makeAdapters(db, scope);
+  const known = knownTo(scope);
   let state = await loadSyncState(db);
   let diffAll = !kinds;
   if (!state || state.userId !== userId) {
     diffAll = true;
     await db.syncMeta.clear();
-    state = { userId, epoch: 0, cursor: 0, known: KNOWN };
+    state = { userId, epoch: 0, cursor: 0, known };
     await saveSyncState(db, state);
   }
   // An older version of the app skipped what it did not know, so pull everything once more. syncMeta stays: items
-  // already here are recognised by their stamp and left alone.
+  // already here are recognised by their stamp and left alone. The same when something is turned on that this browser
+  // left out (sync/choices.ts); its record is dropped when it is turned off, so that what is deleted here meanwhile
+  // comes back instead of being deleted everywhere.
   const before = state.known ?? KNOWN_AT_FIRST;
-  const added = KNOWN.filter((k) => !before.includes(k));
-  if (added.length) {
-    await db.syncMeta.bulkDelete(added.filter((k) => k.includes(':')));
-    state = { ...state, cursor: 0, known: KNOWN };
+  const added = known.filter((k) => !before.includes(k));
+  // without `known` the record may hold any kind that is off now
+  const dropped = (state.known ?? knownTo()).filter((k) => !known.includes(k));
+  if (added.length || dropped.length) {
+    await db.syncMeta.bulkDelete([...added, ...dropped].filter((k) => k.includes(':')));
+    for (const k of dropped) if (!k.includes(':')) await db.syncMeta.where('id').startsWith(`${k}:`).delete();
+    state = { ...state, known };
+    if (added.length) state = { ...state, cursor: 0, received: undefined };
     await saveSyncState(db, state);
   }
 
   // ---- pull
   let pulled = 0;
-  let pulledChars = 0;
+  const pulledKinds = new Set(state.unsettled as SyncKind[] | undefined);
+  const first = !state.lastSyncedAt;
+  let got = (first && state.received) || { items: 0, chars: 0 };
+  if (first) onProgress?.({ phase: 'pull', done: got.items, chars: got.chars });
+  let limit = FIRST_PAGE;
   for (;;) {
-    const res = await api.pull(state.cursor, state.epoch);
+    goOn();
+    const asked = Date.now();
+    const res = await api.pull(state.cursor, state.epoch, limit);
     if (res.reset) {
       // new account, or the cloud copy was wiped: start over and merge
       diffAll = true;
       await db.syncMeta.clear();
       state = { ...state, epoch: res.epoch, cursor: 0 };
+      got = { items: 0, chars: 0 };
     }
     await applyRemote(db, adapters, res.items);
     pulled += res.items.length;
-    for (const i of res.items) pulledChars += i.data?.length ?? 0;
-    state = { ...state, cursor: res.cursor };
+    for (const i of res.items) pulledKinds.add(i.kind);
+    got = {
+      items: got.items + res.items.length,
+      chars: res.items.reduce((n, i) => n + (i.data?.length ?? 0), got.chars),
+    };
+    state = { ...state, cursor: res.cursor, received: first ? got : undefined, unsettled: [...pulledKinds] };
     await saveSyncState(db, state);
     onProgress?.({
       phase: 'pull',
-      done: pulled,
-      total: pulled + Math.max(0, res.head - res.cursor),
-      chars: pulledChars,
+      done: got.items,
+      total: got.items + Math.max(0, res.head - res.cursor),
+      chars: got.chars,
     });
     if (!res.more) break;
+    const took = Date.now() - asked;
+    if (took < FAST_MS) limit = Math.min(PAGE_ITEMS, limit * 2);
+    else if (took > SLOW_MS) limit = Math.max(50, Math.round(limit / 2));
   }
+
+  let settled = false;
+  for (const adapter of adapters) if (pulledKinds.has(adapter.kind) && (await adapter.settle?.())) settled = true;
+  state = { ...state, unsettled: undefined };
 
   // ---- push
   let pushed = 0;
   const pending: Awaited<ReturnType<typeof localChanges>>[] = [];
   for (const adapter of adapters) {
-    if (!diffAll && !kinds!.has(adapter.kind)) continue;
-    const changes = await localChanges(db, adapter);
+    if (!diffAll && !kinds!.has(adapter.kind) && !(settled && adapter.kind === 'setting')) continue;
+    const changes = await localChanges(db, adapter, rejected);
     if (changes.changed.length || changes.deleted.length) pending.push(changes);
   }
   const total = pending.reduce((n, p) => n + p.changed.length + p.deleted.length, 0);
+  if (total) onProgress?.({ phase: 'push', done: 0, total });
 
   let batch: WireItem[] = [];
   let chars = 0;
-  const flush = async () => {
-    if (!batch.length) return;
-    const res = await api.push(state!.epoch, batch);
+  /** Sends the items; when the server refuses one of them, finds it by halves and leaves it out. */
+  const send = async (items: WireItem[]): Promise<void> => {
+    goOn();
+    let res;
+    try {
+      res = await api.push(state!.epoch, items);
+    } catch (e) {
+      if (!refusesItem(e)) throw e;
+      if (items.length === 1) {
+        rejected.set(metaId(items[0].kind, items[0].key), items[0].stamp);
+        return;
+      }
+      const half = items.length >> 1;
+      await send(items.slice(0, half));
+      await send(items.slice(half));
+      return;
+    }
     await db.syncMeta.bulkPut(
-      batch.filter((i) => !i.deleted).map((i) => ({ id: metaId(i.kind, i.key), stamp: i.stamp })),
+      items.filter((i) => !i.deleted).map((i) => ({ id: metaId(i.kind, i.key), stamp: i.stamp })),
     );
-    await db.syncMeta.bulkDelete(batch.filter((i) => i.deleted).map((i) => metaId(i.kind, i.key)));
+    await db.syncMeta.bulkDelete(items.filter((i) => i.deleted).map((i) => metaId(i.kind, i.key)));
     // when nobody else pushed in between, our own items need not come back on the next pull
-    if (res.cursor === state!.cursor + batch.length) state = { ...state!, cursor: res.cursor };
+    if (res.cursor === state!.cursor + items.length) state = { ...state!, cursor: res.cursor };
     await saveSyncState(db, state!);
-    pushed += batch.length;
+    pushed += items.length;
     onProgress?.({ phase: 'push', done: pushed, total });
+  };
+  const flush = async () => {
+    if (batch.length) await send(batch);
     batch = [];
     chars = 0;
   };
@@ -248,9 +321,14 @@ export async function runSync({ db, api, userId, onProgress, kinds }: SyncDeps):
   }
 
   const at = new Date().toISOString();
-  state = { ...state, lastSyncedAt: at };
+  state = { ...state, lastSyncedAt: at, received: undefined };
   await saveSyncState(db, state);
-  return { pulled, pushed, at };
+  const refused: SyncResult['rejected'] = {};
+  for (const id of rejected.keys()) {
+    const kind = id.split(':')[0] as SyncKind;
+    refused[kind] = (refused[kind] ?? 0) + 1;
+  }
+  return { pulled, pushed, rejected: refused, at };
 }
 
 /** Applies pulled items, kind by kind in adapter order, resolving items changed on both sides. */
@@ -296,7 +374,7 @@ export async function applyRemote(db: ChessDB, adapters: Adapter[], items: WireI
 
     for (const key of keys) {
       const item = group.get(key)!;
-      const stamp = !item.deleted && adapter.wireStamp ? adapter.wireStamp(decoded.get(key)) : item.stamp;
+      const stamp = !item.deleted && adapter.wireStamp ? adapter.wireStamp(decoded.get(key), key) : item.stamp;
       const id = metaId(adapter.kind, key);
       const lv = local.get(key);
       const localStamp = lv === undefined ? undefined : adapter.stampOf(lv);
@@ -318,7 +396,7 @@ export async function applyRemote(db: ChessDB, adapters: Adapter[], items: WireI
       if (lv === undefined || !dirty) {
         puts.push({ key, wire });
       } else {
-        const r = adapter.resolve(lv, wire);
+        const r = adapter.resolve(lv, wire, key);
         if (r === 'remote') puts.push({ key, wire });
         else if (r !== 'local') puts.push({ key, wire: r.merged });
         // 'local' or merged: the local stamp now differs from the server's, so it is pushed

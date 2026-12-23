@@ -20,7 +20,10 @@
     <script>
       // Keep in step with src/theme.ts (key, and the --bg colours used for theme-color).
       (function () {
-        var p = localStorage.getItem('chess-stats:theme');
+        var p = null;
+        try {
+          p = localStorage.getItem('chess-stats:theme');
+        } catch (e) {} // storage is blocked: main.tsx says so
         var dark = p === 'dark' || (p !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';
         document.querySelector('meta[name="theme-color"]').content = dark ? '#090D0C' : '#F4F6F4';

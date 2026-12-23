@@ -1,12 +1,18 @@
 import { addGames, putGames } from '../db/gameFacts';
 import { db, getUsernames, type Game, type ImportLog, type SkippedRow, type UsernameEntry } from '../db/schema';
+import { dayLabel, playedAtOf } from './dates';
 import { deriveMine } from './deriveMine';
 import { extract, type Extracted, type ImportItem, type ImportKind } from './detect';
+import { extrasOf, fillGame, mayFill } from './fillGame';
 import { gameLink } from './gameLink';
+import { identity, parseHeaders, quickId } from './gameTags';
+import { importError } from './importError';
 import { normalizeGame, SkipGame } from './normalizeGame';
 import { rederiveGames } from './rederive';
 
 export interface ImportSummary extends ImportLog {
+  /** the games that were already there; capped, and not kept in the import history */
+  known: SkippedRow[];
   /** Most common player names among added games that matched none of your usernames. */
   suggestions: { platform: Game['platform']; name: string; count: number }[];
 }
@@ -25,8 +31,11 @@ export interface ImportSession {
   /** counts so far */
   readonly log: Readonly<ImportLog>;
   add(items: ImportItem[], errors?: string[], onChunk?: (done: number) => void): Promise<void>;
-  /** Matches the games again if the usernames changed meanwhile, and returns the result. */
-  finish(): Promise<ImportSummary>;
+  /**
+   * Matches the games again if the usernames changed meanwhile, and returns the result. `error`: what stopped a sync
+   * before its end, which the import history then says.
+   */
+  finish(error?: string): Promise<ImportSummary>;
 }
 
 /** What a stored or waiting game is compared by when its id differs: the same address and the same moves. */
@@ -34,24 +43,60 @@ const samePlay = (a: Game, b: Game) => a.moves.length === b.moves.length && a.mo
 
 /**
  * Of these games, the ones the library holds under another id, because one of the two files gives no start time (which
- * is part of the id). Found by the link to the game.
+ * is part of the id). Found by the link to the game. With the stored copy, or undefined for a repeat among them.
  */
-async function storedByLink(games: Game[]): Promise<Set<Game>> {
+async function storedByLink(games: Game[]): Promise<Map<Game, Game | undefined>> {
   const byLink = new Map<string, Game[]>();
   for (const g of games) {
     const link = gameLink(g.url);
     if (link) byLink.set(link, [...(byLink.get(link) ?? []), g]);
   }
-  const twins = new Set<Game>();
+  const twins = new Map<Game, Game | undefined>();
   for (const same of byLink.values())
-    same.forEach((g, i) => same.slice(0, i).some((h) => samePlay(g, h)) && twins.add(g));
+    same.forEach((g, i) => same.slice(0, i).some((h) => samePlay(g, h)) && twins.set(g, undefined));
   const ids = await db.gameFacts
     .where('link')
     .anyOf([...byLink.keys()])
     .primaryKeys();
   for (const old of await db.games.bulkGet(ids))
-    for (const g of (old && byLink.get(gameLink(old.url) ?? '')) ?? []) if (samePlay(g, old!)) twins.add(g);
+    for (const g of (old && byLink.get(gameLink(old.url) ?? '')) ?? []) if (samePlay(g, old!)) twins.set(g, old);
   return twins;
+}
+
+/** "Anna vs Ben, 3 May 2024": what a row of the lists of skipped games is called. */
+function labelOf(item: ImportItem, h: Record<string, string>): string {
+  if (!(h.White ?? item.api?.white?.username)) return item.label;
+  const { white, black } = identity(h, item.api);
+  const at = playedAtOf(h);
+  const day = at.partialDate === 'none' ? '' : `, ${dayLabel(at)}`;
+  return `${item.file ? `${item.file}: ` : ''}${white} vs ${black}${day}`;
+}
+
+/** One game of the input: with its id only when the library has it, else read in full. */
+interface Read {
+  item: ImportItem;
+  tags: Record<string, string>;
+  id: string;
+  game?: Game;
+}
+
+/** Which of these ids are stored games, from the keys alone. */
+const keysOf = async (ids: string[]) => new Set(await db.games.where('id').anyOf(ids).primaryKeys());
+
+/** The stored games that lack something the new copies have, completed. */
+async function fill(batch: Read[], stored: Set<string>, twins: Map<Game, Game | undefined>): Promise<Game[]> {
+  const same = batch.filter((b) => stored.has(b.id));
+  const facts = await db.gameFacts.bulkGet(same.map((b) => b.id));
+  const richer = same
+    .map((b) => ({ id: b.id, extras: extrasOf(b.item, b.tags) }))
+    .filter(({ extras }, i) => facts[i] && mayFill(facts[i], extras));
+  const olds = await db.games.bulkGet(richer.map((r) => r.id));
+  const out = olds.map((old, i) => old && fillGame(old, richer[i].extras));
+  for (const b of batch) {
+    const old = b.game && twins.get(b.game);
+    if (old) out.push(fillGame(old, extrasOf(b.item, b.tags)));
+  }
+  return out.filter((g) => g !== undefined);
 }
 
 /**
@@ -68,7 +113,9 @@ export function openImport(kind: ImportKind, opts: Pick<ImportOptions, 'source' 
     failed: 0,
     unmatched: 0,
     rows: [],
+    finished: false,
   };
+  const known: SkippedRow[] = [];
   const seen = new Set<string>();
   let unmatched: { id: string; platform: Game['platform']; names: [string, string] }[] = [];
   /** every username list used, to know at the end whether all games were matched with the current one */
@@ -79,7 +126,8 @@ export function openImport(kind: ImportKind, opts: Pick<ImportOptions, 'source' 
     return list;
   };
   const push = (r: SkippedRow) => {
-    if (log.rows.length < MAX_ROWS) log.rows.push(r);
+    const list = r.reason === 'duplicate' ? known : log.rows;
+    if (list.length < MAX_ROWS) list.push(r);
   };
   const save = async () => {
     if (log.id === undefined) log.id = await db.imports.add({ ...log });
@@ -89,68 +137,96 @@ export function openImport(kind: ImportKind, opts: Pick<ImportOptions, 'source' 
   const addChunk = async (items: ImportItem[]) => {
     // read again for every part: the user can add a name in Settings while a long import runs
     const usernames = await names();
-    const batch: { game: Game; label: string }[] = [];
-    for (const item of items) {
+    const quick = items.map((item) => {
+      const tags = parseHeaders(item.pgn);
+      return { item, tags, id: quickId(item.pgn, tags, item.api) };
+    });
+    // the games already here are found by id alone; only the others are replayed
+    const here = await keysOf(quick.flatMap((q) => q.id ?? []));
+    const batch: Read[] = [];
+    for (const { item, tags, id } of quick) {
       try {
-        const game = normalizeGame(item.pgn, item.api);
-        game.rated ??= item.rated;
-        if (seen.has(game.id)) {
+        const read: Read = { item, tags, id: id ?? '' };
+        if (!id || !here.has(id)) {
+          const game = normalizeGame(item.pgn, item.api);
+          game.rated ??= item.rated;
+          if (item.endedAt) game.endedAt = item.endedAt;
+          read.id = game.id;
+          read.game = { ...deriveMine(game, usernames), importId: log.id };
+        }
+        if (seen.has(read.id)) {
           log.duplicates++;
-          push({ label: item.label, reason: 'duplicate', detail: 'Repeated within this import' });
+          push({ label: labelOf(item, tags), reason: 'duplicate', detail: 'Repeated within this import' });
           continue;
         }
-        seen.add(game.id);
-        batch.push({ game: { ...deriveMine(game, usernames), importId: log.id }, label: item.label });
+        seen.add(read.id);
+        batch.push(read);
       } catch (e) {
-        log.failed++;
-        push({
-          label: item.label,
-          reason: 'failed',
-          detail: e instanceof SkipGame ? e.message : `Unexpected error: ${(e as Error).message}`,
-        });
+        const reason = e instanceof SkipGame && !e.unreadable ? 'skipped' : 'failed';
+        if (reason === 'failed') log.failed++;
+        else log.skipped = (log.skipped ?? 0) + 1;
+        const detail = e instanceof SkipGame ? e.message : 'The game could not be read';
+        push({ label: labelOf(item, tags), reason, detail });
       }
     }
-    const existing = await db.games.bulkGet(batch.map((b) => b.game.id));
-    const twins = await storedByLink(batch.filter((_, k) => !existing[k]).map((b) => b.game));
-    const fresh: Game[] = [];
-    const casual: Game[] = [];
-    batch.forEach((b, k) => {
-      const old = existing[k];
-      if (old) {
-        // stored before the flag was kept
-        if (old.rated === undefined && b.game.rated === false) casual.push({ ...old, rated: false });
-        log.duplicates++;
-        push({ label: b.label, reason: 'duplicate', detail: 'Already in your library' });
-        return;
-      }
-      if (twins.has(b.game)) {
-        log.duplicates++;
-        push({ label: b.label, reason: 'duplicate', detail: 'Already in your library (same link and moves)' });
-        return;
-      }
-      fresh.push(b.game);
-      if (!b.game.myColor)
-        unmatched.push({ id: b.game.id, platform: b.game.platform, names: [b.game.white, b.game.black] });
+
+    // Looking and writing are one transaction, so the same game can't be added by another import in between.
+    const tables = [db.games, db.gameFacts, db.reviews, db.settings];
+    const { fresh, twins, updated } = await db.transaction('rw', tables, async () => {
+      const stored = await keysOf(batch.map((b) => b.id));
+      const missing = batch.filter((b) => b.game && !stored.has(b.id));
+      const twins = await storedByLink(missing.map((b) => b.game!));
+      const fresh = missing.filter((b) => !twins.has(b.game!));
+      const filled = await fill(batch, stored, twins);
+      if (fresh.length)
+        await addGames(
+          db,
+          fresh.map((b) => b.game!),
+        );
+      if (filled.length)
+        await putGames(
+          db,
+          filled.map((g) => deriveMine(g, usernames)),
+        );
+      return { fresh, twins, updated: filled.length };
     });
-    if (fresh.length) await addGames(db, fresh);
-    if (casual.length) await putGames(db, casual);
+
+    const added = new Set(fresh);
+    for (const b of batch) {
+      if (added.has(b)) {
+        const g = b.game!;
+        if (!g.myColor) unmatched.push({ id: g.id, platform: g.platform, names: [g.white, g.black] });
+        continue;
+      }
+      log.duplicates++;
+      const how = b.game && twins.has(b.game) ? ' (same link and moves)' : '';
+      push({ label: labelOf(b.item, b.tags), reason: 'duplicate', detail: `Already in your library${how}` });
+    }
     log.added += fresh.length;
+    if (updated) log.updated = (log.updated ?? 0) + updated;
     log.unmatched = unmatched.length;
   };
 
   return {
     log,
     async add(items, errors = [], onChunk) {
-      for (const detail of errors) push({ label: 'file', reason: 'failed', detail });
+      for (const detail of errors) push({ label: 'File', reason: 'failed', detail });
       log.failed += errors.length;
       if (log.id === undefined) await save(); // the games carry its id
-      for (let i = 0; i < items.length; i += CHUNK) {
-        await addChunk(items.slice(i, i + CHUNK));
-        await save();
-        onChunk?.(Math.min(i + CHUNK, items.length));
+      try {
+        for (let i = 0; i < items.length; i += CHUNK) {
+          await addChunk(items.slice(i, i + CHUNK));
+          await save();
+          onChunk?.(Math.min(i + CHUNK, items.length));
+        }
+      } catch (e) {
+        // the history tells what was added before it broke, if the browser can still store that
+        log.error = importError(e);
+        await save().catch(() => {});
+        throw e;
       }
     },
-    async finish() {
+    async finish(error) {
       const usernames = await names();
       if (listsUsed.size > 1) {
         await rederiveGames(db, usernames);
@@ -158,6 +234,8 @@ export function openImport(kind: ImportKind, opts: Pick<ImportOptions, 'source' 
         unmatched = unmatched.filter((_, i) => !now[i]?.myColor);
         log.unmatched = unmatched.length;
       }
+      log.finished = !error;
+      if (error) log.error = error;
       await save();
       const counts = new Map<string, ImportSummary['suggestions'][number]>();
       for (const { platform, names: both } of unmatched)
@@ -167,7 +245,7 @@ export function openImport(kind: ImportKind, opts: Pick<ImportOptions, 'source' 
           cur.count++;
           counts.set(key, cur);
         }
-      return { ...log, suggestions: [...counts.values()].sort((a, b) => b.count - a.count).slice(0, 3) };
+      return { ...log, known, suggestions: [...counts.values()].sort((a, b) => b.count - a.count).slice(0, 3) };
     },
   };
 }

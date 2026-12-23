@@ -22,6 +22,9 @@ export type ExplorerSource = 'mine' | 'masters' | 'lichess';
 
 export class ExplorerAuthError extends Error {}
 
+/** How long a position stays on the board before lichess is asked about it: stepping through a game sends nothing. */
+export const REMOTE_SETTLE_MS = 250;
+
 const cache = new Map<string, Promise<unknown>>();
 
 async function getJson<T>(url: string, token: string | undefined, signal?: AbortSignal): Promise<T> {
@@ -33,13 +36,18 @@ async function getJson<T>(url: string, token: string | undefined, signal?: Abort
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
-    }).then(async (r) => {
-      if (r.status === 401 || r.status === 403)
-        throw new ExplorerAuthError('Lichess asked for a personal API token. Add one on the Import page.');
-      if (r.status === 429) throw new Error('Lichess rate limit reached. Wait a minute and try again.');
-      if (!r.ok) throw new Error(`Lichess returned ${r.status}`);
-      return (await r.json()) as T;
-    });
+    })
+      .catch((e: Error) => {
+        if (e.name === 'AbortError') throw e;
+        throw new Error('Could not reach Lichess. Check your internet connection.');
+      })
+      .then(async (r) => {
+        if (r.status === 401 || r.status === 403)
+          throw new ExplorerAuthError('Lichess asked for a personal API token. Add one on the Import page.');
+        if (r.status === 429) throw new Error('Lichess rate limit reached. Wait a minute and try again.');
+        if (!r.ok) throw new Error(`Lichess returned ${r.status}`);
+        return (await r.json()) as T;
+      });
     cache.set(key, p);
     p.catch(() => cache.delete(key));
   }

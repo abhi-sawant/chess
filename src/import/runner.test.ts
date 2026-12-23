@@ -4,7 +4,7 @@ import { putGames } from '../db/gameFacts';
 import { db, getUsernames, type Game } from '../db/schema';
 import type { WorkerIn, WorkerOut } from './import.worker';
 import type { ImportSummary } from './importer';
-import { ImportRunner } from './runner';
+import { applyMessage, ImportRunner } from './runner';
 
 class FakeWorker {
   onmessage?: (e: { data: WorkerOut }) => void;
@@ -39,6 +39,7 @@ const summary = (added: number): ImportSummary => ({
   failed: 0,
   unmatched: added,
   rows: [],
+  known: [],
   suggestions: [{ platform: 'other', name: 'Me', count: added }],
 });
 
@@ -121,5 +122,16 @@ describe('import runner', () => {
     expect(await getUsernames()).toEqual([{ platform: 'other', name: 'Me' }]);
     expect((await db.games.get('g'))?.myResult).toBe('win');
     expect(runner.getState().summary).toMatchObject({ unmatched: 0, suggestions: [] });
+  });
+});
+
+describe('the sentence after a sync', () => {
+  it('calls a sync without new games up to date', () => {
+    const r = { username: 'me', archives: 3, fetched: ['2024/03'], upToDate: false, statsOk: true };
+    const say = (s: Partial<ImportSummary>) =>
+      applyMessage({ type: 'sync-done', result: { ...r, summary: { ...summary(0), ...s } } }).message;
+    expect(say({})).toBe('Already up to date: no new games.');
+    expect(say({ updated: 2 })).toBe('Already up to date: no new games, 2 updated.');
+    expect(say({ added: 1 })).toBe('Downloaded 1 month, 1 new game.');
   });
 });

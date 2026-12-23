@@ -4,13 +4,15 @@ import { useState } from 'react';
 
 interface Props {
   fen: string;
+  /** address that opens the page at this position again */
+  link: string;
   buildPgn: () => string;
   fileName: string;
   gameUrl?: string;
 }
 
 /** Copy FEN / PGN, download annotated PGN, open position on lichess (plain link, nothing is posted). */
-export default function ExportMenu({ fen, buildPgn, fileName, gameUrl }: Props) {
+export default function ExportMenu({ fen, link, buildPgn, fileName, gameUrl }: Props) {
   const [msg, setMsg] = useState('');
   const flash = (s: string) => {
     setMsg(s);
@@ -39,6 +41,9 @@ export default function ExportMenu({ fen, buildPgn, fileName, gameUrl }: Props) 
         <Button variant="outline" onClick={() => void copy(fen, 'FEN')}>
           Copy FEN
         </Button>
+        <Button variant="outline" onClick={() => void copy(link, 'Link')}>
+          Copy link to this position
+        </Button>
         <Button variant="outline" onClick={() => void copy(buildPgn(), 'PGN')}>
           Copy annotated PGN
         </Button>
@@ -59,7 +64,7 @@ export default function ExportMenu({ fen, buildPgn, fileName, gameUrl }: Props) 
         )}
       </div>
       <Input
-        className="mt-2.5 w-full font-mono text-xs"
+        className="mt-2.5 w-full font-mono sm:text-xs"
         readOnly
         value={fen}
         onFocus={(e) => e.currentTarget.select()}

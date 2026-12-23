@@ -1,15 +1,18 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
 import { PageHeader } from '@/components/page-header';
 import { db } from '../db/schema';
 import type { PuzzleMeta } from '../puzzles/codec';
-import { useAttempts } from '../puzzles/store';
-import { inScope, themeStats, themeVerdict, type ThemeStat } from '../puzzles/stats';
+import { plain } from '../openings/search';
+import { usePuzzleDays } from '../puzzles/store';
+import { sumTotals, themeStats, themeVerdict, type ThemeStat } from '../puzzles/stats';
 import { groupsFor, openingName, yourOpenings } from '../puzzles/themes';
 import { NotInstalled, PUZZLE_HEADER, PuzzleNav } from '../puzzles/ui/common';
+import { count_ } from '../ui/format';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useMyPuzzles } from '../puzzles/myPuzzles';
 import { usePuzzleMeta } from '../puzzles/ui/hooks';
@@ -57,7 +60,7 @@ function Tile({
       {desc && <small className="text-xs leading-snug text-muted-foreground">{desc}</small>}
       <span className="mt-auto flex justify-between gap-2 pt-1.5 text-xs text-muted-foreground">
         {counting && <Skeleton className="my-0.5 h-3 w-20" />}
-        {count !== undefined && <span>{count.toLocaleString()} puzzles</span>}
+        {count !== undefined && <span>{count_(count, 'puzzle')}</span>}
         {stat && (
           <span
             className={verdict === 'strong' ? 'text-ok' : verdict === 'weak' ? 'text-destructive' : ''}
@@ -71,14 +74,17 @@ function Tile({
   );
 }
 
+const TileSkeletons = ({ n }: { n: number }) =>
+  Array.from({ length: n }, (_, i) => <Skeleton key={i} className="h-19 rounded-xl" />);
+
 export default function PuzzleThemes() {
   const meta = usePuzzleMeta();
-  const attempts = useAttempts();
+  const days = usePuzzleDays();
   const { puzzles: mine, failed: mineFailed } = useMyPuzzles();
   const counts = useMemo(() => (meta ? totals(meta) : undefined), [meta]);
   const stats = useMemo(
-    () => new Map(themeStats(inScope(attempts ?? [], 'rated')).map((s) => [s.theme, s])),
-    [attempts],
+    () => new Map(themeStats(sumTotals((days ?? []).map((d) => d.rated))).map((s) => [s.theme, s])),
+    [days],
   );
 
   return (
@@ -98,7 +104,7 @@ export default function PuzzleThemes() {
           />
           <Tile
             to="/puzzles/train/mine"
-            name="From my games"
+            name="My games"
             desc="Your own reviewed mistakes, as puzzles."
             count={mine?.length}
             counting={!mine && !mineFailed}
@@ -106,6 +112,14 @@ export default function PuzzleThemes() {
           <Tile to="/puzzles/openings" name="By opening" desc="Your own openings first, then all of them." />
         </div>
       </Card>
+      {meta === undefined && (
+        <Card>
+          <h2>Themes</h2>
+          <div className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-2.5">
+            <TileSkeletons n={12} />
+          </div>
+        </Card>
+      )}
       {meta &&
         counts &&
         groupsFor(meta.themes).map((g) => (
@@ -155,7 +169,14 @@ export function PuzzleOpenings() {
       ),
     [played, list],
   );
-  const shown = q ? list.filter((x) => openingName(x.k).toLowerCase().includes(q.toLowerCase())) : list;
+  const shown = useMemo(() => {
+    const words = plain(q).split(' ').filter(Boolean);
+    if (!words.length) return list;
+    return list.filter((x) => {
+      const name = plain(openingName(x.k));
+      return words.every((w) => name.includes(w));
+    });
+  }, [q, list]);
   return (
     <>
       <PageHeader
@@ -180,7 +201,7 @@ export function PuzzleOpenings() {
         <NotInstalled />
       ) : (
         <>
-          {!q && yours.length > 0 && (
+          {!q.trim() && yours.length > 0 && (
             <Card>
               <h2>Your openings</h2>
               <div className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2.5">
@@ -197,12 +218,27 @@ export function PuzzleOpenings() {
             </Card>
           )}
           <Card>
-            <h2>{list.length} openings</h2>
+            <h2>
+              {!meta
+                ? 'Openings'
+                : q.trim()
+                  ? `${shown.length} of ${list.length} openings`
+                  : count_(list.length, 'opening')}
+            </h2>
             <div className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2.5">
+              {!meta && <TileSkeletons n={12} />}
               {shown.map((x) => (
                 <Tile key={x.k} to={`/puzzles/train/opening:${x.k}`} name={openingName(x.k)} count={x.n} />
               ))}
             </div>
+            {meta && !shown.length && (
+              <p className="text-sm text-muted-foreground">
+                No opening matches “{q.trim()}”.{' '}
+                <Button variant="link" onClick={() => setQ('')}>
+                  Clear the filter
+                </Button>
+              </p>
+            )}
           </Card>
         </>
       )}

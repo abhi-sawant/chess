@@ -1,9 +1,9 @@
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 import { DEFAULT_ENGINE, ENGINES, unavailableReason, type EngineId } from '../engine/engines';
-import { downloadEngine, isEngineCached, removeEngine } from '../engine/fetchEngine';
+import { fullEngine, useFullEngine } from '../engine/engineDownload';
 
 interface Props {
   value: EngineId;
@@ -12,13 +12,22 @@ interface Props {
 }
 
 export default function EnginePicker({ value, onChange, disabled }: Props) {
-  const [fullCached, setFullCached] = useState<boolean | null>(null);
-  const [progress, setProgress] = useState<{ loaded: number; total: number } | null>(null);
-  const [error, setError] = useState('');
+  const { cached: fullCached, progress, error } = useFullEngine();
 
   useEffect(() => {
-    void isEngineCached('full').then(setFullCached);
+    void fullEngine.check();
   }, []);
+
+  // whoever is waiting for the download gets the engine selected when it is there
+  const waited = useRef(!!progress);
+  const select = useEffectEvent(() => onChange('full'));
+  useEffect(() => {
+    if (progress) waited.current = true;
+    else if (waited.current) {
+      waited.current = false;
+      if (fullCached) select();
+    }
+  }, [progress, fullCached]);
 
   // a selected engine that turns out unusable falls back to the default
   useEffect(() => {
@@ -27,23 +36,8 @@ export default function EnginePicker({ value, onChange, disabled }: Props) {
     }
   }, [value, fullCached, onChange]);
 
-  async function download() {
-    setError('');
-    setProgress({ loaded: 0, total: ENGINES.full.sizeMB * 1048576 });
-    try {
-      await downloadEngine('full', (loaded, total) => setProgress({ loaded, total }));
-      setFullCached(true);
-      onChange('full');
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setProgress(null);
-    }
-  }
-
   async function remove() {
-    await removeEngine('full');
-    setFullCached(false);
+    await fullEngine.remove();
     if (value === 'full') onChange(DEFAULT_ENGINE);
   }
 
@@ -79,7 +73,10 @@ export default function EnginePicker({ value, onChange, disabled }: Props) {
                       <progress value={progress.loaded} max={progress.total} className="w-50" />{' '}
                       <span className="text-xs text-muted-foreground">
                         {Math.round(progress.loaded / 1048576)} / {Math.round(progress.total / 1048576)} MB
-                      </span>
+                      </span>{' '}
+                      <Button variant="link" onClick={() => fullEngine.cancel()}>
+                        Cancel
+                      </Button>
                     </>
                   ) : fullCached ? (
                     <Button variant="link" disabled={disabled} onClick={() => void remove()}>
@@ -89,7 +86,7 @@ export default function EnginePicker({ value, onChange, disabled }: Props) {
                     <Button
                       variant="outline"
                       disabled={disabled || fullCached === null}
-                      onClick={() => void download()}
+                      onClick={() => void fullEngine.start()}
                     >
                       Download (~94 MB)
                     </Button>

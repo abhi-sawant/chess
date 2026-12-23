@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { useAccount } from '../sync/account';
+import { setAccountEmail, useAccount } from '../sync/account';
 import { api, ApiError, type Me } from '../sync/api';
+import { CHOICES, setChoice, useChoicesOff } from '../sync/choices';
 import {
   deleteAccount,
   dismissNotice,
@@ -12,11 +13,14 @@ import {
   wipeCloud,
 } from '../sync/scheduler';
 import { codeSent, loadDraft, resendIn, saveDraft, type SignInDraft } from '../sync/signInDraft';
+import { announce } from './announce';
+import EmailChange from './EmailChange';
 import Icon from './Icon';
 import MergeDialog from './MergeDialog';
 import { describeKinds, syncLine } from './syncText';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 
 /** Settings card: optional account for backing up and syncing data across browsers. */
@@ -62,7 +66,7 @@ function SignIn() {
       setNow(next.sentAt);
       go(next);
       setCode('');
-      if (again) setSent('New code sent. The earlier one no longer works.');
+      if (again) setSent('New code sent. The earlier one works too, until it expires.');
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -89,9 +93,22 @@ function SignIn() {
   return (
     <>
       <p className="mb-2.5 text-sm text-muted-foreground">
-        Optional. The app works fully without an account. Sign in to back up your games, reviews, annotations, usernames
-        and puzzle progress, and to sync them between browsers. Analysis still runs on your device.
+        Optional. The app works fully without an account. Sign in to back up your games, reviews, annotations,
+        usernames, puzzle progress, opening practice and preferences, and to sync them between browsers. Analysis still
+        runs on your device.
       </p>
+      <p className="mb-2.5 text-sm text-muted-foreground">
+        They are stored on this site’s server with your email address. They are not end-to-end encrypted, so the owner
+        of the site can read them. You can delete the cloud copy or the account here at any time.
+      </p>
+      {status.done && (
+        <div className="mb-2.5 flex flex-wrap items-center gap-2.5" role="status">
+          <p className="m-0 font-medium">{status.done}</p>
+          <Button variant="outline" size="sm" onClick={dismissNotice}>
+            Dismiss
+          </Button>
+        </div>
+      )}
       {status.notice && (
         <div className="mb-2.5 flex flex-wrap items-center gap-2.5" role="status">
           <p className="m-0 text-destructive">{status.notice}</p>
@@ -114,8 +131,10 @@ function SignIn() {
             placeholder="you@example.com"
             value={draft.email}
             onChange={(e) => setDraft({ ...draft, email: e.target.value })}
-            className="min-w-60"
+            className="w-60"
             aria-label="Email address"
+            aria-invalid={!!err}
+            aria-describedby={err ? 'sign-in-error' : undefined}
             required
           />
           <Button type="submit" disabled={busy || !email.includes('@')}>
@@ -135,8 +154,8 @@ function SignIn() {
         </form>
       ) : (
         <>
-          <p className="mb-2 text-sm break-words text-muted-foreground">
-            {draft.sentAt === undefined ? 'Enter the latest 6-digit code sent to ' : 'We sent a 6-digit code to '}
+          <p className="mb-2 text-sm wrap-anywhere text-muted-foreground">
+            {draft.sentAt === undefined ? 'Enter the 6-digit code sent to ' : 'We sent a 6-digit code to '}
             <b>{email}</b>. It expires in 10 minutes.
           </p>
           <form
@@ -155,6 +174,8 @@ function SignIn() {
               onChange={(e) => setCode(e.target.value.replace(/[^\d]/g, '').slice(0, 6))}
               className="w-32.5 tracking-[3px]"
               aria-label="Sign-in code"
+              aria-invalid={!!err}
+              aria-describedby={err ? 'sign-in-error' : undefined}
             />
             <Button type="submit" disabled={busy || code.length !== 6}>
               {busy ? 'Signing in…' : 'Sign in'}
@@ -186,7 +207,11 @@ function SignIn() {
       <p className="mt-2 text-sm text-muted-foreground empty:hidden" role="status">
         {sent}
       </p>
-      {err && <p className="mt-2 text-destructive">{err}</p>}
+      {err && (
+        <p id="sign-in-error" role="alert" className="mt-2 text-destructive">
+          {err}
+        </p>
+      )}
       {status.merge && <MergeDialog merge={status.merge} />}
     </>
   );
@@ -197,6 +222,10 @@ function SignedIn({ email, token }: { email: string; token: string }) {
   const [me, setMe] = useState<Me | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [leaving, setLeaving] = useState(false);
+  const [changing, setChanging] = useState(false);
+  const [changed, setChanged] = useState('');
+  const off = useChoicesOff();
 
   // cloud item counts, refreshed after each sync
   useEffect(() => {
@@ -204,7 +233,9 @@ function SignedIn({ email, token }: { email: string; token: string }) {
     let live = true;
     api.me(token).then(
       (m) => {
-        if (live) setMe(m);
+        if (!live) return;
+        setMe(m);
+        setAccountEmail(m.user.email); // changed in another browser
       },
       () => undefined,
     );
@@ -227,7 +258,8 @@ function SignedIn({ email, token }: { email: string; token: string }) {
 
   /** Uploads what is waiting first; asks when that is not possible. */
   async function leave() {
-    const waiting = await signOut();
+    setLeaving(true);
+    const waiting = await signOut().finally(() => setLeaving(false));
     if (
       waiting &&
       getSyncStatus().state !== 'off' && // the sign-in had expired: already signed out, and the card says so
@@ -241,7 +273,7 @@ function SignedIn({ email, token }: { email: string; token: string }) {
   const syncing = status.state === 'syncing';
   const p = status.progress;
   const line = syncing
-    ? p
+    ? p?.done
       ? `${p.phase === 'pull' ? 'Downloading' : 'Uploading'} ${p.done.toLocaleString()}${p.total ? ` of ${p.total.toLocaleString()}` : ''}…`
       : 'Syncing…'
     : syncLine(status, navigator.onLine);
@@ -250,25 +282,76 @@ function SignedIn({ email, token }: { email: string; token: string }) {
     <>
       <div className="setting">
         <div>
-          <b>{email}</b>
+          <b className="wrap-anywhere">{email}</b>
+          {/* the app's live region says it only when the user asked for a sync; a failure is always said */}
           <small className={status.state === 'error' ? 'text-destructive' : undefined}>{line}</small>
+          <span className="sr-only" role="alert">
+            {status.state === 'error' && line}
+          </span>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <Button onClick={() => void syncNow()} disabled={syncing}>
+          <Button
+            onClick={() => {
+              announce('Syncing');
+              void syncNow().then(() => getSyncStatus().state === 'idle' && announce('Synced'));
+            }}
+            disabled={syncing}
+          >
             <Icon name="cloud" />
             {syncing ? 'Syncing…' : 'Sync now'}
           </Button>
           <Button variant="outline" onClick={() => void act(leave)} disabled={busy}>
-            Sign out
+            {leaving ? 'Uploading the last changes…' : 'Sign out'}
           </Button>
         </div>
       </div>
+      {changing ? (
+        <EmailChange
+          token={token}
+          onClose={(to) => {
+            setChanging(false);
+            setChanged(to ? `The email was changed. Sign in with ${to} from now on.` : '');
+          }}
+        />
+      ) : (
+        <Button
+          variant="link"
+          className="mb-3 h-auto p-0 text-sm"
+          onClick={() => {
+            setChanged('');
+            setChanging(true);
+          }}
+        >
+          Change email
+        </Button>
+      )}
+      <p className="my-1 text-sm wrap-anywhere empty:hidden" role="status">
+        {changed}
+      </p>
       <div className="setting">
         <div>
           <b>Cloud copy</b>
           <small>{me ? describeKinds(me.usage.kinds) || 'Empty' : '…'}</small>
         </div>
       </div>
+      <fieldset className="m-0 border-0 border-t p-0 py-3">
+        <legend className="float-left mb-2 w-full p-0 text-sm font-medium">What this browser syncs</legend>
+        <div className="clear-both flex flex-wrap gap-x-5 gap-y-2.5 text-sm">
+          <span className="inline-flex items-center gap-2 text-muted-foreground">
+            <Checkbox checked disabled aria-label="Games and usernames, always synced" /> Games and usernames
+          </span>
+          {CHOICES.map((c) => (
+            <label key={c.id} className="inline-flex items-center gap-2">
+              <Checkbox checked={!off.has(c.id)} onCheckedChange={(v) => setChoice(c.id, v === true)} /> {c.label}
+            </label>
+          ))}
+        </div>
+        {off.size > 0 && (
+          <p className="mt-2 text-sm text-muted-foreground">
+            What is turned off stays as it is, here and in the account.
+          </p>
+        )}
+      </fieldset>
       <p className="mt-1 mb-2.5 text-sm text-muted-foreground">
         Changes sync automatically a few seconds after you make them. Signing out keeps everything in this browser.
       </p>
@@ -302,7 +385,11 @@ function SignedIn({ email, token }: { email: string; token: string }) {
           Delete account
         </Button>
       </div>
-      {err && <p className="mt-2 text-destructive">{err}</p>}
+      {err && (
+        <p role="alert" className="mt-2 text-destructive">
+          {err}
+        </p>
+      )}
     </>
   );
 }

@@ -1,8 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { importRunner, useImport } from '../import/runner';
 import { protectImportedData } from '../pwa/pwa';
+import { announce } from './announce';
 import Icon from './Icon';
+import { cleanPath } from './pageTitle';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -12,8 +14,14 @@ import { cn } from '@/lib/utils';
  */
 export default function ImportStatus({ compact = false }: { compact?: boolean }) {
   const s = useImport();
-  const onImportPage = useLocation().pathname === '/import';
+  const onImportPage = cleanPath(useLocation().pathname) === '/import';
   const added = s.summary?.added ?? 0;
+  const say = useEffectEvent(() => announce(s.message));
+  const ran = useRef(s.running);
+  useEffect(() => {
+    if (ran.current && !s.running) say();
+    ran.current = s.running;
+  }, [s.running]);
   useEffect(() => {
     if (added > 0) void protectImportedData();
   }, [added]);

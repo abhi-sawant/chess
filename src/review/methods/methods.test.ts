@@ -145,6 +145,7 @@ describe('chesscom method', () => {
     lossFrom: 'next',
     bookExtra: 2,
     bookLoss: 0.05,
+    namedBookLoss: 0.25,
     blunderMaterial: 0,
     blunderPlies: 4,
     brilliant: { tolerance: 0, minGain: 2, notInCheck: true, fresh: 'any', minAfter: 0.4, maxBefore: 0.95 },
@@ -232,6 +233,12 @@ describe('chesscom method', () => {
     expect(cls(m)).toBe('book');
     expect(cls({ ...m, ply: 11 })).toBe('excellent');
     expect(cls({ ...move(p(0, ['f1b5']), p(-60, ['a7a6']), 'h2h3', 9), bookPlies: 8 })).toBe('mistake');
+  });
+
+  it('keeps a dubious named move Book, but not one that simply loses', () => {
+    const named = (cp: number) => ({ ...move(p(0, ['f1b5']), p(cp, ['a7a6']), 'h2h3', 5), isBook: true, bookPlies: 8 });
+    expect(cls(named(-100))).toBe('book'); // loses 0.231
+    expect(cls(named(-200))).toBe('blunder');
   });
 
   it('calls it a miss when the opponent just blundered and the move lets it go', () => {

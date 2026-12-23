@@ -29,6 +29,12 @@ export function setAccount(a: Account | null) {
   for (const s of [...subs]) s();
 }
 
+/** The account's email was changed, here or in another browser. */
+export function setAccountEmail(email: string) {
+  const a = getAccount();
+  if (a && a.email !== email) setAccount({ ...a, email });
+}
+
 const NOTICE_KEY = 'chess-stats:sync-notice';
 
 /** Why sync stopped by itself, kept until it is dismissed or someone signs in. */

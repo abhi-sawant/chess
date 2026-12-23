@@ -7,31 +7,50 @@ import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
 import { EmptyState, PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
+import { Chip } from '@/components/ui/chip';
 import { RatingChart } from '../charts/Charts';
 import { provisional } from '../puzzles/glicko';
-import { useAttempts, usePuzzleProfile } from '../puzzles/store';
+import { todayKey } from '../puzzles/daily';
+import { fmtTime } from '../puzzles/stopwatch';
+import {
+  resultOf,
+  useDailyAttempt,
+  useDayAttempts,
+  useHistory,
+  usePuzzleDays,
+  usePuzzleProfile,
+  useRuns,
+  useTriedMine,
+  type AttemptResult,
+} from '../puzzles/store';
+import { useMyPuzzles } from '../puzzles/myPuzzles';
+import { RUN_ICON, runHome } from '../puzzles/run';
 import {
   MIN_THEME,
-  inScope,
+  performance,
+  ratingChange,
   ratingSeries,
+  ratingSteps,
   strengths,
-  summary,
+  sumTotals,
   themeStats,
   type StatScope,
   type ThemeStat,
 } from '../puzzles/stats';
-import { themeInfo } from '../puzzles/themes';
-import type { PuzzleAttempt } from '../puzzles/types';
+import { THEME_GROUPS, themeInfo } from '../puzzles/themes';
+import type { PuzzleMode, RunMode } from '../puzzles/types';
 import { PUZZLE_HEADER, PuzzleNav } from '../puzzles/ui/common';
-import Icon from '../ui/Icon';
+import RatingSteps from '../puzzles/ui/RatingSteps';
+import Icon, { type IconName } from '../ui/Icon';
+import { count_ } from '../ui/format';
 import MiniBoard from '../ui/MiniBoard';
 import { Chess } from 'chess.js';
 
 const PERIODS = [
-  { k: 1, label: 'Day' },
-  { k: 7, label: 'Week' },
-  { k: 30, label: 'Month' },
-  { k: 90, label: '3 months' },
+  { k: 1, label: 'Today' },
+  { k: 7, label: 'Last 7 days' },
+  { k: 30, label: 'Last 30 days' },
+  { k: 90, label: 'Last 90 days' },
   { k: 0, label: 'All time' },
 ];
 /** Tags that describe length/goal/origin rather than a skill. */
@@ -52,7 +71,11 @@ const NOT_SKILLS = new Set([
   'blunder',
 ]);
 
-const sinceDays = (d: number) => (d ? new Date(Date.now() - d * 86_400_000).toISOString() : undefined);
+/** The first of the last `n` local days. */
+const firstDay = (n: number) => {
+  const d = new Date();
+  return todayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - n + 1));
+};
 
 function ThemeTable({ title, rows, empty }: { title: string; rows: ThemeStat[]; empty: string }) {
   return (
@@ -71,13 +94,16 @@ function ThemeTable({ title, rows, empty }: { title: string; rows: ThemeStat[]; 
                 <th>Played</th>
                 <th>Solved</th>
                 <th title="Compared with the score expected from the puzzles' ratings and your own">vs expected</th>
-                <th />
               </tr>
             </thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.theme}>
-                  <td className="left c-main">{themeInfo(r.theme).name}</td>
+                  <td className="left c-main max-sm:col-span-full">
+                    <Link to={`/puzzles/train/${r.theme}`} title="Train this theme" className="inline-block py-1">
+                      {themeInfo(r.theme).name}
+                    </Link>
+                  </td>
                   <td className="c-stat" data-label="Played">
                     {r.played}
                   </td>
@@ -101,9 +127,6 @@ function ThemeTable({ title, rows, empty }: { title: string; rows: ThemeStat[]; 
                       </b>
                     )}
                   </td>
-                  <td className="c-end">
-                    <Link to={`/puzzles/train/${r.theme}`}>Train</Link>
-                  </td>
                 </tr>
               ))}
             </tbody>
@@ -114,22 +137,82 @@ function ThemeTable({ title, rows, empty }: { title: string; rows: ThemeStat[]; 
   );
 }
 
+function Start({ to, icon, title, note }: { to: string; icon: IconName; title: string; note?: string }) {
+  return (
+    <Link
+      to={to}
+      className="flex min-w-0 items-center gap-3 rounded-2xl border border-border bg-card p-3.5 text-foreground no-underline shadow-card transition-colors hover:border-primary hover:bg-muted max-sm:p-3"
+    >
+      <Tile tone="soft">
+        <Icon name={icon} />
+      </Tile>
+      <span className="min-w-0">
+        <b className="block font-semibold">{title}</b>
+        <small className="block text-xs text-muted-foreground">{note ?? '\u00a0'}</small>
+      </span>
+    </Link>
+  );
+}
+
+/** Where to go from here. */
+function StartRow() {
+  const profile = usePuzzleProfile();
+  const daily = useDailyAttempt();
+  const { puzzles: mine } = useMyPuzzles();
+  const tried = useTriedMine();
+  const runs = useRuns();
+  const left = mine && tried && mine.filter((p) => !tried.has(p.id)).length;
+  const best = (modes: RunMode[]) => {
+    if (!runs) return undefined;
+    const scores = runs.filter((r) => modes.includes(r.mode)).map((r) => r.score);
+    if (!scores.length) return 'Not played yet';
+    return Math.max(...scores) ? `Best ${Math.max(...scores)}` : 'No score yet';
+  };
+  return (
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-3 sm:grid-cols-3 min-[87.5rem]:grid-cols-6">
+      <Start
+        to="/puzzles/train"
+        icon="puzzle"
+        title="Train"
+        note={profile && (profile.games ? `Around ${Math.round(profile.rating)}` : 'Matched to your level')}
+      />
+      <Start to="/puzzles/daily" icon="calendar" title="Daily" note={daily ? 'Done today' : 'Not solved yet'} />
+      <Start
+        to="/puzzles/train/mine"
+        icon="retry"
+        title="My games"
+        note={
+          left === undefined
+            ? undefined
+            : mine!.length
+              ? `${left.toLocaleString()} left to try`
+              : 'Needs reviewed games'
+        }
+      />
+      <Start to={runHome('storm')} icon={RUN_ICON.storm} title="Storm" note={best(['storm'])} />
+      <Start to={runHome('streak')} icon={RUN_ICON.streak} title="Streak" note={best(['streak'])} />
+      <Start to={runHome('rush3')} icon={RUN_ICON.rush3} title="Rush" note={best(['rush3', 'rush5', 'survival'])} />
+    </div>
+  );
+}
+
 export default function PuzzleDashboard() {
   const [days, setDays] = useState(30);
-  const since = useMemo(() => sinceDays(days), [days]);
   const [scope, setScope] = useState<StatScope>('rated');
-  const period = useAttempts(since);
-  const attempts = useMemo(() => inScope(period ?? [], scope), [period, scope]);
-  const all = useAttempts();
+  const all = usePuzzleDays();
   const profile = usePuzzleProfile();
-  const s = useMemo(() => summary(attempts), [attempts]);
-  const rating = profile?.rating;
-  const themes = useMemo(
-    () => themeStats(attempts, rating).filter((t) => !NOT_SKILLS.has(t.theme)),
-    [attempts, rating],
-  );
+  const period = useMemo(() => {
+    const from = days ? firstDay(days) : '';
+    return (all ?? []).filter((d) => d.day >= from);
+  }, [all, days]);
+  const totals = useMemo(() => sumTotals(period.map((d) => d[scope])), [period, scope]);
+  const themes = useMemo(() => themeStats(totals).filter((t) => !NOT_SKILLS.has(t.theme)), [totals]);
   const { weak, strong } = useMemo(() => strengths(themes), [themes]);
+  const change = ratingChange(period);
+  const perf = performance(totals);
   const series = useMemo(() => ratingSeries(all ?? []), [all]);
+  const oneDay = useDayAttempts(series.length === 1 ? series[0].date : undefined);
+  const steps = useMemo(() => ratingSteps(oneDay ?? []), [oneDay]);
 
   return (
     <>
@@ -164,7 +247,8 @@ export default function PuzzleDashboard() {
       >
         <PuzzleNav />
       </PageHeader>
-      <div className="grid grid-cols-4 gap-5 max-[844px]:grid-cols-2 min-[961px]:max-[1124px]:grid-cols-2 max-sm:gap-3">
+      <StartRow />
+      <div className="grid grid-cols-4 gap-5 max-[844px]:grid-cols-2 max-sm:grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] max-sm:gap-3 min-[961px]:max-[1124px]:grid-cols-2 min-[961px]:max-[60rem]:grid-cols-2">
         <Card className="flex items-center gap-3.5 max-sm:gap-2.5">
           <Tile size="xl" tone="soft" className="max-sm:size-9.5">
             <Icon name="trophy" />
@@ -172,17 +256,17 @@ export default function PuzzleDashboard() {
           <div>
             <small className="block text-xs font-medium text-muted-foreground">Puzzle rating</small>
             <div className="text-2xl leading-tight font-bold tracking-tight max-sm:text-xl">
-              {profile ? Math.round(profile.rating) : '—'}
+              {profile ? Math.round(profile.rating) : '–'}
               {profile && provisional(profile) ? '?' : ''}
             </div>
             <em
               className={cn(
                 'block text-xs font-medium not-italic',
-                s.change > 0 ? 'text-ok' : s.change < 0 ? 'text-destructive' : 'text-muted-foreground',
+                change > 0 ? 'text-ok' : change < 0 ? 'text-destructive' : 'text-muted-foreground',
               )}
             >
-              {s.change > 0 ? '+' : ''}
-              {s.change} this period
+              {change > 0 ? '+' : ''}
+              {change} this period
             </em>
           </div>
         </Card>
@@ -193,10 +277,10 @@ export default function PuzzleDashboard() {
           <div>
             <small className="block text-xs font-medium text-muted-foreground">Puzzles played</small>
             <div className="text-2xl leading-tight font-bold tracking-tight max-sm:text-xl">
-              {s.played.toLocaleString()}
+              {totals.played.toLocaleString()}
             </div>
             <em className="block text-xs font-medium text-muted-foreground not-italic">
-              {s.solved.toLocaleString()} solved
+              {totals.solved.toLocaleString()} solved
             </em>
           </div>
         </Card>
@@ -206,7 +290,9 @@ export default function PuzzleDashboard() {
           </Tile>
           <div>
             <small className="block text-xs font-medium text-muted-foreground">Solved cleanly</small>
-            <div className="text-2xl leading-tight font-bold tracking-tight max-sm:text-xl">{s.pct}%</div>
+            <div className="text-2xl leading-tight font-bold tracking-tight max-sm:text-xl">
+              {totals.played ? `${Math.round((totals.solved / totals.played) * 100)}%` : '–'}
+            </div>
             <em className="block text-xs font-medium text-muted-foreground not-italic">no hints, first try</em>
           </div>
         </Card>
@@ -216,24 +302,22 @@ export default function PuzzleDashboard() {
           </Tile>
           <div>
             <small className="block text-xs font-medium text-muted-foreground">Performance</small>
-            <div className="text-2xl leading-tight font-bold tracking-tight max-sm:text-xl">{s.perf ?? '—'}</div>
-            <em className="block text-xs font-medium text-muted-foreground not-italic">
-              rating of the puzzles you solve
-            </em>
+            <div className="text-2xl leading-tight font-bold tracking-tight max-sm:text-xl">{perf ?? '–'}</div>
+            <em className="block text-xs font-medium text-muted-foreground not-italic">by your results</em>
           </div>
         </Card>
       </div>
       <Card>
         <CardHeader>
           <h2>Puzzle rating</h2>
-          <p>Last rated result of each day, all time</p>
+          <p>{series.length > 1 ? 'At the end of each day, all time' : 'After each rated puzzle'}</p>
         </CardHeader>
         {series.length > 1 ? (
           <RatingChart data={series} label="Puzzle" height={220} />
+        ) : steps.length > 1 ? (
+          <RatingSteps ratings={steps} />
         ) : (
-          <p className="text-sm text-muted-foreground">
-            Solve rated puzzles on a few different days to see your rating over time.
-          </p>
+          <p className="text-sm text-muted-foreground">Your rating shows here from the first rated puzzle.</p>
         )}
       </Card>
       <div className="grid2">
@@ -257,9 +341,9 @@ export default function PuzzleDashboard() {
   );
 }
 
-const MODE_LABEL: Record<PuzzleAttempt['mode'], string> = {
+const MODE_LABEL: Record<PuzzleMode, string> = {
   rated: 'Rated',
-  casual: 'Casual',
+  casual: 'Unrated',
   storm: 'Storm',
   streak: 'Streak',
   rush: 'Rush',
@@ -267,15 +351,11 @@ const MODE_LABEL: Record<PuzzleAttempt['mode'], string> = {
   daily: 'Daily',
 };
 
-type Result = 'solved' | 'hint' | 'failed';
 const RESULT = {
   solved: { label: 'Solved', variant: 'win' },
   hint: { label: 'With hint', variant: 'draw' },
-  failed: { label: 'Failed', variant: 'loss' },
+  failed: { label: 'Missed', variant: 'loss' },
 } as const;
-/** Solved with a hint doesn't count as solved, but it isn't a wrong move either. */
-const resultOf = (a: PuzzleAttempt): Result => (!a.solved ? 'failed' : a.hinted ? 'hint' : 'solved');
-
 function afterSetup(fen: string, uci: string): string {
   try {
     const c = new Chess(fen);
@@ -286,22 +366,64 @@ function afterSetup(fen: string, uci: string): string {
   }
 }
 
+const PAGE = 60;
+
 export function PuzzleHistory() {
-  const attempts = useAttempts();
-  const [filter, setFilter] = useState<Result | 'all'>('all');
-  const [limit, setLimit] = useState(60);
-  const rows = (attempts ?? []).filter((a) => filter === 'all' || filter === resultOf(a));
+  const [result, setResult] = useState<AttemptResult | 'all'>('all');
+  const [mode, setMode] = useState<PuzzleMode | 'all'>('all');
+  const [theme, setTheme] = useState('all');
+  const [saved, setSaved] = useState(false);
+  const [limit, setLimit] = useState(PAGE);
+  const days = usePuzzleDays();
+  // the themes met so far, by group
+  const met = useMemo(() => new Set((days ?? []).flatMap((d) => Object.keys(d.all.themes))), [days]);
+  const found = useHistory(
+    {
+      result: result === 'all' ? undefined : result,
+      mode: mode === 'all' ? undefined : mode,
+      theme: theme === 'all' ? undefined : theme,
+      saved,
+    },
+    limit + 1,
+  );
+  // the last rows stay up while a longer list or other filters are read
+  const [last, setLast] = useState(found);
+  if (found && found !== last) setLast(found);
+  const rows = found ?? last;
+  const filtered = result !== 'all' || mode !== 'all' || theme !== 'all' || saved;
+  const reset = () => {
+    setResult('all');
+    setMode('all');
+    setTheme('all');
+    setSaved(false);
+    setLimit(PAGE);
+  };
+  const played = (days ?? []).reduce((n, d) => n + d.all.played, 0);
   return (
     <>
       <PageHeader
         title="Puzzles"
         className={PUZZLE_HEADER}
         end={
-          <>
-            <span className="text-xs text-muted-foreground min-[961px]:max-[1400px]:hidden">
-              {rows.length.toLocaleString()} puzzles
-            </span>
-            <Select value={filter} onValueChange={(v) => setFilter(v as typeof filter)}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Chip
+              on={saved}
+              aria-pressed={saved}
+              onClick={() => {
+                setSaved(!saved);
+                setLimit(PAGE);
+              }}
+            >
+              <Icon name="bookmark" size="sm" />
+              Saved
+            </Chip>
+            <Select
+              value={result}
+              onValueChange={(v) => {
+                setResult(v as typeof result);
+                setLimit(PAGE);
+              }}
+            >
               <SelectTrigger aria-label="Result">
                 <SelectValue />
               </SelectTrigger>
@@ -309,29 +431,77 @@ export function PuzzleHistory() {
                 <SelectItem value="all">All results</SelectItem>
                 <SelectItem value="solved">Solved</SelectItem>
                 <SelectItem value="hint">With hint</SelectItem>
-                <SelectItem value="failed">Failed</SelectItem>
+                <SelectItem value="failed">Missed</SelectItem>
               </SelectContent>
             </Select>
-          </>
+            <Select
+              value={mode}
+              onValueChange={(v) => {
+                setMode(v as typeof mode);
+                setLimit(PAGE);
+              }}
+            >
+              <SelectTrigger aria-label="Mode">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All modes</SelectItem>
+                {Object.entries(MODE_LABEL).map(([k, label]) => (
+                  <SelectItem key={k} value={k}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={theme}
+              onValueChange={(v) => {
+                setTheme(v);
+                setLimit(PAGE);
+              }}
+            >
+              <SelectTrigger aria-label="Theme" className="max-w-40">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All themes</SelectItem>
+                {THEME_GROUPS.flatMap((g) => g.themes)
+                  .filter((t) => met.has(t.key) || t.key === theme)
+                  .map((t) => (
+                    <SelectItem key={t.key} value={t.key}>
+                      {t.name}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+          </div>
         }
       >
         <PuzzleNav />
       </PageHeader>
-      {attempts && !rows.length && (
+      {rows && !rows.length && (
         <Card className="p-0 max-sm:p-0">
           <EmptyState
-            title="Nothing here yet"
+            title={filtered ? 'No puzzles match these filters' : 'No puzzles played yet'}
             className="max-sm:p-4"
             actions={
-              <Button asChild>
-                <Link to="/puzzles/train">Solve a puzzle</Link>
-              </Button>
+              filtered ? (
+                <Button variant="outline" onClick={reset}>
+                  Clear filters
+                </Button>
+              ) : (
+                <Button asChild>
+                  <Link to="/puzzles/train">Solve a puzzle</Link>
+                </Button>
+              )
             }
-          />
+          >
+            {saved && 'Save a puzzle after playing it to find it here.'}
+          </EmptyState>
         </Card>
       )}
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3.5">
-        {rows.slice(0, limit).map((a) => {
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3.5 max-sm:grid-cols-2 max-sm:gap-2.5">
+        {rows?.slice(0, limit).map((a) => {
           const fen = afterSetup(a.fen, a.firstMove);
           const result = RESULT[resultOf(a)];
           const delta =
@@ -340,7 +510,7 @@ export function PuzzleHistory() {
             <Link
               key={a.id}
               to={`/puzzles/p/${a.puzzleId}?r=${a.puzzleRating}`}
-              className="grid gap-2 rounded-2xl border border-border bg-card p-3 text-card-foreground no-underline shadow-card hover:border-primary [&_.mini]:aspect-square [&_.mini]:h-auto [&_.mini]:w-full"
+              className="grid gap-2 content-start rounded-2xl border border-border bg-card p-3 text-card-foreground max-sm:p-2 no-underline shadow-card hover:border-primary [&_.mini]:aspect-square [&_.mini]:h-auto [&_.mini]:w-full"
             >
               <MiniBoard
                 fen={fen}
@@ -357,15 +527,25 @@ export function PuzzleHistory() {
               </div>
               <small className="text-xs text-muted-foreground">
                 {MODE_LABEL[a.mode]} ·{' '}
-                {new Date(a.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
+                {new Date(a.at).toLocaleDateString(undefined, {
+                  day: 'numeric',
+                  month: 'short',
+                  year: new Date(a.at).getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+                })}
+                {a.ms > 0 && ` · ${fmtTime(a.ms)}`}
               </small>
             </Link>
           );
         })}
       </div>
-      {rows.length > limit && (
+      {rows && rows.length > limit && (
         <div className="flex flex-wrap items-center justify-center gap-2.5">
-          <Button variant="outline" onClick={() => setLimit((l) => l + 60)}>
+          {!filtered && (
+            <span className="text-sm text-muted-foreground">
+              {limit} of {count_(played, 'puzzle')}
+            </span>
+          )}
+          <Button variant="outline" onClick={() => setLimit((l) => l + PAGE)}>
             Show more
           </Button>
         </div>

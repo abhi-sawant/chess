@@ -13,7 +13,11 @@ function KeepDataButton() {
   if (persisted !== false) return null;
   if (denied) return <span className="text-sm text-muted-foreground">The browser declined to protect the data.</span>;
   return (
-    <Button variant="outline" onClick={() => void requestPersistentStorage().then((ok) => setDenied(!ok))}>
+    <Button
+      variant="outline"
+      className="h-auto min-h-9 max-w-full whitespace-normal"
+      onClick={() => void requestPersistentStorage().then((ok) => setDenied(!ok))}
+    >
       Keep data on this device
     </Button>
   );

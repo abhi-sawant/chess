@@ -4,6 +4,7 @@ import {
   byLength,
   byTimeOfDay,
   byWeekday,
+  mostlyRated,
   repertoire,
   scoreRow,
   sessionStats,
@@ -27,7 +28,7 @@ export interface Finding {
   /** good news, bad news, or a habit worth knowing */
   tone: 'good' | 'bad' | 'neutral';
   /** the Insights tab that shows it in full */
-  tab: 'results' | 'quality' | 'time';
+  tab: 'results' | 'when' | 'openings' | 'quality' | 'time';
   weight: number;
 }
 
@@ -49,32 +50,31 @@ const se = (pct: number, n: number) => {
   return Math.sqrt((p * (1 - p)) / n) * 100;
 };
 
-/** Rows added together (score only: the expectation fields are dropped). */
-function combine(rows: ScoreRow[]): ScoreRow {
+/** Rows added together, or (`sign` -1) the first without the games of the others, which must be part of it. */
+function combine(rows: ScoreRow[], sign: 1 | -1 = 1): ScoreRow {
   const r = { key: 'sum', label: '', games: 0, wins: 0, draws: 0, losses: 0, pct: 0, ratedGames: 0 };
-  for (const x of rows) {
-    r.games += x.games;
-    r.wins += x.wins;
-    r.draws += x.draws;
-    r.losses += x.losses;
-  }
-  return withPct(r);
+  let exp = 0;
+  let diff = 0;
+  rows.forEach((x, i) => {
+    const k = i ? sign : 1;
+    r.games += k * x.games;
+    r.wins += k * x.wins;
+    r.draws += k * x.draws;
+    r.losses += k * x.losses;
+    r.ratedGames += k * x.ratedGames;
+    exp += k * (x.expPct ?? 0) * x.ratedGames;
+    diff += k * (x.diff ?? 0) * x.ratedGames;
+  });
+  const n = r.ratedGames;
+  return {
+    ...r,
+    pct: r.games ? (pts(r) / r.games) * 100 : 0,
+    ...(n > 0 && { expPct: Math.min(100, Math.max(0, exp / n)), diff: diff / n }),
+  };
 }
 
 /** `all` without the games of `group`, which must be a subset of it. */
-function minus(all: ScoreRow, group: ScoreRow): ScoreRow {
-  return withPct({
-    key: 'rest',
-    label: '',
-    games: all.games - group.games,
-    wins: all.wins - group.wins,
-    draws: all.draws - group.draws,
-    losses: all.losses - group.losses,
-    ratedGames: 0,
-  });
-}
-
-const withPct = (r: Omit<ScoreRow, 'pct'>): ScoreRow => ({ ...r, pct: r.games ? (pts(r) / r.games) * 100 : 0 });
+const minus = (all: ScoreRow, group: ScoreRow): ScoreRow => combine([all, group], -1);
 
 interface Contrast {
   delta: number;
@@ -88,6 +88,27 @@ function contrast(group: ScoreRow, other: ScoreRow): Contrast | undefined {
   // the spread of both together: a small group's own spread is too narrow when its score is extreme by luck
   const pooled = combine([group, other]).pct;
   return { delta, z: delta / Math.hypot(se(pooled, group.games), se(pooled, other.games)) };
+}
+
+/**
+ * A group's score against the rest, for groups that can meet different opponents (late at night, after two losses): both
+ * are read against what their rating gaps predicted, so stronger opponents don't pass for bad play. Without ratings the
+ * scores themselves are all there is.
+ */
+function againstRest(group: ScoreRow, rest: ScoreRow): Contrast | undefined {
+  if (!mostlyRated(group) || !mostlyRated(rest)) return contrast(group, rest);
+  if (group.ratedGames < FINDING_MIN || rest.ratedGames < FINDING_MIN) return undefined;
+  const delta = group.diff! - rest.diff!;
+  return { delta, z: delta / Math.hypot(se(group.expPct!, group.ratedGames), se(rest.expPct!, rest.ratedGames)) };
+}
+/** How `againstRest` reads in a sentence: "<you> A <where>, against B <the rest>". */
+function scores(group: ScoreRow, rest: ScoreRow): [a: string, b: string] {
+  if (!mostlyRated(group) || !mostlyRated(rest)) return [`${r0(group.pct)}%`, `${r0(rest.pct)}%`];
+  const off = (r: ScoreRow) => {
+    const d = r0(r.diff!);
+    return d === 0 ? '' : `${Math.abs(d)} point${Math.abs(d) === 1 ? '' : 's'} ${d > 0 ? 'above' : 'below'}`;
+  };
+  return [`${off(group)} what the ratings predict`.trim(), off(rest) || 'no difference'];
 }
 
 /** A group's score against what its rating gaps predicted. */
@@ -161,14 +182,16 @@ function resultCandidates(games: InsightGame[]): Candidate[] {
   const ss = sessionStats(games);
   const after = Object.fromEntries(ss.after.map((r) => [r.key, r]));
   const others = minus(combine(['win', 'draw', 'loss'].map((k) => after[k])), after.loss2);
+  const tilt = scores(after.loss2, others);
   out.push({
-    c: contrast(after.loss2, others),
+    c: againstRest(after.loss2, others),
     make: (c) =>
       c.delta < 0
         ? {
             id: 'tilt',
+            tab: 'when',
             tone: 'bad',
-            text: `After two losses in a row you score ${r0(after.loss2.pct)}%, against ${r0(others.pct)}% in your other games of a sitting. A break after two losses could save you points.`,
+            text: `After two losses in a row you score ${tilt[0]}, against ${tilt[1]} in your other games of a sitting. A break after two losses could save you points.`,
           }
         : undefined,
   });
@@ -176,15 +199,17 @@ function resultCandidates(games: InsightGame[]): Candidate[] {
   // long sittings: the 5th game and later against the first four
   const late = ss.byIndex[4];
   const early = combine(ss.byIndex.slice(0, 4));
+  const long = scores(late, early);
   out.push({
-    c: contrast(late, early),
+    c: againstRest(late, early),
     make: (c) => ({
       id: 'long-sittings',
+      tab: 'when',
       tone: c.delta < 0 ? 'bad' : 'good',
       text:
         c.delta < 0
-          ? `From the 5th game of a sitting on you score ${r0(late.pct)}%, against ${r0(early.pct)}% in the first four. Shorter sittings may suit you.`
-          : `You warm up: from the 5th game of a sitting on you score ${r0(late.pct)}%, against ${r0(early.pct)}% in the first four.`,
+          ? `From the 5th game of a sitting on you score ${long[0]}, against ${long[1]} in the first four. Shorter sittings may suit you.`
+          : `You warm up: from the 5th game of a sitting on you score ${long[0]}, against ${long[1]} in the first four.`,
     }),
   });
 
@@ -202,13 +227,15 @@ function resultCandidates(games: InsightGame[]): Candidate[] {
     for (const r of rows) {
       const rest = minus(all, r);
       const label = id === 'time-of-day' ? when[r.key] : `on ${r.label}s`;
+      const [a, b] = scores(r, rest);
       out.push({
-        c: contrast(r, rest),
+        c: againstRest(r, rest),
         pick: id,
         make: (c) => ({
           id: `${id}-${c.delta > 0 ? 'best' : 'worst'}`,
+          tab: 'when',
           tone: c.delta > 0 ? 'good' : 'bad',
-          text: `You score ${r0(r.pct)}% ${label}, against ${r0(rest.pct)}% the rest of the time.`,
+          text: `You score ${a} ${label}, against ${b} the rest of the time.`,
         }),
       });
     }
@@ -270,6 +297,7 @@ function resultCandidates(games: InsightGame[]): Candidate[] {
         pick: `opening-${color}`,
         make: (c) => ({
           id: `opening-${color}-${c.delta > 0 ? 'best' : 'worst'}`,
+          tab: 'openings',
           tone: c.delta > 0 ? 'good' : 'bad',
           text: `The ${r.label} as ${name} scores ${r0(Math.abs(c.delta))} points ${c.delta > 0 ? 'above' : 'below'} your usual as ${name}, allowing for your opponents' ratings (${r.games} games).`,
         }),
@@ -394,7 +422,7 @@ function timeNotes(cs: MyClock[], rs: MyReview[]): Finding[] {
       id: 'pressure-errors',
       tab: 'time',
       tone: 'bad',
-      text: `In time trouble you make ${p.lowPer10} mistakes per 10 moves, against ${p.normalPer10} otherwise.`,
+      text: `In time trouble you make ${p.lowPer10.toFixed(1)} mistakes per 10 moves, against ${p.normalPer10.toFixed(1)} otherwise.`,
       weight: ((p.lowPer10 - p.normalPer10) / p.normalPer10) * 10,
     });
   return out;

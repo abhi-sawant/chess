@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../db/schema';
 import { extract } from './detect';
 import { runImport } from './importer';
-import { normalizeGame, timeClassFromControl } from './normalizeGame';
+import { timeClassFromControl } from './gameTags';
+import { normalizeGame } from './normalizeGame';
 import { detectOpening } from '../openings/detectOpening';
 
 const SAMPLE_API = {

@@ -2,7 +2,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { Chess } from 'chess.js';
 import { useEffect, useState } from 'react';
-import { fetchTablebase, pieceCount, type TablebaseResult, type TbCategory } from '../explorer';
+import { fetchTablebase, pieceCount, REMOTE_SETTLE_MS, type TablebaseResult, type TbCategory } from '../explorer';
 
 interface Props {
   fen: string;
@@ -40,6 +40,7 @@ const FLIP: Record<TbCategory, TbCategory> = {
 /** Perfect play for seven pieces or fewer, from lichess. Renders nothing while more pieces are on the board. */
 export default function TablebasePanel({ fen, enabled, onEnable, onMove }: Props) {
   const [tb, setTb] = useState<{ fen: string; data?: TablebaseResult; error?: string } | null>(null);
+  const [tries, setTries] = useState(0);
   const eligible = pieceCount(fen) <= 7;
   useEffect(() => {
     if (!enabled || !eligible) {
@@ -48,16 +49,21 @@ export default function TablebasePanel({ fen, enabled, onEnable, onMove }: Props
     }
     const ctrl = new AbortController();
     setTb({ fen });
-    fetchTablebase(fen, ctrl.signal).then(
-      (data) => {
-        if (!ctrl.signal.aborted) setTb({ fen, data });
-      },
-      (e: Error) => {
-        if (!ctrl.signal.aborted) setTb({ fen, error: e.message });
-      },
-    );
-    return () => ctrl.abort();
-  }, [fen, enabled, eligible]);
+    const wait = setTimeout(() => {
+      fetchTablebase(fen, ctrl.signal).then(
+        (data) => {
+          if (!ctrl.signal.aborted) setTb({ fen, data });
+        },
+        (e: Error) => {
+          if (!ctrl.signal.aborted) setTb({ fen, error: e.message });
+        },
+      );
+    }, REMOTE_SETTLE_MS);
+    return () => {
+      clearTimeout(wait);
+      ctrl.abort();
+    };
+  }, [fen, enabled, eligible, tries]);
 
   const playSan = (san: string) => {
     try {
@@ -81,7 +87,14 @@ export default function TablebasePanel({ fen, enabled, onEnable, onMove }: Props
           (sends only this position).
         </p>
       )}
-      {tb?.error && <p className="text-destructive">{tb.error}</p>}
+      {tb?.error && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-2.5" role="alert">
+          <p className="text-sm text-destructive">{tb.error}</p>
+          <Button variant="outline" size="sm" onClick={() => setTries((n) => n + 1)}>
+            Try again
+          </Button>
+        </div>
+      )}
       {enabled && tb && !tb.data && !tb.error && <p className="text-sm text-muted-foreground">Looking up…</p>}
       {tb?.data && (
         <>

@@ -1,6 +1,7 @@
 import { DEFAULT_POSITION } from 'chess.js';
 import { useState, type ReactNode } from 'react';
 import { canCastle, emptySetup, setupFromFen, setupToFen, type Setup } from '../setup';
+import Icon from '../../ui/Icon';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -9,6 +10,8 @@ import { Input } from '@/components/ui/input';
 interface Props {
   setup: Setup;
   onSetup: (s: Setup) => void;
+  /** take back the last change; absent when there is none */
+  onUndo?: () => void;
   /** why the position can't be analysed yet */
   error?: string;
   /** the engine's answer for the position, as it is being edited */
@@ -26,9 +29,11 @@ const RIGHTS = [
 ] as const;
 
 /** Everything about a position that isn't a piece on a square, next to the `BoardEditor`. */
-export default function PositionPanel({ setup, onSetup, error, result, onFlip, onDone, onCancel }: Props) {
-  // what is typed in the FEN field; null shows the FEN of the board
-  const [draft, setDraft] = useState<string | null>(null);
+export default function PositionPanel({ setup, onSetup, onUndo, error, result, onFlip, onDone, onCancel }: Props) {
+  // What is typed in the FEN field. It stands for the board as it was then: once that changes, the field shows its FEN.
+  const [typed, setTyped] = useState<{ text: string; setup: Setup } | null>(null);
+  const draft = typed?.setup === setup ? typed.text : null;
+  // a FEN that can't be read stays in the field, also after leaving it: the board is not that position
   const badFen = draft !== null && !setupFromFen(draft);
 
   return (
@@ -43,6 +48,10 @@ export default function PositionPanel({ setup, onSetup, error, result, onFlip, o
           </Button>
           <Button variant="outline" onClick={() => onSetup(emptySetup())}>
             Clear board
+          </Button>
+          <Button variant="outline" disabled={!onUndo} onClick={onUndo}>
+            <Icon name="retry" />
+            Undo
           </Button>
           <Button variant="outline" onClick={onFlip} title="Flip board (F)">
             Flip board
@@ -95,24 +104,34 @@ export default function PositionPanel({ setup, onSetup, error, result, onFlip, o
             aria-invalid={badFen}
             onFocus={(e) => e.target.select()}
             onChange={(e) => {
-              setDraft(e.target.value);
               const s = setupFromFen(e.target.value);
+              setTyped({ text: e.target.value, setup: s ?? setup });
               if (s) onSetup(s);
             }}
-            onBlur={() => setDraft(null)}
+            onBlur={() => !badFen && setTyped(null)}
           />
-          {badFen && <span className="text-sm text-destructive">This isn’t a valid FEN.</span>}
+          {badFen && <span className="text-sm text-destructive">This isn&apos;t a valid FEN.</span>}
         </label>
       </div>
-      <div className="grid gap-3 border-t border-border p-4">
+      <div className="grid gap-3 border-t border-border p-4 review-short:gap-1 review-short:p-2">
         <div className="min-h-5 text-sm" aria-live="polite">
-          {error ? <span className="text-destructive">{error}</span> : result}
+          {badFen ? null : error ? <span className="text-destructive">{error}</span> : result}
         </div>
         <div className="flex gap-2">
-          <Button size="lg" className="flex-1" disabled={!!error} onClick={onDone}>
+          <Button
+            size="lg"
+            className="flex-1 review-short:px-2 review-short:text-sm"
+            disabled={!!error || badFen}
+            onClick={onDone}
+          >
             Play from here
           </Button>
-          <Button variant="outline" size="lg" className="px-4" onClick={onCancel}>
+          <Button
+            variant="outline"
+            size="lg"
+            className="px-4 review-short:px-2 review-short:text-sm"
+            onClick={onCancel}
+          >
             Cancel
           </Button>
         </div>

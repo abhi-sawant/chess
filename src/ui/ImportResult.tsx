@@ -4,6 +4,8 @@ import type { ImportSummary } from '../import/importer';
 import { importRunner, useImport } from '../import/runner';
 import { cn } from '@/lib/utils';
 import { KeepDataNote } from './BackupCard';
+import { count_ } from './format';
+import { LeftOut } from './ImportHistory';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 
@@ -59,6 +61,9 @@ function WhoAreYou({ summary }: { summary: ImportSummary }) {
 /** What the last import added, on the Import page. */
 export default function ImportResult({ summary }: { summary: ImportSummary }) {
   const [showRows, setShowRows] = useState(false);
+  const skipped = summary.skipped ?? 0;
+  // the ones that need a look first
+  const rows = [...summary.rows, ...summary.known];
   const { theirs, seen } = useImport();
   const ref = useRef<HTMLDivElement>(null);
   // Brought into view once: when the import ends, or when the user comes back to see how it went.
@@ -88,44 +93,28 @@ export default function ImportResult({ summary }: { summary: ImportSummary }) {
         </div>
         <div>
           <div className="big">{summary.duplicates.toLocaleString()}</div>
-          <div className="text-xs text-muted-foreground">already in library</div>
+          <div className="text-xs text-muted-foreground">
+            already in library{summary.updated ? `, ${summary.updated.toLocaleString()} updated` : ''}
+          </div>
         </div>
         <div>
           <div className={cn('big', summary.failed && 'text-destructive')}>{summary.failed.toLocaleString()}</div>
           <div className="text-xs text-muted-foreground">could not be read</div>
         </div>
       </div>
+      {skipped > 0 && (
+        <p className="mb-2.5 text-sm text-muted-foreground">
+          {count_(skipped, 'game')} skipped: a variant, or unfinished.
+        </p>
+      )}
       {summary.added > 0 && <KeepDataNote />}
-      {summary.rows.length > 0 && (
+      {rows.length > 0 && (
         <>
           <Button variant="link" onClick={() => setShowRows((v) => !v)}>
-            {showRows ? 'Hide' : 'Show'} skipped games ({summary.rows.length}
-            {summary.rows.length >= 2000 ? '+' : ''})
+            {showRows ? 'Hide' : 'Show'} the games that were not added ({rows.length.toLocaleString()}
+            {rows.length < skipped + summary.failed + summary.duplicates ? '+' : ''})
           </Button>
-          {showRows && (
-            <div className="tw max-h-80 overflow-auto">
-              <table className="cards">
-                <thead>
-                  <tr>
-                    <th>Game</th>
-                    <th>Reason</th>
-                    <th>Detail</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {summary.rows.map((r, i) => (
-                    <tr key={i}>
-                      <td className="c-main c-full">{r.label}</td>
-                      <td className="c-meta" data-label="Reason">
-                        {r.reason}
-                      </td>
-                      <td className="c-meta whitespace-normal">{r.detail}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          {showRows && <LeftOut rows={rows} />}
         </>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2.5">

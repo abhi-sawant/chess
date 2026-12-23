@@ -60,7 +60,7 @@ it('keeps undated games out of the stats by date', () => {
   const games = [none, { ...game('2023-01-01T00:00:00Z'), partialDate: 'year' as const }, game('2026-05-10T12:00:00Z')];
   expect(monthly(games).map((m) => m.month)).toEqual(['2026-05']);
   expect(ratingDaily(games, 'blitz')).toHaveLength(1);
-  expect(summary(games)).toMatchObject({ games: 3, first: '2023-01-01T00:00:00Z' });
+  expect(summary(games)).toMatchObject({ games: 3, first: { playedAt: '2023-01-01T00:00:00Z', partialDate: 'year' } });
   expect(applyFilters(games, { to: '2026-12-31' })).toHaveLength(2);
   expect(applyFilters(games, {})).toHaveLength(3);
 });

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { isRealDate } from '../import/dates';
+import { dayLabel, isRealDate } from '../import/dates';
 import type { Filters } from '../stats';
 import { localDay } from '../stats/dates';
+import { PLATFORM_LABEL } from './reviewQueue';
 
 /**
  * The filters shared by the Overview and Insights pages (time control, site, colour, rated games, dates). They live in
@@ -79,6 +80,22 @@ export function writeStatsUrl(params: URLSearchParams, s: StatsFilterState): URL
 
 export const isFiltered = (s: StatsFilterState) =>
   !!(s.platform || s.timeClass || s.color || s.rated || s.range !== 'all');
+
+/** The filters in words, for a page they leave empty: "Blitz, Lichess, as White, last 30 days". */
+export function filterNames(s: StatsFilterState): string {
+  const day = (d: string) => dayLabel({ playedAt: `${d}T00:00:00Z` });
+  const range = RANGES.find(([r]) => r === s.range)![1].toLowerCase();
+  const dates = [s.from && `from ${day(s.from)}`, s.to && `to ${day(s.to)}`].filter(Boolean).join(' ');
+  return [
+    s.timeClass && s.timeClass[0].toUpperCase() + s.timeClass.slice(1),
+    s.platform && PLATFORM_LABEL[s.platform],
+    s.color && (s.color === 'white' ? 'as White' : 'as Black'),
+    s.rated && 'rated only',
+    s.range === 'custom' ? dates : s.range !== 'all' && range,
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
 
 /** What `applyFilters` takes. */
 export function toFilters({ range, from, to, ...rest }: StatsFilterState, now = Date.now()): Filters {

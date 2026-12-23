@@ -1,16 +1,18 @@
 import { Tile } from '@/components/ui/tile';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/schema';
 import { importRunner, useImport } from '../import/runner';
 import { cn } from '@/lib/utils';
 import { useUiPrefs } from '../review/uiPrefs';
 import { useAccount } from '../sync/account';
+import { games_ } from '../ui/format';
 import Icon from '../ui/Icon';
+import ImportHistory from '../ui/ImportHistory';
 import ImportResult from '../ui/ImportResult';
 import SyncForm, { TaskStatus } from '../ui/SyncForm';
 import { Button } from '@/components/ui/button';
-import { Card, CardHeader } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { PageHeader } from '@/components/page-header';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -45,6 +47,9 @@ function LichessSync() {
   const token = ui.lichessToken;
   const { running } = useImport();
   const rows = useLiveQuery(() => db.lichessSync.toArray(), []);
+  const tokenRef = useRef<HTMLInputElement>(null);
+  const [missing, setMissing] = useState(false);
+  const needsToken = missing && !token;
   return (
     <Card className="flex flex-col">
       <h2>Sync from Lichess</h2>
@@ -54,6 +59,7 @@ function LichessSync() {
       </p>
       <div className="mb-2.5 flex flex-wrap items-center gap-2.5">
         <Input
+          ref={tokenRef}
           type="password"
           autoComplete="off"
           spellCheck={false}
@@ -62,8 +68,15 @@ function LichessSync() {
           disabled={running}
           onChange={(e) => setUi({ lichessToken: e.target.value.trim() })}
           aria-label="Lichess API token"
-          className="min-w-65"
+          aria-invalid={needsToken}
+          aria-describedby={needsToken ? 'token-missing' : undefined}
+          className="w-65"
         />
+        {needsToken && (
+          <p id="token-missing" role="alert" className="w-full text-sm text-destructive">
+            Add an API token first.
+          </p>
+        )}
         <span className="text-xs text-muted-foreground">
           <a href="https://lichess.org/account/oauth/token/create" target="_blank" rel="noreferrer">
             Create a token
@@ -73,10 +86,15 @@ function LichessSync() {
       </div>
       <SyncForm
         platform="lichess"
-        ready={!!token && !!rows}
+        ready={!!rows}
+        check={() => {
+          setMissing(!token);
+          if (!token) tokenRef.current?.focus();
+          return !!token;
+        }}
         synced={(name) => {
           const row = rows?.find((r) => r.username === name);
-          return row && { at: row.fetchedAt, detail: `${row.games.toLocaleString()} games` };
+          return row && { at: row.fetchedAt, detail: games_(row.games) };
         }}
         onSync={(name, mine, full) => importRunner().start({ lichess: name, mine, token, full })}
       />
@@ -91,7 +109,6 @@ export default function ImportView() {
   const [over, setOver] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const { running, task, summary, seen } = useImport();
-  const history = useLiveQuery(() => db.imports.orderBy('at').reverse().limit(10).toArray(), []);
   // a result card marks itself, once it has scrolled into view
   useEffect(() => {
     if (!running && !summary && !seen) importRunner().markSeen();
@@ -114,6 +131,33 @@ export default function ImportView() {
     setFiles([]);
     setText('');
   };
+  // a file can be dropped anywhere on the page, which also keeps a miss from opening it instead of the app
+  const drop = useEffectEvent(pick);
+  useEffect(() => {
+    const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
+    const onOver = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      setOver(true);
+    };
+    const onLeave = (e: DragEvent) => {
+      if (!e.relatedTarget) setOver(false); // it left the window
+    };
+    const onDrop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      setOver(false);
+      drop(e.dataTransfer!.files);
+    };
+    window.addEventListener('dragover', onOver);
+    window.addEventListener('dragleave', onLeave);
+    window.addEventListener('drop', onDrop);
+    return () => {
+      window.removeEventListener('dragover', onOver);
+      window.removeEventListener('dragleave', onLeave);
+      window.removeEventListener('drop', onDrop);
+    };
+  }, []);
   function run() {
     if (files.length) {
       importRunner().start({ files, source: files.length === 1 ? files[0].name : `${files.length} files` });
@@ -150,21 +194,11 @@ export default function ImportView() {
                 ? 'border-primary bg-accent text-foreground'
                 : 'border-[color-mix(in_srgb,var(--muted)_45%,var(--line))]',
             )}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setOver(true);
-            }}
-            onDragLeave={() => setOver(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setOver(false);
-              pick(e.dataTransfer.files);
-            }}
           >
             <Tile size="lg" tone="soft" className="mx-auto mb-2.5">
               <Icon name="file" />
             </Tile>
-            <b className="mb-0.5 block text-foreground">Drop .pgn or .json files here</b>
+            <b className="mb-0.5 block text-foreground">Drop .pgn, .pgn.gz or .json files here</b>
             or{' '}
             <Button variant="link" onClick={() => fileRef.current?.click()}>
               choose files
@@ -173,7 +207,7 @@ export default function ImportView() {
             <input
               ref={fileRef}
               type="file"
-              accept=".pgn,.json,.txt"
+              accept=".pgn,.json,.txt,.gz"
               multiple
               hidden
               onChange={(e) => {
@@ -202,7 +236,7 @@ export default function ImportView() {
             <div className="flex flex-col">
               <p className="mb-1.5 text-sm text-muted-foreground">Or paste text</p>
               <Textarea
-                className="min-h-35 flex-1 resize-y font-mono text-xs"
+                className="min-h-35 flex-1 resize-y font-mono sm:text-xs"
                 aria-label="Games as text"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
@@ -227,51 +261,7 @@ export default function ImportView() {
 
       {summary && <ImportResult key={summary.id} summary={summary} />}
 
-      {history && history.length > 0 && (
-        <Card flush>
-          <CardHeader>
-            <h2>Recent imports</h2>
-          </CardHeader>
-          <div className="tw">
-            <table className="cards trio">
-              <thead>
-                <tr>
-                  <th>When</th>
-                  <th>Source</th>
-                  <th>Type</th>
-                  <th>Added</th>
-                  <th>Dupes</th>
-                  <th>Failed</th>
-                </tr>
-              </thead>
-              <tbody>
-                {history.map((h) => (
-                  <tr key={h.id}>
-                    <td className="c-main">
-                      {new Date(h.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
-                    </td>
-                    <td className="c-meta" data-label="Source">
-                      {h.source}
-                    </td>
-                    <td className="c-meta" data-label="Type">
-                      {h.kind}
-                    </td>
-                    <td className="c-stat" data-label="Added">
-                      {h.added}
-                    </td>
-                    <td className="c-stat" data-label="Dupes">
-                      {h.duplicates}
-                    </td>
-                    <td className="c-stat" data-label="Failed">
-                      {h.failed}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      )}
+      <ImportHistory />
     </>
   );
 }

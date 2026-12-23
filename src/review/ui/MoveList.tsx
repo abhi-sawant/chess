@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ClockData } from '../clocks';
@@ -8,7 +9,7 @@ import { pvToSan, type LineMove } from '../lines';
 import { GLYPH } from '../pgnExport';
 import { gameNodeId, lineInTree, promoteTarget, ROOT, type MoveTree, type TreeNode } from '../tree';
 import { CLS_LABEL, ERROR_CLS, type GameReview, type MoveReview } from '../types';
-import { formatScore } from '../winProbability';
+import { moveScoreText } from '../winProbability';
 import Icon from '../../ui/Icon';
 import LineView from './LineView';
 import { ClsDot } from './MoveCard';
@@ -36,8 +37,8 @@ interface Props {
   onLine: (parentId: string, ucis: string[], i: number) => void;
   onPromote: (id: string) => void;
   onDelete: (id: string) => void;
-  /** left out where comments can't be saved */
-  onComment?: (id: string) => void;
+  /** save a comment, '' to remove it; left out where comments can't be saved */
+  onComment?: (id: string, text: string) => void;
 }
 
 /** Five moves for each side, as on lichess. */
@@ -115,7 +116,7 @@ function MoveButton({
       data-active={active || undefined}
       aria-current={active || undefined}
       className={main ? MAIN : SIDE}
-      title={m && (main ? CLS_LABEL[m.cls] : `${CLS_LABEL[m.cls]} (${formatScore(m.scoreAfter)})`)}
+      title={m && (main ? CLS_LABEL[m.cls] : `${CLS_LABEL[m.cls]} (${moveScoreText(m)})`)}
       onClick={() => act.select(n.id)}
       onContextMenu={(e) => {
         e.preventDefault();
@@ -130,25 +131,28 @@ function MoveButton({
         style={glyph ? { color: `color-mix(in oklab, ${CLS_STYLE[m!.cls].color} 60%, var(--fg))` } : undefined}
       >
         {n.san}
-        {glyph ?? ''}
+        {/* in the two columns the badge says it, and the row needs the room */}
+        {!main && glyph}
       </span>
       {mark && (
         <span role="img" aria-label={mark} title={mark} className="inline-flex shrink-0 self-center text-warn">
           <Icon name="warn" size="sm" />
         </span>
       )}
-      {!main && !compact && s.analysis && m && <span className={cn(DIM, 'ml-0.5')}>{formatScore(m.scoreAfter)}</span>}
+      {!main && !compact && s.analysis && m && <span className={cn(DIM, 'ml-0.5')}>{moveScoreText(m)}</span>}
       {main && !compact && (m || spent !== undefined) && (
-        <span className={cn(DIM, 'ml-auto flex gap-2', !s.analysis && 'max-[420px]:hidden')}>
-          {m && <span>{formatScore(m.scoreAfter)}</span>}
-          {spent !== undefined && <span className="min-w-8 text-right max-xl:hidden">{formatSpent(spent)}</span>}
+        <span className={cn(DIM, 'ml-auto flex gap-1.5')}>
+          {m && <span>{moveScoreText(m)}</span>}
+          {spent !== undefined && <span className="min-w-7 text-right max-xl:hidden">{formatSpent(spent)}</span>}
         </span>
       )}
     </button>
   );
 }
 
-const Comment = ({ n }: { n: TreeNode }) => <span className="mx-1 text-xs text-primary italic">{n.comment}</span>;
+const Comment = ({ n }: { n: TreeNode }) => (
+  <span className="mx-1 text-xs whitespace-pre-line text-primary italic">{n.comment}</span>
+);
 
 const moveNo = (n: TreeNode, force: boolean) => (white(n) ? `${num(n)}.` : force ? `${num(n)}...` : '');
 
@@ -242,6 +246,62 @@ const BlockView = memo(function BlockView({ s, block, current }: { s: Shared; bl
   );
 });
 
+/** The comment on one move, edited under the move list. */
+function CommentEditor({
+  label,
+  text,
+  onSave,
+  onClose,
+}: {
+  label: string;
+  text: string;
+  onSave: (text: string) => void;
+  onClose: () => void;
+}) {
+  const [value, setValue] = useState(text);
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, []);
+  const save = () => {
+    onSave(value.trim());
+    onClose();
+  };
+  return (
+    <form
+      className="grid shrink-0 gap-2 border-t border-border p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onClose();
+        else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) save();
+        else return;
+        e.preventDefault();
+      }}
+    >
+      <Textarea
+        ref={box}
+        className="font-sans"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        aria-label={`Comment on ${label}`}
+        placeholder={`Comment on ${label}`}
+      />
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="submit">Save</Button>
+      </div>
+    </form>
+  );
+}
+
 /** `ids` and every move after them. */
 function subtree(tree: MoveTree, ids: string[]): string[] {
   const out = [...ids];
@@ -267,7 +327,10 @@ export default function MoveList({
   onComment,
 }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
-  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  /** the move whose menu is open; stepping to another move closes it */
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number; at: string } | null>(null);
+  /** the move whose comment is being written */
+  const [commenting, setCommenting] = useState<string | null>(null);
 
   // keep the current move in view; opening or closing a panel above changes the height, hence the observer
   useEffect(() => {
@@ -289,8 +352,17 @@ export default function MoveList({
   useEffect(() => {
     if (!menu) return;
     const close = () => setMenu(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault(); // only the menu closes, not what is open behind it
+      close();
+    };
     window.addEventListener('pointerdown', close);
-    return () => window.removeEventListener('pointerdown', close);
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', onKey, true);
+    };
   }, [menu]);
 
   /** the moves shown in the two columns */
@@ -372,13 +444,16 @@ export default function MoveList({
   }, [tree, line, better, bestLines, hidden]);
 
   // the page passes new functions every time: the rows call the latest ones through this
-  const latest = useRef({ onSelect, onLine });
+  const latest = useRef({ onSelect, onLine, current });
   useLayoutEffect(() => {
-    latest.current = { onSelect, onLine };
+    latest.current = { onSelect, onLine, current };
   });
   const select = useCallback((id: string) => latest.current.onSelect(id), []);
   const addLine = useCallback((id: string, ucis: string[], i: number) => latest.current.onLine(id, ucis, i), []);
-  const openMenu = useCallback((id: string, x: number, y: number) => setMenu({ id, x, y }), []);
+  const openMenu = useCallback(
+    (id: string, x: number, y: number) => setMenu({ id, x, y, at: latest.current.current }),
+    [],
+  );
   const shared = useMemo<Shared>(
     () => ({
       tree,
@@ -399,12 +474,13 @@ export default function MoveList({
     if (!n || id === ROOT) return [];
     const up = promoteTarget(tree, id);
     return [
-      onComment && { text: n.comment ? 'Edit comment' : 'Add comment', run: () => onComment(id) },
+      onComment && { text: n.comment ? 'Edit comment' : 'Add comment', run: () => setCommenting(id) },
       up && { text: 'Promote', title: 'Promote this variation', run: () => onPromote(up) },
       !n.game && { text: 'Delete', title: 'Delete from here', run: () => onDelete(id) },
     ].filter((x) => !!x);
   };
   const at = tree.nodes[current];
+  const noted = onComment && !hidden && commenting ? tree.nodes[commenting] : undefined;
 
   return (
     <div className="flex min-h-40 flex-1 flex-col">
@@ -413,7 +489,16 @@ export default function MoveList({
           <BlockView key={b.key} s={shared} block={b} current={b.ids.has(current) ? current : undefined} />
         ))}
       </div>
-      {!hidden && line.length > 0 && (
+      {noted && (
+        <CommentEditor
+          key={noted.id}
+          label={`${moveNo(noted, true)} ${noted.san}`}
+          text={noted.comment ?? ''}
+          onSave={(text) => onComment?.(noted.id, text)}
+          onClose={() => setCommenting(null)}
+        />
+      )}
+      {!noted && !hidden && line.length > 0 && (
         <div
           role="group"
           aria-label="Current move"
@@ -429,7 +514,7 @@ export default function MoveList({
           ))}
         </div>
       )}
-      {menu && tree.nodes[menu.id] && (
+      {menu && menu.at === current && tree.nodes[menu.id] && (
         <div
           className="fixed z-30 grid rounded-xl border border-border bg-card p-1 shadow-pop"
           style={{ left: Math.min(menu.x, window.innerWidth - 180), top: Math.min(menu.y, window.innerHeight - 130) }}

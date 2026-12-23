@@ -1,0 +1,25 @@
+# One pull request a month with every minor and patch update of the npm packages, one for the GitHub Actions. A major
+# version comes on its own, because it needs reading. check.yml runs on them.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      npm:
+        update-types: [minor, patch]
+    ignore:
+      # An alias for TypeScript 6 on purpose, until typescript-eslint supports 7 (see CLAUDE.md).
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
+      # A new engine changes the reviews: update it by hand, with engine/engines.ts and the credits.
+      - dependency-name: stockfish
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']

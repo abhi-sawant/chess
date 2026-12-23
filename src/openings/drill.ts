@@ -91,10 +91,13 @@ export type Grade = 'good' | 'hard' | 'again';
 export const gradeOf = (errors: number, moves: number): Grade =>
   errors === 0 ? 'good' : errors * 4 <= moves ? 'hard' : 'again';
 
-const movesOf = (line: Pick<OpeningDrill, 'sans' | 'side'>) =>
-  line.side === 'white' ? Math.ceil(line.sans.length / 2) : Math.floor(line.sans.length / 2);
+/** How many of a line's moves this side plays. A side with none can't practise it. */
+export const sideMoves = (sans: readonly string[], side: 'white' | 'black') =>
+  side === 'white' ? Math.ceil(sans.length / 2) : Math.floor(sans.length / 2);
 
 const DAY = 86_400_000;
+/** Midnight, `days` local days after `at`: a line waiting for a day or more is due from the morning, not from the minute. */
+const dayStart = (at: Date, days = 0) => new Date(at.getFullYear(), at.getMonth(), at.getDate() + days);
 const AGAIN_MS = 10 * 60_000;
 const START_EASE = 2.5;
 const MIN_EASE = 1.3;
@@ -113,7 +116,7 @@ export function schedule(
   errors: number,
   now: Date,
 ): OpeningDrill {
-  const grade = gradeOf(errors, movesOf(line));
+  const grade = gradeOf(errors, sideMoves(line.sans, line.side));
   const reps = prev?.reps ?? 0;
   const ease = prev?.ease ?? START_EASE;
   const interval = prev?.interval ?? 0;
@@ -137,7 +140,7 @@ export function schedule(
     };
   else
     card = { reps: 0, interval: 0, ease: Math.max(MIN_EASE, ease - 0.2), lapses: (prev?.lapses ?? 0) + (prev ? 1 : 0) };
-  const due = new Date(now.getTime() + (card.interval ? card.interval * DAY : AGAIN_MS)).toISOString();
+  const due = (card.interval ? dayStart(now, card.interval) : new Date(now.getTime() + AGAIN_MS)).toISOString();
   return {
     id: drillId(line.slug, line.sans, line.side),
     slug: line.slug,
@@ -154,13 +157,16 @@ export function schedule(
 
 export const isDue = (d: Pick<OpeningDrill, 'due'>, now: Date) => d.due <= now.toISOString();
 
-/** "due now", "in 3 days" */
-export function dueLabel(d: Pick<OpeningDrill, 'due'>, now: Date): string {
-  const ms = new Date(d.due).getTime() - now.getTime();
+/** "due now", "in 10 min", "tomorrow", "in 3 days" */
+export function dueLabel(d: Pick<OpeningDrill, 'due' | 'interval'>, now: Date): string {
+  const due = new Date(d.due);
+  const ms = due.getTime() - now.getTime();
   if (ms <= 0) return 'due now';
+  if (d.interval) {
+    // rounded: a day is 23 or 25 hours long when the clocks change
+    const days = Math.round((dayStart(due).getTime() - dayStart(now).getTime()) / DAY);
+    return days < 1 ? 'later today' : days === 1 ? 'tomorrow' : `in ${days} days`;
+  }
   if (ms < 3_600_000) return `in ${Math.max(1, Math.round(ms / 60_000))} min`;
-  const hours = Math.round(ms / 3_600_000);
-  if (hours < 24) return `in ${hours} h`;
-  const days = Math.round(ms / DAY);
-  return `in ${days} ${days === 1 ? 'day' : 'days'}`;
+  return `in ${Math.round(ms / 3_600_000)} h`;
 }

@@ -99,6 +99,8 @@ function median(xs: number[]): number | undefined {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
 
+const rounded = (n: number | undefined) => (n === undefined ? undefined : Math.round(n));
+
 export interface QualitySummary {
   games: number;
   acc?: number;
@@ -128,7 +130,7 @@ export function qualitySummary(rs: MyReview[]): QualitySummary {
     inaccuracies: per((s) => s.inacc),
     misses: per((s) => s.misses),
     clean: n ? round1(((n - firsts.length) / n) * 100) : 0,
-    firstErrorMove: median(firsts),
+    firstErrorMove: rounded(median(firsts)),
   };
 }
 
@@ -267,11 +269,10 @@ export interface Thrown {
 const THROW_MIN = 10;
 
 /** Games you stood winning in (about +4) but did not win, newest first. */
-export function thrownGames(rs: MyReview[], n = 8): Thrown[] {
+export function thrownGames(rs: MyReview[]): Thrown[] {
   return rs
     .filter((r) => winningPly(r, 'me') !== undefined && r.game.myResult !== 'win')
     .sort((a, b) => (a.game.playedAt < b.game.playedAt ? 1 : -1))
-    .slice(0, n)
     .map((r) => {
       const t = r.color === 'w' ? r.fact.wThrow : r.fact.bThrow;
       // a small slip is not what threw the game (a lost-on-time or a drawn-by-repetition one has no single culprit)

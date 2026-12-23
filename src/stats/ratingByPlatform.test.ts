@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameFact } from '../db/gameFacts';
-import { ratingByPlatform } from './index';
+import { currentRatings, ratingByPlatform } from './index';
 import { preGameRatings } from './insights';
 
 const g = (platform: GameFact['platform'], day: string, rating: number, timeClass: GameFact['timeClass'] = 'blitz') =>
@@ -94,6 +94,20 @@ describe('ratingByPlatform', () => {
     const [p] = ratingByPlatform([g('lichess', '2026-01-01', 1500), casual], 'blitz');
     expect(p.summary).toMatchObject({ now: 1500, peak: 1500 });
     expect(p.games).toBe(1);
+  });
+
+  it('gives the newest rating of the pool played most in each time control', () => {
+    const games = [
+      g('chesscom', '2026-01-01', 1200),
+      { ...g('lichess', '2026-01-02', 1500), ratingAfter: 1507 },
+      g('chesscom', '2026-01-03', 1210),
+      g('chesscom', '2026-01-04', 1300, 'rapid'),
+      g('other', '2026-01-05', 0, 'classical'),
+    ];
+    expect(currentRatings(games)).toEqual([
+      { timeClass: 'blitz', rating: 1210, platform: 'chesscom', account: undefined },
+      { timeClass: 'rapid', rating: 1300, platform: 'chesscom', account: undefined },
+    ]);
   });
 
   it('ignores other time classes and unrated games', () => {

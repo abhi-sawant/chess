@@ -48,6 +48,8 @@ export interface ChesscomRules {
   /** Chess.com's opening book runs past the named openings: moves up to this many plies later, losing at most `bookLoss` */
   bookExtra: number;
   bookLoss: number;
+  /** a named opening move that loses more than this is judged like any other: some named gambits simply lose */
+  namedBookLoss: number;
   /**
    * Since December 2022 a Blunder must also lose material or allow mate (else it is a Mistake): at least
    * `blunderMaterial` lost by the end of the engine's reply line, read to at most `blunderPlies` plies with its last
@@ -99,6 +101,9 @@ export interface ChesscomRules {
  * Book 83, Best 72, Blunder 65, Miss 58, Mistake 57, Excellent 50, Great 43, Inaccuracy 37, Good 28. The plain classes
  * are mostly engine noise: Chess.com's best move is not always ours. Re-fit rather than hand-tune.
  *
+ * `namedBookLoss` was fitted alone, on the 1,662 named book moves of those games: Chess.com calls none of the 14 that
+ * lose over 0.25 Book, and 957 of its 1,521 Book labels lose under 0.02. A limit of 0.2 already takes 15 real ones away.
+ *
  * All the players were rated about 2500, so `k` is the slope at that rating; `epSlope` makes it flatter for lower
  * ratings, as Chess.com says it is more generous there.
  */
@@ -110,6 +115,7 @@ export const CHESSCOM_RULES: ChesscomRules = {
   lossFrom: 'next',
   bookExtra: 3,
   bookLoss: 0.1,
+  namedBookLoss: 0.25,
   blunderMaterial: 1,
   blunderPlies: 6,
   brilliant: { tolerance: 0.03, minGain: 1, notInCheck: true, fresh: 'newOrMoved', minAfter: 0.5, maxBefore: 1.01 },
@@ -229,7 +235,11 @@ export function classifyChesscom(
   const epPlayed = expectedPoints(cp.played, k);
   const loss = Math.max(0, epBest - epPlayed);
   const T = CHESSCOM_BANDS;
-  if (m.isBook || (m.bookPlies !== undefined && m.ply <= m.bookPlies + rules.bookExtra && loss <= rules.bookLoss)) {
+  if (
+    m.isBook
+      ? loss <= rules.namedBookLoss
+      : m.bookPlies !== undefined && m.ply <= m.bookPlies + rules.bookExtra && loss <= rules.bookLoss
+  ) {
     return 'book';
   }
 

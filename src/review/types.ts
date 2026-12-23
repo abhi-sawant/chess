@@ -67,9 +67,9 @@ export type SideAccuracy = { white: number; black: number };
 
 /**
  * Bump when a method's game accuracy changes: every review's `scores` are then worked out again in the background, from
- * the stored analysis (no engine).
+ * the stored analysis (no engine). 2: games that ended by repetition or the fifty-move rule end in a draw.
  */
-export const SCORES_VERSION = 1;
+export const SCORES_VERSION = 2;
 
 /** A review's saved accuracy by one method, if it has one (older reviews: only the method they were scored with). */
 export function savedAccuracy(r: StoredReview, method: ReviewMethod): SideAccuracy | undefined {

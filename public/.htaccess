@@ -18,6 +18,26 @@ Options -Indexes
   Header always set Cross-Origin-Opener-Policy "same-origin"
   Header always set Cross-Origin-Embedder-Policy "require-corp"
   Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+
+  # Browsers use HTTPS only from now on (for 30 days after the last visit). Not for the subdomains.
+  Header always set Strict-Transport-Security "max-age=2592000"
+
+  # No other site may show the app in a frame.
+  Header always set Content-Security-Policy "frame-ancestors 'self'"
+
+  # What the app may load and contact. Report only: a violation is written to the browser's console and nothing is
+  # blocked. To enforce it, join it with the line above once no violation was seen for a release or two.
+  # - 'wasm-unsafe-eval': Stockfish. blob:: the downloaded Full engine. 'unsafe-inline' styles: style attributes.
+  # - The hash is the inline theme script of index.html (src/csp.test.ts checks it).
+  # - A puzzle host set with VITE_PUZZLES_BASE has to be added to connect-src.
+  Header always set Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-6S6EWwQQGITEmU4lb+jmybLhAU/+wWZakYUxxavpfkg='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: https://api.chess.slowatcoding.com https://api.chess.com https://lichess.org https://explorer.lichess.ovh https://tablebase.lichess.ovh; object-src 'none'; base-uri 'self'; form-action 'self'"
+
+  # The built files in assets/ have a hash of their content in the name (index-B2x_9fQa.js), so a browser never has to
+  # ask for one again. The engines and the pieces keep their names, and are not matched.
+  <FilesMatch "-[A-Za-z0-9_-]{8}\.(js|css|woff2)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
 
   # index.html, the service worker and the manifest must not be cached, so a new build is picked up straight away.
   <FilesMatch "^(index\.html|sw\.js|manifest\.webmanifest)$">

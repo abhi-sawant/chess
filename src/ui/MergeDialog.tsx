@@ -21,7 +21,7 @@ export default function MergeDialog({ merge }: { merge: PendingMerge }) {
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && answer(false)}>
       <DialogContent showCloseButton={false}>
-        <DialogTitle>Combine this browser’s data with the account?</DialogTitle>
+        <DialogTitle>Combine this browser's data with the account?</DialogTitle>
         <DialogDescription>
           {merge.reason === 'other'
             ? 'The data in this browser was last synced with a different account.'
@@ -37,7 +37,7 @@ export default function MergeDialog({ merge }: { merge: PendingMerge }) {
         </dl>
         <p className="text-sm text-muted-foreground">
           If you combine them, everything here, usernames included, is added to the account and to every device signed
-          in to it, and the other way round. This can’t be undone. If the data here belongs to someone else, cancel.
+          in to it, and the other way round. This can't be undone. If the data here belongs to someone else, cancel.
         </p>
         <div className="mt-1 flex flex-wrap items-center justify-end gap-2.5">
           <Button variant="outline" onClick={() => answer(false)} disabled={busy}>

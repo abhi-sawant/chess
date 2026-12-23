@@ -1,10 +1,11 @@
 import Dexie from 'dexie';
-import { withRealDate, type PartialDate } from '../import/dates';
+import type { PartialDate } from '../import/dates';
 import { gameLink } from '../import/gameLink';
+import { repaired } from '../import/gameTags';
 import type { StoredReview } from '../review/types';
 import { foldText } from '../searchText';
 import { clockFact, type ClockFact } from './clockFacts';
-import { accountOf, isRated, ratingAfter } from './ratingFacts';
+import { accountOf, endedAt, endingOf, isRated, ratingAfter } from './ratingFacts';
 import type { ChessDB, Game } from './schema';
 
 /**
@@ -18,7 +19,10 @@ export interface GameFact {
   playedAt: string;
   /** set when only part of the date is known (import/dates.ts): `playedAt` is then the start of that month or year */
   partialDate?: PartialDate;
+  /** When a correspondence game finished: ratings are put in this order (`ratingOrder` in stats). */
+  endedAt?: string;
   timeClass: Game['timeClass'];
+  /** 'other': the source doesn't say how the game ended */
   termination: Game['termination'];
   myColor?: Game['myColor'];
   myResult?: Game['myResult'];
@@ -50,9 +54,11 @@ export interface GameFact {
 /**
  * Bump when `toFact` starts writing a new field: `refreshFacts` then rewrites every stored fact from its game, once,
  * in the background (1: `clk`, 2: `q` without accents and punctuation, with the ECO code,
- * 3: `ratingAfter`, `account`, `rated`, `partialDate`, `link`, `q` without your own name).
+ * 3: `ratingAfter`, `account`, `rated`, `partialDate`, `link`, `q` without your own name,
+ * 4: `endedAt`, `termination` 'other' when not recorded, `clk.low` of a side that lost on time,
+ * and games `repaired` by import/gameTags.ts).
  */
-export const FACTS_VERSION = 3;
+export const FACTS_VERSION = 4;
 
 export function toFact(g: Game, reviewed: 0 | 1 = 0): GameFact {
   return {
@@ -60,8 +66,9 @@ export function toFact(g: Game, reviewed: 0 | 1 = 0): GameFact {
     platform: g.platform,
     playedAt: g.playedAt,
     partialDate: g.partialDate,
+    endedAt: endedAt(g),
     timeClass: g.timeClass,
-    termination: g.termination,
+    termination: endingOf(g),
     myColor: g.myColor,
     myResult: g.myResult,
     myRating: g.myRating,
@@ -104,10 +111,10 @@ async function writeFacts(db: ChessDB, games: Game[]) {
 /**
  * Every write to `games` goes through these helpers so `gameFacts` is updated in the same transaction.
  * (A Dexie table hook can't do this: implicit transactions only cover the table being written.)
- * They also repair impossible dates, whichever way the games arrive.
+ * They also put right what older versions read wrongly (`repaired`), whichever way the games arrive.
  */
 export async function addGames(db: ChessDB, input: Game[]): Promise<void> {
-  const games = input.map(withRealDate);
+  const games = input.map(repaired);
   await db.transaction('rw', db.games, db.gameFacts, db.reviews, db.settings, async () => {
     await db.games.bulkAdd(games);
     await writeFacts(db, games);
@@ -115,7 +122,7 @@ export async function addGames(db: ChessDB, input: Game[]): Promise<void> {
 }
 
 export async function putGames(db: ChessDB, input: Game[]): Promise<void> {
-  const games = input.map(withRealDate);
+  const games = input.map(repaired);
   await db.transaction('rw', db.games, db.gameFacts, db.reviews, db.settings, async () => {
     await db.games.bulkPut(games);
     await writeFacts(db, games);
@@ -253,7 +260,10 @@ export async function refreshFacts(db: ChessDB, signal?: AbortSignal): Promise<n
         .toArray();
       if (!page.length) return 0;
       const old = await db.gameFacts.bulkGet(page.map((g) => g.id));
-      await db.gameFacts.bulkPut(page.map((g, i) => toFact(g, old[i]?.reviewed ?? 0)));
+      const games = page.map(repaired);
+      const changed = games.filter((g, i) => g !== page[i]);
+      if (changed.length) await db.games.bulkPut(changed);
+      await db.gameFacts.bulkPut(games.map((g, i) => toFact(g, old[i]?.reviewed ?? 0)));
       last = page[page.length - 1].id;
       return page.length;
     });

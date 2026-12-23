@@ -21,6 +21,8 @@ export interface LichessGame {
   id: string;
   /** ms since the epoch */
   createdAt: number;
+  /** ms since the epoch: when the game ended */
+  lastMoveAt?: number;
   pgn: string;
   speed?: string;
   rated?: boolean;

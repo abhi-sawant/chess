@@ -8,6 +8,7 @@ import BoardControls from './BoardControls';
 import Captured from './Captured';
 import EvalBar from './EvalBar';
 import MoveList from './MoveList';
+import { SHORT_CONTROLS, TREE_BOARD } from './treeLayout';
 import TypedMove from './TypedMove';
 
 export function TreeEvalBar({
@@ -19,7 +20,9 @@ export function TreeEvalBar({
   ui: UiPrefs;
   orientation: 'white' | 'black';
 }) {
-  return ui.evalBar ? <EvalBar whiteWin={b.whiteWin} score={b.score} orientation={orientation} /> : null;
+  return ui.evalBar ? (
+    <EvalBar whiteWin={b.whiteWin} score={b.score} orientation={orientation} ended={b.ended} />
+  ) : null;
 }
 
 /** The board card's content: player bars, eval bar, board and the controls under it. */
@@ -44,18 +47,18 @@ export default function TreeBoard({
   const startFen = tree.nodes[ROOT].fen;
   const wide = useWide();
   const sideBar = (c: 'w' | 'b') => (
-    <div className="flex min-h-8 items-center gap-2 px-0.5 py-0.5">
+    <div className="flex min-h-8 review-short:hidden items-center gap-2 px-0.5 py-0.5">
       <i className="sq" style={{ background: c === 'w' ? '#f4f4f4' : '#2b2b2b' }} />
       <strong>{c === 'w' ? 'White' : 'Black'}</strong>
       <Captured fen={node.fen} from={startFen} color={c} />
     </div>
   );
   return (
-    <>
+    <div className="review-short:flex review-short:gap-1.5">
       {sideBar(orientation === 'white' ? 'b' : 'w')}
       <div className="flex gap-2">
         <TreeEvalBar b={b} ui={ui} orientation={orientation} />
-        <div className="min-w-0 flex-1">
+        <div className={TREE_BOARD}>
           <Board
             fen={node.fen}
             orientation={orientation}
@@ -84,6 +87,7 @@ export default function TreeBoard({
       </div>
       {sideBar(orientation === 'white' ? 'w' : 'b')}
       <BoardControls
+        className={SHORT_CONTROLS}
         locked={false}
         atStart={!node.parent}
         atEnd={!next}
@@ -99,13 +103,10 @@ export default function TreeBoard({
         live={b.liveOn}
         onLive={b.setLiveOn}
         threat={b.showThreat}
-        onThreat={(on) => {
-          if (on) b.setLiveOn(true);
-          b.setThreat(on);
-        }}
+        onThreat={b.setThreat}
         onClearShapes={onClearShapes}
       />
-    </>
+    </div>
   );
 }
 
@@ -162,14 +163,7 @@ export function TreeMoves<S extends TreeAt>({
           nodeId: pathTo(s.tree, s.nodeId).includes(id) ? (s.tree.nodes[id].parent ?? ROOT) : s.nodeId,
         }));
       }}
-      onComment={
-        comments
-          ? (id) => {
-              const text = window.prompt('Comment for this move', b.tree.nodes[id]?.comment ?? '');
-              if (text !== null) update((s) => ({ ...s, tree: setComment(s.tree, id, text.trim()) }));
-            }
-          : undefined
-      }
+      onComment={comments ? (id, text) => update((s) => ({ ...s, tree: setComment(s.tree, id, text) })) : undefined}
     />
   );
 }

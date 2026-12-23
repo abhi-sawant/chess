@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  filterNames,
   isFiltered,
   NO_STATS_FILTER,
   readStatsUrl,
@@ -34,6 +35,14 @@ describe('stats filters in the URL', () => {
     expect(read('range=custom&from=0002-02-06').from).toBeUndefined();
     expect(read('range=custom&from=2026-02-30').from).toBeUndefined();
     expect(toFilters(read('from=2026-01-01'))).toEqual({});
+  });
+
+  it('puts the filters in words', () => {
+    expect(filterNames({ timeClass: 'blitz', platform: 'lichess', color: 'white', range: '30' })).toBe(
+      'Blitz, Lichess, as White, last 30 days',
+    );
+    expect(filterNames({ range: 'custom', from: '2026-01-05' })).toMatch(/^from .*2026/);
+    expect(filterNames(NO_STATS_FILTER)).toBe('');
   });
 
   it('counts a relative range back from today', () => {

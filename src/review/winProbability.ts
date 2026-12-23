@@ -23,6 +23,13 @@ export function whiteWinOfPly(p: PlyAnalysis): number {
   return p.terminalWhiteWin ?? winPct(scoreOfPly(p));
 }
 
+/** What the evaluation bar says once the game is over on the board. */
+export const endedText = (whiteWin: number) => (whiteWin === 50 ? '½' : '#');
+
+/** The evaluation after a move: "#" for the mate itself, which has no moves left to count. */
+export const moveScoreText = (m: { san: string; scoreAfter: Score }) =>
+  m.san.endsWith('#') ? '#' : formatScore(m.scoreAfter);
+
 /** "+0.35", "-1.20", "M3", "-M2" */
 export function formatScore(s: Score): string {
   if (s.mate !== undefined) return s.mate === 0 ? '0-0' : `${s.mate < 0 ? '-' : ''}M${Math.abs(s.mate)}`;

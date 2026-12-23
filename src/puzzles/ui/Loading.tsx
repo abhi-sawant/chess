@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import Icon from '../../ui/Icon';
-import { PUZZLE_BOARD, PUZZLE_GRID, PUZZLE_PANEL } from './layout';
+import { PUZZLE_BOARD, PUZZLE_GRID_TITLED, PUZZLE_PANEL } from './layout';
+import { loadProblem, needsReload } from './loadProblem';
 
 /** Loads shorter than this show no loader, so a cached puzzle does not flash one. */
 const SHOW_AFTER = 200;
@@ -112,7 +113,7 @@ export function SolveSkeleton() {
 /** A whole puzzle page while its one puzzle loads (daily, replay). */
 export function PuzzleLoading({ label, slowLabel }: { label: string; slowLabel?: string | null }) {
   return (
-    <div className={PUZZLE_GRID}>
+    <div className={PUZZLE_GRID_TITLED}>
       <Card className={PUZZLE_BOARD}>
         <LoadingBoard busy label={label} slowLabel={slowLabel} />
       </Card>
@@ -125,20 +126,26 @@ export function PuzzleLoading({ label, slowLabel }: { label: string; slowLabel?:
   );
 }
 
-export function LoadFailed({ onRetry }: { onRetry: () => void }) {
+/** What to do about a load that failed. A script that a newer version replaced doesn't come back without a reload. */
+export function RetryButton({ error, onRetry, size }: { error: unknown; onRetry: () => void; size?: 'sm' }) {
+  const reload = needsReload(error);
+  return (
+    <Button size={size} onClick={reload ? () => location.reload() : onRetry}>
+      <Icon name="retry" />
+      {reload ? 'Reload' : 'Try again'}
+    </Button>
+  );
+}
+
+export function LoadFailed({ error, onRetry }: { error?: unknown; onRetry: () => void }) {
   return (
     <Card className="p-0 max-sm:p-0">
       <EmptyState
         title="Couldn't load the puzzle"
         className="max-sm:p-4"
-        actions={
-          <Button onClick={onRetry}>
-            <Icon name="retry" />
-            Try again
-          </Button>
-        }
+        actions={<RetryButton error={error} onRetry={onRetry} />}
       >
-        Check your connection, then try again.
+        {loadProblem(error, 'Check your connection, then try again.')}
       </EmptyState>
     </Card>
   );

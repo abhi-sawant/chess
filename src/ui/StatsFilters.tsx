@@ -7,7 +7,7 @@ import { useState } from 'react';
 import type { GameFact } from '../db/gameFacts';
 import type { Platform } from '../db/schema';
 import { isRatedGame, timeClassesByCount } from '../stats';
-import { localDay } from '../stats/dates';
+import { hasDate, localDay } from '../stats/dates';
 import { isWholeDay, RANGES, useCarriedFilters, useStatsFilters, type Range } from './filterStore';
 import { PLATFORM_LABEL } from './reviewQueue';
 import { ScrollRow } from './ScrollRow';
@@ -65,7 +65,8 @@ export function StatsFilterControls({ mine, carry = true }: { mine: GameFact[]; 
     if (range !== 'custom') return set({ range, from: undefined, to: undefined });
     // starts from the dates in view, so the page doesn't change until one is edited
     const today = localDay(Date.now());
-    return set({ range, from: f.from ?? (mine.length ? localDay(mine[0].playedAt) : today), to: today });
+    const first = mine.find(hasDate); // an undated game is stored as 1970
+    return set({ range, from: f.from ?? (first ? localDay(first.playedAt) : today), to: today });
   };
   return (
     <>

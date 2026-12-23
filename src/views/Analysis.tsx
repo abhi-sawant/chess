@@ -8,24 +8,30 @@ import {
   emptyAnalysis,
   hasWork,
   loadAnalysis,
+  loadSetup,
   saveAnalysis,
+  saveSetup,
   type SavedAnalysis,
 } from '../review/analysis';
 import { pvToSan } from '../review/lines';
-import { checkSetup, setupFromFen, withPieces, type Setup } from '../review/setup';
+import { checkSetup, setupFromFen, setupToFen, withPieces, type Setup } from '../review/setup';
 import { addMove, ROOT } from '../review/tree';
 import { useUiPrefs } from '../review/uiPrefs';
 import { useTreeBoard } from '../review/useTreeBoard';
 import { formatScore } from '../review/winProbability';
 import BoardEditor from '../review/ui/BoardEditor';
+import ExplorerPanel from '../review/ui/ExplorerPanel';
 import PositionPanel from '../review/ui/PositionPanel';
+import ShortMenu from '../review/ui/ShortMenu';
 import ShortcutHelp from '../review/ui/ShortcutHelp';
+import TablebasePanel from '../review/ui/TablebasePanel';
 import UndoBar from '../review/ui/UndoBar';
 import TreeBoard, { TreeEvalBar, TreeMoves } from '../review/ui/TreeBoard';
 import { TREE_BOARD_CARD, TREE_GRID, TREE_HEADER, TREE_PANEL_CARD, TREE_TITLE } from '../review/ui/treeLayout';
 import Icon from '../ui/Icon';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 /** A free board: play moves for both sides, and every move is evaluated and judged like in a game review. */
 export default function Analysis() {
@@ -36,7 +42,20 @@ export default function Analysis() {
   const node = tree.nodes[nodeId];
   const [orientation, setOrientation] = useState<'white' | 'black'>('white');
   /** the position being set up; null while moves are played */
-  const [setup, setSetup] = useState<Setup | null>(null);
+  const [setup, setSetup] = useState<Setup | null>(loadSetup);
+  /** the positions before the last changes to it, newest last */
+  const [before, setBefore] = useState<Setup[]>([]);
+  const editSetup = (next: Setup) => {
+    if (!setup) return;
+    // a square tapped to no effect, or a FEN typed that is the same position, is nothing to undo
+    if (setupToFen(next) !== setupToFen(setup)) setBefore((list) => [...list, setup]);
+    setSetup(next);
+  };
+  const openSetup = (s: Setup | null) => {
+    setBefore([]);
+    setSetup(s);
+  };
+  useEffect(() => saveSetup(setup), [setup]);
   /** the analysis as it was before New, Play from here or a delete, offered back for a few seconds */
   const [undo, setUndo] = useState<{ id: number; label: string; before: SavedAnalysis } | null>(null);
   const keep = (label: string) => setUndo((u) => (hasWork(state) ? { id: (u?.id ?? 0) + 1, label, before: state } : u));
@@ -66,6 +85,7 @@ export default function Analysis() {
   }, []);
 
   const select = useCallback((id: string) => setState((s) => (s.tree.nodes[id] ? { ...s, nodeId: id } : s)), []);
+  const [explorer, setExplorer] = useState(false);
   const flip = () => setOrientation((o) => (o === 'white' ? 'black' : 'white'));
 
   const onBoardMove = (uci: string) =>
@@ -93,6 +113,7 @@ export default function Analysis() {
 
   const startFen = tree.nodes[ROOT].fen;
   const custom = startFen !== DEFAULT_POSITION;
+  const sans = useMemo(() => path.slice(1).map((id) => tree.nodes[id].san), [path, tree]);
   const empty = !tree.nodes[ROOT].children.length;
   const subtitle = useMemo(() => {
     for (const id of [...path].reverse()) {
@@ -104,7 +125,7 @@ export default function Analysis() {
 
   const startSetup = () => {
     b.setAutoplay(false);
-    setSetup(setupFromFen(node.fen));
+    openSetup(setupFromFen(node.fen));
   };
   const finishSetup = () => {
     if (!checked?.fen) return;
@@ -113,13 +134,14 @@ export default function Analysis() {
       keep('New position set up');
       setState(emptyAnalysis(checked.fen));
     }
-    setSetup(null);
+    openSetup(null);
   };
   const reply = setup && boardFen && liveTop ? pvToSan(boardFen, liveTop.pv, 1)[0] : undefined;
   return (
     <>
       <div className={TREE_GRID}>
         <header className={TREE_HEADER}>
+          <ShortMenu />
           <h1 className={TREE_TITLE}>Analysis board</h1>
           {!setup && (
             <>
@@ -164,7 +186,7 @@ export default function Analysis() {
           {setup ? (
             <BoardEditor
               pieces={setup.pieces}
-              onPieces={(pieces) => setSetup((s) => s && withPieces(s, pieces))}
+              onPieces={(pieces) => editSetup(withPieces(setup, pieces))}
               turn={setup.turn}
               orientation={orientation}
               arrows={b.arrows}
@@ -187,13 +209,24 @@ export default function Analysis() {
         </Card>
 
         <Card flush className={TREE_PANEL_CARD}>
+          {b.engineNotice && (
+            <p className="border-b border-border px-4 py-2.5 text-sm text-muted-foreground">{b.engineNotice}</p>
+          )}
           {b.engineError && (
             <p className="border-b border-border px-4 py-2.5 text-sm text-destructive">{b.engineError}</p>
           )}
           {setup ? (
             <PositionPanel
               setup={setup}
-              onSetup={setSetup}
+              onSetup={editSetup}
+              onUndo={
+                before.length
+                  ? () => {
+                      setSetup(before[before.length - 1]);
+                      setBefore((list) => list.slice(0, -1));
+                    }
+                  : undefined
+              }
               error={checked?.error}
               result={
                 reply && score ? (
@@ -209,20 +242,55 @@ export default function Analysis() {
               }
               onFlip={flip}
               onDone={finishSetup}
-              onCancel={() => setSetup(null)}
+              onCancel={() => openSetup(null)}
             />
-          ) : empty ? (
-            <p className="m-auto px-6 py-10 text-center text-sm text-muted-foreground">
-              Play a move on the board. Each move shows up here with its evaluation.
-            </p>
           ) : (
-            <TreeMoves<SavedAnalysis>
-              b={b}
-              ui={ui}
-              orientation={orientation}
-              update={setState}
-              onBeforeDelete={() => keep('Moves deleted')}
-            />
+            <>
+              {empty ? (
+                <p className="m-auto px-6 py-10 text-center text-sm text-muted-foreground">
+                  Play a move on the board. Each move shows up here with its evaluation.
+                </p>
+              ) : (
+                <TreeMoves<SavedAnalysis>
+                  b={b}
+                  ui={ui}
+                  orientation={orientation}
+                  update={setState}
+                  onBeforeDelete={() => keep('Moves deleted')}
+                />
+              )}
+              <Tabs value={explorer ? 'explorer' : ''} className="shrink-0 gap-0 border-t border-border p-3">
+                <TabsList>
+                  {/* the only tab: a second click closes it again */}
+                  <TabsTrigger
+                    value="explorer"
+                    onClick={(e) => {
+                      setExplorer((v) => !v);
+                      // after a click the arrow keys go back to stepping through the moves
+                      if (e.detail > 0) e.currentTarget.blur();
+                    }}
+                  >
+                    Explorer
+                  </TabsTrigger>
+                </TabsList>
+                <TabsContent value="explorer" className="mt-2 h-56 flex-none overflow-y-auto">
+                  <TablebasePanel
+                    fen={node.fen}
+                    enabled={ui.tablebase}
+                    onEnable={() => setUi({ tablebase: true })}
+                    onMove={onBoardMove}
+                  />
+                  <ExplorerPanel
+                    fen={node.fen}
+                    sans={custom ? null : sans}
+                    enabled={ui.explorer}
+                    token={ui.lichessToken}
+                    onEnable={() => setUi({ explorer: true })}
+                    onMove={onBoardMove}
+                  />
+                </TabsContent>
+              </Tabs>
+            </>
           )}
         </Card>
       </div>

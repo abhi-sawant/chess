@@ -10,6 +10,8 @@
   --panel: #ffffff;
   --sunken: #f2f4f2;
   --line: #e3e7e4;
+  /* outline of a text field, select or checkbox: 3:1 on every surface */
+  --field: #7f8b85;
   --fg: #111816;
   --fg2: #36413c;
   --muted: #66726c;
@@ -35,7 +37,6 @@
   --focus: #127a55;
   --shadow: 0 1px 2px rgba(17, 24, 22, 0.04), 0 6px 20px rgba(17, 24, 22, 0.05);
   --shadow-pop: 0 4px 12px rgba(17, 24, 22, 0.08), 0 16px 40px rgba(17, 24, 22, 0.12);
-  --r-card: 16px;
   --r-ctl: 10px;
   color-scheme: light;
 }
@@ -44,6 +45,7 @@
   --panel: #111816;
   --sunken: #18211e;
   --line: #1f2a26;
+  --field: #5f6e67;
   --fg: #e8efeb;
   --fg2: #c1ccc6;
   --muted: #8a988f;
@@ -82,7 +84,7 @@ body {
   background: var(--bg);
   color: var(--fg);
   font:
-    14px/1.5 'Onest Variable',
+    0.875rem/1.5 'Onest Variable',
     system-ui,
     -apple-system,
     'Segoe UI',
@@ -107,7 +109,7 @@ a {
 }
 code {
   font:
-    12px ui-monospace,
+    0.75rem ui-monospace,
     'Cascadia Code',
     Menlo,
     monospace;
@@ -116,14 +118,14 @@ code {
   border-radius: 5px;
 }
 h1 {
-  font-size: 24px;
+  font-size: 1.5rem;
   margin: 0;
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.2;
 }
 h2 {
-  font-size: 16px;
+  font-size: 1rem;
   margin: 0 0 6px;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -138,8 +140,8 @@ p {
 
 /* ---------- icons ---------- */
 .ico {
-  width: 17px;
-  height: 17px;
+  width: 1.0625rem;
+  height: 1.0625rem;
   flex: none;
   fill: none;
   stroke: currentColor;
@@ -148,8 +150,8 @@ p {
   stroke-linejoin: round;
 }
 .ico.sm {
-  width: 14px;
-  height: 14px;
+  width: 0.875rem;
+  height: 0.875rem;
 }
 .ico.rot {
   transform: rotate(90deg);
@@ -160,13 +162,6 @@ p {
 
 /* ---------- shell ---------- */
 
-.main {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
 @media (max-width: 960px) {
   .hide-sm {
     display: none !important;
@@ -174,24 +169,6 @@ p {
 }
 
 /* ---------- surfaces ---------- */
-.card {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  box-shadow: var(--shadow);
-  padding: 18px 20px;
-  min-width: 0;
-}
-.card.flush {
-  padding: 0;
-  overflow: hidden;
-}
-.good {
-  color: var(--ok-text);
-}
-.bad {
-  color: var(--bad-text);
-}
 .row {
   display: flex;
   gap: 10px;
@@ -204,20 +181,8 @@ p {
   gap: 20px;
 }
 
-/* hero: the one filled green moment on a screen */
-.hero {
-  background: var(--hero);
-  color: var(--hero-fg);
-  border: 0;
-}
-.hero small {
-  color: var(--hero-muted);
-}
-
-/* KPIs */
-/* four across only while the content column is wide enough (it is 304px narrower than the window beside the sidebar) */
 .big {
-  font-size: 28px;
+  font-size: 1.75rem;
   line-height: 1.1;
   margin: 4px 0;
   font-weight: 700;
@@ -225,7 +190,6 @@ p {
 }
 
 /* ---------- controls ---------- */
-select,
 input,
 textarea,
 button {
@@ -244,33 +208,11 @@ input::placeholder,
 textarea::placeholder {
   color: var(--muted);
 }
-input:hover,
-select:hover,
-textarea:hover {
-  border-color: color-mix(in srgb, var(--muted) 45%, var(--line));
-}
 input:focus,
-select:focus,
 textarea:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
-}
-select {
-  padding-right: 30px;
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2366726C' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 10px center;
-}
-input[type='checkbox'] {
-  width: 16px;
-  height: 16px;
-  padding: 0;
-  accent-color: var(--accent);
-}
-input[type='date'] {
-  padding: 6px 10px;
+  box-shadow: 0 0 0 1px var(--accent);
 }
 button {
   cursor: pointer;
@@ -291,7 +233,7 @@ textarea {
   width: 100%;
   min-height: 140px;
   font:
-    12px/1.5 ui-monospace,
+    0.75rem/1.5 ui-monospace,
     'Cascadia Code',
     Menlo,
     monospace;
@@ -317,7 +259,7 @@ label {
 }
 kbd {
   font:
-    500 11px ui-monospace,
+    500 0.6875rem ui-monospace,
     Menlo,
     monospace;
   padding: 1px 6px;
@@ -331,10 +273,6 @@ progress {
   accent-color: var(--accent);
   height: 8px;
 }
-
-/* segmented control */
-
-/* tabs (review sidebar, explorer) */
 
 /* ---------- tables ---------- */
 table {
@@ -370,7 +308,7 @@ td:last-child {
 th {
   color: var(--muted);
   font-weight: 600;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -378,13 +316,13 @@ tbody tr:last-child td {
   border-bottom: 0;
 }
 .tw {
+  position: relative; /* holds its screen-reader-only words, which would widen the page */
   overflow-x: auto;
 }
 .clickrow {
   cursor: pointer;
 }
-.clickrow:hover td,
-tr.hover:hover td {
+.clickrow:hover td {
   background: var(--sunken);
 }
 tr.sel td {
@@ -392,23 +330,6 @@ tr.sel td {
 }
 .left {
   text-align: left !important;
-}
-/* game selection for bulk review */
-th.selcol,
-td.selcol {
-  width: 1%;
-  padding-right: 0;
-}
-.selcol input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  vertical-align: middle;
-  accent-color: var(--accent);
-  cursor: pointer;
-}
-tr.sel td {
-  background: var(--soft);
 }
 .bulkbar {
   position: sticky;
@@ -435,7 +356,7 @@ tr.sel td {
   background: var(--soft);
   color: var(--accent);
   font-weight: 700;
-  font-size: 12px;
+  font-size: 0.75rem;
   margin-right: 10px;
   vertical-align: middle;
 }
@@ -536,7 +457,7 @@ tr.sel td {
 .ev small {
   display: block;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 a.ev:hover b {
   color: var(--accent);
@@ -584,7 +505,7 @@ a.ev:hover b {
   table.cards td[data-label]::before {
     content: attr(data-label);
     color: var(--muted);
-    font-size: 12px;
+    font-size: 0.75rem;
     margin-right: 6px;
   }
   table.cards .c-main {
@@ -603,7 +524,7 @@ a.ev:hover b {
   table.cards .c-meta {
     grid-column: 1 / -1;
     color: var(--muted);
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
   table.cards .c-meta + .c-meta {
     margin-top: -2px;
@@ -638,8 +559,6 @@ a.ev:hover b {
   }
   table.cards .c-bar .prog {
     justify-content: flex-start;
-  }
-  table.cards .c-bar .prog {
     white-space: nowrap;
   }
   table.cards .c-bar .prog .tr {
@@ -670,7 +589,7 @@ a.ev:hover b {
 }
 .chart text {
   fill: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-family: inherit;
 }
 .hero .chart text {
@@ -683,7 +602,7 @@ a.ev:hover b {
   color: var(--fg);
   border: 1px solid var(--line);
   box-shadow: var(--shadow-pop);
-  font-size: 12px;
+  font-size: 0.75rem;
   padding: 6px 10px;
   border-radius: 8px;
   white-space: nowrap;
@@ -708,43 +627,17 @@ a.ev:hover b {
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
   gap: 20px;
 }
-/* one block per site when ratings from several sites are shown */
-.continue {
-  display: grid;
-  grid-template-columns: 176px minmax(0, 1fr);
-  gap: 18px;
-}
-.continue h3 {
-  font-size: 15px;
-  font-weight: 600;
-  margin: 0;
-}
-.continue .acc {
-  display: flex;
-  gap: 18px;
-  margin: 12px 0;
-}
-.continue .acc b {
-  font-size: 22px;
-  font-weight: 700;
-  display: block;
-  letter-spacing: -0.02em;
-}
-.continue .acc span {
-  color: var(--muted);
-  font-size: 12px;
-}
 .clsrow {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 12px;
 }
-.clsrow span {
+.clsrow > span {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   border-radius: 999px;
   padding: 2px 9px 2px 3px;
@@ -810,9 +703,6 @@ a.ev:hover b {
     padding-left: 8px;
     padding-right: 8px;
   }
-  .hide-md {
-    display: none !important;
-  }
   .ov-r3 {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -830,34 +720,11 @@ a.ev:hover b {
   }
 }
 @media (max-width: 640px) {
-  .continue {
-    grid-template-columns: minmax(0, 1fr);
-  }
   h1 {
-    font-size: 21px;
-  }
-  .card {
-    padding: 16px;
+    font-size: 1.3125rem;
   }
 }
 
-/* import drop zone */
-.drop {
-  border: 1.5px dashed color-mix(in srgb, var(--muted) 45%, var(--line));
-  border-radius: 14px;
-  padding: 32px 24px;
-  text-align: center;
-  color: var(--muted);
-  background: var(--sunken);
-  transition:
-    border-color 0.15s,
-    background-color 0.15s;
-}
-.drop.over {
-  border-color: var(--accent);
-  background: var(--soft);
-  color: var(--fg);
-}
 .setting {
   display: flex;
   justify-content: space-between;
@@ -876,7 +743,7 @@ a.ev:hover b {
 .setting small {
   color: var(--muted);
   display: block;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 .stat3 {
   display: grid;
@@ -904,7 +771,7 @@ a.ev:hover b {
 /* ---------- review ---------- */
 .line-moves {
   font-family: ui-monospace, 'Cascadia Code', Menlo, monospace;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .evalbar {
   position: relative;
@@ -920,7 +787,7 @@ a.ev:hover b {
   left: 0;
   right: 0;
   text-align: center;
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 700;
 }
 .cls-dot {
@@ -932,18 +799,9 @@ a.ev:hover b {
   padding: 0 3px;
   border-radius: 9px;
   color: #fff;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 800;
   vertical-align: middle;
-}
-.cls-dot.sm {
-  min-width: 15px;
-  height: 15px;
-  font-size: 9px;
-}
-.acc {
-  flex: 1;
-  min-width: 120px;
 }
 .sq {
   display: inline-block;
@@ -953,31 +811,8 @@ a.ev:hover b {
   border-radius: 3px;
   vertical-align: -1px;
 }
-.controls {
-  justify-content: center;
-  margin-top: 10px;
-  gap: 6px;
-}
-.controls button {
-  min-width: 40px;
-  height: 36px;
-  padding: 0 10px;
-}
-.clock {
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  padding: 2px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--sunken);
-}
-.clock.on {
-  background: var(--fg);
-  color: var(--bg);
-  border-color: var(--fg);
-}
 .evalnow {
-  font-size: 20px;
+  font-size: 1.25rem;
   margin: 0 0 0 8px;
 }
 
@@ -985,9 +820,6 @@ a.ev:hover b {
 label.row {
   flex-wrap: nowrap;
   align-items: flex-start;
-}
-label.row input[type='checkbox'] {
-  margin: 2px 0 0;
 }
 @media (max-width: 640px) {
   .setting {
@@ -1010,13 +842,9 @@ label.row input[type='checkbox'] {
   * {
     transition: none !important;
   }
+  /* dialogs, menus and pop-ups open and close at once */
+  [data-slot$='-overlay'],
+  [data-slot$='-content'] {
+    animation: none !important;
+  }
 }
-
-/* ---------- puzzles ---------- */
-button.on {
-  background: var(--soft);
-  color: var(--accent);
-  border-color: var(--accent);
-}
-
-/* first sync on a new browser (ui/FirstSyncDialog.tsx) */

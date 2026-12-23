@@ -6,7 +6,7 @@ import type { Account } from './account';
 import { ApiError, type AccountApi, type SyncKind } from './api';
 import { loadSyncState } from './engine';
 import { FakeServer } from './fakeServer';
-import { AFTER_CHANGE_MS, createScheduler, PERIOD_MS, RETRY_MS } from './scheduler';
+import { AFTER_CHANGE_MS, createScheduler, FIRST_SYNC_MIN_ITEMS, PERIOD_MS, RETRY_MS, SIGN_OUT_MS } from './scheduler';
 
 const wait = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 
@@ -52,22 +52,35 @@ class Server extends FakeServer {
   sessions = new Set<string>();
   codes: Record<string, number> = { one: 1, two: 2 };
   onPull?: () => Promise<void>;
-  sync = (token: string) => {
+  /** a request that is on its way until `release` is called, or the run is cancelled */
+  release?: () => void;
+  hold(signal: AbortSignal) {
+    return new Promise<void>((resolve, reject) => {
+      this.release = resolve;
+      signal.addEventListener('abort', () => reject(new ApiError(0, 'offline', 'Aborted.')));
+    });
+  }
+  slowPull = false;
+  slowPush = false;
+  sync = (token: string, signal: AbortSignal) => {
     const inner = this.api(Number(token.split(':')[0]));
     const guard = () => {
       if (this.fail) throw this.fail;
       if (!this.sessions.has(token)) throw new ApiError(401, 'unauthorized', 'Sign in again.');
     };
     return {
-      pull: async (since: number, epoch: number) => {
+      pull: async (since: number, epoch: number, limit?: number) => {
         this.runs++;
         guard();
-        const r = await inner.pull(since, epoch);
+        if (this.slowPull) await this.hold(signal);
+        guard();
+        const r = await inner.pull(since, epoch, limit);
         await this.onPull?.();
         return r;
       },
       push: async (...args: Parameters<typeof inner.push>) => {
         guard();
+        if (this.slowPush) await this.hold(signal);
         return inner.push(...args);
       },
     };
@@ -98,6 +111,8 @@ class Server extends FakeServer {
       return { ok: true };
     },
     deleteAccount: async () => ({ ok: true }),
+    requestEmailCode: async () => ({ ok: true }),
+    changeEmail: async (_token, email) => ({ user: { id: 1, email } }),
   };
 }
 
@@ -260,6 +275,20 @@ describe('when it syncs', () => {
     expect(t.clock.next()).toBe(AFTER_CHANGE_MS);
   });
 
+  it('on coming back to the tab after more than half a minute', async () => {
+    const server = new Server();
+    const { t } = await ready(server);
+    await t.syncNow();
+    t.show(false);
+    await t.clock.advance(20_000);
+    t.show(true);
+    expect(t.clock.next()).toBeUndefined();
+    t.show(false);
+    await t.clock.advance(20_000);
+    t.show(true);
+    expect(t.clock.next()).toBe(1000);
+  });
+
   it('two open tabs do not keep each other syncing', async () => {
     const server = new Server();
     const { db, tab, t } = await ready(server);
@@ -388,6 +417,73 @@ describe('signing in and out', () => {
     expect(t.state()).toBe('off');
   });
 
+  it('does not wait for a download when nothing is to be uploaded', async () => {
+    const server = new Server();
+    const { t } = await ready(server);
+    server.slowPull = true;
+    void t.syncNow();
+    await wait();
+    expect(t.state()).toBe('syncing');
+    expect(await t.signOut()).toBe(0);
+    expect(t.state()).toBe('off');
+    expect(t.clock.next()).toBeUndefined();
+  });
+
+  it('does not wait for a server that answers nothing', async () => {
+    const server = new Server();
+    const { t } = await ready(server);
+    server.account.logout = () => new Promise(() => undefined);
+    const leaving = t.signOut();
+    await wait();
+    await t.clock.advance(SIGN_OUT_MS);
+    expect(await Promise.race([leaving, wait(200)])).toBe(0);
+    expect(t.state()).toBe('off');
+  });
+
+  it('nor for the size of a first download', async () => {
+    const server = new Server();
+    const t = browser(server).tab();
+    await t.signIn('me@example.test', 'one');
+    server.account.me = () => new Promise(() => undefined);
+    void t.syncNow();
+    await wait();
+    expect(await Promise.race([t.signOut(true), wait(200)])).toBe(0);
+    expect(t.state()).toBe('off');
+  });
+
+  it('asks when the last upload takes too long, and tries again if the answer is no', async () => {
+    const server = new Server();
+    const { db, t } = await ready(server);
+    server.slowPush = true;
+    await addGames(db, [game('g2')]);
+    await wait();
+    const leaving = t.signOut();
+    await wait();
+    t.clock.busy = () => false;
+    await t.clock.advance(SIGN_OUT_MS);
+    expect(await leaving).toBe(1);
+    expect(t.state()).toBe('idle');
+    server.slowPush = false;
+    await t.clock.advance(AFTER_CHANGE_MS);
+    await wait();
+    expect(server.live(1, 'game')).toHaveLength(2);
+  });
+
+  it('says that the cloud copy or the account is gone, until the next sign-in', async () => {
+    const server = new Server();
+    const { t, notice } = await ready(server);
+    await t.wipeCloud();
+    expect(t.getSyncStatus()).toMatchObject({
+      state: 'off',
+      done: expect.stringContaining('cloud copy was deleted') as string,
+    });
+    expect(notice()).toBeUndefined(); // not a problem: no "Sync off" in the sidebar
+    await t.signIn('me@example.test', 'one');
+    expect(t.getSyncStatus().done).toBeUndefined();
+    await t.deleteAccount();
+    expect(t.getSyncStatus().done).toMatch(/^Your account/);
+  });
+
   it('carries on where it stopped when the same account signs in again', async () => {
     const server = new Server();
     const { db, t } = await ready(server, ['g1', 'g2', 'g3']);
@@ -441,5 +537,63 @@ describe('signing in and out', () => {
     expect(other.t.state()).toBe('off');
     expect(other.notice()).toBeDefined();
     expect(server.live(1, 'game')).toHaveLength(0);
+  });
+});
+
+describe('a large first download', () => {
+  it('goes on from where it stopped, on the screen too', async () => {
+    const server = new Server();
+    const ids = Array.from({ length: FIRST_SYNC_MIN_ITEMS + 100 }, (_, i) => `g${i}`);
+    await ready(server, ids);
+    const b = browser(server);
+    const t = b.tab();
+    server.onPull = async () => {
+      server.onPull = async () => {
+        throw offline; // the second page is lost
+      };
+    };
+    await t.signIn('me@example.test', 'one');
+    await t.clock.advance(100);
+    expect(t.state()).toBe('offline');
+    const stopped = t.getSyncStatus().progress!;
+    expect(stopped.done).toBeGreaterThan(0);
+    expect(stopped.done).toBeLessThan(ids.length);
+
+    server.onPull = undefined;
+    server.slowPull = true;
+    void t.syncNow();
+    await wait();
+    expect(t.getSyncStatus().progress).toMatchObject({ phase: 'pull', done: stopped.done, chars: stopped.chars });
+    expect(t.getSyncStatus().firstSync?.legFrom).toBe(stopped.chars);
+    // also after a reload
+    const again = b.tab();
+    const seen: number[] = [];
+    again.subscribe(() => seen.push(again.getSyncStatus().progress?.done ?? -1));
+    server.slowPull = false;
+    server.release!();
+    await wait(200);
+    await again.syncNow();
+    expect(t.getSyncStatus().firstSync?.finishedAt).toBeDefined();
+    expect(await b.db.games.count()).toBe(ids.length);
+    expect((await loadSyncState(b.db))?.received).toBeUndefined();
+  });
+
+  it('does not look empty when only the upload that follows it fails', async () => {
+    const server = new Server();
+    await ready(
+      server,
+      Array.from({ length: FIRST_SYNC_MIN_ITEMS }, (_, i) => `g${i}`),
+    );
+    const b = browser(server);
+    await addGames(b.db, [game('mine')]);
+    await wait();
+    const t = b.tab();
+    server.refuse = () => {
+      throw new ApiError(507, 'site_full', 'The sync server is out of space.');
+    };
+    await t.signIn('me@example.test', 'one');
+    await t.answerMerge(true);
+    await t.clock.advance(100);
+    expect(t.getSyncStatus()).toMatchObject({ state: 'error', progress: { phase: 'push', done: 0, total: 1 } });
   });
 });

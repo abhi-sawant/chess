@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { GameFact } from '../db/gameFacts';
 import { demoFacts } from './demoFacts';
 import { resultFindings } from './findings';
-import { applyFilters, ratingByPlatform, splits } from './index';
-import { preGameRatings, repertoire, scoreRow, sessionStats, upsets, withSittings } from './insights';
+import { applyFilters, ratingByPlatform } from './index';
+import { byRatingGap, preGameRatings, repertoire, scoreRow, sessionStats, upsets, withSittings } from './insights';
 
 /** The stats over the real games of demo-data.json, where a wrong method shows and made-up games would hide it. */
 const games = demoFacts();
@@ -34,15 +34,17 @@ describe('stats over the demo games', () => {
   });
 
   it('does not let a game’s own result pick its opponent’s strength', () => {
-    const by = (rows: ReturnType<typeof splits>) => Object.fromEntries(rows.map((r) => [r.label, r]));
+    const by = (gs: GameFact[]) =>
+      Object.fromEntries(byRatingGap(gs).map((r) => [r.key, { games: r.games, winPct: (r.wins / r.games) * 100 }]));
     // Chess.com's ratings from after the game: a win puts the opponent below you
-    const after = by(splits(games));
-    expect(after['Opponent 26-99 higher'].winPct).toBe(0);
-    expect(after['Opponent 26-99 lower'].winPct).toBeGreaterThan(99);
-    const before = by(splits(pre));
-    expect(before['Opponent 26-99 higher']).toMatchObject({ games: 27, winPct: 14.8 });
-    expect(before['Opponent 26-99 lower']).toMatchObject({ games: 25, winPct: 52 });
-    expect(before['Even (within 25)'].games).toBe(2361);
+    const after = by(games);
+    expect(after['25'].winPct).toBe(0);
+    expect(after['-25'].winPct).toBeGreaterThan(99);
+    const before = by(pre);
+    expect(before['25'].games).toBe(27);
+    expect(before['25'].winPct).toBeCloseTo(14.8, 1);
+    expect(before['-25']).toEqual({ games: 25, winPct: 52 });
+    expect(before['0'].games).toBe(2361);
   });
 
   it('never moves an opponent by your own swing while your rating settles', () => {

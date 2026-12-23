@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
-import { margin, MIN_GAMES, type ScoreRow } from '../stats/insights';
+import { likelyRange, MIN_GAMES, mostlyRated, type ScoreRow } from '../stats/insights';
 import { diffTone, fmtDiff, fmtPct, games_ } from './format';
 
 export function Diff({
@@ -22,19 +22,21 @@ export function Diff({
 
 /**
  * One bar per group: the score (draws count half), a tick where the ratings predicted it would be, and the difference.
- * Groups with fewer than `min` games are dimmed and say so, so a handful of games never reads as a finding. Pressing a
+ * Groups with fewer than `min` games are dimmed, so a handful of games never reads as a finding. Pressing a
  * row opens a line with its won, drawn and lost games.
  */
 export function ScoreBars({
   rows,
   min = MIN_GAMES,
-  expected = true,
+  reference = 'expected',
+  diffTitle,
   className,
 }: {
   rows: ScoreRow[];
   min?: number;
-  /** Draw the expectation tick and difference (off where most games are unrated). */
-  expected?: boolean;
+  /** what the tick is, where a row's `expPct` isn't the ratings' expectation */
+  reference?: string;
+  diffTitle?: string;
   className?: string;
 }) {
   const [open, setOpen] = useState<string>();
@@ -42,7 +44,10 @@ export function ScoreBars({
     <div className={cn('grid gap-2.5', className)}>
       {rows.map((r) => {
         const few = r.games < min;
-        const showExp = expected && !few && r.expPct !== undefined;
+        // over mostly unrated games the difference would be about other games than the bar
+        const showExp = !few && r.expPct !== undefined && mostlyRated(r);
+        const [from, to] = likelyRange(r.pct, r.games);
+        const results = `${r.wins} won · ${r.draws} drawn · ${r.losses} lost`;
         return (
           <button
             key={r.key}
@@ -50,16 +55,17 @@ export function ScoreBars({
             aria-expanded={open === r.key}
             onClick={() => setOpen(open === r.key ? undefined : r.key)}
             className={cn(
-              'grid h-auto w-full cursor-pointer rounded-md border-0 bg-transparent p-0 text-left font-normal text-foreground outline-none hover:bg-transparent focus-visible:ring-[3px] focus-visible:ring-ring/25',
-              'grid-cols-[minmax(0,9rem)_minmax(0,1fr)_5.5rem] items-center gap-x-3 max-sm:grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)_5rem]',
+              'h-auto w-full cursor-pointer rounded-md border-0 bg-transparent p-0 text-left font-normal text-foreground outline-none hover:bg-transparent focus-visible:ring-2 focus-visible:ring-ring',
+              // on a phone the bar moves under the label when large text leaves it no room
+              'flex flex-wrap items-center justify-start gap-x-3 sm:grid sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)_5.5rem]',
               few && 'opacity-55',
             )}
           >
-            <div className="min-w-0">
-              <div className="truncate text-sm">{r.label}</div>
-              <div className="text-xs text-muted-foreground">{few && r.games ? 'few games' : games_(r.games)}</div>
+            <div className="min-w-0 max-sm:w-26">
+              <div className="truncate text-sm max-sm:whitespace-normal">{r.label}</div>
+              <div className="text-xs text-muted-foreground">{games_(r.games)}</div>
             </div>
-            <div className="relative h-2.5 rounded-full bg-muted">
+            <div className="relative h-2.5 rounded-full bg-muted max-sm:min-w-16 max-sm:flex-1">
               {r.games > 0 && (
                 <span className="absolute inset-y-0 left-0 rounded-full bg-primary" style={{ width: `${r.pct}%` }} />
               )}
@@ -67,27 +73,20 @@ export function ScoreBars({
                 <span
                   className="absolute -top-1 h-4.5 w-0.5 -translate-x-1/2 rounded-full bg-foreground"
                   style={{ left: `${r.expPct}%` }}
-                  title={`Expected ${fmtPct(r.expPct!)}`}
+                  title={`${reference} ${fmtPct(r.expPct!)}`}
                 />
               )}
             </div>
-            <div className="text-right">
-              <div
-                className="text-sm font-semibold tabular-nums"
-                title={
-                  r.games ? `${r.wins} won · ${r.draws} drawn · ${r.losses} lost · ±${margin(r.pct, r.games)}` : ''
-                }
-              >
+            <div className="text-right max-sm:ml-auto max-sm:w-16">
+              <div className="text-sm font-semibold tabular-nums" title={r.games ? results : ''}>
                 {r.games ? fmtPct(r.pct) : '–'}
               </div>
-              {showExp && <Diff value={r.diff} />}
+              {showExp && <Diff value={r.diff} title={diffTitle} />}
             </div>
             {open === r.key && (
-              <span className="col-span-full mt-1 text-xs text-muted-foreground">
-                {r.games
-                  ? `${r.wins} won · ${r.draws} drawn · ${r.losses} lost · give or take ${margin(r.pct, r.games)} points`
-                  : 'No games'}
-                {showExp && ` · expected ${fmtPct(r.expPct!)}`}
+              <span className="col-span-full mt-1 max-sm:w-full text-xs text-muted-foreground">
+                {r.games ? `${results} · likely between ${from}% and ${to}%` : 'No games'}
+                {showExp && ` · ${reference} ${fmtPct(r.expPct!)}`}
               </span>
             )}
           </button>
@@ -98,7 +97,7 @@ export function ScoreBars({
 }
 
 /** The key under a `ScoreBars` with expectation ticks. */
-export function ScoreKey() {
+export function ScoreKey({ reference = 'Expected from the ratings' }: { reference?: string }) {
   return (
     <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
       <span className="inline-flex items-center gap-1.5">
@@ -107,7 +106,7 @@ export function ScoreKey() {
       </span>
       <span className="inline-flex items-center gap-1.5">
         <i className="h-3 w-0.5 rounded-full bg-foreground" />
-        Expected from the ratings
+        {reference}
       </span>
     </p>
   );

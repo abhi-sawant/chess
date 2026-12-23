@@ -131,15 +131,10 @@ export default function BulkReviewDialog({ ids, onClose, onQueued }: Props) {
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent showCloseButton={false} className="sm:max-w-120" aria-describedby="bulk-desc">
-        <div className="flex flex-wrap items-center gap-2.5 justify-between">
-          <DialogTitle className="m-0 text-base font-semibold tracking-tight">
-            Review {ids.length.toLocaleString()} game{ids.length === 1 ? '' : 's'}
-          </DialogTitle>
-          <Button variant="link" onClick={onClose} aria-label="Close">
-            ✕
-          </Button>
-        </div>
+      <DialogContent className="sm:max-w-120" aria-describedby="bulk-desc">
+        <DialogTitle className="m-0 pr-6 text-base font-semibold tracking-tight">
+          Review {ids.length.toLocaleString()} game{ids.length === 1 ? '' : 's'}
+        </DialogTitle>
         <DialogDescription id="bulk-desc" className="m-0 text-sm text-muted-foreground">
           Games are analysed with Stockfish 19 on your device and saved as they finish. You can keep using the app while
           it runs; keep this tab open.

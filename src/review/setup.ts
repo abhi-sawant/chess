@@ -56,7 +56,10 @@ export const withPieces = (s: Setup, pieces: Setup['pieces']): Setup => ({
 
 /** Read a FEN, also one with only the pieces; null if it isn't one. The position doesn't have to be legal. */
 export function setupFromFen(fen: string): Setup | null {
-  const [board, turn = 'w', castling = '-', enPassant = '-', half = '0', full = '1'] = fen.trim().split(/\s+/);
+  const [board, turn = 'w', castling = '-', enPassant = '-', half = '0', full = '1'] = fen
+    .replace(/["“”'‘’`]/g, '')
+    .trim()
+    .split(/\s+/);
   const rows = board.split('/');
   if (rows.length !== 8 || !/^[wb]$/.test(turn) || !/^(-|[KQkq]+)$/.test(castling)) return null;
   const pieces: Setup['pieces'] = {};

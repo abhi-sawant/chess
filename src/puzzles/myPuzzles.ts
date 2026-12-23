@@ -16,6 +16,7 @@ export interface MyPuzzles {
   puzzles?: Puzzle[];
   /** the last load failed */
   failed: boolean;
+  error?: unknown;
 }
 
 const IDLE: MyPuzzles = { failed: false };
@@ -40,9 +41,9 @@ async function load() {
   judgedWith = loadPrefs().method;
   try {
     set({ puzzles: await requestMine(judgedWith), failed: false });
-  } catch {
+  } catch (error) {
     stale = true; // try again the next time a page needs them
-    set({ ...state, failed: true });
+    set({ ...state, failed: true, error });
   } finally {
     loading = false;
   }

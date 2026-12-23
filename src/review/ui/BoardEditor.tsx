@@ -4,6 +4,7 @@ import Icon from '../../ui/Icon';
 import Board, { type BoardArrow } from '../Board';
 import { pieceUrl } from '../pieces';
 import { emptySetup, setupToFen, type Setup } from '../setup';
+import { TREE_BOARD } from './treeLayout';
 import { cn } from '@/lib/utils';
 
 interface Props {
@@ -22,7 +23,7 @@ const pieceName = (p: string) => `${p < 'a' ? 'White' : 'Black'} ${NAMES[p.toLow
 
 const ERASE = 'erase';
 const TOOL =
-  'flex size-10 cursor-pointer touch-none items-center justify-center rounded-lg border-0 p-0.5 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:ring-3 aria-pressed:ring-primary';
+  'flex size-10 review-short:size-8 cursor-pointer touch-none items-center justify-center rounded-lg border-0 p-0.5 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:ring-3 aria-pressed:ring-primary';
 
 /**
  * The board while a position is set up: drag pieces from the trays onto it, around on it, or off it to remove them.
@@ -84,7 +85,7 @@ export default function BoardEditor({ pieces, onPieces, turn, orientation, arrow
 
   const toggle = (t: string) => setTool((cur) => (cur === t ? null : t));
   const tray = (color: 'w' | 'b', withEraser: boolean) => (
-    <div className="flex items-center justify-center gap-1 py-1">
+    <div className="flex items-center justify-center gap-1 py-1 review-short:order-1 review-short:flex-col review-short:py-0">
       {[...'kqrbnp'].map((t) => {
         const p = color === 'w' ? t.toUpperCase() : t;
         return (
@@ -116,21 +117,21 @@ export default function BoardEditor({ pieces, onPieces, turn, orientation, arrow
           <Icon name="erase" />
         </button>
       ) : (
-        <span className="size-10" /> // keeps the two trays aligned
+        <span className="size-10 review-short:size-8" /> // keeps the two trays aligned
       )}
     </div>
   );
 
   const shown = drag?.from ? without(drag.from) : pieces;
   return (
-    <>
+    <div className="review-short:flex review-short:gap-1.5">
       {tray(orientation === 'white' ? 'b' : 'w', false)}
       <div className="flex gap-2">
         {children}
         <div
           ref={boardRef}
           // every touch places, drags or removes a piece, so none of them scrolls the page
-          className={cn('min-w-0 flex-1 touch-none self-start', tool ? 'cursor-crosshair' : 'cursor-grab')}
+          className={cn(TREE_BOARD, 'touch-none self-start', tool ? 'cursor-crosshair' : 'cursor-grab')}
           onPointerDown={(e) => {
             const sq = e.button === 0 ? squareAt(e.clientX, e.clientY) : undefined;
             if (!sq) return;
@@ -165,6 +166,6 @@ export default function BoardEditor({ pieces, onPieces, turn, orientation, arrow
           />,
           document.body,
         )}
-    </>
+    </div>
   );
 }

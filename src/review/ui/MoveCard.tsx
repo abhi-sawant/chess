@@ -8,7 +8,7 @@ import { explainMove } from '../explain';
 import { pvToSan } from '../lines';
 import { gameNodeId } from '../tree';
 import { CLS_LABEL, ERROR_CLS, type Cls, type MoveReview } from '../types';
-import { formatScore } from '../winProbability';
+import { formatScore, moveScoreText } from '../winProbability';
 import LineView from './LineView';
 
 interface Props {
@@ -147,7 +147,7 @@ export default function MoveCard({
               {m.color === 'w' ? '.' : '...'} {m.san}
             </strong>
             {m.cls !== 'none' && ` is ${verdict(m.cls)}`}
-            <span className="text-xs text-muted-foreground"> · {formatScore(m.scoreAfter)}</span>
+            <span className="text-xs text-muted-foreground"> · {moveScoreText(m)}</span>
           </p>
           {clock && <p className="text-sm text-muted-foreground">{clock}</p>}
           <ul className="my-1.5 list-disc pl-4.5 text-sm">

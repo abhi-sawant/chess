@@ -3,9 +3,18 @@
 import { db } from '../db/schema';
 import { rng32, type PuzzleMeta } from './codec';
 import { dailyPuzzle } from './daily';
-import { buildMyPuzzles, type MineCache } from './fromGames';
+import { buildMyPuzzles, ownPuzzle, type MineCache } from './fromGames';
 import { missingFor, pickPuzzle, type ChooseOpts } from './picker';
-import { findPuzzle, loadedFiles, loadMeta, loadShard, puzzleFromAttempt, savedFiles, type FindOpts } from './source';
+import {
+  findPuzzle,
+  freeShards,
+  loadedFiles,
+  loadMeta,
+  loadShard,
+  puzzleFromAttempt,
+  savedFiles,
+  type FindOpts,
+} from './source';
 import type { ReviewMethod } from '../review/types';
 import type { Puzzle } from './types';
 
@@ -16,9 +25,10 @@ export type PuzzleCall =
   | { op: 'find'; id: string; ratingHint?: number; everywhere?: boolean }
   /** download the files a run will need around these ratings, unless some are here already */
   | { op: 'ready'; targets: number[] }
-  | { op: 'mine'; method: ReviewMethod };
-/** `cancel`: the page no longer needs the answer to call `n` */
-export type PuzzleRequest = (PuzzleCall | { op: 'cancel' }) & { n: number };
+  | { op: 'mine'; method: ReviewMethod }
+  | { op: 'own'; id: string; method: ReviewMethod };
+/** `cancel`: the page no longer needs the answer to call `n`. `free`: nothing is needed for now */
+export type PuzzleRequest = (PuzzleCall | { op: 'cancel' } | { op: 'free' }) & { n: number };
 export type PuzzleReply = {
   n: number;
   result?: Puzzle | Puzzle[];
@@ -68,6 +78,13 @@ async function find(id: string, o: FindOpts): Promise<Puzzle | undefined> {
   }
 }
 
+/** An own-game puzzle built from its game, or as an attempt at it remembers it. */
+async function own(id: string, method: ReviewMethod): Promise<Puzzle | undefined> {
+  const built = await ownPuzzle(db, id, method).catch(() => undefined);
+  if (built) return built;
+  return (await db.puzzleAttempts.where('puzzleId').equals(id).toArray()).map(puzzleFromAttempt).find(Boolean);
+}
+
 async function ready(targets: number[]): Promise<undefined> {
   const m = await meta();
   for (const file of missingFor(m, targets, await savedFiles(m))) await loadShard(file, m);
@@ -90,6 +107,8 @@ async function run(r: PuzzleCall, n: number, signal: AbortSignal): Promise<Puzzl
       return ready(r.targets);
     case 'mine':
       return buildMyPuzzles(db, mineCache, r.method);
+    case 'own':
+      return own(r.id, r.method);
   }
 }
 
@@ -99,6 +118,11 @@ self.onmessage = async (e: MessageEvent<PuzzleRequest>) => {
   const { n } = e.data;
   if (e.data.op === 'cancel') {
     running.get(n)?.abort();
+    return;
+  }
+  if (e.data.op === 'free') {
+    freeShards();
+    mineCache.clear();
     return;
   }
   const abort = new AbortController();

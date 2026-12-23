@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { GameFact } from '../db/gameFacts';
-import { timeClassFromControl } from '../import/normalizeGame';
+import { timeClassFromControl } from '../import/gameTags';
 
 /**
  * Test helper: the 2,423 games of demo-data.json as facts, oldest first. Read from the PGN tags instead of through the

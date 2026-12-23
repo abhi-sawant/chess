@@ -1,31 +1,40 @@
-import { useMemo } from 'react';
+import { useDeferredValue, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
 import { Card } from '@/components/ui/card';
 import { EmptyState, PageHeader } from '@/components/page-header';
-import { useGameFacts } from '../db/useGameFacts';
+import { retryGameFacts, useGameFacts, useGameFactsFailed } from '../db/useGameFacts';
 import { applyFilters } from '../stats';
 import { preGameRatings, withSittings } from '../stats/insights';
-import { useStatsFilters } from '../ui/filterStore';
+import { filterNames, useStatsFilters } from '../ui/filterStore';
 import { games_ } from '../ui/format';
+import { LoadingStats } from '../ui/LoadingStats';
+import { ScrollRow } from '../ui/ScrollRow';
 import { StatsFilterControls } from '../ui/StatsFilters';
+import OpeningsTab from './insights/OpeningsTab';
 import QualityTab from './insights/QualityTab';
 import ResultsTab from './insights/ResultsTab';
 import TimeTab from './insights/TimeTab';
+import WhenTab from './insights/WhenTab';
 
 const TABS = [
   ['results', 'Results'],
+  ['when', 'When you play'],
+  ['openings', 'Openings'],
   ['quality', 'Play quality'],
-  ['time', 'Time'],
+  ['time', 'Clock'],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
 export default function Insights() {
   const all = useGameFacts();
+  const failed = useGameFactsFailed();
   const [params] = useSearchParams();
   const tab: Tab = TABS.find(([t]) => t === params.get('tab'))?.[0] ?? 'results';
-  const { f, reset } = useStatsFilters();
+  const { f: picked, state, reset } = useStatsFilters();
+  // the controls answer at once; a large library follows a moment later
+  const f = useDeferredValue(picked);
   /** The same filters on another tab. */
   const tabLink = (t: Tab) => {
     const p = new URLSearchParams(params);
@@ -43,7 +52,7 @@ export default function Insights() {
     return (
       <>
         <PageHeader title="Insights" />
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <LoadingStats failed={failed} retry={retryGameFacts} />
       </>
     );
   if (mine.length === 0)
@@ -68,15 +77,17 @@ export default function Insights() {
   return (
     <>
       <PageHeader title="Insights" end={<span className="text-xs text-muted-foreground">{games_(games.length)}</span>}>
-        <ButtonGroup aria-label="Insights">
-          {TABS.map(([t, label]) => (
-            <ButtonGroupItem key={t} asChild active={t === tab}>
-              <Link to={tabLink(t)} aria-current={t === tab ? 'page' : undefined}>
-                {label}
-              </Link>
-            </ButtonGroupItem>
-          ))}
-        </ButtonGroup>
+        <ScrollRow active={tab} className="max-sm:-mx-3 max-sm:max-w-[calc(100%+1.5rem)] max-sm:px-3">
+          <ButtonGroup aria-label="Insights">
+            {TABS.map(([t, label]) => (
+              <ButtonGroupItem key={t} asChild active={t === tab}>
+                <Link to={tabLink(t)} aria-current={t === tab ? 'page' : undefined}>
+                  {label}
+                </Link>
+              </ButtonGroupItem>
+            ))}
+          </ButtonGroup>
+        </ScrollRow>
         <StatsFilterControls mine={mine} />
       </PageHeader>
 
@@ -90,9 +101,13 @@ export default function Insights() {
               </Button>
             }
           >
-            Try a longer date range or another time control.
+            You have no games for: {filterNames(state)}.
           </EmptyState>
         </Card>
+      ) : tab === 'when' ? (
+        <WhenTab games={games} />
+      ) : tab === 'openings' ? (
+        <OpeningsTab games={games} />
       ) : tab === 'quality' ? (
         <QualityTab games={games} />
       ) : tab === 'time' ? (

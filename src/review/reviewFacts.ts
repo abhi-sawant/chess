@@ -15,7 +15,7 @@ import { moverPct, whiteWinOfPly } from './winProbability';
  */
 
 /** Bump when the fields or how they are worked out change: every fact is then built again from its review. */
-export const REVIEW_FACTS_VERSION = 2;
+export const REVIEW_FACTS_VERSION = 3;
 
 /** Win% (mover's view, lichess's scale) from which a position counts as winning: about +4 pawns. */
 export const WINNING = 80;

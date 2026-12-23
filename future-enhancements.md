@@ -17,3 +17,12 @@ engine, named traps, links to the opening's puzzles, practice of a line with spa
 - **Personal tie-ins.** "Where you left book" in your own games of that opening, and your reviewed opening mistakes for
   the family.
 - **Written notes** (plans and typical ideas) for the 20–30 most played openings, written for this app.
+
+## Next change of the review format
+
+Both change what a review stores, so they wait for the next time `REVIEW_VERSION` goes up anyway (every game is then
+analysed again):
+
+- **Smaller reviews.** Drop the position text of each ply (it follows from the moves) and pack the engine lines.
+- **Move history for the engine.** Send the moves before a position with it, so repetitions are seen while the game is
+  still going on. Today only the end of a game drawn by repetition or the fifty-move rule counts as a draw.

@@ -19,9 +19,10 @@ if (typeof window !== 'undefined') {
   });
 }
 
-/** True when a key press belongs to a form field, menu, tab or dropdown rather than to the board. */
+/** True when a key press belongs to the browser, a form field, menu, tab, dropdown or dialog rather than to the board. */
 export function keyIsTaken(e: KeyboardEvent): boolean {
-  if (e.ctrlKey || e.metaKey || e.defaultPrevented) return true;
+  // Alt+Left is the browser's Back
+  if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return true;
   const el = e.target as HTMLElement;
   // Space presses the control reached with the keyboard. A mouse click leaves the focus on what was clicked, and there
   // Space stays a board key.
@@ -34,6 +35,6 @@ export function keyIsTaken(e: KeyboardEvent): boolean {
   }
   return (
     ['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName) ||
-    !!el.closest?.('[data-slot=popover-content], [role=tab], [role=combobox], [role=listbox]')
+    !!el.closest?.('[data-slot=popover-content], [role=tab], [role=combobox], [role=listbox], [role=dialog]')
   );
 }

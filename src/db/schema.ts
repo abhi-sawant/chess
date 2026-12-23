@@ -7,6 +7,7 @@ import type { MoveTree } from '../review/tree';
 import type { StoredReview } from '../review/types';
 import type { ReviewFact } from '../review/reviewFacts';
 import { foldOldCard, isOldDrillId, withSideId } from '../openings/drillCard';
+import type { PuzzleDay } from '../puzzles/days';
 import type { Glicko, PuzzleAttempt, PuzzleRun } from '../puzzles/types';
 
 export type Platform = 'chesscom' | 'lichess' | 'other';
@@ -20,6 +21,7 @@ export type Termination =
   | 'stalemate'
   | 'agreement'
   | 'insufficient'
+  | 'fifty' // the 50-move rule
   | 'other';
 export type MyResult = 'win' | 'loss' | 'draw';
 
@@ -37,6 +39,8 @@ export interface Game {
   playedAt: string; // ISO, UTC
   /** set when only part of the date is known: `playedAt` is then the start of that month or year */
   partialDate?: PartialDate;
+  /** ISO, when the site says when the game finished (Lichess); `endedAt` (db/ratingFacts.ts) also reads the PGN */
+  endedAt?: string;
   timeControl: string;
   timeClass: TimeClass;
   white: string;
@@ -67,7 +71,8 @@ export interface UsernameEntry {
 
 export interface SkippedRow {
   label: string;
-  reason: 'duplicate' | 'failed';
+  /** skipped: a variant, or a game without moves or a result */
+  reason: 'duplicate' | 'failed' | 'skipped';
   detail: string;
 }
 
@@ -78,9 +83,17 @@ export interface ImportLog {
   kind: 'pgn' | 'chesscom-month' | 'chesscom-bulk' | 'chesscom-sync' | 'lichess-sync' | 'mixed';
   added: number;
   duplicates: number;
+  /** of the duplicates, those that got clocks or ratings they lacked */
+  updated?: number;
   failed: number;
+  skipped?: number;
   unmatched: number; // added games where none of your usernames matched
-  rows: SkippedRow[]; // capped
+  /** the games that failed or were skipped; capped */
+  rows: SkippedRow[];
+  /** false until the import ends, so it stays false on one that was interrupted; missing before 3.0 */
+  finished?: boolean;
+  /** what stopped it, in plain words */
+  error?: string;
 }
 
 /** A shape drawn on the board: arrow when `to` is set, otherwise a circle. */
@@ -159,6 +172,10 @@ export interface SyncState {
   lastSyncedAt?: string;
   /** the kinds (and setting keys) this app could store when it pulled; when the list grows it pulls again from 0 */
   known?: string[];
+  /** what a first download that is not complete yet has brought so far, so that it goes on from there on the screen too */
+  received?: { items: number; chars: number };
+  /** kinds that arrived in a sync that was cut off before their `settle` (sync/kinds.ts) */
+  unsettled?: string[];
 }
 
 /** The only row of `syncState`. Kept after signing out, so the same account can carry on where it stopped. */
@@ -204,6 +221,7 @@ export class ChessDB extends Dexie {
   openingDrills!: Table<OpeningDrill, string>;
   puzzleAttempts!: Table<PuzzleAttempt, number>;
   puzzleRuns!: Table<PuzzleRun, number>;
+  puzzleDays!: Table<PuzzleDay, string>;
   chesscomMonths!: Table<ChesscomMonth, string>;
   chesscomStats!: Table<ChesscomStatsRow, string>;
   lichessSync!: Table<LichessSyncRow, string>;
@@ -553,6 +571,37 @@ export class ChessDB extends Dexie {
           await settings.delete('syncState');
         }
       });
+    // puzzleAttempts [mode+at], [vote+at]: pages of the history. puzzleDays: their derived totals per day (puzzles/days.ts).
+    // gameFacts [platform+account]: how many games each username matches. One-time: the import history no longer keeps
+    // a row for every game that was already there
+    this.version(19)
+      .stores({
+        games: 'id',
+        gameFacts:
+          'id, playedAt, [platform+playedAt], [timeClass+playedAt], [myResult+playedAt], [timeClass+myResult+playedAt], [reviewed+playedAt], [reviewed+myResult+playedAt], [myResult+opening.family], link, [platform+account]',
+        imports: '++id, at',
+        settings: 'key',
+        reviews: 'gameId, createdAt, version, scored',
+        reviewFacts: 'gameId, createdAt, v',
+        annotations: 'gameId, updatedAt',
+        openingDrills: 'id, due, slug, updatedAt',
+        puzzleAttempts: '++id, puzzleId, at, mode, *themes, runId, [mode+at], [vote+at]',
+        puzzleDays: 'day',
+        puzzleRuns: '++id, mode, at',
+        chesscomMonths: 'id, username',
+        chesscomStats: 'username',
+        syncMeta: 'id',
+        syncState: 'id',
+        lichessSync: 'username',
+      })
+      .upgrade((tx) =>
+        tx
+          .table<ImportLog, number>('imports')
+          .toCollection()
+          .modify((log) => {
+            log.rows = (log.rows ?? []).filter((r) => r.reason !== 'duplicate');
+          }),
+      );
   }
 }
 

@@ -64,7 +64,7 @@ export default function TypedMove({
         {spoken}
       </p>
       <form
-        className="pointer-events-none absolute inset-x-0 top-1 z-20 mx-auto grid max-w-80 gap-1.5 rounded-xl border bg-card p-2 opacity-0 shadow-pop focus-within:pointer-events-auto focus-within:opacity-100"
+        className="pointer-events-none absolute inset-x-0 top-1 z-20 review-short:top-auto review-short:bottom-2 mx-auto grid max-w-80 gap-1.5 rounded-xl border bg-card p-2 opacity-0 shadow-pop focus-within:pointer-events-auto focus-within:opacity-100"
         onSubmit={(e) => {
           e.preventDefault();
           submit();
@@ -83,7 +83,7 @@ export default function TypedMove({
             aria-describedby={`${id}-help`}
             aria-invalid={error ? true : undefined}
             placeholder="Type a move, such as Nf3"
-            className="min-w-0 flex-1"
+            className="w-0 flex-1"
             autoComplete="off"
             autoCapitalize="off"
             autoCorrect="off"

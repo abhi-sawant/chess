@@ -4,21 +4,39 @@ import { useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
+import { pieceUrl } from '../../review/pieces';
 import Icon from '../../ui/Icon';
 import { parseRunId, runHome } from '../run';
+import { metaProblem } from '../source';
 import { useDailyAttempt } from '../store';
+import { retryMeta } from './hooks';
 
+/** The king of the side to move, on a board square so that both colours show in both themes. */
+export function SideKing({ side, className }: { side: 'w' | 'b'; className?: string }) {
+  return (
+    <span className={cn('grid size-10 shrink-0 place-items-center rounded-xl bg-board-dark', className)}>
+      <img src={pieceUrl(side === 'w' ? 'K' : 'k')} alt="" className="size-[85%]" />
+    </span>
+  );
+}
+
+/** In place of a page that needs the lichess puzzles, when `usePuzzleMeta` is null. */
 export function NotInstalled() {
-  const offline = !navigator.onLine;
+  const reach = metaProblem() !== 'missing';
   return (
     <Card className="px-4 py-14 text-center">
       <Tile size="lg" className="mx-auto mb-2.5">
         <Icon name="database" />
       </Tile>
-      <h2 className="text-lg">{offline ? 'You are offline' : 'Puzzle database not installed'}</h2>
+      <h2 className="text-lg">
+        {!navigator.onLine ? 'You are offline' : reach ? "Couldn't load the puzzles" : 'No puzzle database here'}
+      </h2>
       <p className="mx-auto max-w-130 text-sm text-muted-foreground">
-        {offline ? (
-          'No puzzles are saved on this device yet. Connect to the internet and reload this page. Puzzles from your own reviewed games work offline.'
+        {reach ? (
+          'No puzzles are saved on this device yet. Check your connection, then try again. Puzzles from your own reviewed games work offline.'
+        ) : !import.meta.env.DEV ? (
+          'This site has no puzzles from lichess. Puzzles from your own reviewed games work without them.'
         ) : (
           <>
             The puzzles come from the open lichess puzzle database (about 6.2 million puzzles). Build it once with{' '}
@@ -27,6 +45,12 @@ export function NotInstalled() {
         )}
       </p>
       <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2.5">
+        {reach && (
+          <Button onClick={retryMeta}>
+            <Icon name="retry" />
+            Try again
+          </Button>
+        )}
         <Button asChild variant="outline">
           <Link to="/puzzles/train/mine">Puzzles from my games</Link>
         </Button>
@@ -91,7 +115,7 @@ export function PuzzleNav() {
       aria-label="Puzzles"
       ref={nav}
     >
-      <ButtonGroup className="w-max">
+      <ButtonGroup className="w-max max-w-none flex-nowrap">
         {LINKS.map(([to, label]) => (
           <ButtonGroupItem key={to} asChild active={to === current} className="min-[961px]:max-[1400px]:px-2.5">
             <Link to={to} aria-current={to === current ? 'page' : undefined}>

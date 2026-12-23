@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { prefChanged } from '../sync/prefEvents';
 import type { MineFilter } from './mine';
 
 export const DIFFICULTIES = [
@@ -43,6 +44,12 @@ export function loadPuzzlePrefs(): PuzzlePrefs {
 
 const subs = new Set<(p: PuzzlePrefs) => void>();
 
+export function savePuzzlePrefs(p: PuzzlePrefs) {
+  localStorage.setItem(KEY, JSON.stringify(p));
+  for (const s of subs) s(p);
+  prefChanged();
+}
+
 export function usePuzzlePrefs(): [PuzzlePrefs, (patch: Partial<PuzzlePrefs>) => void] {
   const [p, setP] = useState(loadPuzzlePrefs);
   useEffect(() => {
@@ -51,11 +58,7 @@ export function usePuzzlePrefs(): [PuzzlePrefs, (patch: Partial<PuzzlePrefs>) =>
       subs.delete(setP);
     };
   }, []);
-  const update = useCallback((patch: Partial<PuzzlePrefs>) => {
-    const next = { ...loadPuzzlePrefs(), ...patch };
-    localStorage.setItem(KEY, JSON.stringify(next));
-    for (const s of subs) s(next);
-  }, []);
+  const update = useCallback((patch: Partial<PuzzlePrefs>) => savePuzzlePrefs({ ...loadPuzzlePrefs(), ...patch }), []);
   return [p, update];
 }
 

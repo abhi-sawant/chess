@@ -3,13 +3,14 @@ import Dexie from 'dexie';
 import { afterEach, describe, expect, it } from 'vitest';
 import { addGames, deleteGames } from '../db/gameFacts';
 import { ChessDB, type Game, type OpeningDrill } from '../db/schema';
-import { closeOpenRuns, saveRun } from '../puzzles/store';
+import { addSolve, closeOpenRuns, saveRun } from '../puzzles/store';
 import type { PuzzleAttempt, PuzzleRun } from '../puzzles/types';
 import { SCORES_VERSION, type StoredReview } from '../review/types';
 import { schedule } from '../openings/drill';
 import { decode, encode } from './codec';
 import { countUnsynced, forgetSynced, loadSyncState, mergeQuestion, resetSyncState, runSync } from './engine';
 import { FakeServer } from './fakeServer';
+import { makePref, type SyncedPref } from './prefs';
 
 let n = 0;
 const dbs: ChessDB[] = [];
@@ -371,6 +372,78 @@ describe('runSync', () => {
     expect(await a.puzzleRuns.count()).toBe(2);
   });
 
+  it('counts the rated puzzles of both devices after both were offline', async () => {
+    const server = new FakeServer();
+    const [a, b] = [device(), device()];
+    const solve = (db: ChessDB, id: string, hour: number, solved: boolean) =>
+      addSolve(db, {
+        puzzleId: id,
+        at: `2026-02-01T${String(hour).padStart(2, '0')}:00:00.000Z`,
+        mode: 'rated',
+        solved,
+        hinted: false,
+        ms: 1,
+        puzzleRating: 1500,
+        puzzleRd: 80,
+        themes: [],
+        fen: '',
+        firstMove: '',
+      });
+    const rating = async (db: ChessDB) => {
+      const row = await db.settings.get('puzzleRating');
+      return row?.key === 'puzzleRating' ? row.value : undefined;
+    };
+    await solve(a, 'first', 1, true);
+    await sync(a, server);
+    await sync(b, server);
+    await solve(a, 'a1', 2, true);
+    await solve(a, 'a2', 4, true);
+    await solve(b, 'b1', 3, false);
+    await sync(a, server);
+    await sync(b, server);
+    await sync(a, server);
+    expect((await rating(a))!.games).toBe(4);
+    expect(await rating(b)).toEqual(await rating(a));
+    // and it stays put
+    expect((await sync(b, server)).pushed).toBe(0);
+    expect((await sync(a, server)).pushed).toBe(0);
+  });
+
+  it('settles the puzzle rating also after a download that was interrupted', async () => {
+    const server = new FakeServer();
+    const [a, b] = [device(), device()];
+    const solve = (db: ChessDB, id: string, hour: number, solved: boolean) =>
+      addSolve(db, {
+        puzzleId: id,
+        at: `2026-02-01T0${hour}:00:00.000Z`,
+        mode: 'rated',
+        solved,
+        hinted: false,
+        ms: 1,
+        puzzleRating: 1500,
+        themes: [],
+        fen: '',
+        firstMove: '',
+      });
+    await solve(a, 'a1', 1, true);
+    await solve(a, 'a2', 3, true);
+    await solve(b, 'b1', 2, false);
+    await sync(a, server);
+    // the connection breaks after the page that brought the attempts
+    server.pullLimit = 3;
+    const api = server.api(1);
+    let pages = 0;
+    const broken = {
+      ...api,
+      pull: (...p: Parameters<typeof api.pull>) => (pages++ ? Promise.reject(new Error('offline')) : api.pull(...p)),
+    };
+    await expect(runSync({ db: b, api: broken, userId: 1 })).rejects.toThrow('offline');
+    expect(await b.puzzleAttempts.count()).toBe(3);
+    await sync(b, server);
+    const row = await b.settings.get('puzzleRating');
+    expect(row).toMatchObject({ value: { games: 3 } });
+  });
+
   it('syncs a puzzle run as it grows, and links attempts that arrive before it', async () => {
     const server = new FakeServer();
     const a = device();
@@ -541,6 +614,20 @@ describe('a device that ran an older version', () => {
     expect(await sync(b, server)).toMatchObject({ pulled: 0, pushed: 0 }); // once is enough
   });
 
+  it('never deletes in the account what was turned off before its first sync', async () => {
+    const server = new FakeServer();
+    const b = device();
+    await addGames(b, [game('g1')]);
+    await b.reviews.put(review('g1', '2026-02-01T00:00:00Z'));
+    await sync(b, server);
+    await forgetKnown(b);
+    await runSync({ db: b, api: server.api(1), userId: 1, scope: { off: new Set(['review']) } });
+    await b.reviews.clear();
+    await sync(b, server);
+    expect(server.live(1, 'review')).toHaveLength(1);
+    expect(await b.reviews.count()).toBe(1);
+  });
+
   it('does not take a setting it does not know for one that was deleted here', async () => {
     const server = new FakeServer();
     const a = device();
@@ -654,4 +741,140 @@ describe('kind-limited push', () => {
     await runSync({ db: a, api: server.api(1), userId: 1, kinds: new Set(['game']) });
     expect(server.live(1, 'game')).toHaveLength(2);
   });
+});
+
+describe('an item the server refuses', () => {
+  it('does not hold up the others, and is sent again only when it changed', async () => {
+    const server = new FakeServer();
+    server.refuse = (i) => i.key === 'g7' || (i.kind === 'review' && i.stamp === '2026-02-01T00:00:00Z');
+    const a = device();
+    await addGames(
+      a,
+      Array.from({ length: 20 }, (_, i) => game(`g${i}`)),
+    );
+    await a.reviews.put(review('g1', '2026-02-01T00:00:00Z'));
+    const rejected = new Map<string, string>();
+    const run = () => runSync({ db: a, api: server.api(1), userId: 1, rejected });
+    const r = await run();
+    expect(r).toMatchObject({ pushed: 19, rejected: { game: 1, review: 1 } });
+    expect(server.live(1, 'game')).toHaveLength(19);
+    const pushes = server.pushes;
+    expect(await run()).toMatchObject({ pushed: 0, rejected: { game: 1, review: 1 } });
+    expect(server.pushes).toBe(pushes);
+    expect(await countUnsynced(a)).toBe(2);
+    await a.reviews.put(review('g1', '2026-02-02T00:00:00Z'));
+    await a.games.delete('g7');
+    expect(await run()).toMatchObject({ pushed: 1, rejected: {} });
+  });
+
+  it('comes after the small personal data', async () => {
+    const server = new FakeServer();
+    const a = device();
+    await addGames(a, [game('g1')]);
+    await a.annotations.put({ gameId: 'g1', tree: { nodes: {}, seq: 0 }, shapes: {}, updatedAt: '2026-01-01' });
+    await a.settings.put({ key: 'usernames', value: [] });
+    await sync(a, server);
+    expect([...server.user(1).items.values()].map((i) => i.kind)).toEqual(['setting', 'annotation', 'game']);
+  });
+});
+
+describe('preferences', () => {
+  /** One browser's copy of a preference; `fields` are those its version of the app has. */
+  function pref(stored: Record<string, unknown>, fields: Record<string, unknown> = { arrows: true, lines: 3 }) {
+    const box = { v: stored };
+    const p: SyncedPref = makePref(
+      'board',
+      fields,
+      () => ({ ...fields, ...box.v }),
+      (v) => (box.v = { ...box.v, ...v }),
+    );
+    return { box, prefs: [p] };
+  }
+  const run = (db: ChessDB, server: FakeServer, prefs: SyncedPref[]) =>
+    runSync({ db, api: server.api(1), userId: 1, scope: { prefs } });
+
+  it('follow the account, and leave what is not synced alone', async () => {
+    const server = new FakeServer();
+    const [a, b] = [device(), device()];
+    const mine = pref({ lines: 5, token: 'secret' });
+    const other = pref({ token: 'mine' });
+    await run(a, server, mine.prefs);
+    expect(await decode(server.live(1, 'pref')[0].data!)).toEqual({ arrows: true, lines: 5 });
+    await run(b, server, other.prefs);
+    expect(other.box.v).toEqual({ arrows: true, lines: 5, token: 'mine' });
+    other.box.v.arrows = false;
+    await run(b, server, other.prefs);
+    await run(a, server, mine.prefs);
+    expect(mine.box.v).toEqual({ arrows: false, lines: 5, token: 'secret' });
+  });
+
+  it('defaults in the account do not undo a choice made here', async () => {
+    const server = new FakeServer();
+    await run(device(), server, pref({}).prefs);
+    const mine = pref({ lines: 1 });
+    await run(device(), server, mine.prefs);
+    expect(mine.box.v.lines).toBe(1);
+    expect(await decode(server.live(1, 'pref')[0].data!)).toEqual({ arrows: true, lines: 1 });
+  });
+
+  it('two versions of the app with different fields do not send them back and forth', async () => {
+    const server = new FakeServer();
+    const [a, b] = [device(), device()];
+    const newer = pref({ extra: 2, lines: 4 }, { arrows: true, lines: 3, extra: 1 });
+    const older = pref({});
+    await run(a, server, newer.prefs);
+    await run(b, server, older.prefs);
+    expect(older.box.v.lines).toBe(4);
+    older.box.v.lines = 2;
+    await run(b, server, older.prefs);
+    await run(a, server, newer.prefs);
+    expect(newer.box.v).toMatchObject({ lines: 2, extra: 2 });
+    for (const [db, p] of [
+      [a, newer],
+      [b, older],
+      [a, newer],
+    ] as const)
+      expect(await run(db, server, p.prefs)).toMatchObject({ pushed: 0 });
+  });
+});
+
+describe('choosing what syncs', () => {
+  it('leaves a kind alone, and merges it when it is turned on again', async () => {
+    const server = new FakeServer();
+    const [a, b] = [device(), device()];
+    const off = new Set(['review', 'setting:puzzleRating']);
+    const run = (scoped = true) =>
+      runSync({ db: b, api: server.api(1), userId: 1, scope: scoped ? { off } : undefined });
+    await addGames(a, [game('g1'), game('g2')]);
+    await a.reviews.put(review('g1', '2026-02-01T00:00:00Z'));
+    await sync(a, server);
+    await run(false);
+    expect(await b.reviews.count()).toBe(1);
+
+    await b.reviews.clear(); // to save space: the account must keep them
+    await b.reviews.put(review('g2', '2026-02-01T00:00:00Z'));
+    await b.settings.put({ key: 'puzzleRating', value: { rating: 1600, rd: 80, vol: 0.06, games: 9 } });
+    expect(await run()).toMatchObject({ pushed: 0 });
+    expect(await countUnsynced(b, { off })).toBe(0);
+    expect(server.live(1, 'review').map((i) => i.key)).toEqual(['g1']);
+    expect(server.live(1, 'setting')).toHaveLength(0);
+
+    await run(false);
+    expect((await b.reviews.toCollection().primaryKeys()).sort()).toEqual(['g1', 'g2']);
+    expect(server.live(1, 'review')).toHaveLength(2);
+    expect(server.live(1, 'setting')).toHaveLength(1);
+  });
+});
+
+it('a removed username does not come back when two devices sync at the same moment', async () => {
+  const server = new FakeServer();
+  const a = device();
+  const name = (n: string) => ({ platform: 'chesscom' as const, name: n });
+  await a.settings.put({ key: 'usernames', value: [name('one'), name('two')] });
+  await sync(a, server);
+  await a.syncState.update('account', { cursor: 0 }); // the server sends the list again
+  await a.settings.put({ key: 'usernames', value: [name('one')] });
+  await sync(a, server);
+  expect(await a.settings.get('usernames')).toMatchObject({ value: [name('one')] });
+  expect(await decode(server.live(1, 'setting')[0].data!)).toEqual([name('one')]);
 });

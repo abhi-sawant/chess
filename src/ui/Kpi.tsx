@@ -3,6 +3,15 @@ import { Card } from '@/components/ui/card';
 import { Tile } from '@/components/ui/tile';
 import Icon, { type IconName } from './Icon';
 
+/** A row of KPI cards: four, two by two, or one below the other when the text is set large on a phone. */
+export function KpiGrid({ children }: { children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-4 gap-5 max-[844px]:grid-cols-2 max-sm:grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] max-sm:gap-3 min-[961px]:max-[1124px]:grid-cols-2 min-[961px]:max-[60rem]:grid-cols-2">
+      {children}
+    </div>
+  );
+}
+
 /** A KPI card: icon tile, a label, the value and a muted line under it. */
 export function Kpi({ icon, label, value, sub }: { icon: IconName; label: string; value: ReactNode; sub?: ReactNode }) {
   return (

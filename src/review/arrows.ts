@@ -13,6 +13,8 @@ export const ARROW = {
   /** another move nearly as good; thinner the more it gives up */
   alternative: '#5f6670',
   threat: '#882020',
+  /** not the engine's: the next book move in the opening trainer */
+  book: '#7a5230',
 };
 
 /** Shallower results change too fast to draw. */

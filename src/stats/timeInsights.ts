@@ -67,27 +67,51 @@ export function troubleScores(cs: MyClock[]): ScoreRow[] {
 
 /** Clock difference at move 20 above which one side counts as ahead, in percent of the starting time. */
 const LEAD = 10;
-/** Your score by the clock at your 20th move: ahead, level or behind your opponent. */
-export function clockLeadScores(cs: MyClock[]): ScoreRow[] {
+export interface ClockLead {
+  /** the games in which both of you made 20 moves */
+  games: number;
+  /** your score in them, percent */
+  pct: number;
+  rows: ScoreRow[];
+}
+/**
+ * Your score by the clock at your 20th move: ahead, level or behind your opponent. Games that ended sooner aren't in it
+ * and score differently, so here `expPct` and `diff` compare with your average in the games that got there.
+ */
+export function clockLeadScores(cs: MyClock[]): ClockLead {
   const at20 = cs.filter((c) => c.me.left[1] !== null && c.opp.left[1] !== null);
+  const all = scoreRow(
+    'all',
+    '',
+    at20.map((c) => c.game),
+  );
+  const row = (key: string, label: string, games: GameFact[]): ScoreRow => {
+    const r = scoreRow(key, label, games);
+    return { ...r, ratedGames: r.games, expPct: all.pct, diff: round1(r.pct - all.pct) };
+  };
   const lead = (c: MyClock) => ((c.me.left[1]! - c.opp.left[1]!) / c.base) * 100;
-  return [
-    scoreRow(
-      'ahead',
-      'Ahead on the clock',
-      at20.filter((c) => lead(c) > LEAD).map((c) => c.game),
-    ),
-    scoreRow(
-      'even',
-      'About level',
-      at20.filter((c) => Math.abs(lead(c)) <= LEAD).map((c) => c.game),
-    ),
-    scoreRow(
-      'behind',
-      'Behind on the clock',
-      at20.filter((c) => lead(c) < -LEAD).map((c) => c.game),
-    ),
-  ];
+  const by = (test: (c: MyClock) => boolean) => at20.filter(test).map((c) => c.game);
+  return {
+    games: all.games,
+    pct: all.pct,
+    rows: [
+      row(
+        'ahead',
+        'Ahead on the clock',
+        by((c) => lead(c) > LEAD),
+      ),
+      row(
+        'even',
+        'About level',
+        by((c) => Math.abs(lead(c)) <= LEAD),
+      ),
+      row(
+        'behind',
+        'Behind on the clock',
+        by((c) => lead(c) < -LEAD),
+      ),
+    ],
+  };
 }
 
 export interface ClockUseRow {

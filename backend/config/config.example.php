@@ -33,6 +33,9 @@ return [
         'http://localhost:4173',   // npm run preview
     ],
 
+    // Gets one email a day while the stored data is above 80% of limits.site_bytes. Empty: only the PHP error log.
+    'alert_email' => '',
+
     'mail' => [
         // 'log'  : write emails to backend/storage/mail.log instead of sending them (local development)
         // 'smtp' : send through an SMTP server (production, e.g. your MilesWeb mailbox)
@@ -60,7 +63,13 @@ return [
         'code_minutes' => 10,                     // a login code is valid this long
         'code_attempts' => 5,                     // wrong guesses before a code is thrown away
         'codes_per_email_per_hour' => 5,
+        'codes_per_email_per_day' => 10,
         'codes_per_ip_per_hour' => 20,
         'verifies_per_ip_per_hour' => 60,
+        'verifies_per_email_per_hour' => 20,
+        'upload_mb_per_day' => 1500,              // what one account may send in a day (a full quota fits in it)
+        // All accounts together, as the size of the items table on the disk. Uploads stop at it; deletes do not.
+        // Set it below what your hosting plan leaves for MySQL. 0 turns it off.
+        'site_bytes' => 10 * 1024 * 1024 * 1024,
     ],
 ];

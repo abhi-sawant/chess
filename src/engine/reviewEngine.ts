@@ -77,8 +77,9 @@ export function reviewLimits(id: EngineId, depth: number): { nodes?: number; max
 
 /**
  * An engine for a review. Searches capped by node count need little hash, which keeps a big pool small: 16 MB instead
- * of Full's default 128 saves 130 MB per Full engine.
+ * of Full's default 128 saves 130 MB per Full engine. `fallBack`: use Lite when Full can't start (the analysis board,
+ * which saves nothing).
  */
-export function createReviewEngine(id: EngineId): Promise<CreatedEngine> {
-  return createEngine(id, id === 'lite-mt' ? undefined : 16);
+export function createReviewEngine(id: EngineId, fallBack = false): Promise<CreatedEngine> {
+  return createEngine(id, id === 'lite-mt' ? undefined : 16, !fallBack);
 }

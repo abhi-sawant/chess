@@ -27,7 +27,7 @@ function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPr
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(
-        'min-w-0 flex-1 cursor-pointer rounded-[9px] border-0 bg-transparent px-2 py-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground outline-none group-data-[size=small]/tabs-list:flex-none group-data-[size=small]/tabs-list:px-2.5 group-data-[size=small]/tabs-list:py-0.75 hover:bg-transparent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-card data-[state=active]:font-semibold data-[state=active]:text-foreground data-[state=active]:shadow-sm',
+        'min-w-0 flex-1 cursor-pointer rounded-[9px] border-0 bg-transparent px-2 py-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground outline-none group-data-[size=small]/tabs-list:flex-none group-data-[size=small]/tabs-list:px-2.5 group-data-[size=small]/tabs-list:py-0.75 hover:bg-transparent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-card data-[state=active]:font-semibold data-[state=active]:text-foreground data-[state=active]:shadow-sm',
         className,
       )}
       {...props}

@@ -128,16 +128,19 @@ export default function SummaryPanel({ review, names, elos, currentPly, onGo }: 
         </div>
       )}
 
-      <div className={group} role="rowgroup">
-        {PHASES.map((p) => (
-          <Row
-            key={p.key}
-            label={p.label}
-            w={phaseMark(review.phaseAccuracy[p.key].w)}
-            b={phaseMark(review.phaseAccuracy[p.key].b)}
-          />
-        ))}
-      </div>
+      {/* the lichess method gives a short game that never left the opening no phases at all */}
+      {PHASES.some(({ key }) => review.phaseAccuracy[key].w !== null || review.phaseAccuracy[key].b !== null) && (
+        <div className={group} role="rowgroup">
+          {PHASES.map((p) => (
+            <Row
+              key={p.key}
+              label={p.label}
+              w={phaseMark(review.phaseAccuracy[p.key].w)}
+              b={phaseMark(review.phaseAccuracy[p.key].b)}
+            />
+          ))}
+        </div>
+      )}
 
       <div className={group} role="rowgroup">
         {estimateRating(review.method, 50) !== null && (

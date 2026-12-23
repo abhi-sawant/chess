@@ -19,25 +19,47 @@ let metaP: Promise<PuzzleMeta | null> | null = null;
 const openCache = async (): Promise<Cache | undefined> =>
   typeof caches !== 'undefined' ? caches.open(CACHE).catch(() => undefined) : undefined;
 
+/** Why there is no puzzle data: nobody put it on this server, or the server didn't answer. */
+export type MetaProblem = 'missing' | 'unreachable';
+let problem: MetaProblem | undefined;
+export const metaProblem = () => problem;
+
 /** The network's meta.json, or the copy saved last time when it can't be reached (offline, server error). */
 async function readMeta(): Promise<PuzzleMeta | null> {
+  problem = undefined;
   const cache = await openCache();
   const res = await fetch(META_URL, { cache: 'no-cache' }).catch(() => undefined);
-  if (!res || res.status >= 500) {
-    const saved = await cache?.match(META_URL);
-    return saved ? ((await saved.json()) as PuzzleMeta) : null;
+  const text = res?.ok ? await res.text().catch(() => undefined) : undefined;
+  // a page instead of the file: the server has no such file and answers with the app itself
+  if (res?.status === 404 || res?.status === 410 || (text !== undefined && !text.startsWith('{'))) {
+    problem = 'missing';
+    return null;
   }
-  if (!res.ok) return null;
-  const text = await res.text();
-  if (!text.startsWith('{')) return null; // SPA fallback page
+  if (text === undefined) {
+    const saved = await cache?.match(META_URL);
+    if (saved) return (await saved.json()) as PuzzleMeta;
+    problem = 'unreachable';
+    return null;
+  }
   const meta = JSON.parse(text) as PuzzleMeta;
   await cache?.put(META_URL, new Response(text)).catch(() => undefined);
+  if (cache) await dropOldFiles(cache, meta).catch(() => undefined);
   return meta;
 }
 
-/** null when the database is not installed (or offline with nothing saved). */
+/** Deletes the files of earlier builds of the database: this one never reads them. */
+async function dropOldFiles(cache: Cache, meta: PuzzleMeta) {
+  const current = new Set(meta.shards.map((s) => absolute(shardKey(s.file, meta))));
+  for (const { url } of await cache.keys())
+    if (new URL(url).searchParams.has('v') && !current.has(url)) await cache.delete(url);
+}
+
+/** null when the database is not installed (or can't be reached with nothing saved): `metaProblem` says which. */
 export function loadMeta(): Promise<PuzzleMeta | null> {
-  metaP ??= readMeta().catch(() => null);
+  metaP ??= readMeta().catch(() => {
+    problem ??= 'unreachable';
+    return null;
+  });
   const p = metaP;
   void p.then((m) => {
     if (!m && metaP === p) metaP = null;
@@ -55,13 +77,15 @@ async function gunzipText(buf: ArrayBuffer): Promise<string> {
   return new Response(stream).text();
 }
 
+/** The address of a file, with the build it belongs to: no cache on the way can then answer with an older one. */
 const shardKey = (file: string, meta: PuzzleMeta) => `${PUZZLE_BASE}${file}?v=${meta.builtAt}`;
+const absolute = (url: string) => new URL(url, self.location.href).href;
 
 /** The files saved on this device. */
 export async function savedFiles(meta: PuzzleMeta): Promise<Set<string>> {
   const cache = await openCache();
   const urls = new Set((await cache?.keys())?.map((r) => r.url));
-  const here = (file: string) => urls.has(new URL(shardKey(file, meta), self.location.href).href);
+  const here = (file: string) => urls.has(absolute(shardKey(file, meta)));
   return new Set(meta.shards.map((s) => s.file).filter(here));
 }
 
@@ -69,13 +93,12 @@ export async function savedFiles(meta: PuzzleMeta): Promise<Set<string>> {
 export const loadedFiles = (): Set<string> => new Set(shards.keys());
 
 async function fetchShard(file: string, meta: PuzzleMeta): Promise<Puzzle[]> {
-  const url = `${PUZZLE_BASE}${file}`;
   const key = shardKey(file, meta);
   let res: Response | undefined;
   const cache = await openCache();
   res = await cache?.match(key);
   if (!res) {
-    const net = await fetch(url);
+    const net = await fetch(key);
     if (!net.ok) throw new Error(`Puzzle shard ${file}: HTTP ${net.status}`);
     if (cache) await cache.put(key, net.clone()).catch(() => undefined);
     res = net;
@@ -143,6 +166,7 @@ export async function findPuzzle(id: string, meta: PuzzleMeta, o: FindOpts = {})
 /** The puzzle as its attempt remembers it: enough to replay it, without the lichess game and counts. */
 export function puzzleFromAttempt(a: PuzzleAttempt): Puzzle | undefined {
   if (!a.moves) return undefined;
+  const own = /^g-(.+)-(\d+)$/.exec(a.puzzleId);
   return {
     id: a.puzzleId,
     fen: a.fen,
@@ -153,12 +177,19 @@ export function puzzleFromAttempt(a: PuzzleAttempt): Puzzle | undefined {
     plays: 0,
     themes: a.themes,
     openings: [],
-    source: 'lichess',
+    source: own ? 'mine' : 'lichess',
+    ...(own && { gameId: own[1], ply: Number(own[2]) }),
   };
 }
 
-/** Drop cached shards (Settings). */
-export async function clearPuzzleCache(): Promise<void> {
-  shards.clear();
+/** Lets go of the unpacked files; the saved ones stay. */
+export const freeShards = () => shards.clear();
+
+/** Deletes the puzzle files saved on this device (Settings), and says how many there were. */
+export async function clearPuzzleCache(): Promise<number> {
+  freeShards();
+  const cache = await openCache();
+  const n = ((await cache?.keys()) ?? []).filter((r) => new URL(r.url).searchParams.has('v')).length;
   if (typeof caches !== 'undefined') await caches.delete(CACHE);
+  return n;
 }

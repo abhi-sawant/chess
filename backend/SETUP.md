@@ -38,12 +38,14 @@ talks to this server. The server is only a backup and sync point for people who 
   the code and gets a sign-in token, which the browser keeps. No passwords exist, so there is nothing to reset or leak.
   Accounts are created automatically on the first sign-in.
 - **What syncs.** Games, engine reviews, board annotations (variations, comments, arrows), your usernames, puzzle
-  progress (rating, attempts, Storm/Streak/Rush runs) and practised opening lines. Each item is compressed by the browser and stored as-is. The
-  server never reads or changes your games.
-- **What does not.** Engine analysis is never done on the server. Display preferences (theme, sounds) and the Chess.com
-  import state stay per browser.
-- **When it syncs.** Automatically: a few seconds after changes, when the app opens, every 5 minutes while the tab is
-  visible, and when the connection comes back. There is also a **Sync now** button in Settings.
+  progress (rating, attempts, Storm/Streak/Rush runs), practised opening lines, and the review method, board and puzzle
+  preferences. Each item is compressed by the browser and stored as-is. The server never reads or changes your games,
+  but the data is not end-to-end encrypted: whoever runs the server could read it, and the app says so. In Settings a
+  browser can leave out everything but games and usernames.
+- **What does not.** Engine analysis is never done on the server. What depends on the device (theme, engine and depth) and
+  the Chess.com and Lichess import state stay per browser, and so do the switches and the token for lichess.
+- **When it syncs.** Automatically: a few seconds after changes, when the app opens or you come back to its tab, every
+  5 minutes while the tab is visible, and when the connection comes back. There is also a **Sync now** button in Settings.
 - **Deletes sync too.** Deleting games in one browser deletes them from the cloud copy and from other signed-in
   browsers. **Signing out** keeps everything in that browser.
 - **Conflicts.** If the same thing changed in two browsers between syncs: the newer review wins (newer analysis
@@ -61,10 +63,11 @@ backend/
     bootstrap.php      loads config.php and the classes
     Http.php           CORS, JSON in/out, reading the token
     Db.php             MySQL connection (PDO, prepared statements)
-    Auth.php           email codes, sign-in, sessions
+    Auth.php           email codes, sign-in, sessions, email change
     Mailer.php         sends email (built-in SMTP client, or a log file for local work)
     RateLimit.php      limits how often codes can be requested or guessed
     Sync.php           push / pull / usage / wipe of synced items
+    Storage.php        the space of all accounts together: stops uploads when it is full, warns the owner
     Account.php        "me" and delete account
     ApiError.php       error type returned as JSON
   config/
@@ -72,7 +75,8 @@ backend/
   database/schema.sql  creates the tables; import once
   tools/
     smoke-test.php     tests every endpoint against a running server (local)
-    cleanup.php        deletes expired codes/sessions; run daily by cron
+    limits-test.php    tests the limits with small numbers (local)
+    cleanup.php        deletes expired codes/sessions, warns when the space runs out; run daily by cron
   storage/             mail.log in local development (must be writable)
   .htaccess            blocks web access if the document root is set wrongly
 ```
@@ -155,9 +159,15 @@ C:\xampp\php\php.exe backend\tools\smoke-test.php http://localhost:8080
 ```
 
 It signs up a throwaway account, exercises every endpoint and deletes the account. It ends with
-`All 27 checks passed.` (It reads codes from `mail.log`, so it only works with the `log` mail driver.)
+`All 41 checks passed.` (It reads codes from `mail.log`, so it only works with the `log` mail driver.)
 
-The code-request limit is 5 per email and 20 per IP address per hour. If you run the test many times in an hour and
+The limits (guesses, codes, uploads, storage) have a test of their own, which needs only the database:
+
+```powershell
+C:\xampp\php\php.exe backend\tools\limits-test.php
+```
+
+The code-request limit is 5 per email and 20 per IP address per hour (and 10 per email per day). If you run the test many times in an hour and
 get `rate_limited`, clear the counters in phpMyAdmin with `DELETE FROM rate_limits;`.
 
 ### 3.6 Use it from the app
@@ -283,6 +293,9 @@ redirects HTTP to HTTPS automatically.
    ```
    To generate the secret on your PC: `C:\xampp\php\php.exe -r "echo bin2hex(random_bytes(32)), PHP_EOL;"`.
    You can keep `http://localhost:5173` in `cors_origins` if you want to test your local app against the live API.
+   Two more values are worth setting: `limits.site_bytes`, the space all accounts may use together (10 GB unless you
+   set it; keep it below what your plan leaves for MySQL), and `alert_email`, your own address, which gets an email when
+   80% of it is used.
 3. Leave the `mail` section for the next chapter, and **Save Changes**.
 4. Set `config.php` permissions to **600** (owner read/write only) for extra safety.
 
@@ -346,7 +359,7 @@ Without these, Gmail and Outlook often put the codes in spam.
    In Gmail, open the message → ⋮ → **Show original**: SPF, DKIM and DMARC should all say **PASS**.
 
 Tips: send from `noreply@` but keep the mailbox alive (do not delete it); do not change the subject format; the
-built-in rate limits (5 codes per email, 20 per IP per hour) keep you from being flagged for bulk mail.
+built-in rate limits (5 codes per email, 20 per IP per hour, 10 per email per day) keep you from being flagged for bulk mail.
 
 ---
 
@@ -364,7 +377,7 @@ Expired codes and sessions are harmless but pile up. A daily job removes them.
    If that path does not work, try `/usr/local/bin/ea-php83` or `/opt/cpanel/ea-php83/root/usr/bin/php` (cPanel's
    *Cron Jobs* page or MilesWeb support can confirm the PHP binary path).
 4. **Add New Cron Job**. To see output once, temporarily remove `>/dev/null 2>&1` and set "Cron Email" at the top of
-   the page; you will get an email like `cleanup: 3 codes, 0 sessions, 12 rate-limit rows deleted`.
+   the page; you will get an email like `cleanup: 3 codes, 0 sessions, 12 rate-limit rows deleted, 57 MB stored`.
 
 ---
 
@@ -387,6 +400,11 @@ The app itself is a static site. It needs to know the API address at build time.
    serves `index.html` for app paths such as `/games`, so links and page refreshes work, and keeps `sw.js` and
    `manifest.webmanifest` uncached so installed copies of the app pick up new versions. Without it, opening any page
    other than `/` directly gives a 404.
+   It also sends the security headers: HTTPS only (HSTS), no framing by other sites, and a **Content-Security-Policy in
+   report-only mode**, which blocks nothing. To see whether it would, open the app, use it for a while (a review, an
+   import, the explorer, a sync) and look for "Content Security Policy" in the browser's console (F12). After a release
+   or two without any, the policy can be enforced: the comment in the file says how. If you serve the API or the puzzles
+   from another address, change `connect-src` there.
 6. Puzzles: run `npm run puzzles` before `npm run build` to include them (about 280 MB download and a large
    `dist/puzzles`). Check your hosting plan's disk and file-count limits (inodes) first.
 
@@ -400,17 +418,31 @@ you. `.github/workflows/deploy.yml` runs on each push to `master`: app changes a
 app's folder; backend changes are smoke-tested against MySQL and uploaded to the API folder. Only changed files are
 sent. It never touches the puzzle shards, `config/config.php` or `storage/`.
 
-1. cPanel → **FTP Accounts** → create an account (e.g. `deploy`) whose **Directory** is your home folder
-   `/home/CPUSER` (clear the suggested `public_html/deploy`), so it can reach both sites. Note the server name
-   (cPanel → FTP Accounts → **Configure FTP Client**, usually `ftp.slowatcoding.com` or the server hostname).
-2. GitHub → the repository → **Settings → Secrets and variables → Actions → New repository secret**, five times:
+1. cPanel → **FTP Accounts** → create **two** accounts, each locked to one folder, so that neither password opens the
+   other site or anything else on the hosting plan:
+   - `deploy-web`, **Directory** `/home/CPUSER/chess.slowatcoding.com`
+   - `deploy-api`, **Directory** `/home/CPUSER/api.chess.slowatcoding.com`
+
+   (Replace the suggested `public_html/…`.) Note the server name (cPanel → FTP Accounts → **Configure FTP Client**,
+   usually `ftp.slowatcoding.com` or the server hostname).
+2. GitHub → the repository → **Settings → Secrets and variables → Actions → New repository secret**, seven times:
    - `FTP_SERVER`: the FTP server name
-   - `FTP_USERNAME`: the full FTP user, e.g. `deploy@slowatcoding.com`
-   - `FTP_PASSWORD`: its password
-   - `FTP_WEB_DIR`: `/chess.slowatcoding.com/`
-   - `FTP_API_DIR`: `/api.chess.slowatcoding.com/` (the folder that contains `public/`, not `public/` itself)
+   - `FTP_WEB_USERNAME`: the full FTP user, e.g. `deploy-web@slowatcoding.com`, and `FTP_WEB_PASSWORD`
+   - `FTP_API_USERNAME`: e.g. `deploy-api@slowatcoding.com`, and `FTP_API_PASSWORD`
+   - `FTP_WEB_DIR`: `/` (an account sees its own folder as the root)
+   - `FTP_API_DIR`: `/` (that folder is the one that contains `public/`, not `public/` itself)
 3. GitHub → **Actions → Deploy → Run workflow** (target `both`) for the first upload. It takes a few minutes the
    first time (the Full engine is about 94 MB); later runs send only what changed.
+
+**Moving from one shared account.** The workflow still accepts the older secrets `FTP_USERNAME` and `FTP_PASSWORD` for
+both sites, with the full folders in `FTP_WEB_DIR` and `FTP_API_DIR`. To split them: create the two accounts above, add
+the four new secrets, set both `_DIR` secrets to `/`, run **Deploy** by hand once (target `both`), check both sites, then
+delete the old FTP account in cPanel and the secrets `FTP_USERNAME` and `FTP_PASSWORD`. Do the secrets in one go: a deploy
+in between would upload to the wrong folder.
+
+The actions in the workflows are pinned to commits (`uses: owner/action@<commit> # version`), so that a tag that is moved
+cannot bring other code to your passwords. To update one, look up the commit of its new release
+(`git ls-remote https://github.com/owner/action refs/tags/v1.2.3^{} refs/tags/v1.2.3`) and change both.
 
 If a push changes `backend/database/`, the backend upload stops on purpose: import that release's
 `database/migrate-X.Y.Z.sql` in phpMyAdmin (4.5), then run **Deploy** by hand with target
@@ -471,6 +503,9 @@ Do **not** run `tools/smoke-test.php` against the live server: it needs the `log
 | Codes arrive in spam | SPF/DKIM/DMARC (5.4). |
 | *Too many attempts. Try again in about N minutes.* | The rate limit. Wait, or `DELETE FROM rate_limits;` in phpMyAdmin. Limits are in `config.php` → `limits`. |
 | *Your cloud storage is full* | The per-account quota (`limits.quota_bytes`, 1000 MB by default; users are not shown it). Raise it if your hosting disk allows. |
+| *This account has uploaded too much today* | `limits.upload_mb_per_day` (1500 MB unless set), which stops a runaway device or a misused account. It resets at midnight UTC. |
+| *The sync server is out of space* | All accounts together reached `limits.site_bytes` (10 GB unless set). See "Watching usage" in chapter 10, then remove what does not belong there or raise the limit. MySQL gives freed space back only after `OPTIMIZE TABLE items;`, and its figure can be a day old. |
+| Settings: *Not accepted by the server: 1 review* | That item is larger than `limits.max_item_bytes` or `max_request_bytes`, or the server is older than the app. Everything else is synced; the item is tried again when it changes or the app is reloaded. |
 | *Request is too large* / 413 from Apache | PHP `post_max_size` is below 16M (4.1). The app sends at most about 2 MB per request, so 8M is the practical minimum. |
 | Sync seems stuck "Uploading…" on a huge first sync | Normal for thousands of reviews: each request carries about 1.5 MB. Leave the tab open; it resumes where it stopped if interrupted. |
 
@@ -489,11 +524,17 @@ named `error_log` next to `index.php`. The API never sends stack traces to brows
   import it in phpMyAdmin before uploading the new code.
 - **Rotating the secret.** Change `app_secret` in `config.php`. Only codes waiting to be typed in stop working;
   existing sign-ins stay valid.
+- **If a secret got out.** `config/config.php`, a copy of it or an archive with it in (such as an old
+  `backend/backend.zip` made by hand, which git ignores) holds the database and mailbox passwords and the app secret. If
+  such a file was ever shared or uploaded: change the database password (cPanel → MySQL Databases) and the mailbox
+  password, put both and a new `app_secret` into `config.php` on the server, sign everyone out as below, and delete the
+  file. Delete archives you no longer need in any case; make new ones as in 4.6, without `config.php` and `mail.log`.
 - **Signing everyone out.** phpMyAdmin → `sessions` → **Empty** (TRUNCATE).
 - **Deleting a user by hand.** phpMyAdmin → SQL: `DELETE FROM users WHERE email = 'person@example.com';`
   (their items and sessions are removed with them). Users can also do it themselves in Settings.
 - **Watching usage.** `SELECT u.email, COUNT(*) items, ROUND(SUM(i.size)/1048576,1) mb FROM items i JOIN users u ON
-  u.id = i.user_id GROUP BY u.id ORDER BY mb DESC;`
+  u.id = i.user_id GROUP BY u.id ORDER BY mb DESC;` The size of everything is in the cleanup job's output (chapter 6).
+  At 80% of `limits.site_bytes` the server writes a line to the error log and an email to `alert_email`, once a day.
 - **Disk.** Compressed reviews are roughly 20–60 KB each, games about 1 KB. 1,000 reviewed games ≈ 50 MB.
 
 ---
@@ -513,11 +554,17 @@ Authenticated endpoints need `Authorization: Bearer <token>`.
 | `GET /sync/pull` | yes | `?since=<cursor>&epoch=<epoch>&limit=<1..1000>` | `{items:[{kind,key,stamp,deleted,data}], cursor, more, epoch, head, reset}` |
 | `POST /sync/push` | yes | `{epoch, items:[{kind,key,stamp,deleted,data}]}` | `{cursor, epoch}`; `409 epoch_changed` if the cloud copy was wiped meanwhile |
 | `DELETE /sync/data` | yes | | `{ok:true}`: deletes the cloud copy, starts a new epoch and ends every sign-in of the account, this one included |
+| `POST /account/request-email-code` | yes | `{email}` | `{ok:true}`: sends a code to the new address |
+| `POST /account/email` | yes | `{email, code}` | `{user:{id,email}}`: changes the email and tells the old address; `409 email_taken` if another account has it |
 | `DELETE /account` | yes | | `{ok:true}`: deletes the account, its data and sessions |
 
-- `kind` is one of `game`, `review`, `annotation`, `setting`, `puzzleAttempt`, `puzzleRun`, `openingDrill`. `key` identifies the item
+- `kind` is one of `game`, `review`, `annotation`, `setting`, `puzzleAttempt`, `puzzleRun`, `openingDrill`, `pref`. `key` identifies the item
   within its kind (≤190 chars). `stamp` is the app's change marker (≤64 chars). `data` is base64 of gzip-compressed
   JSON, `null` when `deleted` is true.
+- A pull with another `epoch` than the account's (a new device sends 0) starts over, and its first page has the account's
+  `setting` items in front, so that the usernames come with the first games. They come again in their place.
+- A delete of an item the server does not know is ignored.
+- `429 rate_limited`: too many codes, guesses or uploads. `507 site_full`: no space left for new data.
 - Every stored change gets the next number in the user's sequence. `cursor` is the last number the client has seen;
   `pull` returns items with a higher number in order, in pages (`more: true` means ask again).
 - `epoch` changes when the cloud copy is wiped. A client sending an old epoch gets `reset: true` and starts over.

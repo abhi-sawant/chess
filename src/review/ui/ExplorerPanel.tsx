@@ -8,14 +8,15 @@ import {
   ExplorerAuthError,
   fetchLichessExplorer,
   localExplorer,
+  REMOTE_SETTLE_MS,
   type ExplorerResult,
   type ExplorerSource,
 } from '../explorer';
 
 interface Props {
   fen: string;
-  /** SAN moves from the start to this position */
-  sans: string[];
+  /** SAN moves from the start of a game to this position; null when it can't be reached that way, so no game has it */
+  sans: string[] | null;
   myColor?: 'white' | 'black';
   enabled: boolean;
   token: string;
@@ -23,8 +24,8 @@ interface Props {
   onMove: (uci: string) => void;
 }
 
-/** holding an arrow key asks for the position it stops at, not for each one on the way */
-const SETTLE_MS = 120;
+/** the same for your own games, which are on this device */
+const LOCAL_SETTLE_MS = 120;
 
 const LABEL: Record<ExplorerSource, string> = { mine: 'My games', masters: 'Masters', lichess: 'Lichess' };
 
@@ -49,7 +50,8 @@ function Bar({ w, d, b }: { w: number; d: number; b: number }) {
 }
 
 export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEnable, onMove }: Props) {
-  const [source, setSource] = useState<ExplorerSource>('mine');
+  const [picked, setSource] = useState<ExplorerSource>('mine');
+  const source = !sans && picked === 'mine' ? 'lichess' : picked;
   const [mineOnly, setMineOnly] = useState(true);
   const [res, setRes] = useState<{
     key: string;
@@ -58,13 +60,14 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
     error?: string;
     auth?: boolean;
   } | null>(null);
+  const [tries, setTries] = useState(0);
   const key = `${source}|${fen}|${mineOnly}`;
   const remote = source !== 'mine';
 
   // An effect event: `key` stands for the position, and `sans` is a new array on every move-tree change.
   const load = useEffectEvent((signal: AbortSignal) =>
     source === 'mine'
-      ? localExplorer(sans, mineOnly ? myColor : undefined)
+      ? localExplorer(sans ?? [], mineOnly ? myColor : undefined)
       : fetchLichessExplorer(source, fen, token || undefined, signal),
   );
   useEffect(() => {
@@ -73,21 +76,24 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
       return;
     }
     const ctrl = new AbortController();
-    const wait = setTimeout(() => {
-      load(ctrl.signal).then(
-        (data) => {
-          if (!ctrl.signal.aborted) setRes({ key, source, data });
-        },
-        (e: Error) => {
-          if (!ctrl.signal.aborted) setRes({ key, source, error: e.message, auth: e instanceof ExplorerAuthError });
-        },
-      );
-    }, SETTLE_MS);
+    const wait = setTimeout(
+      () => {
+        load(ctrl.signal).then(
+          (data) => {
+            if (!ctrl.signal.aborted) setRes({ key, source, data });
+          },
+          (e: Error) => {
+            if (!ctrl.signal.aborted) setRes({ key, source, error: e.message, auth: e instanceof ExplorerAuthError });
+          },
+        );
+      },
+      remote ? REMOTE_SETTLE_MS : LOCAL_SETTLE_MS,
+    );
     return () => {
       clearTimeout(wait);
       ctrl.abort();
     };
-  }, [key, source, remote, enabled, token]);
+  }, [key, source, remote, enabled, token, tries]);
 
   const play = (san: string) => {
     try {
@@ -108,7 +114,7 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
         <h2 className="m-0">Opening explorer</h2>
         <Tabs value={source} onValueChange={(v) => setSource(v as ExplorerSource)} className="block gap-0">
           <TabsList small>
-            {(['mine', 'masters', 'lichess'] as ExplorerSource[]).map((s) => (
+            {((sans ? ['mine', 'masters', 'lichess'] : ['masters', 'lichess']) as ExplorerSource[]).map((s) => (
               <TabsTrigger key={s} value={s}>
                 {LABEL[s]}
               </TabsTrigger>
@@ -138,7 +144,23 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
           </Button>
         </div>
       )}
-      {shown?.error && !stale && <p className="mt-1.5 text-destructive">{shown.error}</p>}
+      {shown?.error && !stale && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-2.5" role="alert">
+          <p className="text-sm text-destructive">{shown.error}</p>
+          {!shown.auth && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setRes(null);
+                setTries((n) => n + 1);
+              }}
+            >
+              Try again
+            </Button>
+          )}
+        </div>
+      )}
       {stale && !data && (!remote || enabled) && <p className="text-sm text-muted-foreground">Loading…</p>}
       {data &&
         (data.moves.length === 0 ? (

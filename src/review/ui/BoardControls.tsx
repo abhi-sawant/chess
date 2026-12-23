@@ -51,7 +51,7 @@ function Check({ on, onChange, children }: { on: boolean; onChange: (v: boolean)
 }
 
 function Count({ n }: { n: number }) {
-  return <span className="tabular-nums opacity-75">{n}</span>;
+  return <span className="tabular-nums opacity-75 review-short:hidden">{n}</span>;
 }
 
 /** The row under the board: step through the moves, open a review mode, board options. */
@@ -151,8 +151,8 @@ export default function BoardControls(p: Props) {
             title="Learn from your mistakes (R)"
           >
             <Icon name="retry" />
-            <span className="@max-[760px]:hidden">Learn from your mistakes</span>
-            <span className="hidden @max-[760px]:inline">Mistakes</span>
+            <span className="@max-[760px]:hidden review-short:hidden">Learn from your mistakes</span>
+            <span className="hidden @max-[760px]:inline review-short:hidden">Mistakes</span>
             <Count n={m.mistakes} />
           </Button>
           <Button
@@ -161,10 +161,11 @@ export default function BoardControls(p: Props) {
             onClick={m.onMoments}
             disabled={!m.moments}
             aria-pressed={m.momentsOpen}
+            aria-label={`Key moments (${m.moments})`}
             title="Key moments (N / P)"
           >
             <Icon name="target" />
-            Key moments
+            <span className="review-short:hidden">Key moments</span>
             <Count n={m.moments} />
           </Button>
         </div>

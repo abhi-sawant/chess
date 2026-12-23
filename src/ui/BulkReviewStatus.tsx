@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { db } from '../db/schema';
 import {
@@ -11,6 +11,7 @@ import {
   useBulkReview,
   useSavedBulkQueue,
 } from '../review/bulkReview';
+import { announce } from './announce';
 import Icon from './Icon';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -45,6 +46,23 @@ export default function BulkReviewStatus({ compact = false }: { compact?: boolea
     }, [activeIds.join(), failedIds.join()]) ?? {};
 
   const waiting = saved ? savedCount(saved) : 0;
+
+  const say = useEffectEvent(() => {
+    if (s.error) announce(`Review failed. ${s.error}`);
+    else if (s.finished?.left) announce('Review paused');
+    else if (s.single && s.done) announce('Review ready');
+    else if (s.done || s.failed.length)
+      announce(
+        `${s.finished?.cancelled ? 'Review stopped' : 'Review finished'}: ${s.done} reviewed${s.failed.length ? `, ${s.failed.length} failed` : ''}`,
+      );
+  });
+  const ran = useRef(false);
+  const runs = s.status !== 'idle';
+  useEffect(() => {
+    if (ran.current && !runs) say();
+    ran.current = runs;
+  }, [runs]);
+
   if (elsewhere) {
     return (
       <p
@@ -75,7 +93,7 @@ export default function BulkReviewStatus({ compact = false }: { compact?: boolea
         <Button
           variant="ghost"
           size="icon"
-          className="size-8 text-muted-foreground"
+          className={cn('text-muted-foreground', !compact && 'size-8')}
           aria-label="Discard the unfinished review"
           title="Discard the unfinished review"
           onClick={() => void bulkReview().discardSaved()}
@@ -93,7 +111,9 @@ export default function BulkReviewStatus({ compact = false }: { compact?: boolea
   const eta = leftMs === undefined ? '' : etaText(leftMs);
   const label = running
     ? s.status === 'cancelling'
-      ? 'Stopping…'
+      ? s.single
+        ? 'Cancelling…'
+        : 'Stopping…'
       : s.single
         ? 'Reviewing a game'
         : `Reviewing ${Math.min(finished + 1, s.total)} / ${s.total}`

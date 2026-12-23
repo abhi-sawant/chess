@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { promptInstall, requestPersistentStorage, usePwa } from '../pwa/pwa';
+import { useBulkReview } from '../review/bulkReview';
+import { CHANGELOG_URL, applyUpdate, promptInstall, requestPersistentStorage, usePwa } from '../pwa/pwa';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 
@@ -7,11 +8,28 @@ import { Card } from '@/components/ui/card';
 export default function InstallCard() {
   const pwa = usePwa();
   const [denied, setDenied] = useState(false);
+  const update = pwa.needRefresh || pwa.updated;
+  const reviewing = useBulkReview().status !== 'idle';
   const online = typeof navigator === 'undefined' || navigator.onLine;
 
   return (
     <Card id="app">
       <h2>App</h2>
+      <div className="setting">
+        <div>
+          <b>{update ? 'Update available' : `Version ${__APP_VERSION__}`}</b>
+          <small>
+            {update &&
+              (reviewing
+                ? 'Reloading stops the bulk review in progress. '
+                : `You have version ${__APP_VERSION__}. Reload to get the new one. `)}
+            <a href={CHANGELOG_URL} target="_blank" rel="noreferrer">
+              What's new
+            </a>
+          </small>
+        </div>
+        {update && <Button onClick={() => void applyUpdate()}>Reload</Button>}
+      </div>
       <div className="setting">
         <div>
           <b>Install</b>

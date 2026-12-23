@@ -2,7 +2,7 @@
 // field to `GamesFilter` (gamesQuery.ts), a line to FIELDS here, and its test to `matching` in gamesQuery.ts.
 import type { GamesFilter } from './gamesQuery';
 
-export const TIME_CLASSES = ['bullet', 'blitz', 'rapid', 'classical', 'daily'] as const;
+export const TIME_CLASSES = ['bullet', 'blitz', 'rapid', 'classical', 'daily', 'other'] as const;
 
 interface Field<T> {
   /** its name in the URL */

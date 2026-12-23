@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { GameFact } from '../db/gameFacts';
-import { applyFilters } from './index';
+import { applyFilters, endings, openingTree, ratingByPlatform } from './index';
 import {
   byLength,
   byRatingGap,
   expectedScore,
+  likelyRange,
+  mostlyRated,
   opponents,
   overall,
   performanceByPool,
@@ -98,9 +100,28 @@ describe('rating gap and upsets', () => {
       g({ oppRating: 1800 }),
       g({ myResult: 'loss', oppRating: 1200 }),
       g({ myResult: 'loss', oppRating: 1700 }),
+      // level players: no upset
+      g({ oppRating: 1520 }),
+      g({ myResult: 'loss', oppRating: 1480 }),
     ]);
     expect(u.wins.map((x) => x.gap)).toEqual([300, 100]);
     expect(u.losses.map((x) => x.gap)).toEqual([-300]);
+  });
+});
+
+describe('margins', () => {
+  it('stay wide next to 0% and 100%', () => {
+    expect(likelyRange(100, 10)).toEqual([72, 100]);
+    expect(likelyRange(0, 10)).toEqual([0, 28]);
+    expect(likelyRange(50, 100)).toEqual([40, 60]);
+    expect(likelyRange(0, 0)).toEqual([0, 100]);
+  });
+
+  it('leave the difference out when most games are unrated', () => {
+    const unrated = [1, 2, 3].map(() => g({ myRating: undefined }));
+    expect(mostlyRated(scoreRow('', '', [g(), ...unrated]))).toBe(false);
+    expect(mostlyRated(scoreRow('', '', [g(), g(), g(), g(), ...unrated]))).toBe(true);
+    expect(mostlyRated(scoreRow('', '', []))).toBe(false);
   });
 });
 
@@ -159,6 +180,27 @@ describe('sittings under a filter', () => {
   });
 });
 
+describe('endings and openings', () => {
+  it('count draws by how they came about', () => {
+    const rows = endings([g({ myResult: 'draw', termination: 'repetition' }), g(), g({ myResult: 'loss' })]);
+    expect(rows).toEqual([
+      { ending: 'Resignation', won: 1, lost: 1, drawn: 0 },
+      { ending: 'Repetition', won: 0, lost: 0, drawn: 1 },
+    ]);
+  });
+
+  it('gives a family its most common code', () => {
+    const o = (eco: string, name: string) => g({ opening: { eco, name, family: 'Italian Game' } });
+    const [fam] = openingTree([
+      o('C54', 'Italian Game: Classical'),
+      o('C50', 'Italian Game'),
+      o('C50', 'Italian Game'),
+    ]);
+    expect([fam.eco, fam.variations.map((v) => v.eco)]).toEqual(['C50', ['C50', 'C54']]);
+    expect(fam).not.toHaveProperty('ecos');
+  });
+});
+
 describe('groups', () => {
   it('buckets game length in full moves', () => {
     const rows = byLength([g({ plies: 30 }), g({ plies: 39 }), g({ plies: 130 })]);
@@ -199,6 +241,25 @@ describe('pre-game ratings', () => {
       [undefined, undefined], // a jump of 200 in one game
       [1700, 1709], // a swing of 57 while your rating settles moves the opponent by 10 at most
     ]);
+  });
+});
+
+describe('correspondence games', () => {
+  // started first, finished last: its win is on top of the rating of the game played meanwhile
+  const games = [
+    g({ id: 'first', timeClass: 'daily', playedAt: at(0), endedAt: at(1), myRating: 1500 }),
+    g({ id: 'long', timeClass: 'daily', playedAt: at(2), endedAt: at(900), myRating: 1516 }),
+    g({ id: 'short', timeClass: 'daily', playedAt: at(5), endedAt: at(6), myRating: 1508 }),
+  ];
+  it('count for the rating when they end', () => {
+    expect(preGameRatings(games).map((x) => [x.id, x.myRating])).toEqual([
+      ['first', undefined],
+      ['long', 1508],
+      ['short', 1500],
+    ]);
+    const [p] = ratingByPlatform(games, 'daily', preGameRatings(games));
+    expect(p.summary).toMatchObject({ now: 1516, peak: 1516 });
+    expect(p.series.at(-1)).toMatchObject({ rating: 1516 });
   });
 });
 

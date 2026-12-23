@@ -1,4 +1,5 @@
 import { parseClocks, parseTimeControl } from '../review/clocks';
+import type { Game } from './schema';
 
 /**
  * What the Insights Time tab reads from a game's clock comments (`%clk`), summarised per side so the facts stay slim
@@ -9,7 +10,10 @@ export interface SideClock {
   end: number;
   /** fewest seconds left after any of this side's moves */
   min: number;
-  /** ply of this side's first move that left it in time trouble (under `troubleAt` seconds) */
+  /**
+   * ply of this side's first move that left it in time trouble (under `troubleAt` seconds). A side whose clock ran out
+   * was in trouble too, even when it was all one long think: then it is the ply of the move it never made.
+   */
   low?: number;
   /** seconds left after this side's 10th, 20th, 30th and 40th move; null when the game ended before it */
   left: [number | null, number | null, number | null, number | null];
@@ -28,13 +32,18 @@ export const troubleAt = (base: number) => Math.max(10, base / 10);
 
 const CHECKPOINTS = [10, 20, 30, 40];
 
-export function clockFact(g: { pgn?: string; timeControl?: string; moves?: string[] }): ClockFact | undefined {
+export function clockFact(
+  g: Partial<Pick<Game, 'pgn' | 'timeControl' | 'moves' | 'result' | 'termination'>>,
+): ClockFact | undefined {
   if (!g.pgn || !g.timeControl || !g.moves?.length) return undefined;
   const { base, increment } = parseTimeControl(g.timeControl);
   if (!base) return undefined;
   const data = parseClocks(g.pgn, g.timeControl, g.moves.length);
   if (!data) return undefined;
   const limit = troubleAt(base);
+  const flagged =
+    g.termination !== 'timeout' ? undefined : g.result === '1-0' ? 'b' : g.result === '0-1' ? 'w' : undefined;
+  const plies = g.moves.length;
   const side = (color: 'w' | 'b'): SideClock | undefined => {
     const s: SideClock = { end: base, min: base, left: [null, null, null, null] };
     let moves = 0;
@@ -50,6 +59,7 @@ export function clockFact(g: { pgn?: string; timeControl?: string; moves?: strin
       const k = CHECKPOINTS.indexOf(moves);
       if (k >= 0) s.left[k] = c;
     }
+    if (color === flagged) s.low ??= plies + 1;
     return seen ? s : undefined;
   };
   const w = side('w');

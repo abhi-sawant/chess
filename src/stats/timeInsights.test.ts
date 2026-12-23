@@ -64,10 +64,14 @@ describe('time insights', () => {
       g({ left: [50, 20, null, null] }, { left: [50, 40, null, null] }, { myResult: 'loss' }),
       g({ left: [50, 30, null, null] }, { left: [50, 31, null, null] }),
     ]);
-    expect(clockLeadScores(cs).map((r) => [r.key, r.games, r.pct])).toEqual([
-      ['ahead', 1, 100],
-      ['even', 1, 100],
-      ['behind', 1, 0],
+    const short = joinClocks([g({ left: [50, null, null, null] }, { left: [50, null, null, null] })]);
+    const lead = clockLeadScores([...cs, ...short]);
+    // against your average in the games that got to move 20, not in all of them
+    expect([lead.games, lead.pct]).toEqual([3, 66.7]);
+    expect(lead.rows.map((r) => [r.key, r.games, r.pct, r.expPct, r.diff])).toEqual([
+      ['ahead', 1, 100, 66.7, 33.3],
+      ['even', 1, 100, 66.7, 33.3],
+      ['behind', 1, 0, 66.7, -66.7],
     ]);
     const use = clockUse(cs);
     expect(use.map((u) => u.move)).toEqual([10, 20]);

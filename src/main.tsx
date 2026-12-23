@@ -3,7 +3,9 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import ErrorBoundary from './ui/ErrorBoundary';
+import StorageBlocked from './ui/StorageBlocked';
 import { trimSlash } from './startUrl';
+import { storageBlocked } from './storage';
 import '@fontsource-variable/onest';
 import './index.css';
 import { applyTheme } from './theme';
@@ -26,16 +28,23 @@ if (path !== location.pathname) {
 }
 
 applyTheme();
-startSync();
-startPwa();
-startScoresFill();
+const blocked = storageBlocked();
+if (!blocked) {
+  startSync();
+  startPwa();
+  startScoresFill();
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary level="app">
-      <BrowserRouter basename={basename}>
-        <App />
-      </BrowserRouter>
+      {blocked ? (
+        <StorageBlocked />
+      ) : (
+        <BrowserRouter basename={basename}>
+          <App />
+        </BrowserRouter>
+      )}
     </ErrorBoundary>
   </StrictMode>,
 );

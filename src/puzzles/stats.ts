@@ -1,4 +1,5 @@
 import type { RatingPoint } from '../stats';
+import type { PuzzleDay } from './days';
 import { DEFAULT_GLICKO } from './glicko';
 import type { PuzzleAttempt } from './types';
 
@@ -15,67 +16,99 @@ export interface ThemeStat {
   z: number;
 }
 
-/** Which attempts the statistics look at. */
+/**
+ * Which attempts the statistics look at. Rated training by default: those puzzles are matched to your rating. Runs start
+ * far below it, replays are known already, and puzzles from your own games have no real rating (never used for
+ * performance or themes).
+ */
 export type StatScope = 'rated' | 'all';
 
-/**
- * Rated training by default: those puzzles are matched to your rating. Runs start far below it, replays are known
- * already, and puzzles from your own games have no real rating (never used for performance or themes).
- */
-export const inScope = (attempts: PuzzleAttempt[], scope: StatScope) =>
-  scope === 'all' ? attempts : attempts.filter((a) => a.ratingBefore !== undefined);
+/** [played, solved, sum of the chances to solve each, sum of their squares] */
+type ThemeTotals = [number, number, number, number];
+
+/** Everything the statistics need from a set of attempts. Totals of several days can be added up (`sumTotals`). */
+export interface PuzzleTotals {
+  played: number;
+  solved: number;
+  /** puzzles with a real rating: how many, solved, and the sums of their ratings and of the chances to solve them */
+  real: { n: number; solved: number; rating: number; chance: number };
+  themes: Record<string, ThemeTotals>;
+}
+
+export const noTotals = (): PuzzleTotals => ({
+  played: 0,
+  solved: 0,
+  real: { n: 0, solved: 0, rating: 0, chance: 0 },
+  themes: {},
+});
 
 const hasRealRating = (a: PuzzleAttempt) => a.mode !== 'mine';
+const clean = (a: PuzzleAttempt) => a.solved && !a.hinted;
 
 /** Chance to solve a puzzle of this rating (Elo curve). */
 export const expectedScore = (rating: number, puzzleRating: number) =>
   1 / (1 + Math.pow(10, (puzzleRating - rating) / 400));
 
-/** Rating performance of a set of attempts: average puzzle rating shifted by the score (lichess-like). */
-export function performance(as: Pick<PuzzleAttempt, 'puzzleRating' | 'solved'>[]): number {
-  if (!as.length) return 0;
-  const avg = as.reduce((s, a) => s + a.puzzleRating, 0) / as.length;
-  const score = as.filter((a) => a.solved).length / as.length;
-  return Math.round(avg + 800 * (score - 0.5));
+/** `rating`: yours, for attempts that don't say (unrated ones). */
+export function addAttempt(t: PuzzleTotals, a: PuzzleAttempt, rating: number): void {
+  const won = clean(a) ? 1 : 0;
+  t.played++;
+  t.solved += won;
+  if (!hasRealRating(a)) return;
+  const chance = expectedScore(a.ratingBefore ?? rating, a.puzzleRating);
+  t.real.n++;
+  t.real.solved += won;
+  t.real.rating += a.puzzleRating;
+  t.real.chance += chance;
+  for (const k of a.themes) {
+    const r = (t.themes[k] ??= [0, 0, 0, 0]);
+    r[0]++;
+    r[1] += won;
+    r[2] += chance;
+    r[3] += chance * chance;
+  }
 }
 
-const clean = (a: PuzzleAttempt) => a.solved && !a.hinted;
+export function totalsOf(attempts: PuzzleAttempt[], rating = DEFAULT_GLICKO.rating): PuzzleTotals {
+  const t = noTotals();
+  for (const a of attempts) addAttempt(t, a, rating);
+  return t;
+}
+
+export function sumTotals(list: PuzzleTotals[]): PuzzleTotals {
+  const out = noTotals();
+  for (const t of list) {
+    out.played += t.played;
+    out.solved += t.solved;
+    for (const k of ['n', 'solved', 'rating', 'chance'] as const) out.real[k] += t.real[k];
+    for (const [k, r] of Object.entries(t.themes)) {
+      const o = (out.themes[k] ??= [0, 0, 0, 0]);
+      r.forEach((v, i) => (o[i] += v));
+    }
+  }
+  return out;
+}
+
+/** Rating performance: average puzzle rating shifted by the score (lichess-like). undefined without real ratings. */
+export function performance({ real }: Pick<PuzzleTotals, 'real'>): number | undefined {
+  return real.n ? Math.round(real.rating / real.n + 800 * (real.solved / real.n - 0.5)) : undefined;
+}
 
 /**
- * Per-theme results, most played first, each compared with the score expected from the puzzles' ratings. The rating is
- * yours at the time (`rating` for unrated attempts). How far all your results are from that is added to every
- * expectation, so a rating that has not settled yet doesn't make every theme look weak or strong.
- * Origin/length/goal tags are kept; callers filter.
+ * Per-theme results, most played first, each compared with the score expected from the puzzles' ratings and yours at the
+ * time. How far all your results are from that is added to every expectation, so a rating that has not settled yet
+ * doesn't make every theme look weak or strong. Origin/length/goal tags are kept; callers filter.
  */
-export function themeStats(all: PuzzleAttempt[], rating = DEFAULT_GLICKO.rating): ThemeStat[] {
-  const attempts = all.filter(hasRealRating);
-  const chance = attempts.map((a) => expectedScore(a.ratingBefore ?? rating, a.puzzleRating));
-  const shift = attempts.reduce((s, a, i) => s + (clean(a) ? 1 : 0) - chance[i], 0) / Math.max(1, attempts.length);
-  const by = new Map<string, { played: number; solved: number; exp: number; variance: number }>();
-  attempts.forEach((a, i) => {
-    const e = Math.min(0.98, Math.max(0.02, chance[i] + shift));
-    for (const t of a.themes) {
-      let r = by.get(t);
-      if (!r) by.set(t, (r = { played: 0, solved: 0, exp: 0, variance: 0 }));
-      r.played++;
-      if (clean(a)) r.solved++;
-      r.exp += e;
-      r.variance += e * (1 - e);
-    }
-  });
-  return [...by]
-    .map(([theme, r]) => {
-      const pct = Math.round((r.solved / r.played) * 100);
-      const expPct = Math.round((r.exp / r.played) * 100);
-      return {
-        theme,
-        played: r.played,
-        solved: r.solved,
-        pct,
-        expPct,
-        diff: pct - expPct,
-        z: (r.solved - r.exp) / Math.sqrt(r.variance),
-      };
+export function themeStats({ real, themes }: Pick<PuzzleTotals, 'real' | 'themes'>): ThemeStat[] {
+  const shift = (real.solved - real.chance) / Math.max(1, real.n);
+  return Object.entries(themes)
+    .map(([theme, [played, solved, chance, squares]]) => {
+      const exp = Math.min(0.98 * played, Math.max(0.02 * played, chance + shift * played));
+      // the sum of e(1 - e) with e = chance + shift, never below that of a near-certain result
+      const variance = Math.max(0.0196 * played, exp - (squares + 2 * shift * chance + shift * shift * played));
+      const pct = Math.round((solved / played) * 100);
+      const expPct = Math.round((exp / played) * 100);
+      return { theme, played, solved, pct, expPct, diff: pct - expPct, z: (solved - exp) / Math.sqrt(variance) };
     })
     .sort((a, b) => b.played - a.played);
 }
@@ -102,27 +135,20 @@ export function strengths(stats: ThemeStat[]): { weak: ThemeStat[]; strong: Them
   return { weak: pick('weak'), strong: pick('strong') };
 }
 
-/** Last rated rating of each day, oldest first. */
-export function ratingSeries(attempts: PuzzleAttempt[]): RatingPoint[] {
-  const m = new Map<string, number>();
-  for (const a of [...attempts].sort((x, y) => x.at.localeCompare(y.at))) {
-    if (a.ratingAfter !== undefined) m.set(a.at.slice(0, 10), a.ratingAfter);
-  }
-  return [...m].map(([date, rating]) => ({ date, rating }));
+type DayRating = Pick<PuzzleDay, 'day' | 'before' | 'after'>;
+
+/** The rating at the end of each day with rated puzzles, oldest first. */
+export const ratingSeries = (days: DayRating[]): RatingPoint[] =>
+  days.filter((d) => d.after !== undefined).map((d) => ({ date: d.day, rating: d.after! }));
+
+/** How far the rating moved over these days. */
+export function ratingChange(days: DayRating[]): number {
+  const rated = days.filter((d) => d.after !== undefined);
+  return rated.length ? rated[rated.length - 1].after! - rated[0].before! : 0;
 }
 
-export function summary(attempts: PuzzleAttempt[]) {
-  const played = attempts.length;
-  const real = attempts.filter(hasRealRating);
-  const solved = attempts.filter(clean).length;
-  const rated = attempts.filter((a) => a.ratingAfter !== undefined).sort((x, y) => x.at.localeCompare(y.at));
-  const change = rated.length ? rated[rated.length - 1].ratingAfter! - rated[0].ratingBefore! : 0;
-  return {
-    played,
-    solved,
-    pct: played ? Math.round((solved / played) * 100) : 0,
-    change,
-    /** undefined without a puzzle that has a real rating */
-    perf: real.length ? performance(real.map((a) => ({ ...a, solved: clean(a) }))) : undefined,
-  };
+/** The rating after each puzzle of one day, for the chart while there is only one: the start, then every result. */
+export function ratingSteps(attempts: PuzzleAttempt[]): number[] {
+  const rated = attempts.filter((a) => a.ratingAfter !== undefined).sort((a, b) => a.at.localeCompare(b.at));
+  return rated.length ? [rated[0].ratingBefore!, ...rated.map((a) => a.ratingAfter!)] : [];
 }

@@ -13,6 +13,7 @@ import {
   buildCourses,
   courseHref,
   epdOf,
+  exactLine,
   formatSans,
   mainLine,
   nameAhead,
@@ -20,6 +21,7 @@ import {
   nodeAt,
   ownFirst,
   puzzleTag,
+  puzzleTags,
   slugify,
   trapSide,
   type LineRow,
@@ -197,6 +199,38 @@ describe('opening courses', () => {
     ]);
     // a line in a move order the book doesn't hold goes on from its position
     expect(bookLine(book, 'd4_Nf6_Nf3_d5', c.root).slice(0, 5)).toEqual(['d4', 'Nf6', 'Nf3', 'd5', 'c4']);
+  });
+
+  it('practises the moves of a card as they are, however far the book goes on', () => {
+    const italian = course('Italian Game');
+    const book = buildBook(italian, data);
+    expect(bookLine(book, 'e4_e5_Nf3_Nc6_Bc4', italian.root).length).toBeGreaterThan(5);
+    expect(exactLine('e4_e5_Nf3_Nc6_Bc4')).toEqual(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4']);
+    expect(exactLine('e4_e4')).toBeUndefined();
+    expect(exactLine('')).toBeUndefined();
+  });
+
+  it('finds the puzzles of an opening under all its names', () => {
+    const known = [
+      'Russian_Game',
+      'Petrovs_Defense',
+      'London_System',
+      'London_System_with_Bd3',
+      'Queens_Pawn_Mengarini_Attack',
+    ];
+    expect(puzzleTags(course("Petrov's Defense"), known)).toEqual(['Petrovs_Defense', 'Russian_Game']);
+    expect(puzzleTags(course('London System'), known)).toEqual(['London_System', 'London_System_with_Bd3']);
+    expect(puzzleTags(course("Queen's Pawn, Mengarini Attack"), known)).toEqual(['Queens_Pawn_Mengarini_Attack']);
+    expect(puzzleTags(course('Basque Opening'), known)).toEqual([]);
+  });
+
+  it('adds the side to a course address', () => {
+    expect(courseHref('Sicilian Defense: Najdorf Variation', undefined, 'white')).toBe(
+      '/openings/learn/sicilian-defense?as=white',
+    );
+    expect(courseHref('Sicilian Defense', ['e4', 'c5'], 'black')).toBe(
+      '/openings/learn/sicilian-defense?m=e4_c5&ply=2&as=black',
+    );
   });
 
   it('formats names and moves', () => {

@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js';
 import type { Game } from '../db/schema';
 import type { Analyser } from '../engine/uci';
+import { endedWhiteWin } from './moves';
 import type { PlyAnalysis } from './types';
 
 /** plies of each principal variation kept in the stored review */
@@ -30,13 +31,6 @@ export function gameFens(moves: string[]): string[] {
   return fens;
 }
 
-function terminalWin(fen: string): number | undefined {
-  const c = new Chess(fen);
-  if (c.isCheckmate()) return c.turn() === 'w' ? 0 : 100;
-  if (c.isStalemate() || c.isInsufficientMaterial()) return 50;
-  return undefined;
-}
-
 export class AbortError extends Error {
   constructor() {
     super('Review cancelled');
@@ -45,7 +39,7 @@ export class AbortError extends Error {
 }
 
 export async function analysePosition(fen: string, engine: Analyser, opts: PositionOptions): Promise<PlyAnalysis> {
-  const term = terminalWin(fen);
+  const term = endedWhiteWin(fen);
   if (term !== undefined) return { fen, lines: [], terminalWhiteWin: term };
   const { depth, multipv, nodes, maxMs } = opts;
   const r = await engine.analyse(fen, { depth, multipv, nodes, maxMs });

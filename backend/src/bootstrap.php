@@ -16,7 +16,7 @@ function cfg(string $path, mixed $default = null): mixed
 {
     static $config = null;
     if ($config === null) {
-        $file = APP_ROOT . '/config/config.php';
+        $file = getenv('CHESS_STATS_CONFIG') ?: APP_ROOT . '/config/config.php'; // the variable is for tools/limits-test.php
         if (!is_file($file)) {
             throw new ApiError(500, 'not_configured', 'The server is not configured yet: config/config.php is missing (copy config.example.php).');
         }

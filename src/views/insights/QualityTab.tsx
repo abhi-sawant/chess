@@ -6,11 +6,12 @@ import { EmptyState } from '@/components/page-header';
 import { cn } from '@/lib/utils';
 import { TrendChart, TrendKey, type TrendLine } from '../../charts/TrendChart';
 import type { GameFact } from '../../db/gameFacts';
-import { useReviewFacts } from '../../db/useReviewFacts';
+import { retryReviewFacts, useReviewFacts, useReviewFactsFailed } from '../../db/useReviewFacts';
 import { loadPrefs } from '../../engine/prefs';
 import { dayLabel } from '../../import/dates';
 import BulkReviewDialog from '../../review/BulkReviewDialog';
-import { formatAccuracy, METHOD_INFO } from '../../review/methods';
+import MethodPicker from '../../review/MethodPicker';
+import { formatAccuracy } from '../../review/methods';
 import { MIN_GAMES } from '../../stats/insights';
 import {
   accuracyByMonth,
@@ -25,11 +26,17 @@ import {
   thrownGames,
   weakestPhase,
 } from '../../stats/reviewInsights';
-import { fmtPct } from '../../ui/format';
+import { count_, fmtPct, games_ } from '../../ui/format';
 import { Head, SubHead } from '../../ui/InsightParts';
-import { Kpi } from '../../ui/Kpi';
+import { Kpi, KpiGrid } from '../../ui/Kpi';
+import { LoadingStats } from '../../ui/LoadingStats';
+import { ShowAll } from '../../ui/ShowAll';
 
-const GRID2 = 'grid grid-cols-[minmax(0,1fr)] gap-5 min-[1181px]:grid-cols-2 max-sm:gap-3';
+/** Thrown games and openings listed before "Show all" (openings on phones only: a wider screen scrolls them). */
+const THROWN = 8;
+const PHONE_ROWS = 8;
+const GRID2 = 'grid grid-cols-[minmax(0,1fr)] items-start gap-5 min-[1181px]:grid-cols-2 max-sm:gap-3';
+const COLUMN = 'grid grid-cols-[minmax(0,1fr)] gap-5 max-sm:gap-3';
 /** Under a figure that needs a fair mix of wins and losses. */
 const MIXED = 'Needs a mix of wins and losses';
 const RESULT_LABEL = { win: 'Wins', draw: 'Draws', loss: 'Losses' } as const;
@@ -47,10 +54,13 @@ const OppSmall = ({ children }: { children: ReactNode }) => (
 /** The Play quality tab: what the engine reviews say about how you play, by the default review method. */
 export default function QualityTab({ games }: { games: GameFact[] }) {
   const facts = useReviewFacts();
-  // the default method, read once per visit (Settings changes it on another page)
-  const [method] = useState(() => loadPrefs().method);
+  const failed = useReviewFactsFailed();
+  // starts at the default method; picking another one here only changes this view, as on the review page
+  const [method, setMethod] = useState(() => loadPrefs().method);
   const acc = (v: number | undefined) => (v === undefined ? '–' : formatAccuracy(method, v));
 
+  const [allThrown, setAllThrown] = useState(false);
+  const [allOpenings, setAllOpenings] = useState(false);
   // the games picked when the button was pressed: reviews finishing behind the dialog must not change them
   const [bulkFor, setBulkFor] = useState<string[] | null>(null);
   const reviewed = useMemo(() => games.filter((g) => g.reviewed).length, [games]);
@@ -90,7 +100,7 @@ export default function QualityTab({ games }: { games: GameFact[] }) {
     };
   }, [facts, games, method]);
 
-  if (!s) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (!s) return <LoadingStats failed={failed} retry={retryReviewFacts} />;
   const pending = reviewed - s.rs.length;
   if (!s.rs.length)
     return (
@@ -115,26 +125,24 @@ export default function QualityTab({ games }: { games: GameFact[] }) {
   const { sum, conv, bias } = s;
   const share = Math.round((s.rs.length / games.length) * 100);
   const errLine = [
-    `${sum.mistakes} mistakes`,
-    ...(method === 'chesscom' ? [`${sum.misses} misses`] : []),
-    `${sum.inaccuracies} inaccuracies`,
+    count_(sum.mistakes, 'mistake', 'mistakes', 1),
+    ...(method === 'chesscom' ? [count_(sum.misses, 'miss', 'misses', 1)] : []),
+    count_(sum.inaccuracies, 'inaccuracy', 'inaccuracies', 1),
   ].join(' · ');
   return (
     <>
-      <p className="-mt-1 text-sm text-muted-foreground">
-        From {s.rs.length.toLocaleString()} reviewed games ({share}% of this view)
-        {pending > 0 && `, ${pending.toLocaleString()} more being worked out`}, judged by the{' '}
-        {METHOD_INFO[method].label} method (
-        <Link to="/settings" className="link">
-          change
-        </Link>
-        ).{' '}
-        {share < 50 && (
-          <Link to="/games?review=unreviewed" className="link">
-            Review more games
-          </Link>
-        )}
-      </p>
+      <div className="-mt-1 flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
+        <p className="text-sm text-muted-foreground">
+          From {count_(s.rs.length, 'reviewed game')} ({share}% of this view)
+          {pending > 0 && `, ${pending.toLocaleString()} more being worked out`}.{' '}
+          {share < 50 && (
+            <Link to="/games?review=unreviewed" className="link">
+              Review more games
+            </Link>
+          )}
+        </p>
+        <MethodPicker compact value={method} onChange={setMethod} />
+      </div>
 
       {bias && (
         <Card className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
@@ -156,7 +164,7 @@ export default function QualityTab({ games }: { games: GameFact[] }) {
       )}
       {bulkFor && <BulkReviewDialog ids={bulkFor} onClose={() => setBulkFor(null)} />}
 
-      <div className="grid grid-cols-4 gap-5 max-[844px]:grid-cols-2 min-[961px]:max-[1124px]:grid-cols-2 max-sm:gap-3">
+      <KpiGrid>
         <Kpi
           icon="target"
           label="Accuracy"
@@ -176,177 +184,193 @@ export default function QualityTab({ games }: { games: GameFact[] }) {
           value={bias || conv.savedPct === undefined ? '–' : fmtPct(conv.savedPct)}
           sub={bias ? MIXED : `${conv.saved.toLocaleString()} of ${conv.losing.toLocaleString()} games`}
         />
-      </div>
+      </KpiGrid>
 
       <div className={GRID2}>
-        <Card flush>
-          <Head
-            title="By phase"
-            note={
-              s.weakest
-                ? `You lose most ground in the ${s.weakest.phase.toLowerCase()}: accuracy ${acc(s.weakest.acc)} against ${acc(s.weakest.oppAcc)}`
-                : `${bias ? 'Errors' : 'Accuracy and errors'} in each part of the game`
-            }
-          />
-          <div className="tw">
-            <table>
-              <thead>
-                <tr>
-                  <th className="left">Phase</th>
-                  {!bias && (
-                    <>
-                      <th>Accuracy</th>
-                      <th className="hide-sm" title="Your opponents' accuracy">
-                        Opp.
-                      </th>
-                    </>
-                  )}
-                  <th title="Your mistakes, misses and blunders per 10 of your moves in this phase">Errors / 10</th>
-                  <th className="hide-sm" title="Your opponents' mistakes, misses and blunders per 10 moves">
-                    Opp.
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {s.phases.map((p) => (
-                  <tr key={p.phase} className={p.games < MIN_GAMES ? 'opacity-60' : ''}>
-                    <td className="left">
-                      {p.phase}
-                      {p === s.weakest && <span className="ml-2 text-xs font-semibold text-destructive">weakest</span>}
-                      <span className="block text-xs text-muted-foreground">{p.games.toLocaleString()} games</span>
-                    </td>
-                    {!bias && (
-                      <>
-                        <td>
-                          {acc(p.acc)}
-                          <OppSmall>{acc(p.oppAcc)}</OppSmall>
-                        </td>
-                        <td className="hide-sm">{acc(p.oppAcc)}</td>
-                      </>
-                    )}
-                    <td>
-                      <b>{p.errPer10 ?? '–'}</b>
-                      <OppSmall>{p.oppErrPer10 ?? '–'}</OppSmall>
-                    </td>
-                    <td className="hide-sm">{p.oppErrPer10 ?? '–'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="px-5 py-3 text-xs text-muted-foreground">
-            {sum.firstErrorMove !== undefined && <>Your first mistake comes around move {sum.firstErrorMove}. </>}
-            {fmtPct(sum.clean)} of your games have no mistake at all.
-          </p>
-        </Card>
-        <Card>
-          <Head title="Accuracy over time" note="Monthly average, months with 3 or more reviewed games" />
-          {bias ? (
-            <p className="text-sm text-muted-foreground">{MIXED}, like the other accuracy figures.</p>
-          ) : s.trend[0].data.length > 1 ? (
-            <>
-              <TrendChart lines={s.trend} label="Your and your opponents' accuracy by month" format={acc} />
-              <TrendKey lines={s.trend} />
-            </>
-          ) : (
-            <p className="text-sm text-muted-foreground">Review games from more months to see a trend.</p>
-          )}
-          {!bias && (
-            <>
-              <SubHead>By result</SubHead>
-              <div className="grid grid-cols-3 gap-3">
-                {s.byResult.map((r) => (
-                  <div key={r.result} className="rounded-xl bg-muted px-3 py-2">
-                    <div className="text-xs text-muted-foreground">{RESULT_LABEL[r.result]}</div>
-                    <div className="text-lg font-bold tabular-nums">{acc(r.acc)}</div>
-                    <div className="text-xs text-muted-foreground">{r.games.toLocaleString()} games</div>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-        </Card>
-      </div>
-
-      <div className={GRID2}>
-        <Card>
-          <Head
-            title="Thrown games"
-            note={`Games you stood clearly winning in (about +4) but ${conv.drawnFromWinning ? 'drew or ' : ''}lost: ${conv.lostFromWinning.toLocaleString()} lost, ${conv.drawnFromWinning.toLocaleString()} drawn`}
-          />
-          {s.thrown.length === 0 ? (
-            <p className="text-sm text-muted-foreground">None: every winning position became a win.</p>
-          ) : (
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
-              {s.thrown.map((t) => (
-                <Link
-                  key={t.game.id}
-                  to={`/game/${t.game.id}/review?view=moves&ply=${t.throwPly ?? t.winningPly}`}
-                  className="-mx-2 flex min-w-0 items-center gap-3 rounded-lg px-2 py-1.5 text-foreground no-underline hover:bg-muted"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">
-                      {t.game.myResult === 'draw' ? 'Drew with' : 'Lost to'} {t.game.opponent}
-                    </span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      Winning from move {moveOf(t.winningPly)}
-                      {t.throwPly && <> · gave it away with move {moveOf(t.throwPly)}</>}
-                      {t.game.termination === 'timeout' && <> · on time</>} · {dayLabel(t.game)}
-                    </span>
-                  </span>
-                  {t.loss !== undefined && (
-                    <span className="shrink-0 text-sm font-semibold text-destructive" title="Winning chances lost">
-                      −{Math.round(t.loss)}%
-                    </span>
-                  )}
-                </Link>
-              ))}
-            </div>
-          )}
-        </Card>
-        <Card flush>
-          <Head
-            title="Where your openings leave you"
-            note="Your winning chances by the engine after move 10 and 15 (50% is level), 5 reviewed games or more"
-          />
-          {s.openings.length === 0 ? (
-            <p className="px-5 pb-4.5 text-sm text-muted-foreground">Not enough reviewed games per opening yet.</p>
-          ) : (
-            <div className="tw max-h-110 overflow-y-auto">
+        <div className={COLUMN}>
+          <Card flush>
+            <Head
+              title="By phase"
+              note={
+                s.weakest
+                  ? `You lose most ground in the ${s.weakest.phase.toLowerCase()}: accuracy ${acc(s.weakest.acc)} against ${acc(s.weakest.oppAcc)}`
+                  : `${bias ? 'Errors' : 'Accuracy and errors'} in each part of the game`
+              }
+            />
+            <div className="tw">
               <table>
                 <thead>
                   <tr>
-                    <th className="left">Opening</th>
-                    <th>Games</th>
-                    <th>Move 10</th>
-                    <th>Move 15</th>
-                    <th className="hide-sm">Score</th>
+                    <th className="left">Phase</th>
+                    {!bias && (
+                      <>
+                        <th>Accuracy</th>
+                        <th className="hide-sm" title="Your opponents' accuracy">
+                          Opp.
+                        </th>
+                      </>
+                    )}
+                    <th title="Your mistakes, misses and blunders per 10 of your moves in this phase">Errors / 10</th>
+                    <th className="hide-sm" title="Your opponents' mistakes, misses and blunders per 10 moves">
+                      Opp.
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {s.openings.map((o) => (
-                    <tr key={`${o.color}${o.family}`}>
+                  {s.phases.map((p) => (
+                    <tr key={p.phase} className={p.games < MIN_GAMES ? 'opacity-60' : ''}>
                       <td className="left">
-                        <Link to={`/openings?sel=${encodeURIComponent(o.family)}`} className="text-foreground">
-                          {o.family}
-                        </Link>
-                        <span className="block text-xs text-muted-foreground">as {o.color}</span>
+                        {p.phase}
+                        {p === s.weakest && (
+                          <span className="ml-2 text-xs font-semibold text-destructive">weakest</span>
+                        )}
+                        <span className="block text-xs text-muted-foreground">{games_(p.games)}</span>
                       </td>
-                      <td>{o.games.toLocaleString()}</td>
-                      <td className={cn('font-semibold', winTone(o.win20))}>
-                        {o.win20 === undefined ? '–' : `${Math.round(o.win20)}%`}
+                      {!bias && (
+                        <>
+                          <td>
+                            {acc(p.acc)}
+                            <OppSmall>{acc(p.oppAcc)}</OppSmall>
+                          </td>
+                          <td className="hide-sm">{acc(p.oppAcc)}</td>
+                        </>
+                      )}
+                      <td>
+                        <b>{p.errPer10?.toFixed(1) ?? '–'}</b>
+                        <OppSmall>{p.oppErrPer10?.toFixed(1) ?? '–'}</OppSmall>
                       </td>
-                      <td className={cn('font-semibold', winTone(o.win30))}>
-                        {o.win30 === undefined ? '–' : `${Math.round(o.win30)}%`}
-                      </td>
-                      <td className="hide-sm">{fmtPct(o.pct)}</td>
+                      <td className="hide-sm">{p.oppErrPer10?.toFixed(1) ?? '–'}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          )}
-        </Card>
+            <p className="px-5 py-3 text-xs text-muted-foreground">
+              {sum.firstErrorMove !== undefined && <>Your first mistake comes around move {sum.firstErrorMove}. </>}
+              {fmtPct(sum.clean)} of your games have no mistake at all.
+            </p>
+          </Card>
+          <Card>
+            <Head
+              title="Thrown games"
+              note={`Games you stood clearly winning in (about +4) but ${conv.drawnFromWinning ? 'drew or ' : ''}lost: ${conv.lostFromWinning.toLocaleString()} lost, ${conv.drawnFromWinning.toLocaleString()} drawn`}
+            />
+            {s.thrown.length === 0 ? (
+              <p className="text-sm text-muted-foreground">None: every winning position became a win.</p>
+            ) : (
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
+                {s.thrown.slice(0, allThrown ? undefined : THROWN).map((t) => (
+                  <Link
+                    key={t.game.id}
+                    to={`/game/${t.game.id}/review?view=moves&ply=${t.throwPly ?? t.winningPly}`}
+                    className="-mx-2 flex min-w-0 items-center gap-3 rounded-lg px-2 py-1.5 text-foreground no-underline hover:bg-muted"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium">
+                        {t.game.myResult === 'draw' ? 'Drew with' : 'Lost to'} {t.game.opponent}
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        Winning at move {moveOf(t.winningPly)}
+                        {t.throwPly && <>, lost it at {moveOf(t.throwPly)}</>}
+                        {t.game.termination === 'timeout' && <> · on time</>} · {dayLabel(t.game)}
+                      </span>
+                    </span>
+                    {t.loss !== undefined && (
+                      <span className="shrink-0 text-sm font-semibold text-destructive" title="Winning chances lost">
+                        −{Math.round(t.loss)}%
+                      </span>
+                    )}
+                  </Link>
+                ))}
+                {!allThrown && s.thrown.length > THROWN && (
+                  <ShowAll total={s.thrown.length} onClick={() => setAllThrown(true)} className="mt-2" />
+                )}
+              </div>
+            )}
+          </Card>
+        </div>
+        <div className={COLUMN}>
+          <Card>
+            <Head title="Accuracy over time" note="Monthly average, months with 3 or more reviewed games" />
+            {bias ? (
+              <p className="text-sm text-muted-foreground">{MIXED}, like the other accuracy figures.</p>
+            ) : s.trend[0].data.length > 1 ? (
+              <>
+                <TrendChart lines={s.trend} label="Your and your opponents' accuracy by month" format={acc} />
+                <TrendKey lines={s.trend} />
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">Review games from more months to see a trend.</p>
+            )}
+            {!bias && (
+              <>
+                <SubHead>By result</SubHead>
+                <div className="grid grid-cols-3 gap-3">
+                  {s.byResult.map((r) => (
+                    <div key={r.result} className="rounded-xl bg-muted px-3 py-2">
+                      <div className="text-xs text-muted-foreground">{RESULT_LABEL[r.result]}</div>
+                      <div className="text-lg font-bold tabular-nums">{acc(r.acc)}</div>
+                      <div className="text-xs text-muted-foreground">{games_(r.games)}</div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </Card>
+          <Card flush>
+            <Head
+              title="Where your openings leave you"
+              note="Your winning chances by the engine after move 10 and 15 (50% is level), 5 reviewed games or more"
+            />
+            {s.openings.length === 0 ? (
+              <p className="px-5 pb-4.5 text-sm text-muted-foreground">Not enough reviewed games per opening yet.</p>
+            ) : (
+              <div className="tw sm:max-h-125 sm:overflow-y-auto">
+                <table>
+                  <thead>
+                    <tr>
+                      <th className="left">Opening</th>
+                      <th>Games</th>
+                      <th>Move 10</th>
+                      <th>Move 15</th>
+                      <th className="hide-sm">Score</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {s.openings.map((o, i) => (
+                      <tr
+                        key={`${o.color}${o.family}`}
+                        className={cn(!allOpenings && i >= PHONE_ROWS && 'max-sm:hidden')}
+                      >
+                        <td className="left">
+                          <Link to={`/openings?sel=${encodeURIComponent(o.family)}`} className="text-foreground">
+                            {o.family}
+                          </Link>
+                          <span className="block text-xs text-muted-foreground">as {o.color}</span>
+                        </td>
+                        <td>{o.games.toLocaleString()}</td>
+                        <td className={cn('font-semibold', winTone(o.win20))}>
+                          {o.win20 === undefined ? '–' : `${Math.round(o.win20)}%`}
+                        </td>
+                        <td className={cn('font-semibold', winTone(o.win30))}>
+                          {o.win30 === undefined ? '–' : `${Math.round(o.win30)}%`}
+                        </td>
+                        <td className="hide-sm">{fmtPct(o.pct)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {!allOpenings && s.openings.length > PHONE_ROWS && (
+                  <ShowAll
+                    total={s.openings.length}
+                    onClick={() => setAllOpenings(true)}
+                    className="p-3 text-center sm:hidden"
+                  />
+                )}
+              </div>
+            )}
+          </Card>
+        </div>
       </div>
     </>
   );

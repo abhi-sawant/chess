@@ -23,10 +23,14 @@ export function describeKinds(kinds: Partial<Record<SyncKind, number>>): string 
 const lastSynced = (at?: string) => (at ? `last synced ${timeAgo(at)}` : 'not synced yet');
 
 /** One line for a sync that is not running. `online` is what the browser says about the connection. */
-export function syncLine(s: Pick<SyncStatus, 'state' | 'error' | 'lastSyncedAt'>, online: boolean): string {
+export function syncLine(
+  s: Pick<SyncStatus, 'state' | 'error' | 'lastSyncedAt' | 'rejected'>,
+  online: boolean,
+): string {
   if (s.state === 'offline')
     return `${online ? 'The sync server can’t be reached' : 'Offline'}, ${lastSynced(s.lastSyncedAt)}, will retry`;
   if (s.state === 'error') return `Sync failed: ${(s.error ?? '').replace(/\.$/, '')}, ${lastSynced(s.lastSyncedAt)}`;
   const line = lastSynced(s.lastSyncedAt);
-  return line[0].toUpperCase() + line.slice(1);
+  const refused = s.rejected && Object.keys(s.rejected).length ? describeKinds(s.rejected) || 'some settings' : '';
+  return line[0].toUpperCase() + line.slice(1) + (refused && `. Not accepted by the server: ${refused}`);
 }

@@ -34,6 +34,7 @@ const NOTHING: ImportState = {
 
 const n = (v: number) => v.toLocaleString();
 const games = (v: number) => `${n(v)} ${v === 1 ? 'game' : 'games'}`;
+const updated = (s?: ImportSummary) => (s?.updated ? `, ${n(s.updated)} updated` : '');
 const newGames = (v: number) => `${n(v)} new ${v === 1 ? 'game' : 'games'}`;
 
 function chesscomProgress(p: SyncProgress): ImportState['progress'] {
@@ -63,7 +64,7 @@ export function applyMessage(m: WorkerOut): Partial<ImportState> {
         running: false,
         summary: m.summary,
         outcome: 'ok',
-        message: `Import finished: ${newGames(m.summary.added)}.`,
+        message: `Import finished: ${m.summary.added ? newGames(m.summary.added) : 'no new games'}${updated(m.summary)}.`,
       };
     case 'sync-done': {
       const r = m.result;
@@ -71,9 +72,9 @@ export function applyMessage(m: WorkerOut): Partial<ImportState> {
       const months = `${r.fetched.length} ${r.fetched.length === 1 ? 'month' : 'months'}`;
       const message = r.error
         ? `${r.error}${r.summary ? ` ${games(added)} from earlier months ${added === 1 ? 'was' : 'were'} imported.` : ''}`
-        : r.upToDate
-          ? `Already up to date: ${r.archives} months checked, nothing new to download.`
-          : `Downloaded ${months}, ${newGames(added)}.`;
+        : added
+          ? `Downloaded ${months}, ${newGames(added)}${updated(r.summary)}.`
+          : `Already up to date: no new games${updated(r.summary)}.`;
       const noRatings = !r.error && !r.statsOk ? ' Ratings could not be fetched this time.' : '';
       return { running: false, summary: r.summary, outcome: r.error ? 'failed' : 'ok', message: message + noRatings };
     }
@@ -84,7 +85,9 @@ export function applyMessage(m: WorkerOut): Partial<ImportState> {
         ? `${r.error}${r.summary ? ` ${games(added)} ${added === 1 ? 'was' : 'were'} imported.` : ''}`
         : r.upToDate
           ? 'Already up to date: no new games since your last sync.'
-          : `Downloaded ${games(r.downloaded)}, ${n(added)} new.`;
+          : added
+            ? `Downloaded ${games(r.downloaded)}, ${n(added)} new${updated(r.summary)}.`
+            : `Already up to date: no new games${updated(r.summary)}.`;
       return { running: false, summary: r.summary, outcome: r.error ? 'failed' : 'ok', message };
     }
     case 'error':

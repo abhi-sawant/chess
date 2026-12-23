@@ -36,11 +36,11 @@ export function DataTablePagination({
           ? `${selectedCount.toLocaleString()} of ${total.toLocaleString()} selected`
           : `${from.toLocaleString()}-${to.toLocaleString()} of ${total.toLocaleString()}`}
       </div>
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 max-sm:w-full max-sm:justify-between">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 max-sm:w-full max-sm:justify-between max-sm:gap-x-3">
         <label className="flex items-center gap-2 text-sm font-medium">
           <span className="max-sm:hidden">Rows per page</span>
           <Select value={String(pageSize)} onValueChange={(v) => onPageSize(Number(v))}>
-            <SelectTrigger size="sm" className="w-18" aria-label="Rows per page">
+            <SelectTrigger size="sm" className="w-18 max-sm:data-[size=sm]:h-11" aria-label="Rows per page">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -69,7 +69,7 @@ export function DataTablePagination({
           <Button
             variant="outline"
             size="icon"
-            className="size-8"
+            className="size-8 max-sm:size-11"
             aria-label="Go to previous page"
             disabled={pageIndex <= 0}
             onClick={() => onPageIndex(pageIndex - 1)}
@@ -79,7 +79,7 @@ export function DataTablePagination({
           <Button
             variant="outline"
             size="icon"
-            className="size-8"
+            className="size-8 max-sm:size-11"
             aria-label="Go to next page"
             disabled={pageIndex >= last}
             onClick={() => onPageIndex(pageIndex + 1)}

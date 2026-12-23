@@ -2,13 +2,11 @@ import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type Platform, type UsernameEntry } from '../db/schema';
+import { db } from '../db/schema';
 import { clearPuzzleCache } from '../puzzles/source';
 import { puzzleStore } from '../puzzles/store';
-import { rederiveAll } from '../import/rederive';
 import MethodSetting from '../review/MethodSetting';
 import { useUiPrefs } from '../review/uiPrefs';
-import { useUsernames } from '../useGames';
 import { useGamesCount } from '../gamesQuery';
 import { inspectBackup, type BackupInfo } from '../backup';
 import { downloadBackup, useBackupState } from '../ui/backupReminder';
@@ -17,23 +15,20 @@ import { importRunner } from '../import/runner';
 import { bulkReview } from '../review/bulkReview';
 import { getThemePref, setThemePref, useTheme, type ThemePref } from '../theme';
 import Icon from '../ui/Icon';
+import { count_, games_ } from '../ui/format';
 import AccountCard from '../ui/AccountCard';
 import InstallCard from '../ui/InstallCard';
 import DeleteGamesDialog from '../ui/DeleteGamesDialog';
 import RestoreDialog from '../ui/RestoreDialog';
+import UsernamesCard from '../ui/UsernamesCard';
 import { useAccount } from '../sync/account';
 import { forgetSynced } from '../sync/engine';
 import { downloadsDone, getSyncStatus, signOut } from '../sync/scheduler';
-import { PLATFORM_LABEL } from '../ui/reviewQueue';
 import { returnedToPlace } from '../ui/scrollMemory';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { PageHeader } from '@/components/page-header';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-
-const PLATFORMS: Platform[] = ['chesscom', 'lichess', 'other'];
 
 const ELSEWHERE = ", from your account's cloud copy and from every other signed-in device";
 const COLUMN = 'contents min-[1181px]:grid min-[1181px]:min-w-0 min-[1181px]:gap-4';
@@ -48,11 +43,8 @@ async function stopLibraryWork() {
 }
 
 export default function Settings() {
-  const usernames = useUsernames();
   const gameCount = useGamesCount();
   const reviewCount = useLiveQuery(() => db.reviews.count(), []);
-  const [name, setName] = useState('');
-  const [platform, setPlatform] = useState<Platform>('chesscom');
   const [msg, setMsg] = useState('');
   const [backup, setBackup] = useState<{ file: File; info: BackupInfo } | null>(null);
   const [deleting, setDeleting] = useState<{ working: boolean } | null>(null);
@@ -69,17 +61,6 @@ export default function Settings() {
   }, [loc.hash]);
   const themePref = getThemePref();
 
-  async function save(next: UsernameEntry[]) {
-    await db.settings.put({ key: 'usernames', value: next });
-    await rederiveAll(next);
-  }
-  async function add() {
-    const n = name.trim();
-    if (!n || !usernames) return;
-    if (usernames.some((u) => u.platform === platform && u.name.toLowerCase() === n.toLowerCase())) return;
-    await save([...usernames, { platform, name: n }]);
-    setName('');
-  }
   async function exportAll() {
     setMsg('Preparing the backup…');
     try {
@@ -144,13 +125,13 @@ export default function Settings() {
     }
     if (
       !window.confirm(
-        `Delete all ${n.toLocaleString()} saved engine reviews from this browser${account ? ELSEWHERE : ''}? Your games and annotations stay. Reviewed games go back to unreviewed and need a new analysis. Export a backup first if you want to keep them.`,
+        `Delete ${n === 1 ? 'the one saved engine review' : `all ${n.toLocaleString()} saved engine reviews`} from this browser${account ? ELSEWHERE : ''}? Your games and annotations stay. Reviewed games go back to unreviewed and need a new analysis. Export a backup first if you want to keep them.`,
       )
     )
       return;
     if (!account) await forgetSynced(db, ['review']);
     await clearReviews(db);
-    setMsg(`Deleted ${n.toLocaleString()} reviews.`);
+    setMsg(`Deleted ${count_(n, 'review')}.`);
   }
   async function resetPuzzles() {
     if (
@@ -161,8 +142,13 @@ export default function Settings() {
       return;
     if (!account) await forgetSynced(db, ['puzzleRun', 'puzzleAttempt', 'setting:puzzleRating']);
     await puzzleStore.clear();
-    await clearPuzzleCache();
     setMsg('Puzzle progress reset.');
+  }
+  async function clearPuzzleFiles() {
+    const n = await clearPuzzleCache();
+    setMsg(
+      n ? `Deleted ${n} puzzle ${n === 1 ? 'file' : 'files'}. Your progress is kept.` : 'No puzzles are downloaded.',
+    );
   }
 
   return (
@@ -174,56 +160,7 @@ export default function Settings() {
       {/* Two columns on a wide window; one column otherwise, with the licenses last. */}
       <div className="flex flex-col gap-4 min-[1181px]:grid min-[1181px]:grid-cols-2 min-[1181px]:items-start">
         <div className={COLUMN}>
-          <Card>
-            <h2>Your usernames</h2>
-            <p className="mb-2.5 text-sm text-muted-foreground">
-              Games are matched to you by these names, which decides your colour and result. Add one per platform you
-              play on. Changing the list updates every stored game.
-            </p>
-            {usernames?.length === 0 && (
-              <p className="text-sm text-muted-foreground">None yet. Add your Chess.com or Lichess username below.</p>
-            )}
-            <div className="mb-2.5 flex flex-wrap items-center gap-2.5">
-              {usernames?.map((u) => (
-                <span
-                  key={`${u.platform}:${u.name}`}
-                  className="inline-flex items-center gap-2 rounded-full border border-border bg-muted py-1 pr-1.5 pl-3 font-medium"
-                >
-                  {u.name} <span className="text-xs text-muted-foreground">{PLATFORM_LABEL[u.platform]}</span>
-                  <button
-                    className="size-5.5 rounded-full border-0 bg-transparent p-0 text-muted-foreground"
-                    aria-label={`Remove ${u.name}`}
-                    onClick={() => void save(usernames.filter((x) => x !== u))}
-                  >
-                    <Icon name="x" size="sm" />
-                  </button>
-                </span>
-              ))}
-            </div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <Select value={platform} onValueChange={(v) => setPlatform(v as Platform)}>
-                <SelectTrigger aria-label="Platform">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {PLATFORMS.map((p) => (
-                    <SelectItem key={p} value={p}>
-                      {PLATFORM_LABEL[p]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Input
-                placeholder="Username"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && void add()}
-              />
-              <Button onClick={() => void add()} disabled={!name.trim()}>
-                Add
-              </Button>
-            </div>
-          </Card>
+          <UsernamesCard />
 
           <AccountCard />
 
@@ -232,14 +169,13 @@ export default function Settings() {
             <p className="mb-2.5 text-sm text-muted-foreground">
               {account ? (
                 <>
-                  Everything is stored in this browser ({gameCount !== undefined ? gameCount.toLocaleString() : '…'}{' '}
-                  games) and synced to your account. A backup file is still a good idea.
+                  Everything is stored in this browser ({gameCount === undefined ? '…' : games_(gameCount)}) and synced
+                  to your account. A backup file is still a good idea.
                 </>
               ) : (
                 <>
-                  Everything is stored only in this browser (
-                  {gameCount !== undefined ? gameCount.toLocaleString() : '…'} games). Clearing site data or switching
-                  browsers loses it, so keep a backup or sign in above to sync.
+                  Everything is stored only in this browser ({gameCount === undefined ? '…' : games_(gameCount)}
+                  ). Clearing site data or switching browsers loses it, so keep a backup or sign in above to sync.
                 </>
               )}{' '}
               {exportedAt
@@ -273,6 +209,13 @@ export default function Settings() {
               </Button>
               <Button variant="danger" onClick={() => void resetPuzzles()}>
                 Reset puzzle progress
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => void clearPuzzleFiles()}
+                title="Frees the space the puzzle files take. They download again when you train."
+              >
+                Clear downloaded puzzles
               </Button>
             </div>
             <p className="mt-2 text-sm text-muted-foreground empty:hidden" role="status">

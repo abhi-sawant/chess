@@ -10,6 +10,7 @@ import {
   reply,
   schedule,
   showMove,
+  sideMoves,
   startPractice,
   tryMove,
   userMoves,
@@ -148,7 +149,8 @@ describe('spaced repetition', () => {
     expect(b.interval).toBe(3);
     const c = schedule(b, line, 0, new Date(b.due));
     expect(c.interval).toBe(Math.round(3 * b.ease));
-    expect(new Date(c.due).getTime() - new Date(b.due).getTime()).toBe(c.interval * day);
+    const at = new Date(b.due);
+    expect(c.due).toBe(new Date(at.getFullYear(), at.getMonth(), at.getDate() + c.interval).toISOString());
   });
 
   it('never waits longer than the cap', () => {
@@ -192,8 +194,24 @@ describe('spaced repetition', () => {
     expect(isDue(again, now)).toBe(false);
     expect(isDue(again, new Date(now.getTime() + 11 * 60_000))).toBe(true);
     expect(dueLabel(again, now)).toBe('in 10 min');
-    expect(dueLabel({ due: new Date(now.getTime() + 3 * day).toISOString() }, now)).toBe('in 3 days');
-    expect(dueLabel({ due: new Date(now.getTime() + day - 5000).toISOString() }, now)).toBe('in 1 day');
+  });
+
+  it('is due from the start of the day, not from the minute it was practised', () => {
+    const evening = new Date(2026, 11, 21, 21, 30);
+    const card = schedule(undefined, line, 0, evening);
+    expect(card.due).toBe(new Date(2026, 11, 22).toISOString());
+    expect(isDue(card, new Date(2026, 11, 21, 23, 59))).toBe(false);
+    expect(isDue(card, new Date(2026, 11, 22, 7))).toBe(true);
+    expect(dueLabel(card, evening)).toBe('tomorrow');
+    expect(dueLabel({ interval: 3, due: new Date(2026, 11, 24).toISOString() }, evening)).toBe('in 3 days');
+    // a card from before, due at the minute
+    expect(dueLabel({ interval: 3, due: new Date(2026, 11, 21, 23).toISOString() }, evening)).toBe('later today');
+  });
+
+  it('knows a side without moves', () => {
+    expect([sideMoves(['Nh3'], 'white'), sideMoves(['Nh3'], 'black')]).toEqual([1, 0]);
+    expect(userMoves(startPractice(['Nh3'], 'black'))).toBe(0);
+    expect([sideMoves(ITALIAN, 'white'), sideMoves(ITALIAN, 'black')]).toEqual([3, 2]);
   });
 });
 

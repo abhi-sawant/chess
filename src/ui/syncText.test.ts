@@ -11,7 +11,10 @@ describe('syncLine', () => {
     expect(syncLine({ state: 'error', error: 'Your cloud storage is full.', lastSyncedAt }, true)).toBe(
       'Sync failed: Your cloud storage is full, last synced 2 h ago',
     );
-    expect(syncLine({ state: 'idle', lastSyncedAt }, true)).toBe('Last synced 2 h ago');
+    expect(syncLine({ state: 'idle', lastSyncedAt, rejected: {} }, true)).toBe('Last synced 2 h ago');
+    expect(syncLine({ state: 'idle', lastSyncedAt, rejected: { review: 1 } }, true)).toBe(
+      'Last synced 2 h ago. Not accepted by the server: 1 review',
+    );
   });
 });
 

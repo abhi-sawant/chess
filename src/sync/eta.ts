@@ -2,7 +2,7 @@
 import type { Usage } from './api';
 import type { SyncProgress } from './engine';
 
-/** Mirrors the server's pull pages: at most 500 items (api.ts) or ~4 MB of stored data (backend Sync::PULL_BYTES). */
+/** Mirrors the server's pull pages: at most 1000 items (engine.ts, which starts smaller) or ~4 MB of stored data (backend Sync::PULL_BYTES). */
 const PAGE_ITEMS = 500;
 const PAGE_BYTES = 4 * 1024 * 1024;
 /** Per-page round trip and server query, and per-item gunzip + IndexedDB write. Measured roughly on a laptop. */
@@ -39,18 +39,21 @@ export function downloadFraction(u: Usage, p?: SyncProgress): number {
 
 /**
  * Seconds left: the up-front estimate scaled by progress until a few seconds of real data exist, then the
- * measured rate (which already includes this device's write speed).
+ * measured rate (which already includes this device's write speed). `from`: chars that were here before these
+ * `elapsedMs`, from a download that was interrupted.
  */
 export function remainingSeconds(
   u: Usage,
   p: SyncProgress | undefined,
   elapsedMs: number,
   mbps = connectionMbps(),
+  from = 0,
 ): number {
   const f = downloadFraction(u, p);
-  const est = estimateSeconds(u, mbps);
-  if (f <= 0 || elapsedMs < 3000) return Math.max(0, est - elapsedMs / 1000);
-  return Math.max(0, ((elapsedMs / 1000) * (1 - f)) / f);
+  const f0 = Math.min(1, from / Math.max(1, downloadChars(u)));
+  const est = estimateSeconds(u, mbps) * (1 - f0);
+  if (f <= f0 || elapsedMs < 3000) return Math.max(0, est - elapsedMs / 1000);
+  return Math.max(0, ((elapsedMs / 1000) * (1 - f)) / (f - f0));
 }
 
 /** "a few seconds", "about 40 s", "about 2 min", "about 1 h 10 min". */

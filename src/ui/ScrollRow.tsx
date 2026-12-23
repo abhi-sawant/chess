@@ -17,7 +17,7 @@ export function ScrollRow({
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = box.current;
-    const on = el?.querySelector('[aria-pressed="true"]');
+    const on = el?.querySelector('[aria-pressed="true"], [aria-current="page"]');
     if (!el || !on) return;
     const show = () => {
       const b = el.getBoundingClientRect();
@@ -33,7 +33,7 @@ export function ScrollRow({
     <div
       ref={box}
       className={cn(
-        '-my-1 max-w-full overflow-x-auto py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+        '-my-1 max-w-full overflow-x-auto py-1 [&>*]:max-w-none [&>*]:flex-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
         className,
       )}
     >
