@@ -6,7 +6,7 @@ import { db } from '../db/schema';
 import { clearPuzzleCache } from '../puzzles/source';
 import { puzzleStore } from '../puzzles/store';
 import MethodSetting from '../review/MethodSetting';
-import { useUiPrefs } from '../review/uiPrefs';
+import { BOARD_COLORS, useUiPrefs } from '../review/uiPrefs';
 import { useGamesCount } from '../gamesQuery';
 import { inspectBackup, type BackupInfo } from '../backup';
 import { downloadBackup, useBackupState } from '../ui/backupReminder';
@@ -23,8 +23,9 @@ import DeleteGamesDialog from '../ui/DeleteGamesDialog';
 import RestoreDialog from '../ui/RestoreDialog';
 import UsernamesCard from '../ui/UsernamesCard';
 import { useAccount } from '../sync/account';
-import { PUZZLE_KINDS } from '../sync/choices';
-import { forgetSynced } from '../sync/engine';
+import type { SyncKind } from '../sync/api';
+import { kindsOff, PUZZLE_KINDS } from '../sync/choices';
+import { forgetSynced, inAccount } from '../sync/engine';
 import { downloadsDone, getSyncStatus, signOut } from '../sync/scheduler';
 import { returnedToPlace } from '../ui/scrollMemory';
 import { Button } from '@/components/ui/button';
@@ -89,7 +90,7 @@ export default function Settings() {
       return;
     }
     const ask =
-      'Delete all games, reviews, annotations, puzzles made from your games and import history from this browser? Export a backup first if you want to keep them.';
+      'Delete all games, reviews, annotations, stars, lessons, puzzles made from your games and import history from this browser? Export a backup first if you want to keep them.';
     if (window.confirm(working() ? `${ask} The running review or import will be stopped.` : ask)) void clearAll('here');
   }
   async function clearAll(where: 'everywhere' | 'here') {
@@ -112,22 +113,26 @@ export default function Settings() {
       setMsg('Deleting…');
       await stopLibraryWork();
       // only here: without this, signing in again would take it for a delete and repeat it everywhere
-      if (where === 'here') await forgetSynced(db, ['game', 'review', 'annotation', 'puzzleCard']);
+      if (where === 'here') await forgetSynced(db, ['game', 'review', 'annotation', 'gameMark', 'puzzleCard']);
       await deleteLibrary(db);
       setMsg('All games deleted.');
     } catch (e) {
       setMsg(`Nothing was deleted: ${(e as Error).message}`);
     }
   }
+  /** What is deleted here goes everywhere, unless this browser doesn't sync it. */
+  const elsewhere = (kind: SyncKind) => (account && !kindsOff().has(kind) ? ELSEWHERE : '');
   async function clearAllReviews() {
     const n = await db.reviews.count();
     if (!n) {
       setMsg('There are no saved reviews.');
       return;
     }
+    // the account can only give back what it has: not what this browser doesn't sync or hasn't uploaded yet
+    const kept = !!account && (await inAccount(db, account.userId, 'review', { off: kindsOff() }));
     if (
       !window.confirm(
-        `Delete ${n === 1 ? 'the one saved engine review' : `all ${n.toLocaleString()} saved engine reviews`} from this browser${account ? ELSEWHERE : ''}? Your games and annotations stay. Reviewed games go back to unreviewed and need a new analysis. Export a backup first if you want to keep them.`,
+        `Delete ${n === 1 ? 'the one saved engine review' : `all ${n.toLocaleString()} saved engine reviews`} from this browser${elsewhere('review')}? Your games, annotations and lessons stay. Reviewed games go back to unreviewed and need a new analysis. ${kept ? 'Your account keeps them for 30 days, in case you want them back.' : 'Export a backup first if you want to keep them.'}`,
       )
     )
       return;
@@ -138,7 +143,7 @@ export default function Settings() {
   async function resetPuzzles() {
     if (
       !window.confirm(
-        `Delete your puzzle rating, history and Storm/Streak/Rush scores from this browser${account ? ELSEWHERE : ''}? Export a backup first if you want to keep them.`,
+        `Delete your puzzle rating, history, sets and Storm/Streak/Rush scores from this browser${elsewhere('puzzleRun')}? Export a backup first if you want to keep them.`,
       )
     )
       return;
@@ -297,7 +302,9 @@ export default function Settings() {
                 arrows on the board
               </label>
               <p className="text-sm text-muted-foreground">
-                Green is the best move, blue is the only good move, grey is a close alternative and red is a threat.
+                {ui.safeColors
+                  ? 'Blue is the best move, black is the only good move, grey is a close alternative and orange is a threat.'
+                  : 'Green is the best move, blue is the only good move, grey is a close alternative and red is a threat.'}
               </p>
               <label className="flex flex-nowrap items-start gap-2.5">
                 <Checkbox checked={ui.badges} onCheckedChange={(v) => setUi({ badges: v === true })} /> Show move
@@ -333,6 +340,38 @@ export default function Settings() {
                   </ButtonGroupItem>
                 ))}
               </ButtonGroup>
+            </div>
+            <div className="setting">
+              <div>
+                <b>Board</b>
+                <small>Used on every board.</small>
+              </div>
+              <ButtonGroup aria-label="Board colour">
+                {BOARD_COLORS.map((c) => (
+                  <ButtonGroupItem
+                    key={c}
+                    active={ui.boardColor === c}
+                    onClick={() => setUi({ boardColor: c })}
+                    className="max-sm:gap-1 max-sm:px-2"
+                  >
+                    <span data-board={c} aria-hidden className="flex overflow-hidden rounded-sm">
+                      <i className="size-3 bg-board-light max-sm:size-2" />
+                      <i className="size-3 bg-board-dark max-sm:size-2" />
+                    </span>
+                    {c[0].toUpperCase() + c.slice(1)}
+                  </ButtonGroupItem>
+                ))}
+              </ButtonGroup>
+            </div>
+            <div className="grid gap-2">
+              <label className="flex flex-nowrap items-start gap-2.5">
+                <Checkbox checked={ui.coordinates} onCheckedChange={(v) => setUi({ coordinates: v === true })} /> Show
+                coordinates on the board
+              </label>
+              <label className="flex flex-nowrap items-start gap-2.5">
+                <Checkbox checked={ui.safeColors} onCheckedChange={(v) => setUi({ safeColors: v === true })} />{' '}
+                Colour-blind safe arrows and badges
+              </label>
             </div>
           </Card>
 

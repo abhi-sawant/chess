@@ -160,6 +160,25 @@ export function trapSide(line: Pick<OpeningLine, 'name' | 'sans'>, data: Opening
 
 let loaded: Promise<CourseInfo[]> | undefined;
 
+/** The names of all courses, those with the most lines first. Loads the lines only, not the move data. */
+let names: Promise<string[]> | undefined;
+export function courseNames(): Promise<string[]> {
+  names ??= import('./lines.json')
+    .then(({ default: rows }) => {
+      const lines = new Map<string, number>();
+      for (const [, name] of rows as unknown as LineRow[]) {
+        const family = courseFamily(familyOf(name));
+        lines.set(family, (lines.get(family) ?? 0) + 1);
+      }
+      return [...lines].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([family]) => family);
+    })
+    .catch((e: unknown) => {
+      names = undefined;
+      throw e;
+    });
+  return names;
+}
+
 let data: OpeningData = { played: {}, pitfalls: {} };
 /** Move popularity and common mistakes; filled once `loadCourses` resolves. */
 export const openingData = () => data;

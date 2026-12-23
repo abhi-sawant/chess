@@ -89,13 +89,17 @@ const KIND_OF: Record<string, SyncKind> = {
   games: 'game',
   reviews: 'review',
   annotations: 'annotation',
+  gameMarks: 'gameMark',
   settings: 'setting',
   puzzleAttempts: 'puzzleAttempt',
   puzzleRuns: 'puzzleRun',
   puzzleCards: 'puzzleCard',
+  puzzleSets: 'puzzleSet',
   openingDrills: 'openingDrill',
+  repertoire: 'repertoire',
+  analyses: 'analysis',
 };
-const WATCHED = /\/(games|reviews|annotations|settings|puzzleAttempts|puzzleRuns|puzzleCards|openingDrills)\//;
+const WATCHED = new RegExp(`/(${Object.keys(KIND_OF).join('|')})/`);
 
 type Timer = ReturnType<typeof setTimeout>;
 

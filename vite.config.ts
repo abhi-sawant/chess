@@ -49,6 +49,8 @@ export default defineConfig({
           { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
           { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
+        // "Open with" in the file manager, for the installed app; src/pwa/launchFiles.ts takes the files
+        file_handlers: [{ action: './import', accept: { 'application/vnd.chess-pgn': ['.pgn'] } }],
         shortcuts: [
           { name: 'To review', url: './games?review=todo', icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }] },
           { name: 'Puzzles', url: './puzzles', icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }] },

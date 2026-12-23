@@ -5,6 +5,7 @@ import { useUsernames } from '../useGames';
 import { cn } from '@/lib/utils';
 import Icon from './Icon';
 import { PLATFORM_LABEL } from './reviewQueue';
+import { scoutHref } from './scoutHref';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -123,6 +124,10 @@ export default function SyncForm({
               Cancel
             </Button>
           </div>
+          <p className="mt-2 text-sm">
+            Preparing for a game against them? <Link to={scoutHref(platform, name)}>Scout them</Link> instead, and their
+            games stay out of your library.
+          </p>
         </div>
       )}
       {!running && last && !mine && usernames && (

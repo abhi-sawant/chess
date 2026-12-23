@@ -2,7 +2,7 @@ import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
 import { Chip } from '@/components/ui/chip';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tile } from '@/components/ui/tile';
-import { Chess } from 'chess.js';
+import { Chess, type Square } from 'chess.js';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -18,7 +18,7 @@ import { dayLabel } from '../../import/dates';
 import { dueLabel, isDue } from '../../openings/drill';
 import { useNow } from '../../openings/useDue';
 import { analysisHref } from '../../review/analysisLink';
-import { ARROW, engineArrows } from '../../review/arrows';
+import { ARROW, engineArrows, MARK } from '../../review/arrows';
 import Board, { type BoardArrow } from '../../review/Board';
 import ShortcutHelp from '../../review/ui/ShortcutHelp';
 import StepControls, { STEP } from '../../review/ui/StepControls';
@@ -33,6 +33,7 @@ import { count_ } from '../../ui/format';
 import Icon from '../../ui/Icon';
 import { requestById, requestOwn, requestPuzzle } from '../client';
 import { provisional } from '../glicko';
+import { behind, pickedMove } from '../behind';
 import { APART, MY_PUZZLE_GAMES, fitsMine, pickMine, type MineFilter } from '../mine';
 import { retryMyPuzzles, useMyPuzzles } from '../myPuzzles';
 import { DIFFICULTIES, difficultyOffset, usePuzzlePrefs, type Difficulty } from '../prefs';
@@ -51,7 +52,7 @@ import {
   useTriedMine,
 } from '../store';
 import { angleLabel, angleWeight, puzzleOpening, themeInfo } from '../themes';
-import type { Angle, Puzzle, PuzzleAttempt, PuzzleMode } from '../types';
+import type { Angle, Puzzle, PuzzleAttempt, PuzzleMode, SetResult } from '../types';
 import { useFlash, usePuzzleMeta, useSolver } from './hooks';
 import { NotInstalled, SideKing } from './common';
 import { PUZZLE_KEYS } from './keys';
@@ -59,8 +60,6 @@ import { PUZZLE_BOARD, PUZZLE_GRID, PUZZLE_GRID_TITLED, PUZZLE_PANEL } from './l
 import { LoadingBoard, RetryButton, SolveSkeleton } from './Loading';
 import { loadProblem } from './loadProblem';
 
-const RED = '#c4493b';
-const GREEN = '#2f8f5b';
 const EMPTY_FEN = '8/8/8/8/8/8/8/8 w - - 0 1';
 /** A puzzle fetched ahead is still used if the target rating moved less than this since. */
 const AHEAD_TOLERANCE = 100;
@@ -129,6 +128,11 @@ interface Props {
     back: { to: string; label: string };
     /** this one can't be found any more */
     onGone?: (id: string) => void;
+    /** puzzles before these ones, played earlier */
+    from?: number;
+    /** a puzzle counts as solved or missed, and once it is over how long it took */
+    onScore?: (id: string, r: SetResult) => void;
+    onTime?: (id: string, ms: number) => void;
   };
   /** the page has a line of text above the board */
   titled?: boolean;
@@ -181,6 +185,8 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
   const [help, setHelp] = useState(false);
   const playSound = useSounds(prefs.sounds);
   const [flash, showFlash] = useFlash();
+  /** picked on a board that is behind the puzzle: the square to move from, a promotion to settle, or no such move */
+  const [pick, setPick] = useState<{ from?: string; promote?: string; note?: string }>({});
 
   const seen = useRef<Set<string> | null>(null);
   const recorded = useRef<string | null>(null);
@@ -194,7 +200,9 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
   /** the next puzzle, fetched while this one is being solved */
   const ahead = useRef<{ key: string; target: number; puzzle: Promise<Puzzle | undefined> } | null>(null);
 
-  const mode: PuzzleMode = fixedMode ?? (isMine ? 'mine' : (visit?.rated ?? prefs.rated) ? 'rated' : 'casual');
+  /** looking back is harder than the puzzle's rating says, so it is not rated */
+  const asRated = prefs.rated && !prefs.behind;
+  const mode: PuzzleMode = fixedMode ?? (isMine ? 'mine' : (visit?.rated ?? asRated) ? 'rated' : 'casual');
   const weight = angleWeight(angle);
   const target = Math.round((profile?.rating ?? 1500) + difficultyOffset(prefs.difficulty));
 
@@ -270,7 +278,7 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
           p = await requestPuzzle({ angle, target: around, exclude, color, settled: prefs.rated });
       }
       if (n !== request.current) return;
-      if (p) leaveFor(firstVisit(p, { rated: training && prefs.rated && !repeat, picked }));
+      if (p) leaveFor(firstVisit(p, { rated: training && asRated && !repeat, picked }));
       else if (queue) {
         if (visit) void navigate(queue.back.to);
         else setError({ text: "These puzzles can't be found any more." });
@@ -378,6 +386,7 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
     setFlipped(false);
     setExplore(visit?.state?.other && branchAt(visit.state.puzzle, visit.state.other));
     setEngineOn(false);
+    setPick({});
   }, [visit, watch]);
 
   const record = useCallback(
@@ -393,15 +402,20 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
         weight,
         day,
       });
+      queue?.onScore?.(p.id, { ok: a.solved && !a.hinted, ms: a.ms });
       if (recorded.current === p.id) setDone(a);
     },
-    [mode, watch, weight, day],
+    [mode, watch, weight, day, queue],
   );
   /** the line is complete, or was given up */
-  const stopTime = useCallback(() => {
-    watch.pause();
-    setTook(watch.ms);
-  }, [watch]);
+  const stopTime = useCallback(
+    (id: string) => {
+      watch.pause();
+      setTook(watch.ms);
+      queue?.onTime?.(id, watch.ms);
+    },
+    [watch, queue],
+  );
 
   const onResult = useCallback(
     (r: MoveResult, s: SolveState, uci: string) => {
@@ -414,7 +428,7 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
       if (r === 'solved') {
         if (s.other) setExplore(branchAt(s.puzzle, s.other));
         void record(s.puzzle, !s.failed, hinted);
-        stopTime();
+        stopTime(s.puzzle.id);
       }
     },
     [record, hinted, stopTime, showFlash],
@@ -451,7 +465,12 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
     [solution, explore],
   );
   // stepping reaches the moves played so far; the whole line once finished
-  const lastIdx = st ? (finished ? line.length : st.ply) - 1 : 0;
+  /** the board stays some moves behind while this puzzle is solved */
+  const late = useMemo(
+    () => (prefs.behind && linePuzzle && !finished && !fixed && !queue ? behind(linePuzzle, st.ply) : undefined),
+    [prefs.behind, linePuzzle, finished, fixed, queue, st],
+  );
+  const lastIdx = st && !late ? (finished ? line.length : st.ply) - 1 : 0;
   const at = view === null ? lastIdx : Math.min(view, lastIdx);
 
   // New filters, difficulty or colour: a puzzle that no longer fits makes room for one that does, unless it was started.
@@ -471,7 +490,7 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
   const later = {
     difficulty: kept && kept[0] !== prefs.difficulty,
     color: kept && kept[1] !== prefs.color,
-    rated: kept && !repeating && visit!.rated !== prefs.rated,
+    rated: kept && !repeating && visit!.rated !== asRated,
   };
 
   useLayoutEffect(() => {
@@ -508,7 +527,7 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
   }, []);
 
   // ---- stepping
-  const go = useCallback((i: number) => setView(i >= lastIdx ? null : Math.max(0, i)), [lastIdx]);
+  const go = useCallback((i: number) => setView(i >= lastIdx || lastIdx === 0 ? null : Math.max(0, i)), [lastIdx]);
   const step = (i: number) => {
     setPlaying(false);
     go(i);
@@ -573,31 +592,46 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
     // stay at the position to solve (after a reply still on its way): the arrow shows the move
     if (st) setView(st.pending ? st.ply : st.ply - 1);
     setPlaying(false);
-    stopTime();
+    if (puzzle) stopTime(puzzle.id);
     solver.giveUp();
   };
 
   // ---- board
-  const viewing = view !== null || explore ? line[at] : undefined;
+  const viewing = !late && (view !== null || explore) ? line[at] : undefined;
   const boardFen = viewing ? viewing.fen : solver.fen;
   const lastUci = viewing ? viewing.uci : st?.last;
   const canPlay = st?.status === 'play' && !st.pending && !viewing && !solver.checking;
   /** the puzzle is over: any legal move can be tried */
   const canExplore = finished && Boolean(boardFen) && boardFen !== EMPTY_FEN;
   const live = useLiveEngine(engineOn && finished, engineOn && finished ? boardFen : null, 2, loadPrefs().engine);
-  const doPlay = (uci: string) => solver.play(uci, live.probe);
+  const doPlay = (uci: string) => {
+    setPick({});
+    solver.play(uci, live.probe);
+  };
+  /** The two squares of a move, one after the other, on the older board; checked against the position to solve. */
+  const pickSquare = (sq: string) => {
+    if (!st) return;
+    const { from } = pick;
+    if (!from || from === sq) return setPick(from ? {} : { from: sq });
+    const m = pickedMove(st.fen, from, sq);
+    if (m?.promotes) setPick({ promote: m.uci });
+    else if (m) doPlay(m.uci);
+    else if (ownPiece(st.fen, sq)) setPick({ from: sq });
+    else setPick({ note: `No move goes from ${from} to ${sq} now.` });
+  };
   const arrows: BoardArrow[] = [];
   const marks: { square: string; color: string }[] = [];
   const exp = st ? expectedMove(st) : undefined;
-  if (canPlay && exp && hint >= 1) marks.push({ square: exp.slice(0, 2), color: GREEN });
+  if (canPlay && exp && hint >= 1) marks.push({ square: exp.slice(0, 2), color: MARK.right });
   if (canPlay && exp && hint >= 2) arrows.push({ from: exp.slice(0, 2), to: exp.slice(2, 4), color: ARROW.best });
   if (solver.checking && !viewing)
     marks.push(
       { square: solver.checking.slice(0, 2), color: ARROW.alternative },
       { square: solver.checking.slice(2, 4), color: ARROW.alternative },
     );
+  if (late && pick.from) marks.push({ square: pick.from, color: ARROW.alternative });
   if (flash && !viewing)
-    marks.push({ square: flash.slice(0, 2), color: RED }, { square: flash.slice(2, 4), color: RED });
+    marks.push({ square: flash.slice(0, 2), color: MARK.wrong }, { square: flash.slice(2, 4), color: MARK.wrong });
   const top = live.fen === boardFen ? live.lines[0] : undefined;
   const upcoming = finished && !(explore && at > explore.base) ? line[at + 1]?.uci : undefined;
   if (engineOn && top) arrows.push(...engineArrows(boardFen, live.lines, { max: 1 }));
@@ -708,6 +742,12 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
         >
           <Board
             {...boardProps}
+            {...(late && {
+              fen: late.fen,
+              lastMove: late.last ? { from: late.last.slice(0, 2), to: late.last.slice(2, 4) } : undefined,
+              onMove: undefined,
+              onSquare: canPlay ? pickSquare : undefined,
+            })}
             orientation={(solverSide === 'w') !== flipped ? 'white' : 'black'}
             marks={marks.filter((m, i) => !marks.slice(i + 1).some((later) => later.square === m.square))}
             arrows={arrows}
@@ -894,6 +934,28 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
                 </div>
               </div>
               {puzzle.from && <FromGame from={puzzle.from} className="mt-2.5" />}
+              {late && (
+                <div className="mt-3 rounded-xl bg-muted px-3 py-2.5">
+                  <p className="text-xs text-muted-foreground">Played since the position on the board</p>
+                  <p className="font-semibold">{formatLine(late.moves)}</p>
+                  <p className="mt-1 text-xs text-muted-foreground" role="status">
+                    {pick.note ??
+                      (pick.from
+                        ? `From ${pick.from} to…`
+                        : 'Pick the square your piece is on now, then where it goes.')}
+                    {!pick.from && <span className="max-sm:hidden"> Or press M and type the move.</span>}
+                  </p>
+                  {pick.promote && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2.5">
+                      {PROMOTIONS.map(([k, label]) => (
+                        <Button key={k} size="sm" variant="outline" onClick={() => doPlay(pick.promote! + k)}>
+                          {label}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="mt-3 flex flex-wrap items-center gap-2.5">
                 <Button variant="outline" onClick={doHint} disabled={!st || (hint >= 2 && !viewing)} title="Hint (H)">
                   <Icon name="bulb" />
@@ -960,7 +1022,8 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
         {queue && (
           <Card className="flex flex-wrap items-center justify-between gap-2.5">
             <span className="text-sm">
-              Puzzle {Math.min(past.length + 1, queue.items.length)} of {queue.items.length}
+              Puzzle {(queue.from ?? 0) + Math.min(past.length + 1, queue.items.length)} of{' '}
+              {(queue.from ?? 0) + queue.items.length}
             </span>
             <Button asChild variant="outline">
               <Link to={queue.back.to}>{queue.back.label}</Link>
@@ -1058,16 +1121,34 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
                 <div className="setting">
                   <div>
                     <b>Rated</b>
-                    <small>{later.rated ? LATER : 'Solving or missing a puzzle moves your rating'}</small>
+                    <small>
+                      {later.rated
+                        ? LATER
+                        : prefs.behind
+                          ? 'Off while an earlier position is shown'
+                          : 'Solving or missing a puzzle moves your rating'}
+                    </small>
                   </div>
                   <Checkbox
-                    checked={prefs.rated}
+                    checked={asRated}
+                    disabled={prefs.behind}
                     onCheckedChange={(v) => setPrefs({ rated: v === true })}
                     aria-label="Rated"
                   />
                 </div>
               </>
             )}
+            <div className="setting">
+              <div>
+                <b>Show an earlier position</b>
+                <small>The board stays up to two moves behind: play the moves since in your head</small>
+              </div>
+              <Checkbox
+                checked={prefs.behind}
+                onCheckedChange={(v) => setPrefs({ behind: v === true })}
+                aria-label="Show an earlier position"
+              />
+            </div>
             <div className="setting">
               <div>
                 <b>Sounds</b>
@@ -1085,6 +1166,17 @@ export default function Trainer({ angle, fixed, fixedMode, tried, day, queue, ti
     </div>
   );
 }
+
+const PROMOTIONS = [
+  ['q', 'Queen'],
+  ['r', 'Rook'],
+  ['b', 'Bishop'],
+  ['n', 'Knight'],
+];
+const ownPiece = (fen: string, sq: string) => {
+  const c = new Chess(fen);
+  return c.get(sq as Square)?.color === c.turn();
+};
 
 interface Problem {
   text: string;
@@ -1209,7 +1301,7 @@ function FromGame({ from, className }: { from: NonNullable<Puzzle['from']>; clas
 }
 
 /** When a missed puzzle comes back, and a way to stop that. */
-function OnRepeat({ id }: { id: string }) {
+export function OnRepeat({ id }: { id: string }) {
   const card = usePuzzleCard(id);
   const now = useNow();
   if (!card || card.off === 'stopped') return null;

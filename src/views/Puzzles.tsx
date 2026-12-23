@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { EmptyState, PageHeader } from '@/components/page-header';
+import { EmptyState } from '@/components/page-header';
 import { loadPrefs } from '../engine/prefs';
 import { requestById, requestDaily, requestOwn } from '../puzzles/client';
 import { todayKey } from '../puzzles/daily';
@@ -11,30 +11,13 @@ import { missedIn, parseRunId, RUNS, runPath } from '../puzzles/run';
 import { puzzleStore, useRun } from '../puzzles/store';
 import { angleLabel, themeInfo } from '../puzzles/themes';
 import type { Puzzle, PuzzleAttempt } from '../puzzles/types';
-import { NotInstalled, PUZZLE_HEADER, PuzzleNav } from '../puzzles/ui/common';
+import { NotInstalled, PuzzleHead as Head } from '../puzzles/ui/common';
 import { usePuzzleMeta } from '../puzzles/ui/hooks';
 import { LoadFailed, PuzzleLoading } from '../puzzles/ui/Loading';
 import RunResult from '../puzzles/ui/RunResult';
 import RunView, { type RunKind } from '../puzzles/ui/RunView';
 import Trainer from '../puzzles/ui/Trainer';
 import Icon from '../ui/Icon';
-
-/** The puzzle header row. `sub` names what is being played when the tabs alone don't say it. */
-function Head({ title, sub }: { title?: string; sub?: string }) {
-  return (
-    <>
-      <PageHeader title="Puzzles" className={PUZZLE_HEADER}>
-        <PuzzleNav />
-      </PageHeader>
-      {title && (
-        <p className="text-sm text-muted-foreground">
-          <b className="font-semibold text-foreground">{title}</b>
-          {sub && ` · ${sub}`}
-        </p>
-      )}
-    </>
-  );
-}
 
 /** /puzzles/train: rated training. */
 export default function Puzzles() {

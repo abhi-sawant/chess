@@ -107,6 +107,36 @@ export function chooseFrom(puzzles: Puzzle[], o: ChooseOpts): Puzzle | undefined
   return ok.reduce((best, p) => (Math.abs(p.rating - o.target) < Math.abs(best.rating - o.target) ? p : best));
 }
 
+/** A puzzle this far from the target of a set is as good as one right at it. */
+const SET_STEP = 50;
+
+/** `count` different puzzles for a set, the nearest to the target first in line; fewer when there are no more. */
+export async function pickMany(
+  meta: PuzzleMeta,
+  load: ShardLoader,
+  o: Pick<ChooseOpts, 'angle' | 'target' | 'exclude' | 'rand'> & { count: number },
+  here: OnDevice = NOTHING,
+): Promise<Puzzle[]> {
+  const far = (s: ShardInfo) => Math.abs(middle(s) - o.target);
+  const order = preferOnDevice(shardOrder(meta, o.angle, o.target, o.rand, o.count * 4), here, {
+    ...o,
+    sparing: true,
+  }).sort((a, b) => far(a) - far(b));
+  const found = new Map<string, { p: Puzzle; far: number; k: number }>();
+  let near = 0;
+  for (const s of order.slice(0, 8)) {
+    for (const p of await load(s.file, meta)) {
+      if (o.exclude.has(p.id) || !matches(p, o.angle) || !isSettled(p)) continue;
+      const far = Math.floor(Math.abs(p.rating - o.target) / SET_STEP);
+      if (far === 0) near++;
+      found.set(p.id, { p, far, k: o.rand() });
+    }
+    if (near >= o.count) break;
+  }
+  const best = [...found.values()].sort((a, b) => a.far - b.far || a.k - b.k).slice(0, o.count);
+  return best.sort((a, b) => a.k - b.k).map((x) => x.p);
+}
+
 export type ShardLoader = (file: string, meta: PuzzleMeta) => Promise<Puzzle[]>;
 
 /** Files already here: unpacked in memory, or saved on this device. */
@@ -114,6 +144,8 @@ export interface OnDevice {
   loaded: ReadonlySet<string>;
   saved: ReadonlySet<string>;
 }
+
+const NOTHING: OnDevice = { loaded: new Set(), saved: new Set() };
 
 /** Training takes a new file this often although the ones here still have puzzles, for variety. */
 const FRESH = 0.05;
@@ -149,8 +181,6 @@ export function missingFor(meta: PuzzleMeta, targets: number[], saved: ReadonlyS
   }
   return [...out];
 }
-
-const NOTHING: OnDevice = { loaded: new Set(), saved: new Set() };
 
 /**
  * A selection this small is gone through to its last puzzle. Its files come nearest first, so another one is only

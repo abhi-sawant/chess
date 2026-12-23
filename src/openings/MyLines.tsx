@@ -4,9 +4,11 @@ import { Link } from 'react-router-dom';
 import { db, type OpeningDrill } from '../db/schema';
 import UndoBar from '../review/ui/UndoBar';
 import Icon from '../ui/Icon';
-import type { CourseInfo } from './courses';
+import { formatSans, type CourseInfo } from './courses';
 import { dueLabel, isDue, sideMoves } from './drill';
 import { removeLine, resetLine } from './drillStore';
+import { conflictOf } from './repertoire';
+import { useRepertoire } from './repertoireStore';
 import { drillHref } from './useCourses';
 import { useNow } from './useDue';
 import { Button } from '@/components/ui/button';
@@ -20,6 +22,8 @@ const SHOWN = 6;
 export default function MyLines({ courses }: { courses: CourseInfo[] }) {
   const tick = useNow();
   const drills = useLiveQuery(() => db.openingDrills.orderBy('due').toArray(), []);
+  const white = useRepertoire('white');
+  const black = useRepertoire('black');
   const [all, setAll] = useState(false);
   const [undo, setUndo] = useState<{ id: number; label: string; run: () => Promise<unknown> }>();
   const change = async (label: string, run: Promise<() => Promise<unknown>>) => {
@@ -51,6 +55,8 @@ export default function MyLines({ courses }: { courses: CourseInfo[] }) {
     const moves = sideMoves(d.sans, d.side);
     const side = d.side === 'white' ? 'White' : 'Black';
     const of = `${d.name}, as ${side}`;
+    const chosen = d.side === 'white' ? white : black;
+    const other = chosen && conflictOf(chosen, d.side, d.sans);
     return (
       <li key={d.id} className="flex items-center gap-1 pr-2 hover:bg-muted">
         <Link
@@ -63,6 +69,7 @@ export default function MyLines({ courses }: { courses: CourseInfo[] }) {
             <span className="text-xs text-muted-foreground">
               {family && !d.name.startsWith(family) ? `${family} · ` : ''}
               as {side} · {moves} {moves === 1 ? 'move' : 'moves'}
+              {other && ` · your repertoire plays ${formatSans([other.san], other.ply)}`}
             </span>
           </span>
           <span className="flex items-baseline gap-x-3 text-xs text-muted-foreground tabular-nums sm:justify-end">

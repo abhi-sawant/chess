@@ -6,6 +6,7 @@ import { deleteReviews, putGames, putReviews } from '../db/gameFacts';
 import { ChessDB, type Game } from '../db/schema';
 import { buildReview } from './buildReview';
 import { REVIEW_METHODS } from './methods';
+import { unpackWhy } from './reasonKinds';
 import {
   buildReviewFact,
   evalFacts,
@@ -88,6 +89,26 @@ describe('review facts', () => {
           full.phaseAccuracy.endgame[c],
         ]);
       }
+    }
+  });
+
+  it('hold the reasons that the review page gives, and the blunders that were punished', () => {
+    // 4.Nc3 leaves the queen on g4 to the knight, which takes it
+    const moves = ['e4', 'd6', 'd4', 'e6', 'Qg4', 'Nf6', 'Nc3', 'Nxg4'];
+    const chess = new Chess();
+    const cps = [20, 20, 30, 30, 30, 30, 30, -900, -900];
+    const best = ['e2e4', 'e7e5', 'd2d4', 'e7e5', 'g1f3', 'g8f6', 'g4g3', 'f6g4', 'h2h3'];
+    const plies = moves.concat('').map((san, i): PlyAnalysis => {
+      const pv = i === 7 ? ['f6g4', 'h2h3'] : [best[i]];
+      const ply = { fen: chess.fen(), lines: [{ multipv: 1, depth: 8, cp: cps[i], pv }] };
+      if (san) chess.move(san);
+      return ply;
+    });
+    const f = buildReviewFact(game('q', moves), review('q', plies));
+    for (const m of REVIEW_METHODS) {
+      expect(f.m![m].w.why.map(unpackWhy)).toContainEqual({ ply: 7, kind: 'hanging', role: 'allowed' });
+      expect(f.m![m].b).toMatchObject({ gifts: 1, punished: 1 });
+      expect(f.m![m].w.gifts).toBe(0);
     }
   });
 

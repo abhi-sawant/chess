@@ -19,7 +19,7 @@ $config['limits'] = array_merge($config['limits'], [
     'codes_per_email_per_day' => 3,
     'verifies_per_email_per_hour' => 6,
     'code_attempts' => 2,
-    'upload_mb_per_day' => 1,
+    'upload_mb_per_day' => 3,
     'quota_bytes' => 700 * 1024,
     'site_bytes' => 0,
 ]);
@@ -52,9 +52,9 @@ function outcome(callable $fn): string
 {
     try { $fn(); return 'ok'; } catch (ApiError $e) { return $e->errorCode; }
 }
-function push(array $user, string $key, int $bytes, bool $deleted = false): string
+function push(array $user, string $key, int $bytes, bool $deleted = false, string $kind = 'game'): string
 {
-    $item = ['kind' => 'game', 'key' => $key, 'stamp' => '1', 'deleted' => $deleted];
+    $item = ['kind' => $kind, 'key' => $key, 'stamp' => '1', 'deleted' => $deleted];
     if (!$deleted) $item['data'] = base64_encode(random_bytes($bytes));
     return outcome(static fn () => Sync::push($user, ['epoch' => 1, 'items' => [$item]]));
 }
@@ -78,7 +78,29 @@ try {
         check('An upload within the limits', push($user, 'a', 600 * 1024) === 'ok');
         check('The quota of the account', push($user, 'b', 200 * 1024) === 'quota_exceeded');
         check('An item that shrinks is taken', push($user, 'a', 1024) === 'ok');
-        check('Uploads per account and day', push($user, 'c', 300 * 1024) === 'rate_limited');
+
+        $kept = static fn () => Sync::deletedCounts($user['id'])['review'] ?? 0;
+        push($user, 'r', 400 * 1024, false, 'review');
+        check('A deleted review is kept', push($user, 'r', 0, true, 'review') === 'ok' && $kept() === 1);
+        check('It stays when a push is refused', push($user, 'b', 750 * 1024) === 'quota_exceeded' && $kept() === 1);
+        check('and gives way to new data that needs the space', push($user, 'b', 500 * 1024) === 'ok' && $kept() === 0);
+        push($user, 'b', 0, true);
+
+        push($user, 'r', 1024, false, 'review');
+        push($user, 'r', 0, true, 'review');
+        $age = static fn (int $days) => Db::run("UPDATE items SET updated_at = ? WHERE user_id = ? AND kind = 'review'", [now_utc(-$days * 86400), $user['id']]);
+        $age(29);
+        push($user, 'r', 0, true, 'review');
+        Sync::clearDeleted();
+        check('A second delete keeps the time of the first', $kept() === 1
+            && Db::value("SELECT updated_at FROM items WHERE user_id = ? AND kind = 'review'", [$user['id']]) < now_utc(-28 * 86400));
+        $age(31);
+        check('After 30 days it is not offered', $kept() === 0 && Sync::restore($user, ['items' => [['kind' => 'review', 'key' => 'r']]])['restored'] === 0);
+        Sync::clearDeleted();
+        check('and the cleanup clears its data, not the tombstone',
+            Db::one("SELECT deleted, size, data FROM items WHERE user_id = ? AND kind = 'review'", [$user['id']]) == ['deleted' => 1, 'size' => 0, 'data' => null]);
+
+        check('Uploads per account and day', push($user, 'c', 1500 * 1024) === 'rate_limited');
 
         passthru(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__FILE__) . ' full', $code);
         if ($code !== 0) $failures++;

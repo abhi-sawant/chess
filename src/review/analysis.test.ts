@@ -168,33 +168,26 @@ describe('the saved analysis in two tabs', () => {
     expect(b.loadSetup()).toBeNull();
   });
 
-  it('keeps the analysis a link replaced until it is taken back', async () => {
+  it('hands over the analyses an older version kept once, unless they are put back', async () => {
     const { a, b } = await tabs();
-    expect(b.loadKept()).toEqual([]);
+    expect(a.takeOldKept().list).toEqual([]);
     const mine = { ...emptyAnalysis(), ...play(emptyAnalysis(), 'e2e4') };
-    const next = { ...emptyAnalysis(), ...play(emptyAnalysis(), 'd2d4') };
-    // a second link must not take the place of the first analysis
-    a.saveKept([next, mine]);
-    expect(b.loadKept()).toEqual([next, mine]);
-    a.saveKept([]);
-    expect(b.loadKept()).toEqual([]);
+    localStorage.setItem('chess-stats:analysis-kept', JSON.stringify([mine, { ...mine, nodeId: 'gone' }]));
+    const old = a.takeOldKept();
+    expect(old.list).toEqual([mine]);
+    expect(b.takeOldKept().list).toEqual([]);
+    old.putBack();
+    expect(b.takeOldKept().list).toEqual([mine]);
   });
 
-  it('keeps the newest analyses when there are too many or the storage is full', async () => {
-    const { a, b } = await tabs();
-    const list = ['e2e4', 'd2d4', 'c2c4', 'g1f3', 'b2b3', 'g2g3', 'f2f4'].map((uci) => ({
-      ...emptyAnalysis(),
-      ...play(emptyAnalysis(), uci),
-    }));
-    expect(a.saveKept(list)).toEqual(list.slice(0, 5));
-    const setItem = localStorage.setItem.bind(localStorage);
-    const room = JSON.stringify(list.slice(0, 2)).length;
-    localStorage.setItem = (k: string, v: string) => {
-      if (v.length > room) throw new Error('QuotaExceededError');
-      setItem(k, v);
-    };
-    expect(a.saveKept(list)).toEqual(list.slice(0, 2));
-    expect(b.loadKept()).toEqual(list.slice(0, 2));
+  it('remembers which stored analysis is on the board', async () => {
+    const { a, b, writes } = await tabs();
+    const mine = a.loadAnalysis();
+    a.saveAnalysis({ ...mine, saved: 'x' });
+    expect(b.loadAnalysis().saved).toBe('x');
+    writes.length = 0;
+    a.saveAnalysis({ ...mine, saved: 'x' });
+    expect(writes).toEqual(['chess-stats:analysis-at']);
   });
 
   it('stepping in an old tab does not write over newer moves', async () => {

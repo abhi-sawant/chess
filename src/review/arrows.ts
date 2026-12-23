@@ -4,18 +4,24 @@ import type { BoardArrow } from './Board';
 import { isOnlyGoodMove, THRESHOLDS } from './classify';
 import { moverPct, winPct } from './winProbability';
 
-/** What each engine arrow colour means. Every engine arrow on a board takes its colour from here. */
+/**
+ * What each engine arrow colour means. Every engine arrow on a board takes its colour from here. The colours are tokens
+ * in styles.css, so the colour-blind safe palette can replace them.
+ */
 export const ARROW = {
   /** the engine's best move */
-  best: '#15781b',
+  best: 'var(--arrow-best)',
   /** the best move when it is the only good one (same test as the Great badge) or the only legal one */
-  only: '#1f6fd6',
+  only: 'var(--arrow-only)',
   /** another move nearly as good; thinner the more it gives up */
-  alternative: '#5f6670',
-  threat: '#882020',
+  alternative: 'var(--arrow-alternative)',
+  threat: 'var(--arrow-threat)',
   /** not the engine's: the next book move in the opening trainer */
-  book: '#7a5230',
+  book: 'var(--arrow-book)',
 };
+
+/** Squares marked for an answer: a wrong move taken back, the right one or a hint at it. */
+export const MARK = { wrong: 'var(--mark-wrong)', right: 'var(--mark-right)' };
 
 /** Shallower results change too fast to draw. */
 const MIN_DEPTH = 8;

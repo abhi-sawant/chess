@@ -8,6 +8,8 @@ final class Account
         return [
             'user' => ['id' => $user['id'], 'email' => $user['email'], 'createdAt' => $user['created_at']],
             'usage' => Sync::usage($user['id']),
+            'deleted' => (object) Sync::deletedCounts($user['id']),
+            'sessions' => (int) Db::value('SELECT COUNT(*) FROM sessions WHERE user_id = ? AND expires_at > ?', [$user['id'], now_utc()]),
         ];
     }
 

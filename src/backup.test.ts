@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { buildBackup, describeRestore, inspectBackup, restoreBackup } from './backup';
 import { addGames, clearGames, clearReviews, putReviews } from './db/gameFacts';
 import { db, type Annotation, type Game } from './db/schema';
-import type { PuzzleAttempt, PuzzleRun } from './puzzles/types';
+import type { PuzzleAttempt, PuzzleRun, PuzzleSet } from './puzzles/types';
 import type { SyncApi, WireItem } from './sync/api';
 import { resetSyncState, runSync } from './sync/engine';
 import type { StoredReview } from './review/types';
@@ -49,6 +49,18 @@ describe('streaming backup', () => {
     expect(await db.openingDrills.get(drill.id)).toEqual(drill);
   });
 
+  it('round-trips stars and lessons, and keeps both when they were made on two devices', async () => {
+    const mark = { gameId: 'g1', star: true, note: '', updatedAt: '2026-12-01T10:00:00.000Z' };
+    await db.gameMarks.bulkPut([mark, { ...mark, gameId: 'g2' }]);
+    const file = new File([await buildBackup()], 'b.jsonl');
+    await db.gameMarks.delete('g1');
+    await db.gameMarks.put({ ...mark, gameId: 'g2', star: false, note: 'Castle first', updatedAt: '2026-12-02' });
+    expect((await restoreBackup(file)).added.mark).toBe(1);
+    expect(await db.gameMarks.get('g1')).toEqual(mark);
+    expect((await db.gameMarks.get('g2'))?.note).toBe('Castle first');
+    await db.gameMarks.clear();
+  });
+
   it('round-trips the puzzles on repeat, and keeps the later review', async () => {
     const card = {
       id: '00008',
@@ -69,6 +81,48 @@ describe('streaming backup', () => {
     expect((await restoreBackup(file)).added.card).toBe(1);
     expect(await db.puzzleCards.toArray()).toEqual([card, later]);
     await db.puzzleCards.clear();
+  });
+
+  it('round-trips the repertoire and the saved analyses, and keeps the later change', async () => {
+    const move = { id: 'white|x', side: 'white' as const, epd: 'x', san: 'e4', path: [], updatedAt: '2026-12-01' };
+    const saved = {
+      id: 'a1',
+      name: 'Mine',
+      tree: { nodes: { m0: {} }, seq: 1 } as never,
+      nodeId: 'm0',
+      shapes: {},
+      createdAt: '2026-12-01',
+      updatedAt: '2026-12-01',
+    };
+    await db.repertoire.bulkPut([move, { ...move, id: 'black|x', side: 'black' }]);
+    await db.analyses.put(saved);
+    const file = new File([await buildBackup()], 'b.jsonl');
+    await db.repertoire.delete('black|x');
+    await db.repertoire.put({ ...move, san: 'd4', updatedAt: '2026-12-02' });
+    await db.analyses.clear();
+    expect((await restoreBackup(file)).added).toMatchObject({ repertoire: 1, analysis: 1 });
+    expect((await db.repertoire.get('white|x'))?.san).toBe('d4');
+    expect(await db.analyses.toArray()).toEqual([saved]);
+    await db.repertoire.clear();
+    await db.analyses.clear();
+  });
+
+  it('round-trips puzzle sets', async () => {
+    const set = {
+      id: 's1',
+      angle: 'mix',
+      target: 1500,
+      createdAt: '2026-12-01T10:00:00.000Z',
+      updatedAt: '2026-12-01T10:05:00.000Z',
+      puzzles: [{ id: '00008', fen: '', moves: ['e2e4'] }],
+      cycles: [{ at: '2026-12-01T10:00:00.000Z', results: [{ ok: true, ms: 5000 }] }],
+    } as unknown as PuzzleSet;
+    await db.puzzleSets.put(set);
+    const file = new File([await buildBackup()], 'b.jsonl');
+    await db.puzzleSets.clear();
+    expect((await restoreBackup(file)).added.set).toBe(1);
+    expect(await db.puzzleSets.toArray()).toEqual([set]);
+    await db.puzzleSets.clear();
   });
 
   it('restores practised lines saved before each side had its own card', async () => {

@@ -5,7 +5,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { retryGameFacts, useGameFacts, useGameFactsFailed } from '../db/useGameFacts';
 import { dayLabel } from '../import/dates';
 import { applyFilters, openingTree, type OpeningRow } from '../stats';
-import { MIN_GAMES } from '../stats/insights';
+import { gamePoints, MIN_GAMES, openingPoints, preGameRatings } from '../stats/insights';
 import { db } from '../db/schema';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
@@ -14,8 +14,10 @@ import { Badge } from '@/components/ui/badge';
 import { EmptyState, PageHeader } from '@/components/page-header';
 import { cn } from '@/lib/utils';
 import Icon from '../ui/Icon';
-import { count_, games_ } from '../ui/format';
+import { count_, diffTone, fmtDiff, games_ } from '../ui/format';
 import { courseFamily, courseHref } from '../openings/courses';
+import OpeningInsights from '../openings/OpeningInsights';
+import LeftBook from '../positions/LeftBook';
 import { familyOf, UNCLASSIFIED } from '../openings/family';
 import { mostlyAs, playedCourses, sortOpenings, type OpeningSort } from '../openings/playedSide';
 import { useGamesHref, useStatsFilters } from '../ui/filterStore';
@@ -52,7 +54,11 @@ const FAMILY_LIMIT = 60;
 const SORTS = [
   { k: 'games', label: 'Games' },
   { k: 'score', label: 'Score' },
+  { k: 'points', label: 'Points ±' },
 ] as const;
+/** The results bar: left out on a phone, and where the list beside the details has no room for it. */
+const BAR = 'max-[641px]:hidden min-[1181px]:max-[1380px]:hidden';
+const POINTS = "Points won or lost against what your opponents' ratings and your usual score with that colour predict";
 
 const Arrow = ({ up }: { up: boolean }) => (
   <Icon name="chevron" size="sm" className={up ? '-rotate-90' : 'rotate-90'} />
@@ -70,14 +76,15 @@ export default function Openings() {
   const gamesOf = useGamesHref();
   const [open, setOpen] = useState<string | null>(null); // expanded family
   // in the address, so that Back brings the order back; ?up=1 is lowest first
-  const sort: OpeningSort = params.get('sort') === 'score' ? 'score' : 'games';
+  const sort: OpeningSort = SORTS.find((s) => s.k === params.get('sort'))?.k ?? 'games';
   const up = params.get('up') === '1';
   const sortBy = (k: OpeningSort) =>
     setParams(
       (p) => {
         if (k === 'games') p.delete('sort');
         else p.set('sort', k);
-        if (k === sort && !up) p.set('up', '1');
+        // the openings that cost the most points are the ones to look at first
+        if (k === sort ? !up : k === 'points') p.set('up', '1');
         else p.delete('up');
         return p;
       },
@@ -106,11 +113,15 @@ export default function Openings() {
     );
   };
 
-  const games = useMemo(() => applyFilters(all ?? [], f), [all, f]);
+  const mine = useMemo(() => applyFilters(all ?? [], {}), [all]);
+  // with the ratings from before each game, which the points are worked out from
+  const pre = useMemo(() => preGameRatings(mine), [mine]);
+  const games = useMemo(() => applyFilters(pre, f), [pre, f]);
   const tree = useMemo(() => openingTree(games), [games]);
+  const byGame = useMemo(() => gamePoints(games), [games]);
+  const points = useMemo(() => openingPoints(games, byGame), [games, byGame]);
   // Nothing picked yet: the details start on the most played opening. With one column they stay hidden until a pick.
   const sel = picked ?? tree[0]?.name;
-  const mine = useMemo(() => applyFilters(all ?? [], {}), [all]);
   const hasMine = mine.length > 0;
 
   // A family or a variation picked from search or the overview shows the variations of the family.
@@ -199,68 +210,88 @@ export default function Openings() {
       </Card>
     );
   }
-  const sorted = sortOpenings(tree, sort, up, MIN_GAMES);
+  const sorted = sortOpenings(
+    tree.map((t) => ({ ...t, points: points.family.get(t.name) })),
+    sort,
+    up,
+    MIN_GAMES,
+  );
   const shown = showAll ? sorted : sorted.filter((t, i) => i < FAMILY_LIMIT || t.name === open || t.name === sel);
 
   // `own`: the family's own line, among its variations under the same name
-  const row = (name: string, o: OpeningRow, indent: boolean, own = false, toggle?: () => void) => (
-    <tr
-      key={`${indent ? 'v' : 'f'}:${name}`}
-      className={cn(
-        // the margin keeps it clear of the sticky header when it is scrolled to
-        'clickrow relative scroll-mt-10',
-        // too few games to say much, as on Insights
-        o.games < MIN_GAMES && '*:text-muted-foreground',
-        sel === name && !!family === !indent && (picked ? 'sel' : 'min-[1181px]:[&>td]:bg-accent'),
-      )}
-    >
-      <td className={cn('c-main', indent && 'pl-12')}>
-        <span className="inline-flex items-center gap-1">
-          {toggle ? (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="relative z-1 size-6 rounded-sm"
-              aria-label={`Variations of ${name}`}
-              aria-expanded={open === name}
-              onClick={toggle}
-            >
-              <Icon name="chevron" size="sm" className={open === name ? 'rot' : undefined} />
-            </Button>
-          ) : (
-            !indent && <span className="w-6" />
-          )}
-          {!indent && <span className="eco">{o.eco || '–'}</span>}
-          {/* stretched over the row, so the whole row opens the opening and it works like any link */}
-          <Link
-            to={hrefOf(name, own)}
-            aria-current={(sel === name && !!family === !indent) || undefined}
-            className={cn(
-              o.games >= MIN_GAMES && 'text-foreground',
-              'text-inherit no-underline after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring',
-              indent ? 'font-normal' : 'font-medium',
+  const row = (name: string, o: OpeningRow, indent: boolean, own = false, toggle?: () => void) => {
+    const pts = (indent ? points.line : points.family).get(name);
+    // a phone shows one figure: the one the list is sorted by
+    const phonePoints = sort === 'points';
+    return (
+      <tr
+        key={`${indent ? 'v' : 'f'}:${name}`}
+        className={cn(
+          // the margin keeps it clear of the sticky header when it is scrolled to
+          'clickrow relative scroll-mt-10',
+          // too few games to say much, as on Insights
+          o.games < MIN_GAMES && '*:text-muted-foreground',
+          sel === name && !!family === !indent && (picked ? 'sel' : 'min-[1181px]:[&>td]:bg-accent'),
+        )}
+      >
+        <td className={cn('c-main', indent && 'pl-12')}>
+          <span className="inline-flex items-center gap-1">
+            {toggle ? (
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                className="relative z-1 size-6 rounded-sm"
+                aria-label={`Variations of ${name}`}
+                aria-expanded={open === name}
+                onClick={toggle}
+              >
+                <Icon name="chevron" size="sm" className={open === name ? 'rot' : undefined} />
+              </Button>
+            ) : (
+              !indent && <span className="w-6" />
             )}
-            onClick={(e) => {
-              if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-              e.preventDefault();
-              // Back closes the details in one column, and goes to the opening before it in two
-              void navigate(hrefOf(name, own), { state: { depth: depth + 1 } });
-            }}
-          >
-            {own ? 'No named variation' : indent ? name.split(':').slice(1).join(':').trim() || name : name}
-          </Link>
-        </span>
-      </td>
-      <td className="c-meta">
-        {int(o.games)}
-        <span className="only-sm"> {o.games === 1 ? 'game' : 'games'}</span>
-      </td>
-      <td className="max-[641px]:hidden">
-        <Wdl o={o} />
-      </td>
-      <td className={cn('c-end', o.games >= MIN_GAMES && o.scorePct < 45 && 'text-destructive')}>{pct(o.scorePct)}</td>
-    </tr>
-  );
+            {!indent && <span className="eco">{o.eco || '–'}</span>}
+            {/* stretched over the row, so the whole row opens the opening and it works like any link */}
+            <Link
+              to={hrefOf(name, own)}
+              aria-current={(sel === name && !!family === !indent) || undefined}
+              className={cn(
+                o.games >= MIN_GAMES && 'text-foreground',
+                'text-inherit no-underline after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring',
+                indent ? 'font-normal' : 'font-medium',
+              )}
+              onClick={(e) => {
+                if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                // Back closes the details in one column, and goes to the opening before it in two
+                void navigate(hrefOf(name, own), { state: { depth: depth + 1 } });
+              }}
+            >
+              {own ? 'No named variation' : indent ? name.split(':').slice(1).join(':').trim() || name : name}
+            </Link>
+          </span>
+        </td>
+        <td className="c-meta">
+          {int(o.games)}
+          <span className="only-sm"> {o.games === 1 ? 'game' : 'games'}</span>
+        </td>
+        <td className={BAR}>
+          <Wdl o={o} />
+        </td>
+        <td
+          className={cn(
+            phonePoints ? 'max-[641px]:hidden' : 'c-end',
+            o.games >= MIN_GAMES && o.scorePct < 45 && 'text-destructive',
+          )}
+        >
+          {pct(o.scorePct)}
+        </td>
+        <td className={cn(phonePoints ? 'c-end' : 'max-[641px]:hidden', o.games >= MIN_GAMES && diffTone(pts))}>
+          {pts === undefined ? '–' : fmtDiff(pts)}
+        </td>
+      </tr>
+    );
+  };
 
   const sortHead = (k: OpeningSort, title?: string) => (
     <th title={title} aria-sort={sort !== k ? undefined : up ? 'ascending' : 'descending'}>
@@ -268,7 +299,7 @@ export default function Openings() {
         className="inline-flex cursor-pointer items-center gap-0.5 -my-1 border-0 bg-transparent px-0 py-1 text-inherit uppercase hover:text-foreground [font:inherit] [letter-spacing:inherit]"
         onClick={() => sortBy(k)}
       >
-        {k === 'games' ? 'Games' : 'Score'}
+        {SORTS.find((s) => s.k === k)!.label}
         {sort === k && <Arrow up={up} />}
       </button>
     </th>
@@ -316,8 +347,9 @@ export default function Openings() {
                 <tr>
                   <th>Opening</th>
                   {sortHead('games')}
-                  <th className="max-[641px]:hidden">Won · drawn · lost</th>
+                  <th className={BAR}>Won · drawn · lost</th>
                   {sortHead('score', `A draw counts half. Openings with fewer than ${MIN_GAMES} games come last.`)}
+                  {sortHead('points', `${POINTS}. Openings with fewer than ${MIN_GAMES} games come last.`)}
                 </tr>
               </thead>
               <tbody ref={list}>
@@ -343,7 +375,11 @@ export default function Openings() {
           )}
         </Card>
 
-        <Card className="opening-detail min-[1181px]:static min-[1181px]:flex min-[1181px]:flex-col min-[1181px]:self-stretch">
+        {/* keyed: another opening starts at the top again */}
+        <Card
+          key={`${sel}${ownLine}`}
+          className="opening-detail min-[1181px]:static min-[1181px]:self-stretch min-[1181px]:overflow-y-auto"
+        >
           {!sel || !selRow ? (
             <div className="px-2 py-10 text-center">
               <Tile size="lg" tone="soft" className="mx-auto mb-3">
@@ -415,13 +451,15 @@ export default function Openings() {
                   </div>
                 </div>
               </div>
-              <div className="mb-1.5 flex items-baseline justify-between gap-2.5">
+              <OpeningInsights games={games} own={selGames} points={byGame} />
+              <LeftBook own={selGames} />
+              <div className="mt-5 mb-1.5 flex items-baseline justify-between gap-2.5">
                 <p className="text-sm text-muted-foreground">Newest first</p>
                 <Link to={gamesOf(selFilter)} className="link">
                   See all in Games
                 </Link>
               </div>
-              <div className="tw max-h-105 overflow-y-auto min-[1181px]:max-h-none min-[1181px]:min-h-0 min-[1181px]:[&_th]:sticky min-[1181px]:[&_th]:top-0 min-[1181px]:[&_th]:z-1 min-[1181px]:[&_th]:bg-card">
+              <div className="tw max-h-105 overflow-y-auto min-[1181px]:max-h-none min-[1181px]:overflow-y-visible">
                 <table className="cards">
                   <thead>
                     <tr>

@@ -4,7 +4,8 @@ import { deriveMine } from './deriveMine';
 
 const PAGE = 500;
 
-const same = (a: Game, b: Game) =>
+/** The fields `deriveMine` fills are the same. */
+export const sameSide = (a: Game, b: Game) =>
   a.myColor === b.myColor &&
   a.myResult === b.myResult &&
   a.myRating === b.myRating &&
@@ -28,7 +29,7 @@ export async function rederiveGames(db: ChessDB, usernames: UsernameEntry[]): Pr
     const changed: Game[] = [];
     for (const g of page) {
       const next = deriveMine(g, usernames);
-      if (!same(g, next)) changed.push(next);
+      if (!sameSide(g, next)) changed.push(next);
     }
     if (changed.length) {
       await putGames(db, changed);

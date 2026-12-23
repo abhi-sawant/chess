@@ -4,9 +4,10 @@ import { useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { PageHeader } from '@/components/page-header';
 import { cn } from '@/lib/utils';
 import { pieceUrl } from '../../review/pieces';
-import Icon from '../../ui/Icon';
+import Icon, { type IconName } from '../../ui/Icon';
 import { parseRunId, runHome } from '../run';
 import { metaProblem } from '../source';
 import { useCardCounts, useDailyAttempt } from '../store';
@@ -70,6 +71,7 @@ const LINKS: [string, string][] = [
   ['/puzzles/storm', 'Storm'],
   ['/puzzles/streak', 'Streak'],
   ['/puzzles/rush', 'Rush'],
+  ['/puzzles/more', 'More'],
   ['/puzzles/history', 'History'],
 ];
 
@@ -78,6 +80,7 @@ function tabOf(pathname: string): string {
   if (LINKS.some(([to]) => to === pathname)) return pathname;
   if (pathname.startsWith('/puzzles/train/opening:')) return '/puzzles/openings';
   if (pathname === '/puzzles/train/mix') return '/puzzles/train';
+  if (/^\/puzzles\/(guess|spot|sets)/.test(pathname)) return '/puzzles/more';
   if (pathname.startsWith('/puzzles/runs/')) {
     const run = parseRunId(pathname.slice(14));
     return run ? runHome(run.mode) : '';
@@ -139,5 +142,40 @@ export function PuzzleNav() {
         ))}
       </ButtonGroup>
     </nav>
+  );
+}
+
+/** The puzzle header row. `sub` names what is being played when the tabs alone don't say it. */
+export function PuzzleHead({ title, sub }: { title?: string; sub?: string }) {
+  return (
+    <>
+      <PageHeader title="Puzzles" className={PUZZLE_HEADER}>
+        <PuzzleNav />
+      </PageHeader>
+      {title && (
+        <p className="text-sm text-muted-foreground">
+          <b className="font-semibold text-foreground">{title}</b>
+          {sub && ` · ${sub}`}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** A way into one kind of puzzle, with a word on where you are with it. */
+export function StartCard({ to, icon, title, note }: { to: string; icon: IconName; title: string; note?: string }) {
+  return (
+    <Link
+      to={to}
+      className="flex min-w-0 items-center gap-3 rounded-2xl border border-border bg-card p-3.5 text-foreground no-underline shadow-card transition-colors hover:border-primary hover:bg-muted max-sm:p-3"
+    >
+      <Tile tone="soft">
+        <Icon name={icon} />
+      </Tile>
+      <span className="min-w-0">
+        <b className="block font-semibold">{title}</b>
+        <small className="block text-xs text-muted-foreground">{note ?? '\u00a0'}</small>
+      </span>
+    </Link>
   );
 }

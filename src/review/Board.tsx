@@ -2,18 +2,24 @@ import { Chess, type Square } from 'chess.js';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import type { Shape } from '../db/schema';
 import { cn } from '@/lib/utils';
+import { ARROW } from './arrows';
 import { CLS_STYLE } from './clsStyle';
 import { pieceUrl } from './pieces';
 import type { Cls } from './types';
 
-// chess.com's default green board.
-const SQ = { light: '#EEEED2', dark: '#769656', hlLight: '#F6F669', hlDark: '#BACA2B' };
+// tokens in styles.css: the board colour chosen in Settings
+const SQ = {
+  light: 'var(--sq-light)',
+  dark: 'var(--sq-dark)',
+  hlLight: 'var(--sq-hl-light)',
+  hlDark: 'var(--sq-hl-dark)',
+};
 
 const BRUSH: Record<Shape['brush'], string> = {
-  green: '#15781b',
-  red: '#882020',
-  blue: '#003088',
-  yellow: '#e68f00',
+  green: 'var(--brush-green)',
+  red: 'var(--brush-red)',
+  blue: 'var(--brush-blue)',
+  yellow: 'var(--brush-yellow)',
 };
 
 export interface BoardArrow {
@@ -40,6 +46,11 @@ export interface BoardProps {
   marks?: { square: string; color: string }[];
   coordinates?: boolean;
   onWheelStep?: (dir: 1 | -1) => void;
+  /**
+   * instead of `onMove`, where the board doesn't show the position that is played in: called with the square pressed,
+   * and with the one a piece was dragged to
+   */
+  onSquare?: (square: string) => void;
 }
 
 const FILES = 'abcdefgh';
@@ -152,6 +163,7 @@ export default function Board({
   marks = [],
   coordinates = true,
   onWheelStep,
+  onSquare,
 }: BoardProps) {
   const grid = useMemo(() => parseFen(fen), [fen]);
   const chess = useMemo(() => {
@@ -287,6 +299,12 @@ export default function Board({
       return;
     }
     if (e.button !== 0) return;
+    if (onSquare) {
+      onSquare(sq);
+      setDrag({ from: sq, x: p.x, y: p.y, moved: false });
+      if (e.pointerType === 'mouse') svgRef.current?.setPointerCapture?.(e.pointerId);
+      return;
+    }
     if (promo) return;
     if (selected && selected !== sq && targets.has(sq)) {
       tryMove(selected, sq);
@@ -344,6 +362,11 @@ export default function Board({
     const p = toBoard(e.clientX, e.clientY);
     const sq = squareAt(p.x, p.y);
     if (drag.moved && sq && sq !== drag.from) {
+      if (onSquare) {
+        onSquare(sq);
+        setDrag(null);
+        return;
+      }
       setSkipAnim(true);
       if (!tryMove(drag.from, sq)) {
         setSelected(null);
@@ -488,7 +511,7 @@ export default function Board({
   }
 
   const arrowEls = arrows.map((a, i) =>
-    arrowEl(centre(a.from), centre(a.to), a.color ?? '#15781b', a.width ?? 16, a.opacity ?? 0.8, `a${i}`),
+    arrowEl(centre(a.from), centre(a.to), a.color ?? ARROW.best, a.width ?? 16, a.opacity ?? 0.8, `a${i}`),
   );
   const all =
     drawing && drawing.from !== drawing.to
@@ -611,7 +634,8 @@ export default function Board({
       {cells}
       {markEls}
       {checkEl}
-      {labels}
+      {/* hidden for every board at once by the setting (review/uiPrefs.ts) */}
+      <g className="in-data-[coords=off]:hidden">{labels}</g>
       {dots}
       <g key={orientation}>{pieces.map((p) => p.el)}</g>
       {arrowEls}

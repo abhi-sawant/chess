@@ -38,7 +38,7 @@ talks to this server. The server is only a backup and sync point for people who 
   the code and gets a sign-in token, which the browser keeps. No passwords exist, so there is nothing to reset or leak.
   Accounts are created automatically on the first sign-in.
 - **What syncs.** Games, engine reviews, board annotations (variations, comments, arrows), your usernames, puzzle
-  progress (rating, attempts, Storm/Streak/Rush runs), practised opening lines, and the review method, board and puzzle
+  progress (rating, attempts, Storm/Streak/Rush runs), practised opening lines, the repertoire, saved analyses, and the review method, board and puzzle
   preferences. Each item is compressed by the browser and stored as-is. The server never reads or changes your games,
   but the data is not end-to-end encrypted: whoever runs the server could read it, and the app says so. In Settings a
   browser can leave out everything but games and usernames.
@@ -48,6 +48,10 @@ talks to this server. The server is only a backup and sync point for people who 
   5 minutes while the tab is visible, and when the connection comes back. There is also a **Sync now** button in Settings.
 - **Deletes sync too.** Deleting games in one browser deletes them from the cloud copy and from other signed-in
   browsers. **Signing out** keeps everything in that browser.
+- **Deleted reviews and annotations** can be restored for 30 days (Settings → **Recently deleted**). The item is marked as
+  deleted for every browser, but its data stays in the `items` row until the daily cleanup job (chapter 6) clears it. It
+  counts towards the account's quota and gives way when new data needs the space. Deleting the cloud copy or the account
+  removes it at once.
 - **Conflicts.** If the same thing changed in two browsers between syncs: the newer review wins (newer analysis
   format first), the newer annotation wins, usernames from both are merged, and the puzzle rating with more puzzles
   behind it wins.
@@ -66,7 +70,7 @@ backend/
     Auth.php           email codes, sign-in, sessions, email change
     Mailer.php         sends email (built-in SMTP client, or a log file for local work)
     RateLimit.php      limits how often codes can be requested or guessed
-    Sync.php           push / pull / usage / wipe of synced items
+    Sync.php           push / pull / usage / wipe of synced items, restoring deleted ones
     Storage.php        the space of all accounts together: stops uploads when it is full, warns the owner
     Account.php        "me" and delete account
     ApiError.php       error type returned as JSON
@@ -76,7 +80,7 @@ backend/
   tools/
     smoke-test.php     tests every endpoint against a running server (local)
     limits-test.php    tests the limits with small numbers (local)
-    cleanup.php        deletes expired codes/sessions, warns when the space runs out; run daily by cron
+    cleanup.php        deletes expired codes/sessions and old deleted data, warns when the space runs out; run daily by cron
   storage/             mail.log in local development (must be writable)
   .htaccess            blocks web access if the document root is set wrongly
 ```
@@ -159,7 +163,7 @@ C:\xampp\php\php.exe backend\tools\smoke-test.php http://localhost:8080
 ```
 
 It signs up a throwaway account, exercises every endpoint and deletes the account. It ends with
-`All 41 checks passed.` (It reads codes from `mail.log`, so it only works with the `log` mail driver.)
+`All 55 checks passed.` (It reads codes from `mail.log`, so it only works with the `log` mail driver.)
 
 The limits (guesses, codes, uploads, storage) have a test of their own, which needs only the database:
 
@@ -365,7 +369,8 @@ built-in rate limits (5 codes per email, 20 per IP per hour, 10 per email per da
 
 ## 6. Daily cleanup job (cron)
 
-Expired codes and sessions are harmless but pile up. A daily job removes them.
+Expired codes and sessions are harmless but pile up. A daily job removes them. It also clears the data of reviews and
+annotations deleted more than 30 days ago, which the app promises, so do set it up.
 
 1. cPanel → **Cron Jobs**.
 2. *Add New Cron Job*: Common Settings → **Once Per Day (0 0 \* \* \*)**.
@@ -377,7 +382,7 @@ Expired codes and sessions are harmless but pile up. A daily job removes them.
    If that path does not work, try `/usr/local/bin/ea-php83` or `/opt/cpanel/ea-php83/root/usr/bin/php` (cPanel's
    *Cron Jobs* page or MilesWeb support can confirm the PHP binary path).
 4. **Add New Cron Job**. To see output once, temporarily remove `>/dev/null 2>&1` and set "Cron Email" at the top of
-   the page; you will get an email like `cleanup: 3 codes, 0 sessions, 12 rate-limit rows deleted, 57 MB stored`.
+   the page; you will get an email like `cleanup: 3 codes, 0 sessions, 12 rate-limit rows, 4 deleted items cleared, 57 MB stored`.
 
 ---
 
@@ -550,15 +555,19 @@ Authenticated endpoints need `Authorization: Bearer <token>`.
 | `POST /auth/request-code` | no | `{email}` | `{ok:true}` (always, so it does not reveal who has an account) |
 | `POST /auth/verify` | no | `{email, code}` | `{token, user:{id,email}}` |
 | `POST /auth/logout` | yes | | `{ok:true}` |
-| `GET /me` | yes | | `{user:{id,email,createdAt}, usage:{kinds, bytes}}` (item counts and stored size, used to size a new device's first download; the quota is not exposed) |
+| `GET /me` | yes | | `{user:{id,email,createdAt}, usage:{kinds, bytes}, deleted:{kind: n}, sessions}` (item counts and stored size, used to size a new device's first download; the quota is not exposed. `deleted`: what can be restored. `sessions`: signed-in browsers) |
 | `GET /sync/pull` | yes | `?since=<cursor>&epoch=<epoch>&limit=<1..1000>` | `{items:[{kind,key,stamp,deleted,data}], cursor, more, epoch, head, reset}` |
 | `POST /sync/push` | yes | `{epoch, items:[{kind,key,stamp,deleted,data}]}` | `{cursor, epoch}`; `409 epoch_changed` if the cloud copy was wiped meanwhile |
+| `GET /sync/deleted` | yes | `?after=<cursor>&limit=<1..5000>` | `{items:[{kind,key,deletedAt}], cursor, more}`: deleted reviews and annotations that can be restored |
+| `POST /sync/restore` | yes | `{items:[{kind,key}]}` | `{restored}`: how many are live again; the next pull has them |
 | `DELETE /sync/data` | yes | | `{ok:true}`: deletes the cloud copy, starts a new epoch and ends every sign-in of the account, this one included |
 | `POST /account/request-email-code` | yes | `{email}` | `{ok:true}`: sends a code to the new address |
 | `POST /account/email` | yes | `{email, code}` | `{user:{id,email}}`: changes the email and tells the old address; `409 email_taken` if another account has it |
+| `GET /account/sessions` | yes | | `{sessions:[{id,createdAt,lastUsedAt,current}]}`; `lastUsedAt` is written at most once an hour |
+| `POST /account/sessions/end` | yes | `{id}` or `{others:true}` | `{ended}`: signs out one other browser, or all of them |
 | `DELETE /account` | yes | | `{ok:true}`: deletes the account, its data and sessions |
 
-- `kind` is one of `game`, `review`, `annotation`, `setting`, `puzzleAttempt`, `puzzleRun`, `puzzleCard`, `openingDrill`, `pref`. `key` identifies the item
+- `kind` is one of `game`, `review`, `annotation`, `gameMark`, `setting`, `puzzleAttempt`, `puzzleRun`, `puzzleCard`, `puzzleSet`, `openingDrill`, `repertoire`, `analysis`, `pref`. `key` identifies the item
   within its kind (≤190 chars). `stamp` is the app's change marker (≤64 chars). `data` is base64 of gzip-compressed
   JSON, `null` when `deleted` is true.
 - A pull with another `epoch` than the account's (a new device sends 0) starts over, and its first page has the account's

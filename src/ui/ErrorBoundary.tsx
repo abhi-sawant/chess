@@ -1,4 +1,5 @@
 import { Component, useState, type ReactNode } from 'react';
+import { logError } from '../errorLog';
 import { downloadBackup } from './backupReminder';
 import Icon from './Icon';
 import { PageLoadError } from './lazyPage';
@@ -86,6 +87,10 @@ export default class ErrorBoundary extends Component<Props, { failed: boolean; e
 
   static getDerivedStateFromError(error: unknown) {
     return { failed: true, error };
+  }
+
+  componentDidCatch(error: unknown) {
+    logError(error);
   }
 
   componentDidUpdate(prev: Props, prevState: { failed: boolean }) {

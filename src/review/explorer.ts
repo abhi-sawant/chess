@@ -1,5 +1,4 @@
-import Dexie from 'dexie';
-import { db, type Game } from '../db/schema';
+import type { Game } from '../db/schema';
 import type { ExplorerGroup } from './explorerGroups';
 
 export interface ExplorerMove {
@@ -126,7 +125,10 @@ export const toGameLine = (g: Pick<Game, 'moves' | 'result' | 'myColor'>): GameL
   myColor: g.myColor,
 });
 
-/** The games that began with these moves, and what was played next. */
+/**
+ * The games that began with these moves, and what was played next. Only for positions past the index of
+ * positions/positionIndex.ts, which finds every move order.
+ */
 export function exploreLines(lines: GameLine[], sans: string[], myColor?: 'white' | 'black'): ExplorerResult {
   const prefix = sans.length ? `${sans.join(' ')} ` : '';
   const byMove = new Map<string, ExplorerMove>();
@@ -142,42 +144,4 @@ export function exploreLines(lines: GameLine[], sans: string[], myColor?: 'white
   }
   const moves = [...byMove.values()].sort((a, b) => b.white + b.draws + b.black - (a.white + a.draws + a.black));
   return { ...sum, moves };
-}
-
-const PAGE = 1000;
-
-/** Read once, a page of games at a time, and used for every position until the games change. */
-let library: Promise<GameLine[]> | null = null;
-let watching = false;
-
-function gameLines(): Promise<GameLine[]> {
-  if (!watching) {
-    watching = true;
-    Dexie.on('storagemutated', (parts) => {
-      if (Object.keys(parts).some((k) => k.startsWith(`idb://${db.name}/games/`))) library = null;
-    });
-  }
-  if (!library) {
-    const read = async () => {
-      const out: GameLine[] = [];
-      let last = '';
-      for (;;) {
-        const page = await db.games.where('id').above(last).limit(PAGE).toArray();
-        for (const g of page) out.push(toGameLine(g));
-        if (page.length < PAGE) return out;
-        last = page[page.length - 1].id;
-      }
-    };
-    const p = read();
-    library = p;
-    p.catch(() => {
-      if (library === p) library = null;
-    });
-  }
-  return library;
-}
-
-/** Explorer over your own imported games: positions reached by the same move order. */
-export async function localExplorer(sans: string[], myColor?: 'white' | 'black'): Promise<ExplorerResult> {
-  return exploreLines(await gameLines(), sans, myColor);
 }

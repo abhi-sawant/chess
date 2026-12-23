@@ -2,6 +2,7 @@
 // never holds up finding the next puzzle.
 import { todayKey } from './daily';
 import type { PickRequest, PuzzleCall, PuzzleReply, PuzzleRequest } from './puzzle.worker';
+import type { Spot } from './spot';
 import type { ReviewMethod } from '../review/types';
 import type { Puzzle } from './types';
 
@@ -96,6 +97,12 @@ export const requestById = (
 ) => finder.call<Puzzle | undefined>({ op: 'find', id, ratingHint, everywhere }, o);
 /** Resolves once the files a run needs for puzzles around these ratings are on the device. */
 export const requestReady = (targets: number[]) => finder.call<undefined>({ op: 'ready', targets });
+/** The puzzles of a new set. */
+export const requestSet = (opts: Extract<PuzzleCall, { op: 'set' }>['opts']) =>
+  finder.call<Puzzle[]>({ op: 'set', opts });
+/** A blunder to find among a few moves of a reviewed game. */
+export const requestSpot = (method: ReviewMethod, seen: string[]) =>
+  mine.call<Spot | undefined>({ op: 'spot', method, seen });
 /** One puzzle from the user's own games by its id, also one that `requestMine` no longer lists. */
 export const requestOwn = (id: string, method: ReviewMethod) =>
   mine.call<Puzzle | undefined>({ op: 'own', id, method });

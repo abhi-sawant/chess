@@ -1,12 +1,15 @@
 // How each kind of local data maps to sync items: its key, its change stamp, its wire form, and what wins
 // when both this browser and the server changed it since the last sync.
-import type { Annotation, ChessDB, Game, OpeningDrill, SettingsRow, UsernameEntry } from '../db/schema';
+import type { Table } from 'dexie';
+import type { Annotation, ChessDB, Game, GameMark, OpeningDrill, SettingsRow, UsernameEntry } from '../db/schema';
+import { mergeMarks } from '../db/gameMarks';
 import { deleteGames, deleteReviews, putGames, putReviews } from '../db/gameFacts';
 import { deriveMine } from '../import/deriveMine';
 import { foldOldCard, isOldDrillId, withSideId } from '../openings/drillCard';
 import { rederiveGames } from '../import/rederive';
+import { furtherSet } from '../puzzles/sets';
 import { settleRating } from '../puzzles/store';
-import type { Glicko, PuzzleAttempt, PuzzleCard, PuzzleRun } from '../puzzles/types';
+import type { Glicko, PuzzleAttempt, PuzzleCard, PuzzleRun, PuzzleSet } from '../puzzles/types';
 import type { StoredReview } from '../review/types';
 import type { SyncKind } from './api';
 import { hashValue } from './codec';
@@ -161,6 +164,37 @@ function annotationAdapter(db: ChessDB): Adapter<Annotation> {
   };
 }
 
+/** The star and the lesson of a game. */
+function markAdapter(db: ChessDB): Adapter<GameMark> {
+  return {
+    kind: 'gameMark',
+    async stamps() {
+      const m = new Map<string, string>();
+      await db.gameMarks.orderBy('updatedAt').eachKey((k, c) => {
+        m.set(c.primaryKey, k as string);
+      });
+      return m;
+    },
+    async get(keys) {
+      return byKey(keys, await db.gameMarks.bulkGet(keys));
+    },
+    stampOf: (m) => m.updatedAt,
+    async toWire(m) {
+      return m;
+    },
+    async put(values) {
+      await chunked(
+        values.map((v) => v.wire as GameMark),
+        (part) => db.gameMarks.bulkPut(part),
+      );
+    },
+    async remove(keys) {
+      await chunked(keys, (part) => db.gameMarks.bulkDelete(part));
+    },
+    resolve: (local, remote) => mergeMarks(local, remote as GameMark),
+  };
+}
+
 /** Opening trainer practice progress, one card per line and side; the most recent practice wins. */
 function drillAdapter(db: ChessDB): Adapter<OpeningDrill> {
   return {
@@ -231,6 +265,40 @@ function cardAdapter(db: ChessDB): Adapter<PuzzleCard> {
       await chunked(keys, (part) => db.puzzleCards.bulkDelete(part));
     },
     resolve: (local, remote) => ((remote as PuzzleCard).updatedAt >= local.updatedAt ? 'remote' : 'local'),
+  };
+}
+
+/** Rows that sync as they are, by their id: the latest change wins (repertoire moves, saved analyses). */
+function plainAdapter<T extends { id: string; updatedAt: string }>(
+  kind: SyncKind,
+  table: Table<T, string>,
+): Adapter<T> {
+  return {
+    kind,
+    async stamps() {
+      const m = new Map<string, string>();
+      await table.orderBy('updatedAt').eachKey((k, c) => {
+        m.set(c.primaryKey, k as string);
+      });
+      return m;
+    },
+    async get(keys) {
+      return byKey(keys, await table.bulkGet(keys));
+    },
+    stampOf: (v) => v.updatedAt,
+    async toWire(v) {
+      return v;
+    },
+    async put(values) {
+      await chunked(
+        values.map((v) => v.wire as T),
+        (part) => table.bulkPut(part),
+      );
+    },
+    async remove(keys) {
+      await chunked(keys, (part) => table.bulkDelete(part));
+    },
+    resolve: (local, remote) => ((remote as T).updatedAt >= local.updatedAt ? 'remote' : 'local'),
   };
 }
 
@@ -460,10 +528,18 @@ export function makeAdapters(db: ChessDB, { prefs, off = NONE }: SyncScope = {})
     settingAdapter(db, off),
     ...(prefs ? [prefAdapter(prefs)] : []),
     annotationAdapter(db),
+    markAdapter(db),
     drillAdapter(db),
+    plainAdapter('repertoire', db.repertoire),
+    plainAdapter('analysis', db.analyses),
     runAdapter(db),
     attemptAdapter(db),
     cardAdapter(db),
+    {
+      ...plainAdapter('puzzleSet', db.puzzleSets),
+      resolve: (local: PuzzleSet, remote: unknown) =>
+        furtherSet(local, remote as PuzzleSet) === 'a' ? 'local' : 'remote',
+    },
     gameAdapter(db),
     reviewAdapter(db),
   ] as Adapter[];
@@ -480,10 +556,14 @@ export function knownTo({ prefs = [], off = NONE }: SyncScope = {}): string[] {
     'game',
     'review',
     'annotation',
+    'gameMark',
     'puzzleRun',
     'puzzleAttempt',
     'puzzleCard',
+    'puzzleSet',
     'openingDrill',
+    'repertoire',
+    'analysis',
   ];
   if (prefs.length) kinds.push('pref');
   const all = [...kinds, ...SETTING_KEYS.map((k) => `setting:${k}`), ...prefs.map((p) => `pref:${p.key}`)];

@@ -87,6 +87,15 @@ export async function updateCard(db: ChessDB, a: PuzzleAttempt, puzzle: Puzzle |
   await db.puzzleCards.put(newCard(a, puzzle, due, now));
 }
 
+/** Puts a puzzle on repeat as if it was just missed, unless it has a card: that one keeps its schedule. */
+export async function addCard(db: ChessDB, id: string, rating: number, now = new Date()): Promise<void> {
+  await db.transaction('rw', db.puzzleCards, async () => {
+    if (await db.puzzleCards.get(id)) return;
+    const miss = { puzzleId: id, puzzleRating: rating, at: now.toISOString(), solved: false, hinted: false };
+    await updateCard(db, miss as PuzzleAttempt, undefined, now);
+  });
+}
+
 /** The newest attempt at each puzzle that was never solved cleanly and has no card, newest first. */
 export async function oldMisses(db: ChessDB): Promise<PuzzleAttempt[]> {
   const cards = new Set(await db.puzzleCards.toCollection().primaryKeys());

@@ -108,14 +108,37 @@ export async function forgetSynced(db: ChessDB, kinds: readonly (SyncKind | 'set
 
 /** What is stored here, by kind. `setting`: the usernames and the puzzle rating, when there are any. */
 export async function localItems(db: ChessDB): Promise<Partial<Record<SyncKind, number>>> {
-  const [game, review, annotation, puzzleRun, puzzleAttempt, puzzleCard, openingDrill] = await Promise.all(
-    [db.games, db.reviews, db.annotations, db.puzzleRuns, db.puzzleAttempts, db.puzzleCards, db.openingDrills].map(
-      (t) => t.count(),
-    ),
-  );
+  const [game, review, annotation, puzzleRun, puzzleAttempt, puzzleCard, openingDrill, repertoire, analysis] =
+    await Promise.all(
+      [
+        db.games,
+        db.reviews,
+        db.annotations,
+        db.puzzleRuns,
+        db.puzzleAttempts,
+        db.puzzleCards,
+        db.openingDrills,
+        db.repertoire,
+        db.analyses,
+      ].map((t) => t.count()),
+    );
+  const puzzleSet = await db.puzzleSets.count();
   const [names, rating] = await db.settings.bulkGet(['usernames', 'puzzleRating']);
   const setting = (names?.key === 'usernames' && names.value.length ? 1 : 0) + (rating ? 1 : 0);
-  return { game, review, annotation, puzzleRun, puzzleAttempt, puzzleCard, openingDrill, setting };
+  return {
+    game,
+    review,
+    annotation,
+    gameMark: await db.gameMarks.count(),
+    puzzleRun,
+    puzzleAttempt,
+    puzzleCard,
+    puzzleSet,
+    openingDrill,
+    repertoire,
+    analysis,
+    setting,
+  };
 }
 
 const holdsItems = (kinds: Partial<Record<SyncKind, number>>) =>
@@ -167,6 +190,13 @@ export async function countUnsynced(db: ChessDB, scope?: SyncScope): Promise<num
     n += changed.length + deleted.length;
   }
   return n;
+}
+
+/** Whether the account has everything of this kind that is here, as it is now. */
+export async function inAccount(db: ChessDB, userId: number, kind: SyncKind, scope?: SyncScope): Promise<boolean> {
+  const adapter = makeAdapters(db, scope).find((a) => a.kind === kind);
+  if (!adapter || scope?.off?.has(kind) || (await loadSyncState(db))?.userId !== userId) return false;
+  return !(await localChanges(db, adapter)).changed.length;
 }
 
 async function metaFor(db: ChessDB, kind: SyncKind): Promise<Map<string, string>> {

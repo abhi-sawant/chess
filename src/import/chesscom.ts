@@ -45,10 +45,10 @@ const NETWORK_MSG =
   "Couldn't reach Chess.com. Check your connection and try again in a minute (Chess.com may be limiting requests).";
 
 /** Chess.com usernames are 3–25 letters, digits, "_" or "-". */
-export function normalizeUsername(name: string): string {
+export function normalizeUsername(name: string, site = 'Chess.com'): string {
   const n = name.trim().replace(/^@/, '');
   if (!/^[A-Za-z0-9_-]{2,30}$/.test(n))
-    throw new ChesscomError(`"${name.trim()}" isn't a valid Chess.com username.`, 'invalid');
+    throw new ChesscomError(`"${name.trim()}" isn't a valid ${site} username.`, 'invalid');
   return n.toLowerCase();
 }
 

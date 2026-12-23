@@ -128,6 +128,9 @@ describe('time insights', () => {
       misses: 0,
       errByPhase: [1, 2, 1],
       movesByPhase: [10, 10, 10],
+      why: [],
+      gifts: 0,
+      punished: 0,
       ...over,
     });
     const r = (over: Partial<SideFacts>, fact: Partial<ReviewFact> = {}, game: Partial<GameFact> = {}): MyReview => ({

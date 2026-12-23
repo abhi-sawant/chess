@@ -17,6 +17,8 @@ export interface PuzzlePrefs {
   color: 'any' | 'w' | 'b';
   rated: boolean;
   sounds: boolean;
+  /** show the board up to two moves behind the puzzle (behind.ts) */
+  behind: boolean;
   rushMode: 'rush3' | 'rush5' | 'survival';
   /** which puzzles from your own games */
   mineKind: MineFilter['kind'];
@@ -29,6 +31,7 @@ export const DEFAULT_PUZZLE_PREFS: PuzzlePrefs = {
   color: 'any',
   rated: true,
   sounds: true,
+  behind: false,
   rushMode: 'rush3',
   mineKind: 'all',
   minePhase: 'all',

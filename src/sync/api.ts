@@ -4,7 +4,19 @@ export const API_BASE: string =
   (import.meta.env?.VITE_API_BASE as string | undefined)?.replace(/\/$/, '') || 'https://api.chess.slowatcoding.com';
 
 export type SyncKind =
-  'setting' | 'game' | 'review' | 'annotation' | 'puzzleRun' | 'puzzleAttempt' | 'puzzleCard' | 'openingDrill' | 'pref';
+  | 'setting'
+  | 'game'
+  | 'review'
+  | 'annotation'
+  | 'gameMark'
+  | 'puzzleRun'
+  | 'puzzleAttempt'
+  | 'puzzleCard'
+  | 'puzzleSet'
+  | 'openingDrill'
+  | 'repertoire'
+  | 'analysis'
+  | 'pref';
 
 /** An item as the server stores it: data is base64 of gzip-compressed JSON, null for a delete. */
 export interface WireItem {
@@ -36,6 +48,24 @@ export interface Usage {
 export interface Me {
   user: { id: number; email: string; createdAt: string };
   usage: Usage;
+  /** how many deleted items can be restored, and how many browsers are signed in */
+  deleted?: Partial<Record<SyncKind, number>>;
+  sessions?: number;
+}
+
+/** A signed-in browser. The server knows nothing that could name it. */
+export interface Session {
+  id: number;
+  createdAt: string;
+  lastUsedAt: string;
+  current: boolean;
+}
+
+/** A review or annotation that was deleted, which the server keeps for 30 days. */
+export interface DeletedItem {
+  kind: SyncKind;
+  key: string;
+  deletedAt: string;
 }
 
 /** What the sync engine needs from the server; tests pass an in-memory fake. */
@@ -140,6 +170,19 @@ export const api = {
 };
 
 export type AccountApi = typeof api;
+
+/** What the Settings page asks for in its dialogs. */
+export const cloud = {
+  sessions: (token: string) => request<{ sessions: Session[] }>('GET', '/account/sessions', { token }),
+  /** ends the sign-in with this id, or every one but this */
+  endSessions: (token: string, which: { id: number } | { others: true }) =>
+    request<{ ended: number }>('POST', '/account/sessions/end', { token, body: which }),
+  deleted: (token: string, after: number) =>
+    request<{ items: DeletedItem[]; cursor: number; more: boolean }>('GET', `/sync/deleted?after=${after}`, { token }),
+  restore: (token: string, items: Pick<DeletedItem, 'kind' | 'key'>[]) =>
+    request<{ restored: number }>('POST', '/sync/restore', { token, body: { items } }),
+};
+export type CloudApi = typeof cloud;
 
 export function syncApi(token: string, signal?: AbortSignal): SyncApi {
   const opts = { token, signal, timeout: SYNC_TIMEOUT_MS };

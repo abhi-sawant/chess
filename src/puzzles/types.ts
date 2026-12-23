@@ -22,6 +22,8 @@ export interface Puzzle {
   ply?: number;
   /** for `mine`: the game it comes from, and the move played there instead */
   from?: { opponent?: string; playedAt: string; partialDate?: PartialDate; played: string };
+  /** for `mine`: up to three half-moves of the game before `fen`, and the position they start from */
+  before?: { fen: string; moves: string[] };
   /** for `mine`: extra moves accepted as solutions to the last move (engine says equally good) */
   alsoOk?: string[];
   /** for `mine`: what the review knows about other first moves; any other move is a question for the engine (judge.ts) */
@@ -37,7 +39,7 @@ export interface Puzzle {
 /** Training angle: everything, one theme, one opening family, or puzzles from my games. */
 export type Angle = 'mix' | 'mine' | `opening:${string}` | (string & {});
 
-export type PuzzleMode = 'rated' | 'casual' | 'storm' | 'streak' | 'rush' | 'mine' | 'daily' | 'review';
+export type PuzzleMode = 'rated' | 'casual' | 'storm' | 'streak' | 'rush' | 'mine' | 'daily' | 'review' | 'set';
 
 export interface PuzzleAttempt {
   id?: number;
@@ -86,6 +88,29 @@ export interface PuzzleCard extends ReviewCard {
   old?: boolean;
   /** it no longer comes back (`due` is then never): solved often enough, or taken off by the user */
   off?: 'known' | 'stopped';
+}
+
+/** One puzzle of a set in one cycle. `ok`: solved without a miss or a hint. */
+export interface SetResult {
+  ok: boolean;
+  ms: number;
+}
+export interface SetCycle {
+  /** when its first puzzle was played */
+  at: string;
+  /** in the order of the set's puzzles, as far as it got */
+  results: SetResult[];
+}
+/** A fixed set of puzzles, repeated in cycles (sets.ts). Synced and backed up; `updatedAt` is the sync stamp. */
+export interface PuzzleSet {
+  id: string;
+  /** what it was made from: `mix` or a theme, near this rating */
+  angle: string;
+  target: number;
+  createdAt: string;
+  updatedAt: string;
+  puzzles: Puzzle[];
+  cycles: SetCycle[];
 }
 
 export type RunMode = 'storm' | 'streak' | 'rush3' | 'rush5' | 'survival';

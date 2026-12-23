@@ -51,14 +51,19 @@ specific mistakes, without handing their games to a service.
 - Opening trainer: all 141 opening families and their 3,865 named lines (CC0), stepped through on a board with
   engine-judged variations, move popularity, common club-player mistakes with the moves that punish them, and practice
   from memory with spaced repetition. Practice is stored on the device and synced with the optional account.
+- Repertoire (`/openings/repertoire`): the player's move per position for each side, started from their games, with the popular
+  replies it lacks, where their games leave it, and practice of its lines.
+- Analysis board: analyses saved by name, and a line saved as a game.
 - New games: one button syncs every account synced before, and offers a review of the new losses. Checking when the app
   opens and reviewing new games after a sync are off until turned on.
+- Scouting (`/scout`): another player's recent public games, fetched on request and kept apart from the user's own data.
 - Playing a position out against Stockfish (`/play`), from a review, the analysis board or a thrown game, with a chosen side and
   strength; 18 basic endgames with a win or draw goal, and endgames the player spoiled. Results are in the backup, not synced.
 - Puzzles: the lichess open puzzle database (CC0, ~6.2M) served as static shards: rated training with a Glicko-2
   puzzle rating and difficulty, themes in categories, puzzles by opening, Puzzle Storm, Streak, Rush (3 min, 5 min,
-  Survival), a daily puzzle, a dashboard of strengths and improvement areas, history, spaced repetition of missed puzzles, and puzzles made from the
-  player's own reviewed mistakes. Progress is stored on the device and synced with the optional account.
+  Survival), a daily puzzle, a dashboard of strengths and improvement areas, history, spaced repetition of missed puzzles, puzzles made from the
+  player's own reviewed mistakes, guessing the moves of a reviewed game, finding the blunder among a few moves, and
+  puzzle sets repeated in cycles. Progress is stored on the device and synced with the optional account.
 - Engines: Stockfish 19 Lite (default), Lite multi-thread (needs COOP/COEP cross-origin isolation, falls back to Lite),
   Full NNUE (~94 MB, opt-in download, cached).
 - Review features: three review methods over one stored analysis (Lichess, Chess.com style, the app's original);

@@ -3,6 +3,8 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react
 import { Link, useSearchParams } from 'react-router-dom';
 import { loadPrefs } from '../engine/prefs';
 import { openingAt } from '../openings/detectOpening';
+import RepertoireBar from '../openings/RepertoireBar';
+import { db, type StoredAnalysis } from '../db/schema';
 import {
   addedSince,
   analysisPgn,
@@ -10,17 +12,16 @@ import {
   emptyAnalysis,
   hasMoves,
   hasWork,
-  KEPT_KEY,
   loadAnalysis,
-  loadKept,
   loadSetup,
   openPosition,
   saveAnalysis,
-  saveKept,
   saveSetup,
   type SavedAnalysis,
 } from '../review/analysis';
 import { linkedFen } from '../review/analysisLink';
+import { contentOf, deleteAnalysis, onBoard, setAside } from '../review/savedAnalyses';
+import { useSavedAnalysis } from '../review/useSavedAnalysis';
 import { playHref, turnOf } from '../play/play';
 import { pvToSan } from '../review/lines';
 import { readPaste } from '../review/pgnImport';
@@ -33,6 +34,8 @@ import BoardEditor from '../review/ui/BoardEditor';
 import ExplorerPanel from '../review/ui/ExplorerPanel';
 import PgnPanel from '../review/ui/PgnPanel';
 import PositionPanel from '../review/ui/PositionPanel';
+import SavedPanel from '../review/ui/SavedPanel';
+import SaveGameDialog from '../review/ui/SaveGameDialog';
 import ShortMenu from '../review/ui/ShortMenu';
 import ShortcutHelp from '../review/ui/ShortcutHelp';
 import TablebasePanel from '../review/ui/TablebasePanel';
@@ -53,7 +56,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 /**
  * A free board: play moves for both sides, and every move is evaluated and judged like in a game review.
- * `?fen=` (`review/analysisLink.ts`) opens a position, seen from `side`, with the moves of `line`; what was on the board is kept aside.
+ * `?fen=` (`review/analysisLink.ts`) opens a position, seen from `side`, with the moves of `line`; what was on the board is kept
+ * under Saved, like every analysis that another one takes the place of (`review/savedAnalyses.ts`).
  */
 export default function Analysis() {
   const [prefs] = useState(loadPrefs);
@@ -78,8 +82,32 @@ export default function Analysis() {
   };
   useEffect(() => saveSetup(setup), [setup]);
   /** the analysis as it was before New, Play from here or a delete, offered back for a few seconds */
-  const [undo, setUndo] = useState<{ id: number; label: string; before: SavedAnalysis } | null>(null);
+  const [undo, setUndo] = useState<{
+    id: number;
+    label: string;
+    before: SavedAnalysis;
+    /** the copies made of it when it was set aside, which going back makes needless */
+    aside?: Promise<string[]>;
+  } | null>(null);
   const keep = (label: string) => setUndo((u) => (hasWork(state) ? { id: (u?.id ?? 0) + 1, label, before: state } : u));
+  /** Something else takes the place of the analysis on the board. */
+  const leave = (label: string) => {
+    if (!hasWork(state)) return;
+    const kept = hasMoves(state);
+    // a full storage only costs the copy: Undo still has it
+    const aside = kept ? setAside([state]).catch(() => []) : undefined;
+    setUndo((u) => ({
+      id: (u?.id ?? 0) + 1,
+      label: kept ? `${label} · last one in Saved` : label,
+      before: state,
+      aside,
+    }));
+  };
+  const row = useSavedAnalysis(state, setState, (loses) =>
+    setUndo((u) => (loses ? { id: (u?.id ?? 0) + 1, label: 'Changed in another tab or device', before: state } : null)),
+  );
+  const [deleted, setDeleted] = useState<{ row: StoredAnalysis; back: () => Promise<unknown> } | null>(null);
+  const [savingGame, setSavingGame] = useState(false);
 
   useEffect(() => saveAnalysis(state), [state]);
 
@@ -106,7 +134,7 @@ export default function Analysis() {
   }, []);
 
   const select = useCallback((id: string) => setState((s) => (s.tree.nodes[id] ? { ...s, nodeId: id } : s)), []);
-  const [tab, setTab] = useState<'explorer' | 'pgn' | ''>('');
+  const [tab, setTab] = useState<'explorer' | 'pgn' | 'saved' | ''>('');
   const flip = () => setOrientation((o) => (o === 'white' ? 'black' : 'white'));
 
   const onBoardMove = (uci: string) =>
@@ -136,14 +164,6 @@ export default function Analysis() {
   const [params, setParams] = useSearchParams();
   const link = params.get('fen');
   const [linkError, setLinkError] = useState('');
-  /** the analyses links replaced, newest first: still there after the Undo has gone */
-  const [kept, setKept] = useState(loadKept);
-  const setAside = (list: SavedAnalysis[]) => setKept(saveKept(list));
-  useEffect(() => {
-    const other = (e: StorageEvent) => e.key === KEPT_KEY && setKept(loadKept());
-    window.addEventListener('storage', other);
-    return () => window.removeEventListener('storage', other);
-  }, []);
   const openLink = useEffectEvent((param: string) => {
     // once only: a reload shows what was done here since
     setParams({}, { replace: true });
@@ -155,17 +175,12 @@ export default function Analysis() {
     }
     setLinkError('');
     b.setAutoplay(false);
-    const aside: SavedAnalysis[] = [];
     // a position being set up is work too, once it is a possible one
-    if (checked?.fen && checked.fen !== node.fen) aside.push(emptyAnalysis(checked.fen));
+    if (checked?.fen && checked.fen !== node.fen) void setAside([emptyAnalysis(checked.fen)]).catch(() => undefined);
     openSetup(null);
     setOrientation(params.get('side') === 'black' ? 'black' : 'white');
     const next = openPosition(state, found.fen);
-    if (!next.found) {
-      keep('Position opened');
-      if (hasMoves(state)) aside.push(state);
-    }
-    if (aside.length) setAside([...aside, ...kept]);
+    if (!next.found) leave('Position opened');
     // the moves played there, by a page that plays a position out
     const line = params.get('line')?.split('_');
     const added = line && addLine(next.state.tree, next.state.nodeId, line);
@@ -174,20 +189,19 @@ export default function Analysis() {
   useEffect(() => {
     if (link !== null) openLink(link);
   }, [link]);
-  const openKept = () => {
-    const [first, ...rest] = kept;
-    if (!first) return;
+  const openSaved = (r: StoredAnalysis) => {
+    if (r.id === state.saved) return;
     b.setAutoplay(false);
-    setUndo(null);
-    // to the end, so that pressing it again goes through all of them
-    setAside(hasMoves(state) ? [...rest, state] : rest);
-    setState(first);
+    // one that is stored needs no way back but the list; an Undo from before could delete the one being opened
+    if (row || !hasWork(state)) setUndo(null);
+    else leave('Opened');
+    setState(onBoard(r));
   };
 
   const openPaste = (text: string): string => {
     const { tree: read, shapes: drawn, tags, moves, cut } = readPaste(text);
     b.setAutoplay(false);
-    keep('Analysis replaced');
+    leave('Opened');
     setState({ tree: read, nodeId: ROOT, shapes: drawn, tags });
     if (!moves) return 'Position opened.';
     return [
@@ -218,7 +232,7 @@ export default function Analysis() {
     if (!checked?.fen) return;
     // nothing changed: keep the moves
     if (checked.fen !== node.fen) {
-      keep('New position set up');
+      leave('New position set up');
       setState(emptyAnalysis(checked.fen));
     }
     openSetup(null);
@@ -246,7 +260,7 @@ export default function Analysis() {
                 variant="outline"
                 disabled={empty && !custom}
                 onClick={() => {
-                  keep('Analysis cleared');
+                  leave('New analysis');
                   setState(emptyAnalysis());
                 }}
                 title="Clear the moves and go back to the starting position"
@@ -317,25 +331,6 @@ export default function Analysis() {
               {linkError}
             </p>
           )}
-          {kept.length > 0 && !setup && (
-            <div className="flex items-center gap-2 border-b border-border px-4 py-1.5 text-sm text-muted-foreground">
-              <span className="min-w-0 flex-1">
-                {kept.length === 1 ? 'Your earlier analysis is kept.' : `${kept.length} earlier analyses are kept.`}
-              </span>
-              <Button variant="outline" size="sm" onClick={openKept}>
-                {kept.length === 1 ? 'Open it' : 'Open latest'}
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Remove the ${kept.length === 1 ? 'earlier' : 'latest'} analysis`}
-                title={`Remove the ${kept.length === 1 ? 'earlier' : 'latest'} analysis`}
-                onClick={() => setAside(kept.slice(1))}
-              >
-                <Icon name="x" />
-              </Button>
-            </div>
-          )}
           {setup ? (
             <PositionPanel
               setup={setup}
@@ -384,12 +379,23 @@ export default function Analysis() {
                   onBeforeDelete={() => keep('Moves deleted')}
                 />
               )}
+              {!custom && !empty && (
+                <RepertoireBar
+                  sans={sans}
+                  side={orientation}
+                  onChange={() => {
+                    setUndo(null);
+                    setDeleted(null);
+                  }}
+                />
+              )}
               <Tabs value={tab} className="shrink-0 gap-0 border-t border-border p-3">
                 <TabsList>
                   {(
                     [
                       ['explorer', 'Explorer'],
                       ['pgn', 'PGN / FEN'],
+                      ['saved', 'Saved'],
                     ] as const
                   ).map(([k, label]) => (
                     // a second click closes it again
@@ -408,6 +414,19 @@ export default function Analysis() {
                 </TabsList>
                 <TabsContent value="pgn" className="mt-2 h-56 flex-none overflow-y-auto review-stacked:h-auto">
                   <PgnPanel fen={node.fen} buildPgn={() => analysisPgn(state)} onLoad={openPaste} />
+                </TabsContent>
+                <TabsContent value="saved" className="mt-2 h-56 flex-none overflow-y-auto review-stacked:h-auto">
+                  <SavedPanel
+                    state={state}
+                    row={row}
+                    onSaved={(id) => setState((s) => ({ ...s, saved: id }))}
+                    onOpen={openSaved}
+                    onDelete={(r) => {
+                      setUndo(null);
+                      void deleteAnalysis(r).then((back) => setDeleted({ row: r, back }));
+                    }}
+                    onSaveGame={() => setSavingGame(true)}
+                  />
                 </TabsContent>
                 <TabsContent value="explorer" className="mt-2 h-56 flex-none overflow-y-auto">
                   <TablebasePanel
@@ -438,8 +457,7 @@ export default function Analysis() {
           onUndo={() => {
             b.setAutoplay(false);
             setState(undo.before);
-            const rest = kept.filter((a) => a.tree !== undo.before.tree);
-            if (rest.length < kept.length) setAside(rest);
+            void undo.aside?.then((ids) => db.analyses.bulkDelete(ids));
             // moves made since then would be lost: offer them back the same way
             setUndo(
               addedSince(undo.before, state)
@@ -450,6 +468,22 @@ export default function Analysis() {
           onDone={() => setUndo(null)}
         />
       )}
+      {deleted && !undo && !setup && (
+        <UndoBar
+          key={deleted.row.id}
+          label="Analysis deleted"
+          onUndo={() => {
+            const { row: r, back } = deleted;
+            // on the board all along: it is that one again
+            void back().then(() =>
+              setState((s) => (!s.saved && contentOf(s) === contentOf(r) ? { ...s, saved: r.id } : s)),
+            );
+            setDeleted(null);
+          }}
+          onDone={() => setDeleted(null)}
+        />
+      )}
+      {savingGame && <SaveGameDialog state={state} onClose={() => setSavingGame(false)} />}
       {b.help && <ShortcutHelp analysis onClose={() => b.setHelp(false)} />}
     </>
   );

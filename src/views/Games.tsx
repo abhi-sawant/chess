@@ -12,6 +12,7 @@ import {
   accuraciesOf,
   allGameIds,
   findGames,
+  marksOf,
   pageGames,
   useGamesCount,
   useHasOtherClass,
@@ -39,6 +40,7 @@ import { EmptyState, PageHeader } from '@/components/page-header';
 import { games_ } from '../ui/format';
 import ExportGamesDialog from '../ui/ExportGamesDialog';
 import { FilterChips, MoreFilters } from '../ui/GamesFilters';
+import HeadToHead from '../ui/HeadToHead';
 import RemoveGamesDialog from '../ui/RemoveGamesDialog';
 import GetNewGames from '../ui/GetNewGames';
 import Icon from '../ui/Icon';
@@ -143,6 +145,7 @@ export default function Games() {
   );
   const { method } = loadPrefs();
   const accuracy = useLiveQuery(() => accuraciesOf(rows ?? [], method), [rows, method]);
+  const marks = useLiveQuery(() => marksOf(rows ?? []), [rows]);
   // the runner takes ids off the queue in place, so the length is what says it changed
   const queueLen = bulk.queue.length;
   const waiting = useMemo(() => new Set(queueLen ? bulk.queue : []), [bulk.queue, queueLen]);
@@ -176,10 +179,11 @@ export default function Games() {
         reviewed: pageReviewed,
         accuracy,
         method,
+        marks,
         waiting,
         active: bulk.active,
       }),
-    [pageReviewed, accuracy, method, waiting, bulk.active],
+    [pageReviewed, accuracy, method, marks, waiting, bulk.active],
   );
 
   const which = count === library && count > 1 ? 'all' : count === 1 ? 'this' : 'these';
@@ -353,6 +357,7 @@ export default function Games() {
           </>
         )}
       </PageHeader>
+      {rv !== 'todo' && asked.opponent && <HeadToHead opponent={asked.opponent} platform={platform} />}
       {/* phones: the header row is hidden there, and the pages are counted only under the list */}
       {count > 0 && (
         <div className="-mt-1 flex flex-wrap items-center gap-x-4 text-sm sm:hidden">

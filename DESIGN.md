@@ -4,7 +4,7 @@ The visual system for Chess Stats. Mode: **Operate**. People use it to study the
 
 ## Shell
 All of it is Tailwind utilities in `src/App.tsx`, `src/ui/Sidebar.tsx` and `src/ui/Search.tsx`.
-- **Floating sidebar** (236 px): a sticky card with a gap around it. It holds the brand (3×3 checker logo), global search (`Ctrl K`, matches opponents and openings), the main nav (Overview, Games, Openings, Insights, To review), the **Train** (Puzzles, Opening trainer, Endgames, Analysis board) and **Data** groups, and at the bottom the bulk-review status, a small green **Private by design** card that links to the backup section, and a row with the theme toggle, sync status and version.
+- **Floating sidebar** (236 px): a sticky card with a gap around it. It holds the brand (3×3 checker logo), global search (`Ctrl K`, matches opponents, openings, courses, puzzle themes and pages), the main nav (Overview, Games, Openings, Insights, To review), the **Train** (Puzzles, Opening trainer, Endgames, Analysis board) and **Data** groups, and at the bottom the bulk-review status, a small green **Private by design** card that links to the backup section, and a row with the theme toggle, sync status and version.
   - Nav items have a `Tile`. The active item's tile fills with the accent colour. Counts are muted; the unreviewed-loss count is a red pill.
   - At ≤960 px the sidebar becomes an off-canvas drawer: the menu button (`aria-expanded`) opens it, and the scrim, Escape or any link in it closes it.
 - **No top bar on desktop.** Content starts at the first row of the page. At ≤960 px a slim bar holds the menu button, page title, status indicators and a search button.
@@ -27,7 +27,8 @@ Tokens live in `src/styles.css`. Light values are on `:root` and dark values on 
 
 - There is one filled green hero per screen at most (the rating card on Overview). Everything else is a white or near-black card on a tinted page.
 - Win, loss and draw colours are used only for results data, never for decoration.
-- Board squares are #EEEED2 and #769656 (Chess.com's green). They are the same in both themes and match the `.mini` board.
+- Board squares are green (#EEEED2 and #769656, Chess.com's) unless Settings says brown, blue or grey. They are the same in both themes and on every board, `.mini` included.
+- Arrows, marked squares, drawings and move badges have a second, colour-blind safe palette: good is blue, bad runs from yellow to dark red. Badges always carry a sign too.
 - Theme: `src/theme.ts` handles system, light and dark, stored in `localStorage['chess-stats:theme']`; a change applies in every open tab. An inline script in `index.html` sets `data-theme` before first paint so the page never flashes the wrong theme.
 
 ## Type

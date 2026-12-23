@@ -157,6 +157,33 @@ final class Auth
         return ['ok' => true];
     }
 
+    /** The signed-in browsers of the account, this one first. Nothing is stored that could name them. */
+    public static function sessions(array $user): array
+    {
+        $rows = Db::all('SELECT id, created_at, last_used_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY id = ? DESC, last_used_at DESC, id DESC LIMIT 200',
+            [$user['id'], now_utc(), $user['session_id']]);
+        return ['sessions' => array_map(static fn ($r) => [
+            'id' => (int) $r['id'],
+            'createdAt' => iso_utc($r['created_at']),
+            'lastUsedAt' => iso_utc($r['last_used_at']), // written at most once an hour, see user()
+            'current' => (int) $r['id'] === (int) $user['session_id'],
+        ], $rows)];
+    }
+
+    /** Ends one other sign-in of the account (`id`), or all of them (`others`). This one is ended by logout(). */
+    public static function endSessions(array $user, array $body): array
+    {
+        $mine = [$user['id'], $user['session_id']];
+        if (($body['others'] ?? false) === true) {
+            $ended = Db::run('DELETE FROM sessions WHERE user_id = ? AND id <> ?', $mine)->rowCount();
+        } elseif (is_int($body['id'] ?? null)) {
+            $ended = Db::run('DELETE FROM sessions WHERE user_id = ? AND id <> ? AND id = ?', [...$mine, $body['id']])->rowCount();
+        } else {
+            throw new ApiError(400, 'bad_request', 'Say which sign-in to end.');
+        }
+        return ['ended' => $ended];
+    }
+
     private static function email(mixed $value): string
     {
         $email = strtolower(trim((string) $value));

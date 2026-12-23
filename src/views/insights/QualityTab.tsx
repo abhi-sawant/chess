@@ -38,6 +38,7 @@ import { Kpi, KpiChange, KpiGrid } from '../../ui/Kpi';
 import { LoadingStats } from '../../ui/LoadingStats';
 import { ShowAll } from '../../ui/ShowAll';
 import type { Before } from './before';
+import PatternsCard from './PatternsCard';
 
 /** Thrown games and openings listed before "Show all" (openings on phones only: a wider screen scrolls them). */
 const THROWN = 8;
@@ -219,6 +220,8 @@ export default function QualityTab({ games, before }: { games: GameFact[]; befor
           sub={bias ? MIXED : `${conv.saved.toLocaleString()} of ${conv.losing.toLocaleString()} games`}
         />
       </KpiGrid>
+
+      <PatternsCard rs={s.rs} method={method} />
 
       <div className={GRID2}>
         <div className={COLUMN}>

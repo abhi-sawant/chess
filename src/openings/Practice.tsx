@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { db, type OpeningDrill } from '../db/schema';
 import { useFlash } from '../puzzles/ui/hooks';
-import { ARROW } from '../review/arrows';
+import { ARROW, MARK } from '../review/arrows';
 import Board from '../review/Board';
 import { useUiPrefs } from '../review/uiPrefs';
 import TypedMove from '../review/ui/TypedMove';
@@ -43,7 +43,6 @@ import { Button } from '@/components/ui/button';
 import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
 import { Card } from '@/components/ui/card';
 
-const RED = '#c4493b';
 /** how long the app waits before playing its move */
 const REPLY_MS = 450;
 
@@ -63,6 +62,7 @@ export default function Practice({
   practised,
   book,
   onExit,
+  repertoire,
 }: {
   course: CourseInfo;
   sans: string[];
@@ -74,6 +74,8 @@ export default function Practice({
   /** the sound book moves before each move of the line (UCI) */
   book: readonly ReadonlySet<string>[];
   onExit: () => void;
+  /** a line of the repertoire is practised: where the next one is, if any is due or new. `onExit` leads back there */
+  repertoire?: { next?: string };
 }) {
   const [ui] = useUiPrefs();
   const play = useSounds(ui.sounds);
@@ -163,7 +165,8 @@ export default function Practice({
   const yours = userMoves(p);
   const played = p.moves.slice(0, p.ply).filter((_, i) => (i % 2 === 0 ? 'w' : 'b') === p.side).length;
   const marks: { square: string; color: string }[] = [];
-  if (flash) marks.push({ square: flash.slice(0, 2), color: RED }, { square: flash.slice(2, 4), color: RED });
+  if (flash)
+    marks.push({ square: flash.slice(0, 2), color: MARK.wrong }, { square: flash.slice(2, 4), color: MARK.wrong });
   // after two wrong tries, the piece to move
   if (want && userTurn(p) && p.misses >= 2 && !p.shown) marks.push({ square: want.uci.slice(0, 2), color: ARROW.only });
   const last = p.ply ? p.moves[p.ply - 1].uci : undefined;
@@ -286,13 +289,13 @@ export default function Practice({
                 <Icon name="retry" />
                 Practice again
               </Button>
-              {nextDue && (
+              {(repertoire ? repertoire.next : nextDue) && (
                 <Button asChild variant="outline">
-                  <Link to={drillHref(nextDue)}>Next due line</Link>
+                  <Link to={repertoire?.next ?? drillHref(nextDue!)}>{repertoire ? 'Next line' : 'Next due line'}</Link>
                 </Button>
               )}
               <Button variant="outline" onClick={onExit}>
-                Back to the lines
+                {repertoire ? 'Back to my repertoire' : 'Back to the lines'}
               </Button>
             </div>
           </div>

@@ -24,7 +24,7 @@ const emptyCounts = () =>
   Object.fromEntries([...CLS_ORDER, 'forced', 'none'].map((k) => [k, 0])) as Record<Cls, number>;
 
 /** The review of one move: the method's verdict plus the engine lines around it. */
-function moveReview(m: MoveInput, j: Omit<JudgedMove, keyof MoveInput>): MoveReview {
+export function moveReview(m: MoveInput, j: Omit<JudgedMove, keyof MoveInput>): MoveReview {
   const { before, after, uci } = m;
   const best = before.lines[0];
   const bestUci = best?.pv[0];

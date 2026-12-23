@@ -1,6 +1,6 @@
 import type { GameFact } from '../db/gameFacts';
 import type { Platform, TimeClass } from '../db/schema';
-import { hasDay, hasTime, weekday } from './dates';
+import { hasDay, hasMonth, hasTime, localMonth, weekday } from './dates';
 import { accountKey, isRatedGame, ratingOrder, sharedSites } from './index';
 
 /**
@@ -584,15 +584,82 @@ export function repertoire(games: GameFact[], color: 'white' | 'black', min = 3)
   return [...m]
     .filter(([, arr]) => arr.length >= min)
     .map(([k, arr]) => {
-      const r = scoreRow(k, k, arr);
-      if (r.diff === undefined || r.expPct === undefined) return r;
-      return {
-        ...r,
-        expPct: round1(Math.min(100, Math.max(0, r.expPct + usual))),
-        diff: round1(r.diff - usual),
-      };
+      return againstUsual(scoreRow(k, k, arr), usual);
     })
     .sort((a, b) => b.games - a.games);
+}
+
+function againstUsual(r: ScoreRow, usual: number): ScoreRow {
+  if (r.diff === undefined || r.expPct === undefined) return r;
+  return {
+    ...r,
+    expPct: round1(Math.min(100, Math.max(0, r.expPct + usual))),
+    diff: round1(r.diff - usual),
+  };
+}
+
+/** The games of one opening (`own`, of all `games` in view) by colour, compared as in `repertoire`; colours it was not
+ *  played with are left out. */
+export function openingScores(games: GameFact[], own: GameFact[]): (ScoreRow & { key: 'white' | 'black' })[] {
+  return (['white', 'black'] as const).flatMap((key) => {
+    const mine = own.filter((g) => g.myColor === key);
+    if (!mine.length) return [];
+    const usual = scoreRow(
+      key,
+      key,
+      games.filter((g) => g.myColor === key),
+    ).diff;
+    return [{ ...againstUsual(scoreRow(key, key === 'white' ? 'As White' : 'As Black', mine), usual ?? 0), key }];
+  });
+}
+
+/**
+ * What each rated game brought, in points, against the ratings and your usual score with that colour (as in
+ * `repertoire`), by game id. Over all the games they add up to nothing; over one opening, to the points it won or lost
+ * you. Games without ratings are not in it.
+ */
+export function gamePoints(games: GameFact[]): Map<string, number> {
+  const over = new Map<string, number>();
+  for (const color of ['white', 'black'] as const) {
+    const own = games.filter((g) => g.myColor === color && rated(g));
+    const gains = own.map((g) => points(g) - expectedScore(g.myRating!, g.oppRating!));
+    const usual = gains.reduce((a, b) => a + b, 0) / own.length;
+    own.forEach((g, i) => over.set(g.id, gains[i] - usual));
+  }
+  return over;
+}
+
+/** `gamePoints` added up per opening: by family, and by the full name of the line. Openings played mostly unrated are
+ *  left out: the sum would be about a few of their games only. */
+export function openingPoints(games: GameFact[], over = gamePoints(games)) {
+  const tally = (nameOf: (g: GameFact) => string) => {
+    const m = new Map<string, { games: number; rated: number; sum: number }>();
+    for (const g of games) {
+      const k = nameOf(g);
+      let t = m.get(k);
+      if (!t) m.set(k, (t = { games: 0, rated: 0, sum: 0 }));
+      t.games++;
+      const v = over.get(g.id);
+      if (v === undefined) continue;
+      t.rated++;
+      t.sum += v;
+    }
+    return new Map([...m].flatMap(([k, t]) => (t.rated * 2 > t.games ? [[k, round1(t.sum)] as const] : [])));
+  };
+  return { family: tally((g) => g.opening.family), line: tally((g) => g.opening.name) };
+}
+
+/** The points of these games added up as they were played: the total at the end of each month with a game in it. */
+export function pointsByMonth(own: GameFact[], over: Map<string, number>): { date: string; value: number }[] {
+  const months = new Map<string, number>();
+  let sum = 0;
+  for (const g of chrono(own)) {
+    const v = over.get(g.id);
+    if (v === undefined || !hasMonth(g)) continue;
+    sum += v;
+    months.set(`${localMonth(g.playedAt)}-01`, round1(sum));
+  }
+  return [...months].map(([date, value]) => ({ date, value }));
 }
 
 /* ---------------- opponents ---------------- */

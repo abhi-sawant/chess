@@ -3,6 +3,8 @@
 import type { Termination } from './db/schema';
 import type { GamesFilter } from './gamesQuery';
 import type { Filters } from './stats';
+import { SHAPES } from './stats/gameShape';
+import { readPattern } from './stats/patterns';
 import { isRealDate } from './import/dates';
 
 export const TIME_CLASSES = ['bullet', 'blitz', 'rapid', 'classical', 'daily', 'other'] as const;
@@ -45,6 +47,8 @@ const day = (param: string): Field<string> => ({
   parse: (raw) => (/^[1-9]\d{3}-\d{2}-\d{2}$/.test(raw) && isRealDate(raw) ? raw : undefined),
 });
 
+const EPD = /^[1-8pnbrqkPNBRQK]+(\/[1-8pnbrqkPNBRQK]+){7} [wb] (-|[KQkq]+) (-|[a-h][36])$/;
+
 const FIELDS: { [K in keyof GamesFilter]: Field<GamesFilter[K]> } = {
   search: text('q'),
   opponent: text('vs'),
@@ -59,7 +63,12 @@ const FIELDS: { [K in keyof GamesFilter]: Field<GamesFilter[K]> } = {
   opening: text('opening'),
   variation: text('line'),
   trouble: choice('trouble', TROUBLE),
+  shape: choice('shape', SHAPES),
+  pattern: { param: 'pattern', none: '', parse: (raw) => (readPattern(raw) ? raw : undefined) },
+  position: { param: 'pos', none: '', parse: (raw) => (EPD.test(raw) ? raw : undefined) },
   rated: choice('rated', ['yes', 'no']),
+  star: choice('star', ['yes']),
+  notes: choice('notes', ['yes']),
   mine: choice('mine', ['yes', 'no']),
 };
 const PAGE = 'page';

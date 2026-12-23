@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 import type { GamesFilter } from '../../gamesQuery';
 import { dayLabel } from '../../import/dates';
 import { change } from '../../stats/compare';
+import { byShape, type ShapeKey } from '../../stats/gameShape';
 import {
   byLength,
   byRatingGap,
@@ -84,6 +85,8 @@ export default function ResultsTab({ games, before }: { games: InsightGame[]; be
       gap: byRatingGap(games),
       upsets: upsets(games),
       length: byLength(games),
+      shape: byShape(games),
+      hasShape: games.some((g) => g.shape),
       endings: endingProfile(games),
       opponents: opponents(games),
     }),
@@ -226,6 +229,31 @@ export default function ResultsTab({ games, before }: { games: InsightGame[]; be
           </Card>
         </div>
       </div>
+
+      {s.hasShape && (
+        <Card>
+          <Head title="Castling, queens and endgames" note="Your score by how the game went" />
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-5 min-[1101px]:grid-cols-2 min-[1440px]:grid-cols-3">
+            {(
+              [
+                ['Castling', s.shape.castling],
+                ['Queens', s.shape.queens],
+                ['Endgame', s.shape.endgames],
+              ] as const
+            ).map(([title, rows]) => (
+              <div key={title}>
+                <SubHead>{title}</SubHead>
+                <ScoreBars rows={rows} gamesOf={(r) => gamesOf({ shape: r.key as ShapeKey })} />
+              </div>
+            ))}
+          </div>
+          <ScoreKey />
+          <p className="mt-2 text-xs text-muted-foreground">
+            An endgame counts when each side has at most two pieces besides king and pawns for three moves or more; a
+            game belongs to the kind that lasted longest.
+          </p>
+        </Card>
+      )}
 
       <Card flush>
         <Head title="How games end" note="Share of all games in each time control, draws included" />

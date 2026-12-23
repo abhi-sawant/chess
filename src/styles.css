@@ -73,6 +73,84 @@
   color-scheme: dark;
 }
 
+/* ---------- boards ----------
+   The same in both themes. The attributes are set on <html> by review/uiPrefs.ts (`applyBoardLook`); an element of its
+   own with data-board shows that board's colours (the choices in Settings). */
+:root,
+[data-board='green'] {
+  --sq-light: #eeeed2;
+  --sq-dark: #769656;
+  --sq-hl-light: #f6f669;
+  --sq-hl-dark: #baca2b;
+}
+[data-board='brown'] {
+  --sq-light: #f0d9b5;
+  --sq-dark: #a97a50;
+  --sq-hl-light: #f2e25e;
+  --sq-hl-dark: #d0b02c;
+}
+[data-board='blue'] {
+  --sq-light: #e4eaee;
+  --sq-dark: #7a95aa;
+  --sq-hl-light: #cfe08a;
+  --sq-hl-dark: #92ad4e;
+}
+[data-board='grey'] {
+  --sq-light: #e6e6e6;
+  --sq-dark: #8c8c8c;
+  --sq-hl-light: #ece58c;
+  --sq-hl-dark: #b5a93a;
+}
+/* engine arrows (review/arrows.ts), marked squares, drawn shapes and move classes (review/clsStyle.ts) */
+:root {
+  --arrow-best: #15781b;
+  --arrow-only: #1f6fd6;
+  --arrow-alternative: #5f6670;
+  --arrow-threat: #882020;
+  --arrow-book: #7a5230;
+  --mark-wrong: #c4493b;
+  --mark-right: #2f8f5b;
+  --brush-green: #15781b;
+  --brush-red: #882020;
+  --brush-blue: #003088;
+  --brush-yellow: #e68f00;
+  --cls-brilliant: #1baca6;
+  --cls-great: #5c8bb0;
+  --cls-best: #7fa650;
+  --cls-excellent: #96bc4b;
+  --cls-good: #a3b18a;
+  --cls-book: #a88865;
+  --cls-forced: #8a8a8a;
+  --cls-inaccuracy: #f2b631;
+  --cls-mistake: #e58f2a;
+  --cls-miss: #d8613b;
+  --cls-blunder: #ca3431;
+}
+/* No meaning rests on red against green; colourSafe.test.ts checks the distances. */
+:root[data-palette='safe'] {
+  --arrow-best: #004f9e;
+  --arrow-only: #1a1a1a;
+  --arrow-alternative: #6b6f76;
+  --arrow-threat: #b04400;
+  --mark-wrong: #7a1508;
+  --mark-right: #0061b0;
+  --brush-green: #009e73;
+  --brush-red: #c24a00;
+  --brush-blue: #0061b0;
+  --brush-yellow: #e6c200;
+  --cls-brilliant: #1f3f94;
+  --cls-great: #3065b8;
+  --cls-best: #4488c8;
+  --cls-excellent: #6ea6d6;
+  --cls-good: #8fa9bd;
+  --cls-book: #77706a;
+  --cls-forced: #8a8a8a;
+  --cls-inaccuracy: #e8a800;
+  --cls-mistake: #d9730d;
+  --cls-miss: #b04a0e;
+  --cls-blunder: #7a1508;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -658,16 +736,16 @@ a.ev:hover b {
 .mini i {
   display: grid;
   place-items: center;
-  background: #eeeed2;
+  background: var(--sq-light);
 }
 .mini i.d {
-  background: #769656;
+  background: var(--sq-dark);
 }
 .mini i.hl {
   box-shadow: inset 0 0 0 40px rgba(240, 214, 74, 0.45);
 }
 .mini i.bl {
-  box-shadow: inset 0 0 0 40px rgba(210, 69, 58, 0.55);
+  box-shadow: inset 0 0 0 40px color-mix(in srgb, var(--mark-wrong) 60%, transparent);
 }
 .mini img {
   width: 100%;

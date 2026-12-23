@@ -103,6 +103,32 @@ export function ratingDaily(games: GameFact[], timeClass: TimeClass): RatingPoin
   return [...m].map(([date, rating]) => ({ date, rating }));
 }
 
+/** Below this many rated days a rating line is short enough to read as it is. */
+const SMOOTH_MIN = 12;
+const DAY = 86_400_000;
+/**
+ * The same days with the ups and downs averaged out: each is the mean of the days around it, near ones counting more
+ * (a triangle a sixteenth of the line's length to each side, a week or more). It ends on the last day and says nothing
+ * about the days after it. Undefined for a short line.
+ */
+export function smoothRatings(points: RatingPoint[]): RatingPoint[] | undefined {
+  if (points.length < SMOOTH_MIN) return undefined;
+  const at = points.map((p) => Date.parse(p.date) / DAY);
+  const reach = Math.max(7, (at[at.length - 1] - at[0]) / 16);
+  let from = 0;
+  return points.map(({ date }, i) => {
+    while (at[i] - at[from] >= reach) from++;
+    let sum = 0;
+    let weight = 0;
+    for (let j = from; j < points.length && at[j] - at[i] < reach; j++) {
+      const w = 1 - Math.abs(at[j] - at[i]) / reach;
+      sum += w * points[j].rating;
+      weight += w;
+    }
+    return { date, rating: Math.round(sum / weight) };
+  });
+}
+
 /** Two accounts on one site have a rating each, so a rating belongs to a site and an account. */
 export const accountKey = (g: GameFact) => `${g.platform}|${g.account?.toLowerCase() ?? ''}`;
 

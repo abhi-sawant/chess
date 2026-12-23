@@ -136,9 +136,9 @@
   --radius-lg: var(--radius);
   --radius-xl: 12px;
 
-  /* Board squares, the same in both themes (review/Board.tsx draws them in SVG). */
-  --color-board-light: #eeeed2;
-  --color-board-dark: #769656;
+  /* Board squares, in the board colour chosen in Settings. */
+  --color-board-light: var(--sq-light);
+  --color-board-dark: var(--sq-dark);
 
   /* Puzzle loading board (puzzles/ui/Loading.tsx). */
   --animate-board-wave: board-wave 1.6s ease-in-out infinite;

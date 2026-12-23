@@ -11,7 +11,16 @@ import { useUsernames } from '../useGames';
 import type { GameFact } from '../db/gameFacts';
 import { retryGameFacts, useGameFacts, useGameFactsFailed } from '../db/useGameFacts';
 import { dayLabel } from '../import/dates';
-import { applyFilters, endings, monthly, ratingByPlatform, summary, currentRatings, topOpenings } from '../stats';
+import {
+  applyFilters,
+  currentRatings,
+  endings,
+  monthly,
+  ratingByPlatform,
+  smoothRatings,
+  summary,
+  topOpenings,
+} from '../stats';
 import { change, previousPeriod, share } from '../stats/compare';
 import { hasDate, localDay, monthDays } from '../stats/dates';
 import { byColor, byRatingGap, MIN_GAMES, preGameRatings } from '../stats/insights';
@@ -298,12 +307,14 @@ export default function Dashboard() {
         key: p.label,
         label: p.label,
         data: p.series,
+        smooth: smoothRatings(p.series),
         color: PLATFORM_INK[p.platform],
         dash: p.dash,
       })),
     [byPlatform],
   );
   const multiSite = byPlatform.length > 1;
+  const smoothed = lines.some((l) => l.smooth);
   const plottable = lines.some((l) => l.data.length > 1);
   const queue = useMemo(() => reviewQueue(mine), [mine]);
   const ends = useMemo(() => endings(games), [games]);
@@ -534,7 +545,14 @@ export default function Dashboard() {
                   </ScrollRow>
                 )}
                 {plottable ? (
-                  <RatingChart lines={lines} label={rc ?? ''} hero height={236} />
+                  <>
+                    <RatingChart lines={lines} label={rc ?? ''} hero height={236} />
+                    {smoothed && (
+                      <p className="mt-1 text-right text-xs text-hero-muted">
+                        Bold line: smoothed. Thin line: your rating each day.
+                      </p>
+                    )}
+                  </>
                 ) : (
                   <p className="pt-15 text-center text-sm text-hero-muted max-sm:pt-5">
                     {byPlatform.length

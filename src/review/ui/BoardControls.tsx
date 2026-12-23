@@ -27,6 +27,8 @@ interface Props {
     retrying: boolean;
     onRetry: () => void;
     moments: number;
+    /** there are key moments, if only the opponent's */
+    anyMoments: boolean;
     momentsOpen: boolean;
     onMoments: () => void;
   };
@@ -159,7 +161,7 @@ export default function BoardControls(p: Props) {
             className={MODE}
             variant={m.momentsOpen ? 'default' : 'outline'}
             onClick={m.onMoments}
-            disabled={!m.moments}
+            disabled={!m.anyMoments}
             aria-pressed={m.momentsOpen}
             aria-label={`Key moments (${m.moments})`}
             title="Key moments (N / P)"

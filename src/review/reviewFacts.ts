@@ -1,9 +1,12 @@
 import { thinkBucket, troubleAt } from '../db/clockFacts';
 import type { ChessDB, Game } from '../db/schema';
 import { parseClocks, parseTimeControl } from './clocks';
-import { judgeAllMethods, type ReviewGame } from './buildReview';
+import { judgeAllMethods, moveReview, type ReviewGame } from './buildReview';
+import { explainReasons } from './explain';
 import { REVIEW_METHODS } from './methods';
+import type { JudgedMove } from './methods/types';
 import { phaseOf } from './phases';
+import { COUNTED_REASONS, packWhy, type CountedReason } from './reasonKinds';
 import { REVIEW_FACTS_VERSION, type Phase, type PlyAnalysis, type ReviewMethod, type StoredReview } from './types';
 import { moverPct, whiteWinOfPly } from './winProbability';
 
@@ -46,6 +49,12 @@ export interface SideFacts {
    * are rarely wrong; undefined without clock comments */
   movesByThink?: PerThink;
   errByThink?: PerThink;
+  /** the named reasons of the errors (`unpackWhy` in reasonKinds.ts), at most one of a kind and role per move; an error
+   * without one is in none */
+  why: number[];
+  /** the opponent's blunders this side could answer, and those it punished (`punishes`) */
+  gifts: number;
+  punished: number;
 }
 
 export interface ThrowFact {
@@ -102,6 +111,13 @@ export function buildReviewFact(
   }
   const clock = plyClocks(game);
   const m = {} as NonNullable<ReviewFact['m']>;
+  // the methods share the lines the reasons are read from, so each move is explained once
+  const why = new Map<number, number[]>();
+  const whyOf = (mv: JudgedMove) => {
+    let codes = why.get(mv.ply);
+    if (!codes) why.set(mv.ply, (codes = reasonsOf(mv)));
+    return codes;
+  };
   for (const method of REVIEW_METHODS) {
     const { judged: moves, summary } = judged.byMethod[method];
     const side = (color: 'w' | 'b'): SideFacts => {
@@ -113,6 +129,9 @@ export function buildReviewFact(
         mistakes: 0,
         blunders: 0,
         misses: 0,
+        why: [],
+        gifts: 0,
+        punished: 0,
         errByPhase: [0, 0, 0],
         movesByPhase: [0, 0, 0],
       };
@@ -134,6 +153,12 @@ export function buildReviewFact(
         if (err) {
           f.errByPhase[ph]++;
           f.firstError ??= mv.ply;
+          f.why.push(...whyOf(mv));
+        }
+        const before = moves[i - 1] as JudgedMove | undefined;
+        if (before?.cls === 'blunder') {
+          f.gifts++;
+          if (punishes(mv, before)) f.punished++;
         }
         if (clock?.low.has(mv.ply)) {
           f.movesLow!++;
@@ -153,6 +178,23 @@ export function buildReviewFact(
   const { endgame } = judged.byMethod[REVIEW_METHODS[0]].summary.phases; // the same for every method
   const spoils = endgame === null ? {} : spoilFacts(judged.plies, endgame);
   return { ...base, m, ...evalFacts(judged.plies), ...spoils };
+}
+
+/** The reply keeps at least half of what the blunder before it gave away. */
+const punishes = (reply: JudgedMove, blunder: JudgedMove) => reply.loss <= blunder.loss / 2;
+
+const counted = (kind: string): kind is CountedReason => (COUNTED_REASONS as readonly string[]).includes(kind);
+/** What an error missed and allowed, as `SideFacts.why` holds it. */
+function reasonsOf(mv: JudgedMove): number[] {
+  try {
+    const codes = explainReasons(moveReview(mv, mv)).flatMap(({ kind, role }) =>
+      counted(kind) && role !== 'done' ? [packWhy({ ply: mv.ply, kind, role })] : [],
+    );
+    return [...new Set(codes)];
+  } catch {
+    // a stored line that can't be played: no reason
+    return [];
+  }
 }
 
 /** Takes back on the square where the other side has just captured. */

@@ -2,8 +2,8 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { db } from '../db/schema';
 import { searchWords } from '../searchText';
-import Icon from './Icon';
-import { SearchHits, type Hit } from './searchHits';
+import Icon, { type IconName } from './Icon';
+import { SearchHits, showHits, type Hit } from './searchHits';
 import { games_ } from './format';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,9 +11,16 @@ import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);
 const OPTION = 'search-option-';
+const KIND: Record<Hit['kind'], [icon: IconName, label: string]> = {
+  opponent: ['games', 'Opponent'],
+  opening: ['openings', 'Opening'],
+  course: ['book', 'Course'],
+  theme: ['puzzle', 'Puzzle theme'],
+  page: ['chevron', 'Page'],
+};
 
 /**
- * Global search: jumps to an opponent's games, an opening or a page. Ctrl/⌘ K focuses it. It sits in the sidebar;
+ * Global search: jumps to an opponent's games, an opening, a course, a puzzle theme or a page. Ctrl/⌘ K focuses it. It sits in the sidebar;
  * below 960px the top bar opens it over the page title, and then `onClose` is given.
  */
 export default function Search({ onClose }: { onClose?: () => void }) {
@@ -51,6 +58,15 @@ export default function Search({ onClose }: { onClose?: () => void }) {
   /** Enter was pressed before the results arrived: open the first one when they do */
   const pending = useRef(false);
   const show = useEffectEvent((next: Hit[]) => {
+    // courses that arrive later move the pages down: the one selected stays selected
+    const selected = hits?.[idx];
+    if (selected)
+      setIdx(
+        Math.max(
+          0,
+          next.findIndex((h) => h.kind === selected.kind && h.to === selected.to),
+        ),
+      );
     setFound({ q, hits: next });
     if (pending.current && next.length) go(next[0]);
     pending.current = false;
@@ -66,9 +82,11 @@ export default function Search({ onClose }: { onClose?: () => void }) {
     const t = setTimeout(() => void run(), 200);
     const run = async () => {
       const search = new SearchHits(q);
+      const training = import('./searchTraining').then((m) => m.findTraining(q)).catch(() => []);
       await db.gameFacts.each((g) => search.add(g));
-      if (stale) return;
-      show(search.hits());
+      await showHits(search, training, (next) => {
+        if (!stale) show(next);
+      });
     };
     return () => {
       stale = true;
@@ -99,15 +117,15 @@ export default function Search({ onClose }: { onClose?: () => void }) {
             ref={ref}
             value={q}
             autoFocus={!!onClose}
-            placeholder={onClose ? 'Search opponents or openings' : 'Search'}
-            aria-label="Search opponents, openings or pages"
+            placeholder={onClose ? 'Search games, openings, puzzles' : 'Search'}
+            aria-label="Search opponents, openings, courses, puzzle themes or pages"
             role="combobox"
             aria-autocomplete="list"
             aria-expanded={showing}
             aria-controls={showing ? 'search-results' : undefined}
             aria-activedescendant={showing && hits?.[idx] ? OPTION + idx : undefined}
             autoComplete="off"
-            title="Search opponents, openings or pages"
+            title="Search opponents, openings, courses, puzzle themes or pages"
             onChange={(e) => {
               setQ(e.target.value);
               setIdx(0);
@@ -184,10 +202,10 @@ export default function Search({ onClose }: { onClose?: () => void }) {
                 go(h);
               }}
             >
-              <Icon name={h.kind === 'opening' ? 'openings' : h.kind === 'page' ? 'chevron' : 'games'} size="sm" />
+              <Icon name={KIND[h.kind][0]} size="sm" />
               <span className="min-w-0 break-words">{h.label}</span>
               <small className="ml-auto text-xs whitespace-nowrap text-muted-foreground">
-                {h.kind === 'opening' ? 'Opening' : h.kind === 'page' ? 'Page' : 'Opponent'}
+                {KIND[h.kind][1]}
                 {h.count !== undefined && ` · ${games_(h.count)}`}
               </small>
             </Link>

@@ -7,10 +7,14 @@ const KIND_LABEL: [SyncKind, string, string][] = [
   ['game', 'game', 'games'],
   ['review', 'review', 'reviews'],
   ['annotation', 'annotated game', 'annotated games'],
+  ['gameMark', 'starred game or lesson', 'starred games and lessons'],
   ['puzzleAttempt', 'puzzle result', 'puzzle results'],
   ['puzzleRun', 'puzzle run', 'puzzle runs'],
   ['puzzleCard', 'puzzle on repeat', 'puzzles on repeat'],
+  ['puzzleSet', 'puzzle set', 'puzzle sets'],
   ['openingDrill', 'practised opening line', 'practised opening lines'],
+  ['repertoire', 'repertoire move', 'repertoire moves'],
+  ['analysis', 'saved analysis', 'saved analyses'],
 ];
 
 /** "2,423 games · 100 reviews", or "" when there is nothing (settings don't count). */

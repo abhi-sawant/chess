@@ -23,10 +23,13 @@ export function playedCourses(
   return out;
 }
 
-export type OpeningSort = 'games' | 'score';
+export type OpeningSort = 'games' | 'score' | 'points';
 
-/** The openings table's order. By score, the ones with too few games to say anything (`min`) come last. */
-export function sortOpenings<T extends { games: number; scorePct: number }>(
+/**
+ * The openings table's order. By score or points, the ones with too few games to say anything (`min`) come last, and
+ * after the others of their kind those without points.
+ */
+export function sortOpenings<T extends { games: number; scorePct: number; points?: number }>(
   rows: readonly T[],
   by: OpeningSort,
   up: boolean,
@@ -34,9 +37,9 @@ export function sortOpenings<T extends { games: number; scorePct: number }>(
 ): T[] {
   const dir = up ? 1 : -1;
   if (by === 'games') return [...rows].sort((a, b) => dir * (a.games - b.games));
-  return [...rows].sort(
-    (a, b) => Number(a.games < min) - Number(b.games < min) || dir * (a.scorePct - b.scorePct) || b.games - a.games,
-  );
+  const value = (o: T) => (by === 'score' ? o.scorePct : o.points);
+  const last = (o: T) => (value(o) === undefined ? 2 : Number(o.games < min));
+  return [...rows].sort((a, b) => last(a) - last(b) || dir * ((value(a) ?? 0) - (value(b) ?? 0)) || b.games - a.games);
 }
 
 /** The side they mostly had; undefined when it was even. */

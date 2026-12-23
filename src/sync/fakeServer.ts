@@ -4,6 +4,8 @@ import { ApiError, type PullResult, type PushResult, type SyncApi, type WireItem
 /** In-memory version of backend/src/Sync.php (same epoch / seq rules). */
 export class FakeServer {
   users = new Map<number, { seq: number; epoch: number; items: Map<string, WireItem & { seq: number }> }>();
+  /** data kept of deleted reviews and annotations, by user, kind and key */
+  kept = new Map<string, string>();
   pullLimit = 500;
   pushes = 0;
   /** what the server refuses to store */
@@ -40,11 +42,27 @@ export class FakeServer {
           throw new ApiError(413, 'item_too_large', 'Item 0 is larger than the server allows.');
         for (const it of items) {
           u.seq++;
-          u.items.set(`${it.kind}:${it.key}`, { ...it, data: it.deleted ? null : it.data, seq: u.seq });
+          const id = `${it.kind}:${it.key}`;
+          const had = u.items.get(id)?.data;
+          if (it.deleted && had && (it.kind === 'review' || it.kind === 'annotation'))
+            this.kept.set(`${userId}:${id}`, had);
+          u.items.set(id, { ...it, data: it.deleted ? null : it.data, seq: u.seq });
         }
         return { cursor: u.seq, epoch: u.epoch };
       },
     };
+  }
+  restore(userId: number, items: Pick<WireItem, 'kind' | 'key'>[]) {
+    const u = this.user(userId);
+    let restored = 0;
+    for (const { kind, key } of items) {
+      const it = u.items.get(`${kind}:${key}`);
+      const data = this.kept.get(`${userId}:${kind}:${key}`);
+      if (!it?.deleted || !data) continue;
+      u.items.set(`${kind}:${key}`, { ...it, deleted: false, data, seq: ++u.seq });
+      restored++;
+    }
+    return restored;
   }
   wipe(userId: number) {
     const u = this.user(userId);

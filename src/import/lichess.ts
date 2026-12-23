@@ -42,6 +42,8 @@ export interface StreamOpts extends LichessFetchOpts {
   onOpen?: () => void;
   /** which games: `live` ones (the default) are played in one go, correspondence games can last for months */
   pool?: LichessPool;
+  /** only this many games, the newest first instead of oldest first */
+  max?: number;
   /** called for a line that is not a usable game */
   onBad?: (line: string) => void;
 }
@@ -63,15 +65,16 @@ export function normalizeUsername(name: string): string {
   return n.toLowerCase();
 }
 
-export function gamesUrl(username: string, since?: number, pool: LichessPool = 'live'): string {
+export function gamesUrl(username: string, since?: number, pool: LichessPool = 'live', max?: number): string {
   const q = new URLSearchParams({
-    sort: 'dateAsc',
+    sort: max ? 'dateDesc' : 'dateAsc',
     perfType: PERF_TYPES[pool],
     pgnInJson: 'true',
     clocks: 'true',
     opening: 'true',
   });
   if (since) q.set('since', String(since));
+  if (max) q.set('max', String(max));
   return `${LICHESS_API}games/user/${encodeURIComponent(username)}?${q}`;
 }
 
@@ -120,7 +123,7 @@ async function open(url: string, o: StreamOpts): Promise<Response> {
 }
 
 /**
- * Streams a user's games, oldest first, calling onGame for each and waiting for it, so games are not read faster than
+ * Streams a user's games, oldest first (newest first with `max`), calling onGame for each and waiting for it, so games are not read faster than
  * they are stored. Requires a token.
  * Throws before onOpen if the request is refused; throws a "network" error if the stream breaks later
  * (the games already passed to onGame stay valid).
@@ -133,7 +136,7 @@ export async function streamGames(rawName: string, o: StreamOpts, onGame: (g: Li
     );
   }
   const username = normalizeUsername(rawName);
-  const res = await open(gamesUrl(username, o.since, o.pool), { ...o, token: o.token.trim() });
+  const res = await open(gamesUrl(username, o.since, o.pool, o.max), { ...o, token: o.token.trim() });
   o.onOpen?.();
 
   const line = async (text: string) => {

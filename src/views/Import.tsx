@@ -1,8 +1,10 @@
 import { Tile } from '@/components/ui/tile';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/schema';
 import { importRunner, useImport } from '../import/runner';
+import { onLaunchFiles } from '../pwa/launchFiles';
 import { cn } from '@/lib/utils';
 import { useUiPrefs } from '../review/uiPrefs';
 import { useAccount } from '../sync/account';
@@ -122,7 +124,7 @@ export default function ImportView() {
     setText('');
   }, [imported]);
 
-  const pick = (list: FileList | null) => {
+  const pick = (list: FileList | File[] | null) => {
     if (!list?.length) return;
     setFiles(Array.from(list));
     setText('');
@@ -131,6 +133,13 @@ export default function ImportView() {
     setFiles([]);
     setText('');
   };
+  // a .pgn opened with the installed app: shown here, ready to import
+  const fileCard = useRef<HTMLDivElement>(null);
+  const opened = useEffectEvent((list: File[]) => {
+    pick(list);
+    fileCard.current?.scrollIntoView({ block: 'nearest' });
+  });
+  useEffect(() => onLaunchFiles((list) => opened(list)), []);
   // a file can be dropped anywhere on the page, which also keeps a miss from opening it instead of the app
   const drop = useEffectEvent(pick);
   useEffect(() => {
@@ -186,7 +195,11 @@ export default function ImportView() {
         <ChesscomSync />
         <LichessSync />
       </div>
-      <Card>
+      <p className="-mt-1 text-sm text-muted-foreground">
+        Preparing for someone? <Link to="/scout">Scout an opponent</Link> to see what they play, apart from your own
+        games.
+      </p>
+      <Card ref={fileCard}>
         <h2 id="file">Import a file or text</h2>
         <p className="mb-3.5 text-sm text-muted-foreground">
           PGN from any site (one game or many), a Chess.com month (<code>{'{"games":[…]}'}</code>) or a full Chess.com

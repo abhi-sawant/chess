@@ -5,12 +5,16 @@ import {
   byLength,
   byRatingGap,
   expectedScore,
+  gamePoints,
   likelyRange,
   mostlyRated,
+  openingPoints,
+  openingScores,
   opponents,
   overall,
   performanceByPool,
   performanceRating,
+  pointsByMonth,
   preGameRatings,
   repertoire,
   scoreRow,
@@ -296,5 +300,48 @@ describe('accounts and casual games', () => {
     expect(row).toMatchObject({ games: 3, ratedGames: 2, expPct: 50 });
     expect(upsets([g({ rated: false, oppRating: 2400 })]).wins).toEqual([]);
     expect(applyFilters([g(), g({ rated: false })], { rated: true })).toHaveLength(1);
+  });
+});
+
+describe('points of an opening', () => {
+  const sicilian = { eco: 'B20', name: 'Sicilian Defense: Open', family: 'Sicilian Defense' };
+  const games = [
+    g({ playedAt: '2026-01-05T12:00:00Z' }),
+    g({ playedAt: '2026-01-06T12:00:00Z', myResult: 'loss', opening: sicilian }),
+    g({ playedAt: '2026-02-05T12:00:00Z', myResult: 'loss', opening: sicilian }),
+    g({ playedAt: '2026-02-06T12:00:00Z', myResult: 'draw', myRating: undefined, opening: sicilian }),
+    // the only game as Black: it is the usual with Black, so it brings nothing
+    g({ playedAt: '2026-02-07T12:00:00Z', myColor: 'black' }),
+  ];
+  const over = gamePoints(games);
+  it('counts them against the ratings and the usual score with the colour', () => {
+    // as White 1 of 3 where 1.5 was expected: usually half a point in three games short
+    expect([...over.values()].map((v) => Math.round(v * 100) / 100)).toEqual([0.67, -0.33, -0.33, 0]);
+    expect([...openingPoints(games).family]).toEqual([
+      ['Italian Game', 0.7],
+      ['Sicilian Defense', -0.7],
+    ]);
+    expect(openingPoints(games).line.get('Sicilian Defense: Open')).toBe(-0.7);
+  });
+  it('leaves out an opening played mostly unrated', () => {
+    const unrated = [...games, ...[1, 2].map(() => g({ myRating: undefined, opening: sicilian }))];
+    expect(openingPoints(unrated).family.has('Sicilian Defense')).toBe(false);
+  });
+  it('adds them up month by month, whatever order the games come in', () => {
+    const own = games.filter((x) => x.opening === sicilian).reverse();
+    expect(pointsByMonth(own, over)).toEqual([
+      { date: '2026-01-01', value: -0.3 },
+      { date: '2026-02-01', value: -0.7 },
+    ]);
+  });
+  it('gives the same comparison per colour as the repertoire tables', () => {
+    const own = games.filter((x) => x.opening.family === 'Italian Game');
+    expect(openingScores(games, own).map((r) => [r.key, r.games])).toEqual([
+      ['white', 1],
+      ['black', 1],
+    ]);
+    const [white] = openingScores(games, own);
+    const [same] = repertoire(games, 'white', 1).filter((r) => r.label === 'Italian Game');
+    expect([white.pct, white.expPct, white.diff]).toEqual([same.pct, same.expPct, same.diff]);
   });
 });

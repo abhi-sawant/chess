@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import type { Shape } from '../../db/schema';
+import { MARK } from '../../review/arrows';
 import Board from '../../review/Board';
 import ShortcutHelp from '../../review/ui/ShortcutHelp';
 import { keyIsTaken } from '../../review/keys';
@@ -366,8 +367,8 @@ export default function RunView({ kind }: { kind: RunKind }) {
   const color = solver.state?.color ?? (puzzle ? (puzzle.fen.split(' ')[1] === 'w' ? 'b' : 'w') : 'w');
   const marks = flash
     ? [
-        { square: flash.slice(0, 2), color: '#c4493b' },
-        { square: flash.slice(2, 4), color: '#c4493b' },
+        { square: flash.slice(0, 2), color: MARK.wrong },
+        { square: flash.slice(2, 4), color: MARK.wrong },
       ]
     : [];
   const st = solver.state;

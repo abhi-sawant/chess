@@ -26,6 +26,9 @@ function side(over: Partial<SideFacts> = {}): SideFacts {
     misses: 0,
     errByPhase: [0, 1, 0],
     movesByPhase: [10, 10, 5],
+    why: [],
+    gifts: 0,
+    punished: 0,
     ...over,
   };
 }

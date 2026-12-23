@@ -5,9 +5,12 @@ import { openingFamilies, openingVariations, useHasUnmatched } from '../gamesQue
 import { ENDINGS, NO_FILTER, TROUBLE } from '../gamesFilter';
 import { dayLabel } from '../import/dates';
 import { TERMINATION_LABEL } from '../stats';
+import { SHAPE_LABEL } from '../stats/gameShape';
+import { readPattern } from '../stats/patterns';
 import Icon from './Icon';
 import { DayInput } from './StatsFilters';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
@@ -39,15 +42,21 @@ const dates = ({ from, to }: GamesFilter) =>
 /** Each filter that has no control in view, in words, with what clears it. */
 function chipsOf(f: GamesFilter): { text: string; clear: Partial<GamesFilter>; hint?: string }[] {
   const N = NO_FILTER;
-  const { opponent, color, ending, opening, variation, trouble, rated, mine } = f;
+  const { opponent, color, ending, opening, variation, trouble, shape, rated, mine } = f;
+  const pattern = readPattern(f.pattern);
   return [
     opponent && { text: `vs ${opponent}`, clear: { opponent: N.opponent }, hint: 'Show all opponents' },
+    f.star === 'yes' && { text: 'Starred', clear: { star: N.star } },
+    f.notes === 'yes' && { text: 'With notes', clear: { notes: N.notes } },
     color !== 'all' && { text: COLOR_LABEL[color], clear: { color: N.color } },
     (f.from || f.to) && { text: dates(f), clear: { from: N.from, to: N.to } },
     ending !== 'all' && { text: `Ending: ${TERMINATION_LABEL[ending].toLowerCase()}`, clear: { ending: N.ending } },
     opening && { text: opening, clear: { opening: N.opening, variation: N.variation } },
     variation && { text: variation, clear: { variation: N.variation } },
     trouble !== 'all' && { text: TROUBLE_LABEL[trouble], clear: { trouble: N.trouble } },
+    shape !== 'all' && { text: SHAPE_LABEL[shape], clear: { shape: N.shape } },
+    pattern && { text: pattern.label, clear: { pattern: N.pattern } },
+    f.position && { text: 'Reached one position', clear: { position: N.position } },
     rated !== 'all' && { text: RATED_LABEL[rated], clear: { rated: N.rated } },
     mine !== 'all' && { text: MINE_LABEL[mine], clear: { mine: N.mine } },
   ].filter((c) => !!c);
@@ -126,6 +135,25 @@ function Fields({ filter: f, onChange }: { filter: GamesFilter; onChange: Change
   const text = (v: string) => (v === ANY ? '' : v);
   return (
     <>
+      <div className="grid grid-cols-2 gap-2.5 text-sm">
+        <label className="flex min-h-8 cursor-pointer items-center gap-2">
+          <Checkbox
+            checked={f.star === 'yes'}
+            onCheckedChange={(on) => onChange({ star: on === true ? 'yes' : ANY })}
+          />
+          Starred
+        </label>
+        <label
+          className="flex min-h-8 cursor-pointer items-center gap-2"
+          title="Games with a lesson, comments, variations or drawings of yours"
+        >
+          <Checkbox
+            checked={f.notes === 'yes'}
+            onCheckedChange={(on) => onChange({ notes: on === true ? 'yes' : ANY })}
+          />
+          With notes
+        </label>
+      </div>
       <div className="grid grid-cols-2 gap-2.5 [&_input]:w-full [&_input]:min-w-0">
         <Row label="From">
           <DayInput
@@ -180,6 +208,15 @@ function Fields({ filter: f, onChange }: { filter: GamesFilter; onChange: Change
             onPick={(v) => onChange({ variation: text(v) })}
           />
         )}
+      </Row>
+      <Row label="How it went">
+        <Choice
+          label="How it went"
+          any="Any game"
+          value={f.shape}
+          options={entries(SHAPE_LABEL)}
+          onPick={(v) => onChange({ shape: v as GamesFilter['shape'] })}
+        />
       </Row>
       <Row label="Time trouble">
         <Choice

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useBulkReview } from '../review/bulkReview';
 import { CHANGELOG_URL, applyUpdate, promptInstall, requestPersistentStorage, usePwa } from '../pwa/pwa';
+import DiagnosticsRows from './DiagnosticsRows';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 
@@ -35,7 +36,7 @@ export default function InstallCard() {
           <b>Install</b>
           <small>
             {pwa.installed
-              ? 'Installed. Chess Stats opens in its own window and from your home screen or app list.'
+              ? 'Installed. Chess Stats opens in its own window and from your home screen or app list. On a computer, .pgn files can be opened with it.'
               : pwa.canInstall
                 ? 'Open Chess Stats in its own window, from your dock, Start menu or home screen.'
                 : pwa.iosManual
@@ -74,6 +75,7 @@ export default function InstallCard() {
           </Button>
         )}
       </div>
+      <DiagnosticsRows />
     </Card>
   );
 }

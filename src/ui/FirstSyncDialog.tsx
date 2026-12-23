@@ -12,9 +12,13 @@ const KINDS: { kind: SyncKind; icon: IconName; one: string; many: string }[] = [
   { kind: 'game', icon: 'games', one: 'game', many: 'games' },
   { kind: 'review', icon: 'review', one: 'review', many: 'reviews' },
   { kind: 'annotation', icon: 'file', one: 'annotated game', many: 'annotated games' },
+  { kind: 'gameMark', icon: 'star', one: 'starred game or lesson', many: 'starred games and lessons' },
   { kind: 'puzzleAttempt', icon: 'puzzle', one: 'puzzle result', many: 'puzzle results' },
   { kind: 'puzzleCard', icon: 'retry', one: 'puzzle on repeat', many: 'puzzles on repeat' },
+  { kind: 'puzzleSet', icon: 'layers', one: 'puzzle set', many: 'puzzle sets' },
   { kind: 'openingDrill', icon: 'book', one: 'practised opening line', many: 'practised opening lines' },
+  { kind: 'repertoire', icon: 'openings', one: 'repertoire move', many: 'repertoire moves' },
+  { kind: 'analysis', icon: 'analysis', one: 'saved analysis', many: 'saved analyses' },
 ];
 
 /**

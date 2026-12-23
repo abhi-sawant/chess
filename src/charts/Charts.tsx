@@ -24,6 +24,8 @@ export interface RatingLine {
   color?: string;
   /** SVG dash pattern, to tell apart two accounts on one site, which share its colour. */
   dash?: string;
+  /** The same days smoothed: drawn over the ratings, which then step back. */
+  smooth?: RatingPoint[];
 }
 
 /**
@@ -131,23 +133,32 @@ export function RatingChart({
         );
     }
     const colour = (l: { color?: string }) => l.color ?? ink;
+    const path = d3
+      .line<{ d: Date; v: number }>()
+      .curve(curve)
+      .x((r) => x(r.d))
+      .y((r) => y(r.v));
     all.forEach((l) => {
       svg
         .append('path')
         .datum(l.rows)
         .attr('fill', 'none')
         .attr('stroke', colour(l))
-        .attr('stroke-width', 2.25)
+        .attr('stroke-width', l.smooth ? 1.25 : 2.25)
+        .attr('stroke-opacity', l.smooth ? 0.5 : null)
         .attr('stroke-dasharray', l.dash ?? null)
         .attr('stroke-linejoin', 'round')
-        .attr(
-          'd',
-          d3
-            .line<{ d: Date; v: number }>()
-            .curve(curve)
-            .x((r) => x(r.d))
-            .y((r) => y(r.v)),
-        );
+        .attr('d', path);
+      if (l.smooth)
+        svg
+          .append('path')
+          .datum(l.smooth.map((r) => ({ d: parse(r.date)!, v: r.rating })))
+          .attr('fill', 'none')
+          .attr('stroke', colour(l))
+          .attr('stroke-width', 2.5)
+          .attr('stroke-dasharray', l.dash ?? null)
+          .attr('stroke-linejoin', 'round')
+          .attr('d', path);
       const last = l.rows[l.rows.length - 1];
       svg.append('circle').attr('cx', x(last.d)).attr('cy', y(last.v)).attr('r', 4.5).style('fill', colour(l));
     });
@@ -190,7 +201,11 @@ export function RatingChart({
                   (l, i) => `${l.label} ${hits[i].v}${+hits[i].d === +nearest.d ? '' : ` · ${fd(hits[i].d)}`}`,
                 ),
               ]
-            : [fd(nearest.d), `${label} rating ${nearest.v}`],
+            : [
+                fd(nearest.d),
+                `${label} rating ${nearest.v}`,
+                ...(all[0].smooth ? [`Smoothed ${all[0].smooth[all[0].rows.indexOf(nearest)].rating}`] : []),
+              ],
         );
       },
       () => {

@@ -1,13 +1,25 @@
 import Dexie, { type Collection } from 'dexie';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { hasNotes } from './review/annotations';
 import type { GameFact } from './db/gameFacts';
-import { db, type Game, type MyResult, type Platform, type Termination, type TimeClass } from './db/schema';
+import {
+  db,
+  type Game,
+  type GameMark,
+  type MyResult,
+  type Platform,
+  type Termination,
+  type TimeClass,
+} from './db/schema';
 import { effectiveFilter, NO_FILTER, type TROUBLE } from './gamesFilter';
 import type { ReviewMethod } from './review/methods';
 import { savedAccuracy } from './review/types';
 import { hasWords, searchWords } from './searchText';
-import { isRatedGame } from './stats';
+import { gamesWithPosition, indexStamp } from './positions/client';
+import { isRatedGame, summary } from './stats';
 import { dayStart, hasDate, inDays } from './stats/dates';
+import { hasShape, type ShapeKey } from './stats/gameShape';
+import { hasPattern, readPattern } from './stats/patterns';
 import { countsAsNewest, queueStart, worthReview } from './ui/reviewQueue';
 
 /**
@@ -35,8 +47,17 @@ export interface GamesFilter {
   variation: string;
   /** games with clock times in which a side got into time trouble (db/clockFacts.ts) */
   trouble: (typeof TROUBLE)[number] | 'all';
+  /** how the game went: castling, queens, endgame */
+  shape: ShapeKey | 'all';
+  /** a kind of mistake you made in it, `patternFilter`; '' for any game */
+  pattern: string;
+  /** the games that went through this position (an EPD) in their first 15 moves; '' for any */
+  position: string;
   /** `no`: casual games. A game that doesn't say counts as rated */
   rated: 'yes' | 'no' | 'all';
+  /** games with a star; games with a lesson, comments, variations or drawings of yours */
+  star: 'yes' | 'all';
+  notes: 'yes' | 'all';
   /** whether one of your usernames played it. The statistics count only those that do */
   mine: 'yes' | 'no' | 'all';
 }
@@ -66,11 +87,12 @@ const TROUBLE_TEST: Record<(typeof TROUBLE)[number], (t: { me: boolean; opp: boo
 /** The tests no index helps with, only those in use. Each counts what the statistics count (`applyFilters`). */
 function rowTests(f: GamesFilter): ((g: GameFact) => boolean)[] {
   const tests: ((g: GameFact) => boolean)[] = [];
-  const { color, ending, opening, variation, trouble, rated, mine } = f;
+  const { color, ending, opening, variation, trouble, shape, rated, mine } = f;
   if (color !== 'all') tests.push((g) => g.myColor === color);
   if (ending !== 'all') tests.push((g) => g.termination === ending);
   if (opening) tests.push((g) => g.opening.family === opening);
   if (variation) tests.push((g) => g.opening.name === variation);
+  if (shape !== 'all') tests.push((g) => hasShape(g, shape));
   if (rated !== 'all') tests.push((g) => isRatedGame(g) === (rated === 'yes'));
   if (mine !== 'all') tests.push((g) => !!g.myResult === (mine === 'yes'));
   if (trouble !== 'all') {
@@ -88,8 +110,54 @@ function rowTests(f: GamesFilter): ((g: GameFact) => boolean)[] {
   return tests;
 }
 
+const annotated = new Map<string, { at: string; notes: boolean }>();
+/** Games whose stored annotation has something of yours in it. Each one is read again only after it has changed. */
+async function annotatedGames(): Promise<string[]> {
+  const now = new Map<string, string>();
+  await db.annotations.orderBy('updatedAt').eachKey((at, c) => {
+    now.set(c.primaryKey, at as string);
+  });
+  const stale = [...now].filter(([id, at]) => annotated.get(id)?.at !== at).map(([id]) => id);
+  for (let i = 0; i < stale.length; i += 50)
+    for (const a of await db.annotations.bulkGet(stale.slice(i, i + 50)))
+      if (a) annotated.set(a.gameId, { at: a.updatedAt, notes: hasNotes({ tree: a.tree, shapes: a.shapes ?? {} }) });
+  return [...now.keys()].filter((id) => annotated.get(id)?.notes);
+}
+
+/** The games the star and notes filters leave; undefined when neither is on. */
+async function markedGames({ star, notes }: GamesFilter): Promise<Set<string> | undefined> {
+  if (star === 'all' && notes === 'all') return undefined;
+  const marks = await db.gameMarks.toArray();
+  const starred = new Set(marks.filter((m) => m.star).map((m) => m.gameId));
+  if (notes === 'all') return starred;
+  const noted = [...marks.filter((m) => m.note.trim()).map((m) => m.gameId), ...(await annotatedGames())];
+  return new Set(star === 'all' ? noted : noted.filter((id) => starred.has(id)));
+}
+
+/** The tests of the filters that need another table than the facts. */
+async function otherTests(f: GamesFilter): Promise<((g: GameFact) => boolean)[]> {
+  const tests: ((g: GameFact) => boolean)[] = [];
+  const marked = await markedGames(f);
+  if (marked) tests.push((g) => marked.has(g.id));
+  if (f.position) {
+    // read here, so that a live query runs again when the index grows
+    await indexStamp();
+    const there = new Set(await Promise.resolve(gamesWithPosition(f.position)));
+    tests.push((g) => there.has(g.id));
+  }
+  const pattern = readPattern(f.pattern);
+  if (pattern) {
+    const facts = new Map((await db.reviewFacts.toArray()).map((r) => [r.gameId, r]));
+    tests.push((g) => hasPattern(pattern, g, facts.get(g.id)));
+  }
+  return tests;
+}
+
 /** Newest-first facts matching the filter, narrowed by the best index and the rest while the cursor walks. */
-function matching(f: GamesFilter, cutoff?: string): Match {
+function matching(
+  f: GamesFilter,
+  { cutoff, more = [] }: { cutoff?: string; more?: ((g: GameFact) => boolean)[] } = {},
+): Match {
   const t = db.gameFacts;
   const { timeClass: tc, result: res, review: rv, platform: pf } = f;
   // a day more on both sides: a game without a time is stored as midnight UTC, and `rowTests` looks at the day itself
@@ -129,7 +197,7 @@ function matching(f: GamesFilter, cutoff?: string): Match {
   const vs = f.opponent.toLowerCase();
   const wantTc = tc !== 'all' && !tcDone;
   const wantPf = pf !== 'all' && !pfDone;
-  const tests = rowTests(f);
+  const tests = [...rowTests(f), ...more];
   if (!wantTc && !wantPf && !vs && !words.length && !tests.length) return { facts: c, scan: false };
   const facts = c.filter(
     (g) =>
@@ -161,9 +229,9 @@ async function queueCutoff(): Promise<string | undefined> {
 
 async function matches(asked: GamesFilter): Promise<Match | null> {
   const f = effectiveFilter(asked);
-  if (f.review !== 'todo') return matching(f);
+  if (f.review !== 'todo') return matching(f, { more: await otherTests(f) });
   const cutoff = await queueCutoff();
-  return cutoff ? matching(f, cutoff) : null;
+  return cutoff ? matching(f, { cutoff }) : null;
 }
 
 /** How many games match. When that takes reading their rows, also their ids, so no page has to read them again. */
@@ -215,6 +283,20 @@ export async function accuraciesOf(
     if (acc !== undefined) out.set(g.id, acc);
   });
   return out;
+}
+
+/** The stars and lessons among these games, by game id. */
+export async function marksOf(games: Pick<Game, 'id'>[]): Promise<Map<string, GameMark>> {
+  const marks = await db.gameMarks.bulkGet(games.map((g) => g.id));
+  return new Map(marks.flatMap((m) => (m ? [[m.gameId, m] as const] : [])));
+}
+
+/** Your results against one opponent, over all your games with them (on one site). undefined without any. */
+export async function headToHead(opponent: string, platform: GamesFilter['platform'] = 'all') {
+  const games = await matching({ ...NO_FILTER, opponent, platform, mine: 'yes' }).facts.toArray();
+  if (!games.length) return undefined;
+  const as = (color: 'white' | 'black') => summary(games.filter((g) => g.myColor === color));
+  return { all: summary(games), white: as('white'), black: as('black'), last: games[0] };
 }
 
 /** Whether any game counts as yours. undefined while loading. */

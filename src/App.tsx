@@ -34,7 +34,9 @@ const EndgamesPage = lazyPage(() => import('./play/EndgamesPage').then((m) => m.
 const Analysis = lazyPage(() => import('./views/Analysis').then((m) => m.default));
 const OpeningTrainer = lazyPage(() => import('./views/OpeningTrainer').then((m) => m.default));
 const OpeningCourse = lazyPage(() => import('./views/OpeningCourse').then((m) => m.default));
+const Repertoire = lazyPage(() => import('./views/Repertoire').then((m) => m.default));
 const ImportView = lazyPage(() => import('./views/Import').then((m) => m.default));
+const Scout = lazyPage(() => import('./views/Scout').then((m) => m.default));
 const Settings = lazyPage(() => import('./views/Settings').then((m) => m.default));
 const Puzzles = lazyPage(() => import('./views/Puzzles').then((m) => m.default));
 const PuzzleTrain = lazyPage(() => import('./views/Puzzles').then((m) => m.PuzzleTrain));
@@ -47,6 +49,12 @@ const PuzzleThemes = lazyPage(() => import('./views/PuzzleThemes').then((m) => m
 const PuzzleOpenings = lazyPage(() => import('./views/PuzzleThemes').then((m) => m.PuzzleOpenings));
 const PuzzleDashboard = lazyPage(() => import('./views/PuzzleDashboard').then((m) => m.default));
 const PuzzleHistory = lazyPage(() => import('./views/PuzzleDashboard').then((m) => m.PuzzleHistory));
+const PuzzleMore = lazyPage(() => import('./views/PuzzleMore').then((m) => m.default));
+const PuzzleGuess = lazyPage(() => import('./views/PuzzleGuess').then((m) => m.default));
+const PuzzleGuessGame = lazyPage(() => import('./views/PuzzleGuess').then((m) => m.PuzzleGuessGame));
+const PuzzleSpot = lazyPage(() => import('./views/PuzzleSpot').then((m) => m.default));
+const PuzzleSets = lazyPage(() => import('./views/PuzzleSets').then((m) => m.default));
+const PuzzleSetPage = lazyPage(() => import('./views/PuzzleSets').then((m) => m.PuzzleSetPage));
 
 /** Only for the first page of a visit: after that the page before stays up (ui/lazyPage.tsx). */
 function PageSkeleton() {
@@ -171,8 +179,10 @@ export default function App() {
                 <Route path="/openings" element={<Openings />} />
                 <Route path="/openings/learn" element={<OpeningTrainer />} />
                 <Route path="/openings/learn/:slug" element={<OpeningCourse />} />
+                <Route path="/openings/repertoire" element={<Repertoire />} />
                 <Route path="/insights" element={<Insights />} />
                 <Route path="/import" element={<ImportView />} />
+                <Route path="/scout" element={<Scout />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/puzzles" element={<PuzzleDashboard />} />
                 <Route path="/puzzles/train" element={<Puzzles />} />
@@ -187,6 +197,12 @@ export default function App() {
                 <Route path="/puzzles/rush" element={<PuzzleRun kind="rush" />} />
                 <Route path="/puzzles/runs/:run" element={<PuzzleRunPage />} />
                 <Route path="/puzzles/history" element={<PuzzleHistory />} />
+                <Route path="/puzzles/more" element={<PuzzleMore />} />
+                <Route path="/puzzles/guess" element={<PuzzleGuess />} />
+                <Route path="/puzzles/guess/:id" element={<PuzzleGuessGame />} />
+                <Route path="/puzzles/spot" element={<PuzzleSpot />} />
+                <Route path="/puzzles/sets" element={<PuzzleSets />} />
+                <Route path="/puzzles/sets/:id" element={<PuzzleSetPage />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>

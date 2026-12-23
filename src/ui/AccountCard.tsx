@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { setAccountEmail, useAccount } from '../sync/account';
 import { api, ApiError, type Me } from '../sync/api';
-import { CHOICES, setChoice, useChoicesOff } from '../sync/choices';
+import { CHOICES, kindsOff, setChoice, useChoicesOff } from '../sync/choices';
 import {
   deleteAccount,
   dismissNotice,
@@ -14,13 +14,16 @@ import {
 } from '../sync/scheduler';
 import { codeSent, loadDraft, resendIn, saveDraft, type SignInDraft } from '../sync/signInDraft';
 import { announce } from './announce';
+import DeletedDialog from './DeletedDialog';
 import EmailChange from './EmailChange';
 import Icon from './Icon';
 import MergeDialog from './MergeDialog';
+import SessionsDialog from './SessionsDialog';
 import { describeKinds, syncLine } from './syncText';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 
 /** Settings card: optional account for backing up and syncing data across browsers. */
@@ -99,7 +102,8 @@ function SignIn() {
       </p>
       <p className="mb-2.5 text-sm text-muted-foreground">
         They are stored on this site’s server with your email address. They are not end-to-end encrypted, so the owner
-        of the site can read them. You can delete the cloud copy or the account here at any time.
+        of the site can read them. Deleted reviews and annotations are kept there for 30 more days, so that you can
+        restore them. You can delete the cloud copy or the account here at any time.
       </p>
       {status.done && (
         <div className="mb-2.5 flex flex-wrap items-center gap-2.5" role="status">
@@ -225,6 +229,7 @@ function SignedIn({ email, token }: { email: string; token: string }) {
   const [leaving, setLeaving] = useState(false);
   const [changing, setChanging] = useState(false);
   const [changed, setChanged] = useState('');
+  const [dialog, setDialog] = useState<'sessions' | 'deleted' | null>(null);
   const off = useChoicesOff();
 
   // cloud item counts, refreshed after each sync
@@ -270,6 +275,11 @@ function SignedIn({ email, token }: { email: string; token: string }) {
       await signOut(true);
   }
 
+  const hidden = kindsOff();
+  const deleted = describeKinds(
+    Object.fromEntries(Object.entries(me?.deleted ?? {}).filter(([kind]) => !hidden.has(kind))),
+  );
+  const others = (me?.sessions ?? 1) - 1;
   const syncing = status.state === 'syncing';
   const p = status.progress;
   const line = syncing
@@ -334,6 +344,43 @@ function SignedIn({ email, token }: { email: string; token: string }) {
           <small>{me ? describeKinds(me.usage.kinds) || 'Empty' : '…'}</small>
         </div>
       </div>
+      {/* stays while its dialog is open: after a restore there may be nothing left */}
+      {(deleted || dialog === 'deleted') && (
+        <div className="setting">
+          <div>
+            <b>Recently deleted</b>
+            <small>{deleted ? `${deleted}, kept for 30 days` : 'Nothing'}</small>
+          </div>
+          <Dialog open={dialog === 'deleted'} onOpenChange={(open) => setDialog(open ? 'deleted' : null)}>
+            <DialogTrigger asChild>
+              <Button variant="outline">Restore…</Button>
+            </DialogTrigger>
+            {dialog === 'deleted' && <DeletedDialog token={token} onClose={() => setDialog(null)} />}
+          </Dialog>
+        </div>
+      )}
+      {me?.sessions !== undefined && (
+        <div className="setting">
+          <div>
+            <b>Signed-in browsers</b>
+            <small>
+              {others > 0 ? `This one and ${others === 1 ? '1 other' : `${others} others`}` : 'Only this one'}
+            </small>
+          </div>
+          <Dialog open={dialog === 'sessions'} onOpenChange={(open) => setDialog(open ? 'sessions' : null)}>
+            <DialogTrigger asChild>
+              <Button variant="outline">Show</Button>
+            </DialogTrigger>
+            {dialog === 'sessions' && (
+              <SessionsDialog
+                token={token}
+                onClose={() => setDialog(null)}
+                onChange={(sessions) => setMe((m) => m && { ...m, sessions })}
+              />
+            )}
+          </Dialog>
+        </div>
+      )}
       <fieldset className="m-0 border-0 border-t p-0 py-3">
         <legend className="float-left mb-2 w-full p-0 text-sm font-medium">What this browser syncs</legend>
         <div className="clear-both flex flex-wrap gap-x-5 gap-y-2.5 text-sm">
@@ -353,7 +400,8 @@ function SignedIn({ email, token }: { email: string; token: string }) {
         )}
       </fieldset>
       <p className="mt-1 mb-2.5 text-sm text-muted-foreground">
-        Changes sync automatically a few seconds after you make them. Signing out keeps everything in this browser.
+        Changes sync automatically a few seconds after you make them. Signing out keeps everything in this browser. The
+        cloud copy is not end-to-end encrypted, so the owner of the site can read it.
       </p>
       <div className="flex flex-wrap items-center gap-2.5">
         <Button

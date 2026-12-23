@@ -75,7 +75,7 @@ export const SCORES_VERSION = 2;
  * Bump when the fields of `ReviewFact` (reviewFacts.ts) or how they are worked out change: every fact is then built
  * again from its review.
  */
-export const REVIEW_FACTS_VERSION = 4;
+export const REVIEW_FACTS_VERSION = 5;
 
 /** A review's saved accuracy by one method, if it has one (older reviews: only the method they were scored with). */
 export function savedAccuracy(r: StoredReview, method: ReviewMethod): SideAccuracy | undefined {

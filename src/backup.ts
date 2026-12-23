@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import { readPrefs, restorePrefs, type SavedPrefs } from './backupPrefs';
-import { db, getUsernames, type Game, type OpeningDrill, type UsernameEntry } from './db/schema';
+import { db, getUsernames, type Game, type OpeningDrill, type StoredAnalysis, type UsernameEntry } from './db/schema';
 import { rederiveGames } from './import/rederive';
 import { withSideId } from './openings/drillCard';
 import { puzzleStore, settleRating } from './puzzles/store';
@@ -12,7 +12,8 @@ import { makeAdapters, type Adapter } from './sync/kinds';
  * Backup file, version 5: newline-delimited JSON, one record per line, so a library of 50k games and its reviews is
  * written and read a page at a time instead of as one giant string (which can exceed the browser's string limit).
  * Line 1 is the header; every other line is `{"t": <kind>, "v": <record>}`.
- * Version 5 added the record counts and the preferences (backupPrefs.ts) to the header and the missed puzzles on repeat (`card`), version 4 the opening trainer's practised lines (`drill`). Versions
+ * Version 5 added the record counts and the preferences (backupPrefs.ts) to the header and the missed puzzles on repeat (`card`) and the stars and lessons of games
+ * (`mark`), the puzzle sets (`set`), the repertoire and the saved analyses, version 4 the opening trainer's practised lines (`drill`). Versions
  * 1 and 2 were a single JSON object (games, usernames, puzzle progress); restore still reads them all.
  *
  * Restore only ever adds: a record that is missing here is stored, and of a record that is on both sides the newer one
@@ -23,10 +24,22 @@ const MAGIC = 'chess-stats-backup';
 const VERSION = 5;
 
 /** The kinds of record, in the order they are restored: a run before its attempts, which point to it. */
-const KINDS = ['game', 'review', 'annotation', 'run', 'attempt', 'drill', 'card'] as const;
+const KINDS = [
+  'game',
+  'review',
+  'annotation',
+  'run',
+  'attempt',
+  'drill',
+  'card',
+  'set',
+  'mark',
+  'repertoire',
+  'analysis',
+] as const;
 export type BackupKind = (typeof KINDS)[number];
 export type BackupCounts = Record<BackupKind, number>;
-const noCounts = (): BackupCounts => ({ game: 0, review: 0, annotation: 0, run: 0, attempt: 0, drill: 0, card: 0 });
+const noCounts = () => Object.fromEntries(KINDS.map((k) => [k, 0])) as BackupCounts;
 
 interface Header {
   format: typeof MAGIC;
@@ -53,6 +66,7 @@ interface LegacyFile {
 
 const GAME_PAGE = 500;
 const REVIEW_PAGE = 25; // reviews are tens of KB each
+const BIG: ReadonlySet<BackupKind> = new Set(['review', 'annotation', 'analysis']);
 
 /** Reads a table a page at a time in primary-key order. */
 async function eachPage<T extends object>(
@@ -89,6 +103,10 @@ export async function buildBackup(): Promise<Blob> {
   add('attempt', await db.puzzleAttempts.toArray());
   await eachPage(db.openingDrills, GAME_PAGE, (r) => add('drill', r));
   await eachPage(db.puzzleCards, GAME_PAGE, (r) => add('card', r));
+  await eachPage(db.puzzleSets, REVIEW_PAGE, (r) => add('set', r));
+  await eachPage(db.repertoire, GAME_PAGE, (r) => add('repertoire', r));
+  await eachPage(db.analyses, REVIEW_PAGE, (r) => add('analysis', r));
+  await eachPage(db.gameMarks, GAME_PAGE, (r) => add('mark', r));
   // written last, when the counts are known, but the first line of the file
   const header: Header = {
     format: MAGIC,
@@ -213,6 +231,17 @@ const VALID: Record<BackupKind, (v: Record<string, unknown>) => boolean> = {
   attempt: (v) => typeof v.puzzleId === 'string' && typeof v.at === 'string',
   drill: (v) => [v.slug, v.side, v.due, v.updatedAt].every((x) => typeof x === 'string') && Array.isArray(v.sans),
   card: (v) => [v.id, v.due, v.updatedAt].every((x) => typeof x === 'string'),
+  set: (v) =>
+    [v.id, v.createdAt, v.updatedAt].every((x) => typeof x === 'string') &&
+    Array.isArray(v.puzzles) &&
+    Array.isArray(v.cycles),
+  mark: (v) => [v.gameId, v.note, v.updatedAt].every((x) => typeof x === 'string'),
+  repertoire: (v) =>
+    [v.id, v.side, v.epd, v.san, v.updatedAt].every((x) => typeof x === 'string') && Array.isArray(v.path),
+  analysis: (v) =>
+    [v.id, v.name, v.nodeId, v.updatedAt].every((x) => typeof x === 'string') &&
+    !!(v.tree as StoredAnalysis['tree'] | undefined)?.nodes?.m0 &&
+    !!v.shapes,
 };
 
 const SYNC_KIND: Record<BackupKind, SyncKind> = {
@@ -223,6 +252,10 @@ const SYNC_KIND: Record<BackupKind, SyncKind> = {
   attempt: 'puzzleAttempt',
   drill: 'openingDrill',
   card: 'puzzleCard',
+  set: 'puzzleSet',
+  mark: 'gameMark',
+  repertoire: 'repertoire',
+  analysis: 'analysis',
 };
 
 type Item = { key: string; wire: unknown };
@@ -242,6 +275,10 @@ async function merge(adapter: Adapter, items: Item[]): Promise<{ added: number; 
     db.puzzleRuns,
     db.puzzleAttempts,
     db.puzzleCards,
+    db.puzzleSets,
+    db.gameMarks,
+    db.repertoire,
+    db.analyses,
     db.settings,
   ];
   return db.transaction('rw', tables, async () => {
@@ -271,7 +308,10 @@ async function newerCopy(adapter: Adapter, mine: unknown, wire: unknown): Promis
     if ((mine as PuzzleAttempt).vote !== undefined) return undefined;
     return { ...((await adapter.toWire(mine)) as object), vote: (wire as PuzzleAttempt).vote };
   }
-  return adapter.resolve(mine, wire) === 'remote' ? wire : undefined;
+  const wins = adapter.resolve(mine, wire);
+  // never a mix of both: what the file has and this copy lost may have been removed on purpose
+  if (typeof wins === 'object') return adapter.stampOf(wire) > adapter.stampOf(mine) ? wire : undefined;
+  return wins === 'remote' ? wire : undefined;
 }
 
 /** Restores a backup of any version by merging it into what is here. `onProgress`: records handled so far. */
@@ -289,6 +329,10 @@ export async function restoreBackup(file: Blob, onProgress?: (done: number) => v
     attempt: [],
     drill: [],
     card: [],
+    set: [],
+    mark: [],
+    repertoire: [],
+    analysis: [],
   };
   /** the run each attempt belongs to: attempts name it by the id it had in the file's browser */
   const runKeys = new Map<number, string>();
@@ -315,8 +359,7 @@ export async function restoreBackup(file: Blob, onProgress?: (done: number) => v
     waiting[kind].push(await toItem(kind, v, adapterOf(kind), runKeys));
     // runs and attempts wait for the end: their adapters read the whole table on every call
     if (kind === 'run' || kind === 'attempt') return;
-    if (waiting[kind].length >= (kind === 'game' || kind === 'drill' || kind === 'card' ? GAME_PAGE : REVIEW_PAGE))
-      await flush(kind);
+    if (waiting[kind].length >= (BIG.has(kind) ? REVIEW_PAGE : GAME_PAGE)) await flush(kind);
   };
 
   /** Before the games, so they are matched to you as they are stored. */
@@ -399,7 +442,8 @@ async function toItem(
     const drill = withSideId(v as unknown as OpeningDrill);
     return { key: drill.id, wire: drill };
   }
-  if (kind === 'card') return { key: v.id as string, wire: v };
+  if (kind === 'card' || kind === 'set' || kind === 'repertoire' || kind === 'analysis')
+    return { key: v.id as string, wire: v };
   return { key: v.gameId as string, wire: v };
 }
 
@@ -422,6 +466,10 @@ const NAMES: Record<BackupKind, [one: string, many: string]> = {
   attempt: ['puzzle result', 'puzzle results'],
   drill: ['practised opening line', 'practised opening lines'],
   card: ['puzzle on repeat', 'puzzles on repeat'],
+  set: ['puzzle set', 'puzzle sets'],
+  mark: ['starred game or lesson', 'starred games and lessons'],
+  repertoire: ['repertoire move', 'repertoire moves'],
+  analysis: ['saved analysis', 'saved analyses'],
 };
 
 /** "1,203 games", "1 review", ...: one entry per kind there is any of. */

@@ -5,8 +5,10 @@ import { db, type Game, type MyResult, type TimeClass } from './db/schema';
 import type { ReviewFact } from './review/reviewFacts';
 import type { StoredReview } from './review/types';
 import { NO_FILTER } from './gamesFilter';
+import { createAnswers } from './positions/answers';
+import { packWhy } from './review/reasonKinds';
 import { searchWords } from './searchText';
-import { accuraciesOf, allGameIds, countGames, findGames, pageGames, type GamesFilter } from './gamesQuery';
+import { accuraciesOf, allGameIds, countGames, headToHead, findGames, pageGames, type GamesFilter } from './gamesQuery';
 import { reviewQueue } from './ui/reviewQueue';
 
 const CLASSES: TimeClass[] = ['bullet', 'blitz', 'rapid'];
@@ -153,6 +155,46 @@ describe('gamesQuery', () => {
     await deleteGames(db, ['g0201', 'g0202']);
   });
 
+  it('finds the starred games and those with notes, also with other filters', async () => {
+    const [a, b, c] = games.slice(-3).map((g) => g.id);
+    await db.gameMarks.bulkPut([
+      { gameId: a, star: true, note: '', updatedAt: 'x' },
+      { gameId: b, star: true, note: 'Castle first', updatedAt: 'x' },
+    ]);
+    const m0 = { id: 'm0', children: [], game: true };
+    const tree = (root: object) => ({ nodes: { m0: root } }) as never;
+    await db.annotations.bulkPut([
+      { gameId: c, tree: tree({ ...m0, comment: 'A comment' }), shapes: {}, updatedAt: 'x' },
+      // a row without anything of the user
+      { gameId: a, tree: tree(m0), shapes: {}, updatedAt: 'x' },
+    ]);
+    const ids = async (f: Partial<GamesFilter>) => (await pageGames(F(f), 0, 100)).map((g) => g.id);
+    expect(await ids({ star: 'yes' })).toEqual([b, a]);
+    expect(await ids({ notes: 'yes' })).toEqual([c, b]);
+    expect(await ids({ star: 'yes', notes: 'yes' })).toEqual([b]);
+    expect(await countGames(F({ star: 'yes' }))).toBe(2);
+    expect(await allGameIds(F({ star: 'yes', search: 'nobody' }))).toEqual([]);
+    await Promise.all([db.gameMarks.clear(), db.annotations.clear()]);
+  });
+
+  it('sums up the games against one opponent', async () => {
+    const colour = (i: number) => (i % 2 ? ('white' as const) : ('black' as const));
+    const mine = [300, 301, 302].map((i) => ({ ...game(i), opponent: 'Rival', myColor: colour(i) }));
+    mine.forEach((g, i) => (g.myResult = i ? 'win' : 'loss'));
+    await putGames(db, mine);
+    const h = (await headToHead('rival', 'all'))!;
+    expect(h.all).toMatchObject({ wins: 2, draws: 0, losses: 1 });
+    expect(h.all.games).toBe(mine.length);
+    expect(h.white.games + h.black.games).toBe(mine.length);
+    expect(h.white.games).toBe(mine.filter((g) => g.myColor === 'white').length);
+    expect(h.last.id).toBe(mine.at(-1)!.id);
+    expect(await headToHead('riv', 'all')).toBeFalsy();
+    await deleteGames(
+      db,
+      mine.map((g) => g.id),
+    );
+  });
+
   it('reads accuracies from the review facts, or from the review when it has none yet', async () => {
     const side = (acc: number) => ({ acc });
     const m = { lichess: { w: side(80), b: side(70) } };
@@ -172,5 +214,25 @@ describe('gamesQuery', () => {
       ['a', 70],
       ['b', 60],
     ]);
+  });
+});
+
+describe('filters that need another table', () => {
+  it('find games by position, by shape and by kind of mistake', async () => {
+    const line = (id: string, moves: string) => ({ ...game(200 + Number(id)), id, moves: moves.split(' ') });
+    // the same position by two move orders, and another one
+    await putGames(db, [line('1', 'd4 Nf6 c4 e6'), line('2', 'c4 e6 d4 Nf6'), line('3', 'd4 d5 c4 e6')]);
+    const side = { why: [packWhy({ ply: 3, kind: 'fork', role: 'missed' })], gifts: 0, punished: 0 };
+    const m = { lichess: { w: side, b: side } };
+    await db.reviewFacts.put({ gameId: '1', createdAt: 'x', v: 1, m } as unknown as ReviewFact);
+    await db.gameFacts.update('1', { myColor: 'white' });
+    const ids = async (f: Partial<GamesFilter>) => ((await findGames(F(f))).ids ?? []).sort();
+    const position = 'rnbqkb1r/pppp1ppp/4pn2/8/2PP4/8/PP2PPPP/RNBQKBNR w KQkq -';
+    // before the index has these games there is nothing to find
+    await createAnswers(db)({ op: 'fill' });
+    expect(await ids({ position })).toEqual(['1', '2']);
+    expect(await ids({ position, pattern: 'missed-fork.lichess' })).toEqual(['1']);
+    expect(await ids({ pattern: 'allowed-fork.lichess' })).toEqual([]);
+    expect(await ids({ position, shape: 'queensEarly' })).toEqual([]);
   });
 });

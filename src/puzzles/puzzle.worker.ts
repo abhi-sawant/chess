@@ -4,7 +4,7 @@ import { db } from '../db/schema';
 import { rng32, type PuzzleMeta } from './codec';
 import { dailyPuzzle } from './daily';
 import { buildMyPuzzles, ownPuzzle, type MineCache } from './fromGames';
-import { missingFor, pickPuzzle, type ChooseOpts } from './picker';
+import { missingFor, pickMany, pickPuzzle, type ChooseOpts, type OnDevice } from './picker';
 import {
   findPuzzle,
   freeShards,
@@ -15,6 +15,7 @@ import {
   savedFiles,
   type FindOpts,
 } from './source';
+import { findSpot, type Spot } from './spot';
 import type { ReviewMethod } from '../review/types';
 import type { Puzzle } from './types';
 
@@ -26,12 +27,16 @@ export type PuzzleCall =
   /** download the files a run will need around these ratings, unless some are here already */
   | { op: 'ready'; targets: number[] }
   | { op: 'mine'; method: ReviewMethod }
-  | { op: 'own'; id: string; method: ReviewMethod };
+  | { op: 'own'; id: string; method: ReviewMethod }
+  /** the puzzles of a new set */
+  | { op: 'set'; opts: Pick<PickRequest, 'angle' | 'target' | 'exclude'> & { count: number } }
+  /** a blunder to find among a few moves, not one of these */
+  | { op: 'spot'; method: ReviewMethod; seen: string[] };
 /** `cancel`: the page no longer needs the answer to call `n`. `free`: nothing is needed for now */
 export type PuzzleRequest = (PuzzleCall | { op: 'cancel' } | { op: 'free' }) & { n: number };
 export type PuzzleReply = {
   n: number;
-  result?: Puzzle | Puzzle[];
+  result?: Puzzle | Puzzle[] | Spot;
   error?: string;
   /** still searching: files gone through, out of how many */
   progress?: [number, number];
@@ -47,18 +52,17 @@ async function meta(): Promise<PuzzleMeta> {
   return m;
 }
 
-/** The next puzzle; when a shard can't be downloaded, one from the shards already on this device. */
-async function pick(opts: PickRequest): Promise<Puzzle | undefined> {
+/** Picks from the whole database; when a shard can't be downloaded, from the shards already on this device. */
+async function pickFrom<T>(choose: (m: PuzzleMeta, here: OnDevice) => Promise<T>, found: (r: T) => boolean) {
   const m = await meta();
   const saved = await savedFiles(m);
   const here = { loaded: loadedFiles(), saved };
   try {
-    return await pickPuzzle(m, loadShard, { ...opts, rand }, here);
+    return await choose(m, here);
   } catch (err) {
-    const onDevice = { ...m, shards: m.shards.filter((s) => saved.has(s.file)) };
-    const p = await pickPuzzle(onDevice, loadShard, { ...opts, rand }, here);
-    if (!p) throw err;
-    return p;
+    const r = await choose({ ...m, shards: m.shards.filter((s) => saved.has(s.file)) }, here);
+    if (!found(r)) throw err;
+    return r;
   }
 }
 
@@ -90,10 +94,17 @@ async function ready(targets: number[]): Promise<undefined> {
   for (const file of missingFor(m, targets, await savedFiles(m))) await loadShard(file, m);
 }
 
-async function run(r: PuzzleCall, n: number, signal: AbortSignal): Promise<Puzzle | Puzzle[] | undefined> {
+async function run(r: PuzzleCall, n: number, signal: AbortSignal): Promise<PuzzleReply['result']> {
   switch (r.op) {
     case 'pick':
-      return pick(r.opts);
+      return pickFrom((m, here) => pickPuzzle(m, loadShard, { ...r.opts, rand }, here), Boolean);
+    case 'set':
+      return pickFrom(
+        (m, here) => pickMany(m, loadShard, { ...r.opts, rand }, here),
+        (list) => list.length > 0,
+      );
+    case 'spot':
+      return findSpot(db, r.method, new Set(r.seen));
     case 'daily':
       return dailyPuzzle(await meta(), loadShard, r.day);
     case 'find':

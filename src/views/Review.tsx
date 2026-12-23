@@ -9,7 +9,7 @@ import { nextToReview, reviewHref, stepsAround } from '../gamesTrail';
 import { db } from '../db/schema';
 import { ENGINES, type EngineId } from '../engine/engines';
 import { loadPrefs, savePrefs, type ReviewPrefs } from '../engine/prefs';
-import { bestMoveColor, engineArrows } from '../review/arrows';
+import { bestMoveColor, engineArrows, MARK } from '../review/arrows';
 import Board, { type BoardArrow } from '../review/Board';
 import { buildReview } from '../review/buildReview';
 import { clockLine, formatClock, parseClocks } from '../review/clocks';
@@ -56,6 +56,7 @@ import ExportMenu from '../review/ui/ExportMenu';
 import ListSteps from '../review/ui/ListSteps';
 import MoveCard from '../review/ui/MoveCard';
 import EvalBar from '../review/ui/EvalBar';
+import { LessonNote, StarButton } from '../review/ui/GameMark';
 import MoveList from '../review/ui/MoveList';
 import RetryPanel, { RetryBar, RetryDone, type RetryState } from '../review/ui/RetryPanel';
 import SetupPanel from '../review/ui/SetupPanel';
@@ -461,7 +462,8 @@ function GameReviewPage({ id }: { id: string }) {
   };
 
   // ----- keyboard
-  const keyPlies = review ? review.moves.filter((m) => KEY_MOMENTS.has(m.cls)).map((m) => m.ply) : [];
+  const allKeys = review ? review.moves.filter((m) => KEY_MOMENTS.has(m.cls)) : [];
+  const keyPlies = allKeys.filter((m) => !ui.myMoments || !retryColor || m.color === retryColor).map((m) => m.ply);
   const prevKey = [...keyPlies].reverse().find((p) => p < mainPly);
   const nextKey = keyPlies.find((p) => p > mainPly);
   const goKey = (ply: number) => {
@@ -472,7 +474,7 @@ function GameReviewPage({ id }: { id: string }) {
   };
   const toggleKey = () => {
     if (keyOpen && !retry) setKeyOpen(false);
-    else goKey(keyPlies.includes(mainPly) ? mainPly : (nextKey ?? keyPlies[0]));
+    else goKey(keyPlies.includes(mainPly) ? mainPly : (nextKey ?? keyPlies[0] ?? mainPly));
   };
   const toggleRetry = () => {
     if (retry) setRetry(null);
@@ -646,7 +648,7 @@ function GameReviewPage({ id }: { id: string }) {
           promotion: retry.attempt.uci[4],
         });
         if (!back) boardFen = c.fen();
-        const col = retry.status === 'right' ? '#2f8f5b' : retry.status === 'wrong' ? '#c4493b' : '#888';
+        const col = retry.status === 'right' ? MARK.right : retry.status === 'wrong' ? MARK.wrong : '#888';
         marks = [
           { square: retry.attempt.uci.slice(0, 2), color: col },
           { square: retry.attempt.uci.slice(2, 4), color: col },
@@ -877,6 +879,7 @@ function GameReviewPage({ id }: { id: string }) {
                   {game.myResult === 'win' ? 'You won' : game.myResult === 'loss' ? 'You lost' : 'Draw'}
                 </Badge>
               )}
+              <StarButton gameId={id} className={cn(atMoves && 'review-short:hidden')} />
             </div>
             <p className="mt-0.5 truncate text-xs text-muted-foreground" title={game.opening.name}>
               {game.opening.eco && `${game.opening.eco} `}
@@ -990,6 +993,7 @@ function GameReviewPage({ id }: { id: string }) {
                       retrying: !!retry,
                       onRetry: toggleRetry,
                       moments: keyPlies.length,
+                      anyMoments: allKeys.length > 0,
                       momentsOpen: keyOpen && !retry,
                       onMoments: toggleKey,
                     }
@@ -1050,6 +1054,8 @@ function GameReviewPage({ id }: { id: string }) {
                       keyPlies={keyPlies}
                       openingName={game.opening.name}
                       you={retryColor}
+                      mine={retryColor && ui.myMoments}
+                      onMine={(myMoments) => setUi({ myMoments })}
                       orientation={orientation}
                       onLine={addLineAt}
                       onPlayThrough={playThrough}
@@ -1199,6 +1205,7 @@ function GameReviewPage({ id }: { id: string }) {
                     </p>
                   )
                 )}
+                <LessonNote gameId={id} />
                 {review && stored && !showSetup && !inBulk && (
                   <p className="text-xs text-muted-foreground">
                     {outdated
@@ -1206,6 +1213,10 @@ function GameReviewPage({ id }: { id: string }) {
                       : `Reviewed with ${reviewedWith}, depth ${stored.depth}. Every method scores the same analysis. `}
                     <Button variant="link" onClick={() => setShowSetup(true)}>
                       Analyse again
+                    </Button>
+                    {' · '}
+                    <Button asChild variant="link">
+                      <Link to={`/puzzles/guess/${id}`}>Guess the moves</Link>
                     </Button>
                   </p>
                 )}

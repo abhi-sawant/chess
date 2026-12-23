@@ -46,9 +46,13 @@ $result = match ($route) {
     'GET /me' => Account::me(Auth::user()),
     'POST /account/request-email-code' => Auth::requestEmailChange(Auth::user(), Http::body()),
     'POST /account/email' => Auth::changeEmail(Auth::user(), Http::body()),
+    'GET /account/sessions' => Auth::sessions(Auth::user()),
+    'POST /account/sessions/end' => Auth::endSessions(Auth::user(), Http::body()),
     'DELETE /account' => Account::delete(Auth::user()),
     'GET /sync/pull' => Sync::pull(Auth::user()),
     'POST /sync/push' => Sync::push(Auth::user(), Http::body()),
+    'GET /sync/deleted' => Sync::deleted(Auth::user()),
+    'POST /sync/restore' => Sync::restore(Auth::user(), Http::body()),
     'DELETE /sync/data' => Sync::wipe(Auth::user()),
     default => throw new ApiError(404, 'not_found', "No such endpoint: $route"),
 };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameFact } from '../db/gameFacts';
-import { currentRatings, ratingByPlatform } from './index';
+import { currentRatings, ratingByPlatform, smoothRatings } from './index';
 import { preGameRatings } from './insights';
 
 const g = (platform: GameFact['platform'], day: string, rating: number, timeClass: GameFact['timeClass'] = 'blitz') =>
@@ -113,5 +113,33 @@ describe('ratingByPlatform', () => {
   it('ignores other time classes and unrated games', () => {
     const out = ratingByPlatform([g('chesscom', '2026-01-01', 1200, 'rapid'), g('lichess', '2026-01-01', 0)], 'blitz');
     expect(out).toEqual([]);
+  });
+});
+
+describe('smoothRatings', () => {
+  const day = (i: number) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+  const line = (n: number, f: (i: number) => number) =>
+    Array.from({ length: n }, (_, i) => ({ date: day(i), rating: f(i) }));
+  const swing = (rs: { rating: number }[]) => rs.slice(1).reduce((a, r, i) => a + Math.abs(r.rating - rs[i].rating), 0);
+
+  it('keeps the days and evens out the ups and downs', () => {
+    const raw = line(60, (i) => 1500 + (i % 2 ? 40 : -40));
+    const smooth = smoothRatings(raw)!;
+    expect(smooth.map((r) => r.date)).toEqual(raw.map((r) => r.date));
+    expect(swing(smooth)).toBeLessThan(swing(raw) / 20);
+    for (const r of smooth.slice(5, -5)) expect(Math.abs(r.rating - 1500)).toBeLessThan(5);
+  });
+  it('follows a steady climb and a flat line', () => {
+    expect(smoothRatings(line(40, () => 1500))!.every((r) => r.rating === 1500)).toBe(true);
+    expect(smoothRatings(line(40, (i) => 1500 + i * 10))![20].rating).toBe(1700);
+  });
+  it('does not mix ratings across a long break', () => {
+    const raw = [...line(10, () => 1200), ...line(10, () => 1600).map((r, i) => ({ ...r, date: day(1000 + i) }))];
+    const smooth = smoothRatings(raw)!;
+    expect(smooth[9].rating).toBe(1200);
+    expect(smooth[10].rating).toBe(1600);
+  });
+  it('leaves a short line alone', () => {
+    expect(smoothRatings(line(11, (i) => 1500 + i))).toBeUndefined();
   });
 });

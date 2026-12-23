@@ -1,6 +1,6 @@
 // Rewrites game facts written by an older version (db/gameFacts.ts refreshFacts), fills in the saved accuracies of
 // older reviews (review/scoresFill.ts), then the review facts the Insights page reads
-// (review/reviewFacts.ts), off the page's thread: scoring a review takes a few tens of milliseconds, and a big library
+// (review/reviewFacts.ts), off the page's thread: a review takes up to a few tenths of a second, and a big library
 // has thousands.
 import { refreshFacts } from '../db/gameFacts';
 import { db } from '../db/schema';

@@ -16,6 +16,8 @@ Network calls the app makes:
 - **Chess.com sync**: started by the user, or by the opt-in "Check for new games when the app opens" (Settings, off by default). Sends the username only, to `api.chess.com`.
 - **Lichess sync**: started the same two ways. Sends the username and the user's Lichess API token (required: the game export
   404s anonymously) to `lichess.org/api/games/user/...`, in two requests (correspondence games have their own).
+- **Scouting** (`/scout`): only with its button. The recent public games of another player, with the same requests: the name to
+  `api.chess.com`, or the name and the user's token to `lichess.org`.
 - **Same-origin static files**: the on-demand Full NNUE engine download, the puzzle shards, and the service worker's
   precache of the app shell and Lite engines.
 - **Account sync** (`VITE_API_BASE`, production `https://api.chess.slowatcoding.com`): only when signed in. Sends the
@@ -85,7 +87,7 @@ runs `format:check` and `lint` before the tests, and a failure stops the web dep
 ## Architecture
 
 **Data layer: `src/db/schema.ts`.** A single Dexie DB `chess-stats` with tables `games`, `gameFacts`, `imports`, `settings`,
-`reviews`, `reviewFacts`, `annotations`, `openingDrills`, `puzzleAttempts`, `puzzleRuns`, `puzzleCards`, `puzzleDays`, `chesscomMonths`, `chesscomStats`, `lichessSync`, `deletedGames`, `syncMeta` and `syncState`. To change the
+`reviews`, `reviewFacts`, `annotations`, `gameMarks`, `scouts`, `openingDrills`, `repertoire`, `analyses`, `puzzleAttempts`, `puzzleRuns`, `puzzleCards`, `puzzleSets`, `puzzleDays`, `chesscomMonths`, `chesscomStats`, `lichessSync`, `deletedGames`, `positions`, `syncMeta` and `syncState`. To change the
 schema, add a new `this.version(n)` block that restates all stores. Never edit older versions. `gameFacts` is a derived, local-only table with one slim row
 per game (`db/gameFacts.ts`: the fields the stats read, plus `reviewed` 0/1, the folded search text `q` and the move
 count `plies`; no PGN or moves). The Games list, its search, the To review queue and the sidebar counts all run over
@@ -108,23 +110,25 @@ Small UI preferences are in `localStorage`, not Dexie. Each module owns its key,
 - `theme` in `theme.ts`. The inline script in `index.html` reads this key before first paint, so the two must stay in sync. Open tabs follow a change made in another.
 - `review-prefs` (engine, depth, pool mode, default review method) in `engine/prefs.ts`.
 - `review-speed` (measured review speed per engine, depth and pool mode) in `engine/speed.ts`.
-- `review-ui` (sounds, arrows, badges, eval bar, live engine arrows, compact move list, autoplay speed, explorer with its rating and speed choice, tablebase, Lichess token) in `review/uiPrefs.ts`.
+- `review-ui` (sounds, arrows, badges, board colour, coordinates, colour-blind safe palette, eval bar, live engine arrows, compact move list, key moments of your own moves only, autoplay speed, explorer with its rating and speed choice, tablebase, Lichess token) in `review/uiPrefs.ts`.
 - `puzzles` in `puzzles/prefs.ts`.
 - `puzzle-open` (the training puzzle on the board, per angle, until it counts) in `puzzles/openPuzzle.ts`.
+- `guess` (the last game of Guess the move: its guesses, also when finished) in `puzzles/guess.ts`; `spot` (blunders asked already, and the count found) in `puzzles/spot.ts`.
 - `page-size` (rows per page) in `ui/pageSize.ts`.
 - `backup` (last export, reminder dismissed) in `ui/backupReminder.ts`.
 - `play` (engine strength, endgame results) in `play/store.ts`.
-- `analysis` (the analysis board: move tree, drawings) and `analysis-at` (the position looked at) in `review/analysis.ts`; `analysis-setup` is the position being set up, as a FEN; `analysis-kept` holds the analyses links replaced (newest first, at most 5). The moves are
+- `analysis` (the analysis board: move tree, drawings, and `saved`, the id of its row in `analyses`) and `analysis-at` (the position looked at) in `review/analysis.ts`; `analysis-setup` is the position being set up, as a FEN. `analysis-kept` is of older versions: `adoptOldKept` moves it into `analyses`. The moves are
   written only when they or the drawings change, and another tab's save is taken over (`changedElsewhere`).
 - `new-games` (check on opening, review after a sync, last check) in `import/newGames.ts`; of one browser only, so in neither the backup nor the sync.
 - `account` (sync sign-in token, email, user id) and `sync-notice` (why sync stopped by itself) in `sync/account.ts`.
+- `errors` (the last 10 uncaught errors) in `errorLog.ts`, stored without addresses, tokens, positions and moves (`withoutPersonal`).
   `sync/signInDraft.ts` keeps the sign-in step in `sessionStorage` (`sign-in`), `ui/scrollMemory.ts` the scroll positions (`scroll`).
 
 **Backup: `src/backup.ts` (used by `views/Settings.tsx`).** Export always goes through `downloadBackup`
 (`ui/backupReminder.ts`), which also records the export; `needsBackup` there decides when Overview shows `ui/BackupCard.tsx` (signed out only).
 Export/restore is newline-delimited JSON (`.jsonl`),
 `version: 5`: a header line (usernames, puzzle rating, record counts, `prefs`) then one `{"t": kind, "v": record}` line per game, review,
-annotation, puzzle run and attempt, practised opening line (`drill`) and missed puzzle on repeat (`card`). It is written and read a page at a time (Blobs per page, a streamed reader), so a 50k
+annotation, puzzle run and attempt, practised opening line (`drill`), star or lesson of a game (`mark`), missed puzzle on repeat (`card`), puzzle set (`set`), repertoire move (`repertoire`) and saved analysis (`analysis`). It is written and read a page at a time (Blobs per page, a streamed reader), so a 50k
 library never becomes one giant string. Restore also accepts `version: 3` and `4` and the old single-object `version: 1` and `2` files.
 **Restore only merges**: it goes through the sync adapters (`sync/kinds.ts`: same keys, stamps and `resolve`), adds what is
 missing and keeps the newer copy, so it can never delete or age a record here or, after the next sync, in the cloud. Usernames
@@ -179,6 +183,13 @@ The worker then does this:
   broken stream safe) and imports as kind `lichess-sync`. A correspondence game can end long after newer ones, so those are asked for
   separately, from `CORRESPONDENCE_OVERLAP` (12 weeks) before the last such check (`lichessSync.correspondence`), and known ones are dropped. The token comes from
   `review/uiPrefs.ts` in the Import page card and travels in the worker message, because workers can't read `localStorage`.
+- Scouting. `scout.ts` `scoutPlayer` fetches up to `SCOUT_GAMES` of a player's newest games (Chess.com: at most `SCOUT_MONTHS`
+  months) and stores them as facts from that player's side in one `scouts` row (schema v21). Keep that table out of `games`, the
+  statistics, the sync (`KIND_OF`) and the backup: it is somebody else's data. `views/Scout.tsx` (`/scout?site=&name=`, links from
+  `ui/scoutHref.ts`) shows and deletes it; the address only fills in the form, a fetch always needs the button.
+- Files opened with the installed app: `file_handlers` in the manifest points .pgn at `/import`, where `onLaunchFiles`
+  (`pwa/launchFiles.ts`, Chromium's `launchQueue`) puts them in the file card. They are offered, never imported at once: a
+  reload hands the same files over again.
 - `deriveMine()` fills the `my*` fields (`myColor`, `myResult`, `myRating`, `opponent`, ...) from the usernames in
   Settings. `rederiveAll()` re-runs it over all games when usernames change. Games with no matching username have no
   `myResult` and are excluded by `stats/applyFilters` and most views. `import/rederive.ts` pages through the games by key
@@ -189,7 +200,7 @@ endings, opening tree. A correspondence game counts for the rating when it ends 
 starts. A PGN that doesn't say how a game ended is "Not recorded" (`endingOf`), never a resignation.
 Ratings from Chess.com, Lichess and PGN are different pools: never merge them into one series. `ratingByPlatform`
 gives one series per site and account (`GameFact.account`: two usernames on one site are two pools, `accountKey`; named only when
-`sharedSites` has the site), and the Overview rating card draws one line for each, a site's second account dashed. The line shows the rating
+`sharedSites` has the site), and the Overview rating card draws one line for each, a site's second account dashed, with `smoothRatings` (12 rated days or more) in bold over it. No forecast. The line shows the rating
 after each game (`currentRating`: Lichess PGNs give the one before, so `ratingAfter` adds its rating change). Its `summary` (peak, change) comes from every rated game, not the
 daily series, the change starts from the rating before the first game in view, and a colour filter does not hide the peak. They are consumed by `views/Dashboard`, `Openings` and `Insights` (the Games list uses `gamesQuery.ts`).
 Casual games (`GameFact.rated === false`, from the site's flag stored at import or a Lichess PGN's Event tag; unknown counts as rated,
@@ -244,12 +255,19 @@ The page is a shell with tabs (`?tab=`, a `ButtonGroup` of links) over `views/in
   `reviewed`, and records it in the `factsVersion` settings row. A tab left open after an update still runs the older
   code (`pwa/pwa.ts`), so older code never rewrites facts or scores of a newer version (`aboveOrEqual`, not `equals`),
   and `writeFacts` lowers `factsVersion` to its own so the newer app refreshes what it wrote.
+- **Game shape: `db/shapeFacts.ts`.** `GameFact.shape`: the side each player castled to, the ply the last queen came off and the
+  endgame that lasted longest (at most two pieces a side, 6 half-moves or more), from the moves alone. `stats/gameShape.ts` groups the
+  score by it and is the Games filter `shape` too, so the counts agree.
 - **Review facts: `review/reviewFacts.ts`, table `reviewFacts` (schema v15).** One slim, derived, local-only row per
   review (never synced or backed up): per method and per side (both kept, so a username change needs no rebuild) the
   accuracy, phase accuracy, ACPL, error counts, errors and moves per phase, the first error and the moves and errors
   made in time trouble and by thinking time (`thinkBucket`: under 3, 10 and 30 s or more; book moves and recaptures left out), from the PGN's clocks; and, on lichess's win%
   scale, White's win% at the end and after move 10 and 15, when each side first stood winning (`WINNING`, 80%) and its biggest
-  give-away after that. `buildReviewFact` replays the game once for all methods (`judgeAllMethods` in
+  give-away after that. Also the named reasons of the errors (`why`, packed by `review/reasonKinds.ts`: only add kinds at the end of
+  `COUNTED_REASONS`) and the opponent's blunders with those punished (`gifts`, `punished`: the reply kept half of the win% or more).
+  Finding the reasons is about half of the work, some 0.1 s per review. `stats/patterns.ts` sums them up for the "Kinds of mistakes" card
+  (`views/insights/PatternsCard.tsx`), which must keep saying how many mistakes have no named reason; its links use the Games filter
+  `pattern` (`missed-fork.lichess`, `unpunished.lichess`). `buildReviewFact` replays the game once for all methods (`judgeAllMethods` in
   `buildReview.ts`, which `reviewScores` uses too). `fillReviewFacts` runs in `scores.worker.ts` after the scores
   filler (same triggers): `reviewFactsWork` compares the `createdAt` and `v` indexes of `reviews` and `reviewFacts`
   (keys only) to find stale facts and orphans. Bump `REVIEW_FACTS_VERSION` when a fact's fields change. The page reads
@@ -267,8 +285,15 @@ accents and punctuation on both sides, also for the global search; the input is 
 URL (`src/gamesFilter.ts`: add a filter to its `FIELDS`), with the scroll position kept in memory; the review page's back button
 uses `backToGames()`. To review ignores the filters its page hides (`effectiveFilter`).
 **A number that opens its games** links with `gamesHref({ ...statsGames(f), ... })` (`gamesFilter.ts`; `statsGames` turns stats `Filters` into Games ones and adds `mine=yes`,
-because stats count only your games). Colour, dates, ending, opening, variation, time trouble, rated and mine have no index: `rowTests` in `gamesQuery.ts` tests the
+because stats count only your games). Colour, dates, ending, opening, variation, time trouble, shape, rated and mine have no index: `rowTests` in `gamesQuery.ts` tests the
 rows, and must count as the stats do (`gamesStats.test.ts` compares the two). They are set in the "More filters" popover and shown as chips (`ui/GamesFilters.tsx`).
+Filters that need another table (`star`, `notes`, `pos` a position, `pattern` a kind of mistake) are `otherTests` there; the last two have no control, only links and a chip.
+**Stars and lessons**: `gameMarks` (schema v21, `db/gameMarks.ts`) has one row per game with a star or a short lesson, and none
+for the others; write it with `saveMark` (it never locks `games`, which background work can hold for seconds). It is a table and sync kind (`gameMark`) of its own because an older app would drop
+unknown fields of an annotation; `mergeMarks` keeps a star or lesson that only one device has. UI: `review/ui/GameMark.tsx` on the
+review page, icons in the Games list. The filters `star` and `notes` take the ids from there; "with notes" is a lesson or
+`hasNotes` of the annotation, never just an annotation row. `ui/HeadToHead.tsx` is the line above the games against one
+opponent (`headToHead`), whatever the other filters are.
 **Export** (`gamesExport.ts`, in `gamesExport.worker.ts`; `ui/ExportGamesDialog.tsx`) writes the selection or the whole filter as one PGN, plain or annotated, a page at a time. `opponent` (`?vs=`) is an exact name, used by links from the search and Insights; `q` holds only the opponent's name for your own
 games. A new search, filter or page starts at the top of the list. Only the page's ids are then loaded from `games`. The app shell's counts and the "To review" badge
 are index queries too (`useGamesCount`, `useReviewQueueCount`, `useOpeningCount`). `findGames` returns the count, and for a filter no index
@@ -279,9 +304,11 @@ anywhere: read `GameFact.reviewed`. Whole-library stats (Dashboard, Openings) re
 query), never full games; stats functions rely on that order but still sort if handed unsorted input. Load a
 single full `Game` with `db.games.get(id)` when one is needed (the board, an opening's move list). There is no
 `useGames()` any more: don't add a hook that loads every full game. The global search (`ui/Search.tsx`, a combobox) also walks the
-facts; `ui/searchHits.ts` ranks families, openings, opponents and pages. The Openings list shows the top 60 families until "Show all". Above 1180px its two
+facts; `ui/searchHits.ts` ranks families, openings, opponents and pages, and `ui/searchTraining.ts` adds opening courses and puzzle themes (your own hits don't wait for the course download: `showHits`).
+That module and the course names (`courseNames`, from `lines.json`) load with the first search, never with the app. The Openings list shows the top 60 families until "Show all". Above 1180px its two
 cards fill the window and scroll on their own, and with no `?sel=` the details show the most played family; narrower, the
-details appear above the list only after a pick. Every pick adds a history entry (Back returns to the list, or to the opening before). `&sort=score` / `&up=1` hold the order (`sortOpenings`: by score, openings under `MIN_GAMES` last). `&only=line` picks the
+details appear above the list only after a pick. Every pick adds a history entry (Back returns to the list, or to the opening before). `&sort=score|points` / `&up=1` hold the order (`sortOpenings`: by score or points, openings under `MIN_GAMES` last). Points (`gamePoints`, `openingPoints` in `stats/insights.ts`) are
+the score against the ratings and your usual score with that colour, added up, as `repertoire` compares them; so the page runs `preGameRatings` first. `openings/OpeningInsights.tsx` shows the Insights numbers and the points over time in the details. `&only=line` picks the
 games that reached no named variation of the family. The list shows the score; rows under `MIN_GAMES` games are greyed and never red.
 
 **Engine: `src/engine/`.**
@@ -314,8 +341,11 @@ games that reached no named variation of the family. The list shows the score; r
 
 **Board: `src/review/Board.tsx`.** An SVG board (800x800 viewBox). Pieces are the Fresca set by sadsnake1 (CC BY-NC-SA 4.0),
 unmodified SVGs in `public/pieces/fresca/` with a `LICENSE.txt`, URLs from `review/pieces.ts`, drawn as `<image>` and precached by the service worker
-(`svg` is in `globPatterns`). The app must stay non-commercial while it ships them, and Settings credits the author. Square
-colours are chess.com's green (`SQ` in `Board.tsx`, mirrored in `index.css` `--color-board-*` and `styles.css` `.mini`).
+(`svg` is in `globPatterns`). The app must stay non-commercial while it ships them, and Settings credits the author. Square,
+arrow, mark, drawing and badge colours are tokens in `styles.css` (`--sq-*`, `--arrow-*`, `--mark-*`, `--brush-*`, `--cls-*`), the same in both themes;
+never write them as hex elsewhere. `applyBoardLook` (`review/uiPrefs.ts`, called on start, on `saveUi` and when another tab changes it) puts the choices from Settings on `<html>`:
+`data-board` (green, brown, blue, grey), `data-palette` (`safe` for colour-blind users) and `data-coords`. So every board follows, `.mini` and `bg-board-*` too, without
+a redraw. `colourSafe.test.ts` simulates colour blindness on those tokens: re-run it when one changes.
 A touch drag scrolls the page unless it starts on a piece that can move (a non-passive `touchstart` decides).
 
 **Review: `src/review/`.** `views/Review.tsx` is one route with two screens. The summary (`ui/SummaryPanel.tsx`, or
@@ -412,12 +442,11 @@ Other review modules:
   10 s); one turned on by hand runs on. Both rest while the tab is hidden. A crashed engine is replaced and the search
   goes on (twice a minute at most), and lines already found stay until the new search is as deep (`atLeastAsDeep`).
 - `keys.ts` `keyIsTaken`: Alt combinations are the browser's, and keys inside a dialog are the dialog's. Space presses a control focused with the keyboard, but stays a board key after a mouse click.
-- `arrows.ts` is the only place that decides engine arrow colours (`ARROW`, also used by the puzzle `Trainer`): green
+- `arrows.ts` is the only place that decides engine arrow colours (`ARROW`, also used by the puzzle `Trainer`; `MARK` is for marked squares): in the standard palette green
   best move, blue only good move (`isOnlyGoodMove` in `classify.ts`, shared with the Original method's Great badge; Chess.com style has its own rule) or only legal move,
   grey alternatives within 10 win% (thinner when worse, as on lichess), red threats; `ARROW.book` is not the engine's but the trainer's next book move. The live engine's on/off and threat switches are `liveSwitch.ts`: switching it off ends the threats. An arrow on a game move is the
   move that was missed; in a variation it is the move to play next.
-- `explorer.ts` is the lichess explorer/tablebase client plus a "mine" explorer built from the user's own games: one compact
-  string per game, read once in pages, filtered per position (`exploreLines`) and dropped when `games` changes.
+- `explorer.ts` is the lichess explorer/tablebase client; "My games" asks the position index (below).
   `explorerGroups.ts` holds the rating bands and speeds the Lichess source counts (`ratingBands`: `near` is the band of `ownRating`
   with its neighbours, higher for a Chess.com rating because Lichess's run higher; 1200-1800 without a rating).
 - `explain.ts` + `motifs.ts`: `explainReasons` gives each explanation with a `kind` (`ReasonKind`) and a `role` (allowed / missed /
@@ -488,7 +517,24 @@ nothing; practice does.
   explorer one position at a time and caches everything in `.cache/opening-data/`, so it resumes. No masters data: its
   reuse terms are unclear. UI: `openings/PitfallsPanel.tsx`; `?pit=<SAN>` opens the mistake with its refutation;
   `MoveList` `marks` draws the warning signs. Practice never shows them.
+- **Repertoire** (`views/Repertoire.tsx`, `/openings/repertoire?side=`; pure and tested `openings/repertoire.ts`): one chosen move per position (EPD) and side, table
+  `repertoire` (schema v21, id `side|epd`, synced as `repertoire`, newest `updatedAt` wins, backed up). Only the rows are stored: `repertoireReport` walks
+  them level by level from the start position (transpositions joined) and gives the lines, the gaps (replies reached in 2% of club games by
+  `opening-data.json`, or met often in the user's games) and the departures (where the games play another move). A row that is no longer
+  reached stays and isn't counted. Lines are worked out without the games, so their review cards stay the same. `movesFromGames` is **Fill from my games**: the most
+  played move, never a pitfall, never over a chosen one. All writes go through `repertoireStore.ts`, which gives each its undo.
+  `RepertoireBar.tsx` (course and analysis board; side = the one at the bottom) adds or removes the moves up to the position (`barState`). A line is practised as an ordinary
+  `openingDrills` card (`repertoireLines.ts` finds its course); `&rep=1` makes Practice lead on to the next line and back to the repertoire.
 - Longer lines, practising all lines and personal tie-ins are in `future-enhancements.md`.
+
+**Position index: `src/positions/`.** Which of the user's games reached a position, by any move order. Table `positions` (schema v21) is
+derived and local only: the first `INDEX_PLIES` (30) positions of every game as 32-bit Zobrist keys, in blocks of 512 games
+(`positionIndex.ts`; about 130 bytes per game, 13 MB for 100k, filled in some 12 s and scanned in 20 ms). A block is never changed but replaced under a new id, so
+the set of ids tells what is new (`indexStamp`). `startPositionIndex` (from `main.tsx`) lets `positions.worker.ts` compare it with the games
+on start and 4 s after `games` changes, so no write needs a hook. Change what is stored: bump `INDEX_VERSION`. `sanBoard.ts` plays SAN moves far
+faster than chess.js (no legality check beyond what the SAN needs); `EVERY=1 npx vitest run src/positions` compares the two on every demo game.
+Ask through `client.ts`: `exploreMine` (the explorer; past ply 30 only games with the same moves are found), `gamesWithPosition` (the
+`pos` filter) and `bookLeaves` with `bookStats` (where games leave the opening book; `LeftBook.tsx` in the Openings details). The page sends the book to the worker (`Book`): a worker that imports `lines.json` would ship it twice.
 
 **Shared tree board: `review/useTreeBoard.ts` + `review/ui/TreeBoard.tsx`.** The analysis board and the opening trainer
 share one hook (position evals, judged moves, live engine, arrows, autoplay, move sounds, keyboard) and its components
@@ -509,17 +555,22 @@ are in `ui/treeLayout.ts`. Change behaviour there, not in one page.
   it; its key holds the side and the goal). The results are in the backup (`backupPrefs.ts` joins them) but not synced. **Analyse** opens the game with `analysisLineHref` (`&line=`, UCI moves).
 
 **Analysis board: `views/Analysis.tsx` (`/analysis`).** A free board with the review page's board, controls and move list,
-but no game and nothing in Dexie. Two engines run: `useLiveEngine` searches the position on the board (eval bar, arrows),
+but no game. Two engines run: `useLiveEngine` searches the position on the board (eval bar, arrows),
 and `usePositionEvals` evaluates every position of the tree once at the review depth (`PositionQueue` in `analysis.ts`,
 current position first; results are kept in memory only). `judgeTree` turns those into a `MoveReview` per node with
 `reviewMove` from `buildReview.ts`, so a move is judged exactly as in a game review. The tree has no `game` nodes except
 the root. New, Play from here and deleting moves keep the analysis as it was (page state only) and offer it back for 10 s
 with `ui/UndoBar.tsx`; an undo that would drop moves made since (`addedSince`) can itself be undone. Passing `analysis` to `MoveList` makes the first-child chain the main line, shows scores in variations, and lets
 any move be promoted or deleted. `stepTo` (`tree.ts`), `keyIsTaken` (`keys.ts`) and `ui/Captured.tsx` are shared with `Review.tsx`.
-The **Explorer** tab under the moves has the tablebase and the explorer (without "My games" when the board started from another position).
+The **Explorer** tab under the moves has the tablebase and the explorer ("My games" works from any start position, by position).
 **PGN / FEN** (`ui/PgnPanel.tsx`) opens pasted text (`readPaste`) and gives the analysis back (`analysisPgn`; `SavedAnalysis.tags` keeps a pasted game's tags).
 `/analysis?fen=` (`analysisHref` in `analysisLink.ts`, "Open in analysis board" on the review's Share tab, finished puzzles and the opening course) is read once
-and dropped from the address: `openPosition` steps to the position when the analysis has it, else starts a new one, and an analysis with moves (or a possible position being set up) is added to `analysis-kept`, where it stays until it is opened or removed (`saveKept` drops the oldest beyond 5, or when the storage is full).
+and dropped from the address: `openPosition` steps to the position when the analysis has it, else starts a new one.
+**Saved** (`ui/SavedPanel.tsx`, `savedAnalyses.ts`, table `analyses`, schema v21, synced as `analysis`, backed up): analyses the user named, and up to `MAX_AUTO` (5) `auto` ones set aside
+when a link, New, a paste or a new position takes the place of an unsaved one with moves (`leave` in the page; its Undo deletes the copy). While `SavedAnalysis.saved` is set, `useSavedAnalysis` writes
+every change to the row and takes over a newer row from another tab or device (`meet`), with an Undo when moves would be lost; a deleted row leaves the board unsaved.
+**Save as game** (`saveGame.ts` + `ui/SaveGameDialog.tsx`) asks for players, result, date and time control and sends `analysisPgn` through `runImport`; the user's name is
+added to the usernames when it is new. Only from the normal starting position.
 **Set up** swaps the board for `ui/BoardEditor.tsx` (pieces dragged with window pointer listeners and a portalled ghost, over
 a display-only `Board`) and the moves for `ui/PositionPanel.tsx`; both edit a `Setup` from `setup.ts`, kept over a reload (`saveSetup`), with an Undo for each change. The live engine runs
 on it whenever `checkSetup` accepts it: never send the engine an unchecked position, Stockfish can crash on impossible ones.
@@ -609,6 +660,22 @@ A tree may start from any FEN: the root's `ply` is then odd when Black is to mov
 - Theme results (`themeStats`) compare each solve with the Elo expectation of that puzzle, shifted by your overall difference. A theme is
   called weak or strong (`themeVerdict`) only from 10 puzzles, a 10-point gap and z 1.96. The dashboard counts rated training
   unless **All puzzles** is picked; puzzles from your own games and repeats in the Review have no fair rating and are left out of both figures.
+- **More** (`/puzzles/more`, `views/PuzzleMore.tsx`) groups the exercises without a tab of their own (`tabOf` marks the **More** tab
+  for them): add a new one there, not as another tab.
+  - **Guess the move** (`/puzzles/guess/:id`, `views/PuzzleGuess.tsx` + pure `guess.ts`): any reviewed game, also from a link on its
+    review. `judgeGuess` uses the stored lines only, never the engine: a move that isn't among them is bad when even the last stored line
+    is bad, else `unknown` and left out of the score. The book and moves with a single stored line are skipped.
+  - **Find the blunder** (`/puzzles/spot`, `views/PuzzleSpot.tsx` + `spot.ts`): 5 to 8 half-moves of one of the newest 300 reviewed games
+    with one blunder and no other mistake, found in the worker (`requestSpot`). Missing your own blunder puts its own-game puzzle on repeat.
+  - **Puzzle sets** (`/puzzles/sets[/:id]`, `views/PuzzleSets.tsx` + pure `sets.ts`, table `puzzleSets`, schema v21): puzzles chosen once
+    (`pickMany`) and stored whole, played in order in cycles (`Trainer` `queue`, mode `set`; a miss makes no card and no rating change). Synced as
+    `puzzleSet` and backed up; of two copies the one that got further wins (`furtherSet`).
+  - **Keep puzzles for offline use** (`offline.ts`): downloads the shards of the runs' ratings and of the training range (`offlineFiles`,
+    about 18 MB) into `puzzles-v1`, started by the user after seeing the size; cancelling keeps the finished files.
+- **Show an earlier position** (pref `behind`, `behind.ts`; training and My games): the board stays up to 4 half-moves back until the puzzle is
+  over, and the moves since are only written. Moves are two picked squares (`Board` `onSquare`) or typed, checked against the real position; an impossible
+  one is no miss. Database puzzles have nothing before the opponent's move, so they start one half-move back; own-game puzzles carry `before`.
+  Puzzles picked with it on are unrated.
 - `store.ts` `PuzzleStore` is the persistence seam the puzzle UI uses (Dexie now; meant to be swapped for an API
   backend later). Rating lives in `settings` under `puzzleRating`. `backup.ts` currently reads and writes
   the puzzle tables directly.
@@ -620,7 +687,7 @@ A tree may start from any FEN: the root's `ply` is then odd when Black is to mov
   load shows `Loading.tsx`: `LoadingBoard` (an empty pulsing board with a label, after 200 ms if a puzzle is already up;
   a "still downloading" label after 5 s), `SolveSkeleton`, and a **Try again** action on failure.
 
-**Account sync: `src/sync/`.** Optional backup/sync of games, reviews, annotations, usernames, puzzle progress and opening practice.
+**Account sync: `src/sync/`.** Optional backup/sync of games, reviews, annotations, saved analyses, usernames, puzzle progress, opening practice and the repertoire.
 - `api.ts` is the HTTP client (`API_BASE` from `VITE_API_BASE`; `.env.development` points at `http://localhost:8080`,
   `.env.production` at the live API). Its `SyncApi` interface is what the engine needs, so tests use an in-memory fake.
 - `engine.ts` `runSync` pulls changes since a cursor, applies them, then pushes local changes. Change detection is a
@@ -640,7 +707,7 @@ A tree may start from any FEN: the root's `ply` is then odd when Black is to mov
   Runs are stamped with `rev`; `wireStamp` reads it from the content, because apps before 3.0.0 send every run back stamped `1`, and
   an older `rev` never replaces a newer one. Adding a synced table means adding an adapter and the kind in `KNOWN` here (order matters), the kind to
   `SyncKind` in `api.ts` and to `backend/src/Sync.php`, the table to `WATCHED` and `KIND_OF` in `scheduler.ts` (without them
-  its writes never trigger a sync), and its label in `ui/syncText.ts` and `FirstSyncDialog.tsx`.
+  its writes never trigger a sync), and its label in `ui/syncText.ts` and `FirstSyncDialog.tsx`. Rows with an `id` and `updatedAt` where the newest wins need only `plainAdapter`.
 - `codec.ts` gzip + base64 via `CompressionStream`. `scheduler.ts`: `createScheduler` (database, API, account store, clock, page events and lock are
   injected; `scheduler.test.ts` runs it with fakes) and the app's one instance, started from `main.tsx`. It syncs
   15 s after writes (`Dexie.on('storagemutated')`, which also records the dirty kinds), on start, every 5 min while visible, on `online`, and at once when
@@ -656,15 +723,25 @@ A tree may start from any FEN: the root's `ply` is then odd when Black is to mov
   in `App.tsx`) shows: counts, download size, an up-front estimate and live progress. `eta.ts` holds the pure size/time
   maths; progress is by base64 chars pulled (`SyncProgress.chars`), not item count. Hiding the dialog turns the sync
   indicator (`SyncStatus`) into a percentage pill that reopens it.
+- Deleted reviews and annotations stay on the server for 30 days: the row is a tombstone, but `data` and `size` stay until
+  `tools/cleanup.php` (`Sync::clearDeleted`), and pulls never send them. The kept data counts towards the quota and is dropped when a push needs the
+  room. `sync/deleted.ts` lists them by day and restores them on the server, then an ordinary sync brings them to every
+  device (`ui/DeletedDialog.tsx`; only those whose game is here). `ui/SessionsDialog.tsx` lists the signed-in browsers and ends the
+  others. Both rows in `AccountCard` read their counts from `/me`.
 - `sync.test.ts` covers the protocol with `fake-indexeddb` and two `ChessDB` instances as two devices (`fakeServer.ts`).
 - Never say "nothing is uploaded" where it depends on the account: check `useAccount()`.
+
+**Diagnostics and library check** (Settings > App, `ui/DiagnosticsRows.tsx`). `diagnostics.ts` makes the text the user sees and copies: version, space,
+row counts, whether an engine starts, sync state, last errors. No game data, names, email or tokens, and nothing is sent; keep it so when
+adding a line. `db/libraryCheck.ts` (in `libraryCheck.worker.ts`) compares every game's `my*` fields and fact with what `deriveMine` and `toFact` give, and
+the reviews' scores and review facts, and rewrites what differs. A new derived table that can go wrong belongs there too.
 
 **Backend: `backend/`.** Plain PHP 8.1+ and MySQL for MilesWeb shared hosting (cPanel), no Composer. `public/index.php`
 is the front controller and the only web-exposed folder; `src/` holds `Auth` (emailed 6-digit codes, hashed with
 `app_secret`; random Bearer tokens stored as SHA-256), `Sync` (opaque gzip items per `(user, kind, key)` numbered by a
-per-user `seq`; tombstones; `epoch` bumps on a wipe, which also ends all the account's sessions), `Account` (`/me`, delete account), `Db`, `Mailer` (own SMTP client, PHP's
+per-user `seq`; tombstones; `KEPT` kinds keep their data for 30 days after a delete; `epoch` bumps on a wipe, which also ends all the account's sessions), `Account` (`/me`, delete account), `Db`, `Mailer` (own SMTP client, PHP's
 `mail()`, or the `log` driver writing `storage/mail.log` locally), `RateLimit`, `Http` (CORS allow-list and `Cross-Origin-Resource-Policy`, needed because
-the app runs with COEP). `tools/cleanup.php` is the daily cron job. Config is `backend/config/config.php` (gitignored; template `config.example.php`), schema in
+the app runs with COEP). `tools/cleanup.php` is the daily cron job (it also clears the kept data). Config is `backend/config/config.php` (gitignored; template `config.example.php`), schema in
 `backend/database/schema.sql`. `backend/SETUP.md` is the step-by-step setup guide for XAMPP and MilesWeb; keep it in
 step with config, endpoints and schema changes. `public/.htaccess` (frontend) sends COOP/COEP on Apache hosts.
 

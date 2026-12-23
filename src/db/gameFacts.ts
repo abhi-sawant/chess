@@ -8,7 +8,8 @@ import type { StoredReview } from '../review/types';
 import { foldText } from '../searchText';
 import { clockFact, type ClockFact } from './clockFacts';
 import { accountOf, endedAt, endingOf, isRated, ratingAfter } from './ratingFacts';
-import type { Annotation, ChessDB, Game } from './schema';
+import { shapeFact, type ShapeFact } from './shapeFacts';
+import type { Annotation, ChessDB, Game, GameMark } from './schema';
 
 /**
  * The few fields of a game that the Dashboard, Openings and the Games list read. One small row per game in
@@ -51,6 +52,8 @@ export interface GameFact {
   link?: string;
   /** Both sides' clock summary, when the PGN has clock comments and a base time (db/clockFacts.ts). */
   clk?: ClockFact;
+  /** Castling, when the queens came off and the kind of endgame (db/shapeFacts.ts). */
+  shape?: ShapeFact;
 }
 
 /**
@@ -58,9 +61,9 @@ export interface GameFact {
  * in the background (1: `clk`, 2: `q` without accents and punctuation, with the ECO code,
  * 3: `ratingAfter`, `account`, `rated`, `partialDate`, `link`, `q` without your own name,
  * 4: `endedAt`, `termination` 'other' when not recorded, `clk.low` of a side that lost on time,
- * and games `repaired` by import/gameTags.ts).
+ * and games `repaired` by import/gameTags.ts, 5: `shape`).
  */
-export const FACTS_VERSION = 4;
+export const FACTS_VERSION = 5;
 
 export function toFact(g: Game, reviewed: 0 | 1 = 0): GameFact {
   return {
@@ -88,6 +91,7 @@ export function toFact(g: Game, reviewed: 0 | 1 = 0): GameFact {
     plies: g.moves?.length ?? 0,
     link: gameLink(g.url),
     clk: clockFact(g),
+    shape: shapeFact(g.moves),
   };
 }
 
@@ -172,6 +176,7 @@ export interface RemovedGames {
   reviewFacts: ReviewFact[];
   annotations: Annotation[];
   puzzleCards: PuzzleCard[];
+  gameMarks: GameMark[];
 }
 
 /** Above this many games or reviews, what is deleted is not held in memory for an undo. */
@@ -181,11 +186,14 @@ export const canUndo = (n: { games: number; reviews: number }) => n.games <= UND
 
 /** How much goes with these games. */
 export async function countRemoved(db: ChessDB, ids: string[]) {
-  const [reviews, annotations] = await Promise.all([
+  const [reviews, annotations, marks] = await Promise.all([
     db.reviews.where('gameId').anyOf(ids).count(),
-    db.annotations.where('gameId').anyOf(ids).count(),
+    db.annotations.where('gameId').anyOf(ids).primaryKeys(),
+    db.gameMarks.bulkGet(ids),
   ]);
-  return { games: ids.length, reviews, annotations };
+  // your notes: on the moves, or the lesson
+  const noted = new Set([...annotations, ...marks.flatMap((m) => (m?.note.trim() ? m.gameId : []))]);
+  return { games: ids.length, reviews, annotations: noted.size };
 }
 
 /** The puzzles on repeat that were made from games: their ids are `g-<game id>-<ply>` (puzzles/fromGames.ts). */
@@ -198,11 +206,20 @@ async function cardsOf(db: ChessDB, ids: string[]): Promise<PuzzleCard[]> {
 }
 
 /**
- * Deletes games with their reviews, annotations and puzzles on repeat. The account sync deletes them on the server and the other devices,
+ * Deletes games with their reviews, annotations, stars, lessons and puzzles on repeat. The account sync deletes them on the server and the other devices,
  * as it does with every row that is gone. Returns what `restoreGames` needs, or undefined when it is too much to hold.
  */
 export async function removeGames(db: ChessDB, ids: string[]): Promise<RemovedGames | undefined> {
-  const tables = [db.games, db.gameFacts, db.reviews, db.reviewFacts, db.annotations, db.puzzleCards, db.deletedGames];
+  const tables = [
+    db.games,
+    db.gameFacts,
+    db.reviews,
+    db.reviewFacts,
+    db.annotations,
+    db.gameMarks,
+    db.puzzleCards,
+    db.deletedGames,
+  ];
   return db.transaction('rw', tables, async () => {
     const there = <T>(rows: (T | undefined)[]) => rows.filter((r) => r !== undefined);
     const puzzleCards = await cardsOf(db, ids);
@@ -211,11 +228,13 @@ export async function removeGames(db: ChessDB, ids: string[]): Promise<RemovedGa
       reviews: there(await db.reviews.bulkGet(ids)),
       reviewFacts: there(await db.reviewFacts.bulkGet(ids)),
       annotations: there(await db.annotations.bulkGet(ids)),
+      gameMarks: there(await db.gameMarks.bulkGet(ids)),
       puzzleCards,
     };
     await deleteReviews(db, ids);
     await db.reviewFacts.bulkDelete(ids);
     await db.annotations.bulkDelete(ids);
+    await db.gameMarks.bulkDelete(ids);
     await db.puzzleCards.bulkDelete(puzzleCards.map((c) => c.id));
     await deleteGames(db, ids);
     return kept || undefined;
@@ -224,13 +243,18 @@ export async function removeGames(db: ChessDB, ids: string[]): Promise<RemovedGa
 
 /** Puts back what `removeGames` deleted. */
 export async function restoreGames(db: ChessDB, r: RemovedGames): Promise<void> {
-  await db.transaction('rw', [...gameTables(db), db.reviewFacts, db.annotations, db.puzzleCards], async () => {
-    await putGames(db, r.games);
-    await putReviews(db, r.reviews);
-    await db.reviewFacts.bulkPut(r.reviewFacts);
-    await db.annotations.bulkPut(r.annotations);
-    await db.puzzleCards.bulkPut(r.puzzleCards);
-  });
+  await db.transaction(
+    'rw',
+    [...gameTables(db), db.reviewFacts, db.annotations, db.gameMarks, db.puzzleCards],
+    async () => {
+      await putGames(db, r.games);
+      await putReviews(db, r.reviews);
+      await db.reviewFacts.bulkPut(r.reviewFacts);
+      await db.annotations.bulkPut(r.annotations);
+      await db.gameMarks.bulkPut(r.gameMarks);
+      await db.puzzleCards.bulkPut(r.puzzleCards);
+    },
+  );
 }
 
 /** The games an import added that are still here. Not indexed: it reads every game, a page at a time. */
@@ -294,6 +318,7 @@ export async function deleteLibrary(db: ChessDB): Promise<void> {
     db.reviews,
     db.reviewFacts,
     db.annotations,
+    db.gameMarks,
     db.puzzleCards,
     db.imports,
     db.settings,
@@ -303,6 +328,7 @@ export async function deleteLibrary(db: ChessDB): Promise<void> {
     await db.reviews.clear();
     await db.reviewFacts.clear();
     await db.annotations.clear();
+    await db.gameMarks.clear();
     await ownCards(db).delete();
     await db.imports.clear();
     await db.settings.delete('bulkQueue');

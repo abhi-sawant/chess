@@ -5,13 +5,16 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo } from 'react';
 import { db, type ChessDB } from '../db/schema';
 import { useNow } from '../openings/useDue';
-import { addOldMisses, cardGone, countCards, dueCards, oldMisses, stopCard, updateCard } from './cards';
+import { addCard, addOldMisses, cardGone, countCards, dueCards, oldMisses, stopCard, updateCard } from './cards';
 import { todayKey } from './daily';
 import { readDays, saveDays, type DaysRead } from './days';
 import { DEFAULT_GLICKO } from './glicko';
 import { clearOpenPuzzles } from './openPuzzle';
 import { mergedRating, rateAttempt, type GameRating } from './rating';
-import type { Glicko, Puzzle, PuzzleAttempt, PuzzleMode, PuzzleRun, RunMode } from './types';
+import { saveGuess } from './guess';
+import { newSet, saveResult } from './sets';
+import { saveTally } from './spot';
+import type { Glicko, Puzzle, PuzzleAttempt, PuzzleMode, PuzzleRun, RunMode, SetResult } from './types';
 
 /** Solved with a hint doesn't count as solved, but it isn't a wrong move either. */
 export type AttemptResult = 'solved' | 'hint' | 'failed';
@@ -172,7 +175,8 @@ export function addSolve(db: ChessDB, a: PuzzleAttempt, puzzle?: Puzzle): Promis
       };
       await db.settings.put({ key: 'puzzleRating', value: after });
     }
-    await updateCard(db, a, puzzle);
+    // a set comes back as a whole
+    if (a.mode !== 'set') await updateCard(db, a, puzzle);
     return { ...a, id: await db.puzzleAttempts.add(a) };
   });
 }
@@ -239,7 +243,10 @@ export const dexieStore: PuzzleStore = {
     await db.puzzleRuns.clear();
     await db.puzzleDays.clear();
     await db.puzzleCards.clear();
+    await db.puzzleSets.clear();
     clearOpenPuzzles();
+    saveGuess(undefined);
+    saveTally(undefined);
     await db.settings.delete('puzzleRating');
   },
 };
@@ -309,6 +316,18 @@ export const usePuzzleCard = (puzzleId: string) => useLiveQuery(() => db.puzzleC
 export const startOldMisses = () => addOldMisses(db);
 export const stopRepeating = (puzzleId: string) => stopCard(db, puzzleId);
 export const puzzleGone = (puzzleId: string) => cardGone(db, puzzleId);
+export const repeatPuzzle = (puzzleId: string, rating: number) => addCard(db, puzzleId, rating);
+/** Newest first. */
+export const useSets = () =>
+  useLiveQuery(async () => (await db.puzzleSets.orderBy('createdAt').toArray()).reverse(), []);
+/** null when there is no such set */
+export const useSet = (id: string) => useLiveQuery(async () => (await db.puzzleSets.get(id)) ?? null, [id]);
+export async function createSet(puzzles: Puzzle[], angle: string, target: number): Promise<string> {
+  return db.puzzleSets.add(newSet(puzzles, angle, target));
+}
+export const deleteSet = (id: string) => db.puzzleSets.delete(id);
+export const saveSetResult = (id: string, cycle: number, puzzleId: string, r: Partial<SetResult>) =>
+  saveResult(db, id, cycle, puzzleId, r);
 /** The puzzles to review now, the longest waiting first. */
 export const dueNow = (limit: number) => dueCards(db, limit);
 /** null when there is no such run */

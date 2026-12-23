@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../db/schema';
 import { useGameFacts } from '../db/useGameFacts';
 import { formatSans, type CourseInfo } from '../openings/courses';
 import CoursesFailed from '../openings/CoursesFailed';
@@ -7,6 +9,7 @@ import MyLines from '../openings/MyLines';
 import { mostlyAs, playedCourses } from '../openings/playedSide';
 import { searchOpenings } from '../openings/search';
 import { lineHref, useCourses } from '../openings/useCourses';
+import { count_ } from '../ui/format';
 import Icon from '../ui/Icon';
 import { useSearchBox } from '../ui/useSearchBox';
 import { Button } from '@/components/ui/button';
@@ -36,6 +39,7 @@ const inGroup = (c: CourseInfo, g: Group) =>
 export default function OpeningTrainer() {
   const { courses, failed, retry } = useCourses();
   const facts = useGameFacts();
+  const repertoire = useLiveQuery(() => db.repertoire.count(), []);
   const [params, setParams] = useSearchParams();
   const group: Group = GROUPS.find((g) => g.k === params.get('group'))?.k ?? 'all';
   const mine = params.get('mine') === '1';
@@ -125,6 +129,23 @@ export default function OpeningTrainer() {
         </div>
       ) : (
         <div className="grid gap-4">
+          {!needle && (
+            <Link
+              to="/openings/repertoire"
+              className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3 text-foreground no-underline shadow-xs transition-colors hover:border-primary"
+            >
+              <Icon name="bookmark" />
+              <span className="min-w-0 flex-1">
+                <strong>My repertoire</strong>
+                <span className="block text-sm text-muted-foreground">
+                  {repertoire
+                    ? `${count_(repertoire, 'move')} chosen: practise them, and see what is missing`
+                    : 'Choose your move in each position, or start from your games'}
+                </span>
+              </span>
+              <Icon name="chevron" />
+            </Link>
+          )}
           {!needle && <MyLines courses={courses} />}
           {shown.length === 0 && lines.length === 0 ? (
             <Card>

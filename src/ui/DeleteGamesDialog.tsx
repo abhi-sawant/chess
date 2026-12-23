@@ -17,8 +17,8 @@ export default function DeleteGamesDialog({
       <DialogContent showCloseButton={false}>
         <DialogTitle>Delete all games?</DialogTitle>
         <DialogDescription>
-          This also deletes their reviews and annotations, and the puzzles made from them. Export a backup first if you
-          want to keep them.
+          This also deletes their reviews, annotations, stars and lessons, and the puzzles made from them. Export a
+          backup first if you want to keep them.
           {working && ' The running review or import will be stopped.'}
         </DialogDescription>
         <ul className="m-0 grid list-disc gap-1.5 pl-5 text-sm">

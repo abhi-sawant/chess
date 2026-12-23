@@ -26,11 +26,13 @@ import {
   GitBranch,
   Heart,
   Keyboard,
+  Layers,
   Lightbulb,
   List,
   Menu,
   Microscope,
   Moon,
+  NotebookPen,
   Pause,
   Play,
   Puzzle,
@@ -42,6 +44,7 @@ import {
   SkipForward,
   SlidersVertical,
   SquareCheckBig,
+  Star,
   Sun,
   Swords,
   Target,
@@ -95,6 +98,7 @@ const ICONS = {
   cpu: Cpu,
   sliders: SlidersVertical,
   puzzle: Puzzle,
+  layers: Layers,
   analysis: Microscope,
   erase: Eraser,
   trash: Trash2,
@@ -120,6 +124,8 @@ const ICONS = {
   swords: Swords,
   flag: Flag,
   undo: Undo2,
+  star: Star,
+  note: NotebookPen,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

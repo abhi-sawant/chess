@@ -54,11 +54,15 @@ export function puzzlesFromGame(
   const chess = new Chess();
   const out: Puzzle[] = [];
   let uci = '';
+  let setup = '';
+  /** the half-moves before the setup move, three at most */
+  let lead: string[] = [];
   let setupSan = '';
   /** worked out for the first mistake */
   let phases: Phases | undefined;
   for (let ply = 1; ply <= n; ply++) {
-    const setup = uci;
+    if (setup) lead = [...lead, setup].slice(-3);
+    setup = uci;
     const prevSan = setupSan;
     const m = chess.move(game.moves[ply - 1]);
     uci = m.from + m.to + (m.promotion ?? '');
@@ -124,6 +128,7 @@ export function puzzlesFromGame(
       source: 'mine',
       gameId: game.id,
       ply,
+      before: { fen: plies[ply - 2 - lead.length].fen, moves: lead },
       from: {
         opponent: game.opponent,
         playedAt: game.playedAt,
@@ -145,6 +150,16 @@ export async function ownPuzzle(db: ChessDB, id: string, method: ReviewMethod): 
   return game && review && puzzlesFromGame(game, review, method, Number(ply))[0];
 }
 
+/** The newest reviewed games: loading every review (tens of KB each) would not scale to a big library. */
+export const newestReviewed = (db: ChessDB): Promise<string[]> =>
+  db.gameFacts
+    .where('[reviewed+playedAt]')
+    .between([1, Dexie.minKey], [1, Dexie.maxKey])
+    .reverse()
+    .filter((f) => !!f.myColor)
+    .limit(MY_PUZZLE_GAMES)
+    .primaryKeys();
+
 /** Puzzles already built, per game. `stamp` changes when the game is re-reviewed or its owner's side changes. */
 export type MineCache = Map<string, { stamp: string; puzzles: Puzzle[] }>;
 
@@ -153,14 +168,7 @@ export type MineCache = Map<string, { stamp: string; puzzles: Puzzle[] }>;
  * rebuilt, so a new review during a bulk run only costs that one game.
  */
 export async function buildMyPuzzles(db: ChessDB, cache: MineCache, method: ReviewMethod): Promise<Puzzle[]> {
-  // only the newest reviewed games: loading every review (tens of KB each) would not scale to a big library
-  const ids = await db.gameFacts
-    .where('[reviewed+playedAt]')
-    .between([1, Dexie.minKey], [1, Dexie.maxKey])
-    .reverse()
-    .filter((f) => !!f.myColor)
-    .limit(MY_PUZZLE_GAMES)
-    .primaryKeys();
+  const ids = await newestReviewed(db);
   const [reviews, games] = await Promise.all([db.reviews.bulkGet(ids), db.games.bulkGet(ids)]);
   const old = new Map(cache);
   cache.clear();

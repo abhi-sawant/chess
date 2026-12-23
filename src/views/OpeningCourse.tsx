@@ -31,6 +31,9 @@ import { addDemo, courseState, showLine, type CourseState } from '../openings/co
 import { drillId } from '../openings/drillCard';
 import Practice from '../openings/Practice';
 import VariationsPanel from '../openings/VariationsPanel';
+import { nextLine } from '../openings/repertoire';
+import RepertoireBar from '../openings/RepertoireBar';
+import { practiceHref, useRepertoireLines } from '../openings/repertoireLines';
 import { drillHref, lineHref, useBook, useCourses } from '../openings/useCourses';
 import { useNow } from '../openings/useDue';
 import { usePuzzleMeta } from '../puzzles/ui/hooks';
@@ -111,10 +114,31 @@ function CoursePage({ course }: { course: CourseInfo }) {
   const as = sideParam(params.get('as'));
   if (params.get('practice') === '1') {
     const side = sideParam(params.get('side'));
-    return <PracticeLine key={`${m}|${side}`} course={course} book={book} moves={m} side={side} as={as} />;
+    const line = { course, book, moves: m, side, as };
+    return side && params.get('rep') === '1' ? (
+      <RepertoirePractice key={`${m}|${side}`} {...line} side={side} />
+    ) : (
+      <PracticeLine key={`${m}|${side}`} {...line} />
+    );
   }
   const ply = Number(params.get('ply')) || 0;
   return <CourseBoard course={course} book={book} moves={m} ply={ply} pit={params.get('pit') ?? ''} as={as} />;
+}
+
+interface PracticeLineProps {
+  course: CourseInfo;
+  book: BookNode;
+  moves: string;
+  side?: Side;
+  as?: Side;
+}
+
+/** &rep=1: the line is one of the repertoire, which has the next one and is where it leads back to. */
+function RepertoirePractice({ side, ...line }: PracticeLineProps & { side: Side }) {
+  const { courses } = useCourses();
+  const lines = useRepertoireLines(side, courses);
+  const next = lines && nextLine(lines, new Date(), line.moves.split('_').join(' '));
+  return <PracticeLine {...line} side={side} repertoire={{ next: next && practiceHref(next, side) }} />;
 }
 
 /**
@@ -127,13 +151,8 @@ function PracticeLine({
   moves,
   side,
   as,
-}: {
-  course: CourseInfo;
-  book: BookNode;
-  moves: string;
-  side?: Side;
-  as?: Side;
-}) {
+  repertoire,
+}: PracticeLineProps & { repertoire?: { next?: string } }) {
   const navigate = useNavigate();
   const [line] = useState(
     () =>
@@ -169,7 +188,12 @@ function PracticeLine({
       startSide={side ?? cards[0]?.side ?? (named?.trap ? trapSide(named, openingData()) : (as ?? course.side))}
       practised={cards.map((d) => d.side)}
       book={sound}
-      onExit={() => void navigate(lineHref(course, { sans: line }, as), { replace: true })}
+      repertoire={repertoire}
+      onExit={() =>
+        void navigate(repertoire ? `/openings/repertoire?side=${side}` : lineHref(course, { sans: line }, as), {
+          replace: true,
+        })
+      }
     />
   );
 }
@@ -496,6 +520,7 @@ function CourseBoard({
             marks={marks}
             comments={false}
           />
+          <RepertoireBar sans={sans} side={orientation} />
           <Tabs
             value={tab}
             onValueChange={(v) => setTab(v as Tab)}

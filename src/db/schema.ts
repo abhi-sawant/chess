@@ -7,8 +7,9 @@ import type { MoveTree } from '../review/tree';
 import type { StoredReview } from '../review/types';
 import type { ReviewFact } from '../review/reviewFacts';
 import { foldOldCard, isOldDrillId, withSideId } from '../openings/drillCard';
+import type { PositionBlock } from '../positions/positionIndex';
 import type { PuzzleDay } from '../puzzles/days';
-import type { Glicko, PuzzleAttempt, PuzzleCard, PuzzleRun } from '../puzzles/types';
+import type { Glicko, PuzzleAttempt, PuzzleCard, PuzzleRun, PuzzleSet } from '../puzzles/types';
 
 export type Platform = 'chesscom' | 'lichess' | 'other';
 export type TimeClass = 'bullet' | 'blitz' | 'rapid' | 'classical' | 'daily' | 'other';
@@ -121,6 +122,28 @@ export interface Annotation {
 }
 
 /**
+ * The star and the lesson the user gave a game; a row only while there is one of them (db/gameMarks.ts). A table of its
+ * own, so that an older app that syncs the annotations can't drop them. `updatedAt` is the sync stamp.
+ */
+export interface GameMark {
+  gameId: string;
+  star: boolean;
+  note: string;
+  updatedAt: string;
+}
+
+/** Recent public games of another player (import/scout.ts). Never synced, backed up or counted. */
+export interface Scout {
+  /** `<platform>:<name in lowercase>` (`scoutId`) */
+  id: string;
+  platform: 'chesscom' | 'lichess';
+  name: string;
+  fetchedAt: string;
+  /** newest first, from this player's side: `myResult` is theirs */
+  games: GameFact[];
+}
+
+/**
  * Practice progress of one opening line in the trainer (`openings/drill.ts`): a spaced-repetition card. Synced and
  * backed up; `updatedAt` is the sync stamp.
  */
@@ -142,6 +165,34 @@ export interface OpeningDrill {
   /** ISO time the line is due again */
   due: string;
   lastAt: string;
+  updatedAt: string;
+}
+
+/** The move the user plays in one position, as one side: an entry of their repertoire (`openings/repertoire.ts`). */
+export interface RepertoireMove {
+  /** `<side>|<EPD>` (`repId`) */
+  id: string;
+  side: 'white' | 'black';
+  /** the position, however it was reached */
+  epd: string;
+  san: string;
+  /** the moves (SAN) it was reached by when the move was chosen */
+  path: string[];
+  /** the sync stamp */
+  updatedAt: string;
+}
+
+/** An analysis kept from the analysis board (`review/savedAnalyses.ts`). Synced and backed up. */
+export interface StoredAnalysis {
+  id: string;
+  name: string;
+  /** set aside by the app when another one took its place on the board, not saved by the user: only a few are kept */
+  auto?: boolean;
+  tree: MoveTree;
+  nodeId: string;
+  shapes: Record<string, Shape[]>;
+  tags?: Record<string, string>;
+  createdAt: string;
   updatedAt: string;
 }
 
@@ -227,15 +278,21 @@ export class ChessDB extends Dexie {
   reviews!: Table<StoredReview, string>;
   reviewFacts!: Table<ReviewFact, string>;
   annotations!: Table<Annotation, string>;
+  gameMarks!: Table<GameMark, string>;
+  scouts!: Table<Scout, string>;
   openingDrills!: Table<OpeningDrill, string>;
+  repertoire!: Table<RepertoireMove, string>;
+  analyses!: Table<StoredAnalysis, string>;
   puzzleAttempts!: Table<PuzzleAttempt, number>;
   puzzleRuns!: Table<PuzzleRun, number>;
   puzzleCards!: Table<PuzzleCard, string>;
+  puzzleSets!: Table<PuzzleSet, string>;
   puzzleDays!: Table<PuzzleDay, string>;
   chesscomMonths!: Table<ChesscomMonth, string>;
   chesscomStats!: Table<ChesscomStatsRow, string>;
   lichessSync!: Table<LichessSyncRow, string>;
   deletedGames!: Table<DeletedGame, string>;
+  positions!: Table<PositionBlock, number>;
   syncMeta!: Table<SyncMetaRow, string>;
   syncState!: Table<SyncStateRow, string>;
   constructor(name = 'chess-stats') {
@@ -635,6 +692,36 @@ export class ChessDB extends Dexie {
       lichessSync: 'username',
       deletedGames: 'id, link',
       puzzleCards: 'id, due, updatedAt',
+    });
+    // additive: positions, the derived, local-only index of the positions your games went through
+    // (positions/positionIndex.ts). gameFacts myColor: which games you played with a colour, without reading them
+    this.version(21).stores({
+      games: 'id',
+      gameFacts:
+        'id, playedAt, [platform+playedAt], [timeClass+playedAt], [myResult+playedAt], [timeClass+myResult+playedAt], [reviewed+playedAt], [reviewed+myResult+playedAt], [myResult+opening.family], link, [platform+account], myColor',
+      imports: '++id, at',
+      settings: 'key',
+      reviews: 'gameId, createdAt, version, scored',
+      reviewFacts: 'gameId, createdAt, v',
+      annotations: 'gameId, updatedAt',
+      openingDrills: 'id, due, slug, updatedAt',
+      puzzleAttempts: '++id, puzzleId, at, mode, *themes, runId, [mode+at], [vote+at]',
+      puzzleDays: 'day',
+      puzzleRuns: '++id, mode, at',
+      chesscomMonths: 'id, username',
+      chesscomStats: 'username',
+      syncMeta: 'id',
+      syncState: 'id',
+      lichessSync: 'username',
+      deletedGames: 'id, link',
+      puzzleCards: 'id, due, updatedAt',
+      positions: '++id',
+      puzzleSets: 'id, createdAt, updatedAt', // sets of puzzles repeated in cycles (puzzles/sets.ts); updatedAt for sync
+      // the user's move by position; the saved ones of the analysis board. updatedAt for sync
+      repertoire: 'id, side, updatedAt',
+      analyses: 'id, updatedAt',
+      gameMarks: 'gameId, updatedAt', // the star and lesson of a game (db/gameMarks.ts); updatedAt for sync
+      scouts: 'id, fetchedAt', // other players' recent games (import/scout.ts), in this browser only
     });
   }
 }

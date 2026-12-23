@@ -2,9 +2,9 @@ import type { GameFact } from '../db/gameFacts';
 import { foldText, hasWords, searchWords } from '../searchText';
 
 export interface Hit {
-  kind: 'page' | 'opening' | 'opponent';
+  kind: 'page' | 'opening' | 'opponent' | 'course' | 'theme';
   label: string;
-  /** games behind it; a page has none */
+  /** games behind it; only an opponent and an opening have them */
   count?: number;
   to: string;
 }
@@ -17,7 +17,10 @@ const PAGES: [label: string, to: string, also?: string][] = [
   ['To review', '/games?review=todo'],
   ['Puzzles', '/puzzles', 'tactics'],
   ['Opening trainer', '/openings/learn', 'practice learn'],
+  ['Repertoire', '/openings/repertoire', 'openings practice'],
+  ['Endgames', '/endgames', 'practice play'],
   ['Analysis board', '/analysis'],
+  ['Scout an opponent', '/scout', 'prepare player'],
   ['Import', '/import', 'sync chess.com lichess pgn'],
   ['Settings', '/settings', 'backup account theme username'],
 ];
@@ -25,6 +28,22 @@ const PAGES: [label: string, to: string, also?: string][] = [
 type Row = Pick<GameFact, 'opponent' | 'opening'>;
 type Counts = Map<string, number>;
 const top = (m: Counts, n: number) => [...m].sort((a, b) => b[1] - a[1]).slice(0, n);
+
+/**
+ * Shows what was found in your games without waiting for a slow download of the courses, which are added when they
+ * arrive. With nothing found yet it waits: "nothing matches" would be wrong.
+ */
+export async function showHits(
+  search: Pick<SearchHits, 'hits'>,
+  training: Promise<Hit[]>,
+  show: (hits: Hit[]) => void,
+  wait = 300,
+) {
+  const soon = await Promise.race([training, new Promise<undefined>((r) => setTimeout(r, wait))]);
+  const own = search.hits(soon);
+  if (soon || own.length) show(own);
+  if (!soon) show(search.hits(await training));
+}
 
 /** Collects what a search finds, one game at a time, so the library is never held in memory. */
 export class SearchHits {
@@ -52,8 +71,11 @@ export class SearchHits {
     if (name !== family && this.matches(`${name} ${eco}`)) count(this.variations, name);
   }
 
-  /** Whole openings come before their variations, with the games of all of them. */
-  hits(): Hit[] {
+  /**
+   * Whole openings come before their variations, with the games of all of them. `training` (searchTraining.ts) goes
+   * between your own openings and the pages.
+   */
+  hits(training: Hit[] = []): Hit[] {
     if (!this.words.length) return [];
     const families = top(this.families, 3);
     const opening = ([label, count]: [string, number]): Hit => ({
@@ -71,6 +93,7 @@ export class SearchHits {
       })),
       ...families.map(opening),
       ...top(this.variations, 5 - families.length).map(opening),
+      ...training,
       ...PAGES.filter(([label, , also]) => hasWords(foldText(`${label} ${also ?? ''}`), this.words))
         .slice(0, 3)
         .map(([label, to]) => ({ kind: 'page' as const, label, to })),

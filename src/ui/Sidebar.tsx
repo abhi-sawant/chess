@@ -146,6 +146,7 @@ function Content({ narrow }: { narrow: boolean }) {
           to="/openings/learn"
           icon="book"
           label="Opening trainer"
+          active={/^\/openings\/(learn|repertoire)(\/|$)/.test(cleanPath(loc.pathname))}
           extra={
             linesDue > 0 ? (
               <span

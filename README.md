@@ -91,7 +91,8 @@ review new games after every sync, 50 at most. Both are off until you turn them 
    games.
 3. A **Chess.com bulk export**: an object of months keyed by archive URL.
 
-Files can be gzipped (`.pgn.gz`), and can be dropped anywhere on the page.
+Files can be gzipped (`.pgn.gz`), and can be dropped anywhere on the page. With the app installed from Chrome or Edge on a
+computer, a `.pgn` file can also be opened with it from the file manager.
 
 Import details:
 - Large files import in the background, so the page doesn't freeze.
@@ -110,7 +111,7 @@ Import details:
 
 **Overview** (the Dashboard):
 - A rating card with your rating history, one time control at a time and one line per site (and per account, if you have
-  more than one on a site). Tiles show your current rating in each time control. Without ratings it shows your score.
+  more than one on a site), with a smoothed line over the ups and downs. Tiles show your current rating in each time control. Without ratings it shows your score.
 - Your last review with its accuracies and biggest mistake, or your latest loss to review.
 - Win/draw/loss summary and KPIs. With a date range picked, each shows the change from the period before it (when both
   have at least 30 games), in colour when it is more than luck usually makes.
@@ -130,20 +131,28 @@ screen, tap it twice).
 
 **Games**:
 - A table you can search by opponent or opening, and filter by review status, time control, result and platform.
-  **More filters** adds dates, colour, ending, opening and variation, time trouble, rated or casual, and games not matched to you.
+  **More filters** adds dates, colour, ending, opening and variation, how the game went (castling, queens, endgame), time trouble, rated or casual, and games not matched to you.
   The search takes words in any order, without accents or punctuation (`queens gambit`), and ECO codes (`B12`). Going back
   from a game returns to the same list, page and position.
 - Select games to review, export or delete them in bulk. Deleting also removes their reviews, notes and puzzles (on your
   other devices too when you are signed in), and **Undo** brings them back for a few seconds. A game's own page has a delete
   button as well. A normal sync leaves deleted games out; **re-download all** or importing the file brings them back.
 - **Export** the selected games, or all that the filters match, as one PGN file: plain, or annotated with the reviews and your notes.
+- **Star** a game and write a short **lesson** from it on its review page. The list shows both, and **More filters** has
+  **Starred** and **With notes** (a lesson, comments, variations or drawings of yours).
+- The games against one opponent (from the search or Insights) start with your **head-to-head** results, also by colour.
 - **To review** in the sidebar is a shortcut to your unreviewed losses from the 30 days before your newest game, leaving out games that ended after a few moves. Its
   badge shows how many there are.
 
 **Openings**: an opening tree of families and variations with your results in each, with the same filters as Overview and Insights. Pick one
-to see its moves and your games in it.
+to see its moves, how it scores against your usual with each colour, where it leaves you after move 10 and 15 (from your
+reviews), its points over time, where you and your opponents leave the opening book, and your games in it. Sort by **Points ±** to see which openings cost you the most.
 
-**Search** (`Ctrl K` / `⌘ K`) in the sidebar (a search button at the top on small screens) jumps to an opponent's games, an opening or a page.
+**Scout an opponent** (linked from Import and from the games against someone): fetch up to 200 of a player's latest public
+games on Chess.com or Lichess, and see their results, recent form and openings as White and as Black. Those games are kept
+apart: they are never in your games, statistics, backup or account, and you can delete them on the same page.
+
+**Search** (`Ctrl K` / `⌘ K`) in the sidebar (a search button at the top on small screens) jumps to an opponent's games, an opening, a course in the opening trainer, a puzzle theme or a page.
 
 ## Insights
 
@@ -165,6 +174,7 @@ as hints all the same.
 - **Upsets**: your best wins and toughest losses by rating gap, one click from their review.
 - **When you play**: a weekday and hour heatmap, and your score by time of day and weekday.
 - **Game length** and **how games end** per time control (on time, resignation).
+- **Castling, queens and endgames**: your score by who castled where, when the queens came off, and the kind of endgame.
 - **Repertoire** as White and as Black: score per opening family, and how it compares with your usual score
   with that colour.
 - **Opponents you meet most**, with head-to-head records.
@@ -175,6 +185,9 @@ reviewed games in view, so review more games (in bulk from **Games**) for sharpe
 reviewed mostly losses, every accuracy figure and the winning and lost position figures are left out, and a button offers the games
 that would even out the mix.
 - **Accuracy**, blunders per game, and how often you won a winning position (about +4 or better) or saved a lost one.
+- **Kinds of mistakes**: what your mistakes missed and what they allowed (forks, hanging pieces, checkmates and so on), with links to
+  those games and to puzzles on the theme. It also says how many mistakes have no reason the app can name.
+- **Blunders you punish**: how often you took advantage of an opponent's blunder, next to how often they did with yours.
 - **By phase**: accuracy and errors per 10 moves in the opening, middlegame and endgame, next to your opponents',
   and the phase where you lose most ground to them.
 - **Accuracy over time**, yours and your opponents', and accuracy in wins, draws and losses.
@@ -232,7 +245,7 @@ the board on the left, the move list on the right. The back button (or your brow
 - Under every inaccuracy, mistake, miss and blunder in the move list: the best line, up to five moves for each side.
   Click a move to step through the line, or hover for a preview.
 - **Key moments** (button under the board): what went wrong or right at each turning point (yours and your
-  opponent's), the full best line with
+  opponent's; **Mine** leaves theirs out), the full best line with
   "Play line", the engine's continuation after the move played, and the top 3 alternatives.
 - **Learn from your mistakes** (button under the board): replay your errors and try to find the better move.
   At the end you see how many you solved, and can retry the ones you missed.
@@ -251,7 +264,8 @@ the board on the left, the move list on the right. The back button (or your brow
 - Live Stockfish arrows (1–5 moves) and a threat mode, in the board options or with `L` and `X`.
 - Your variations, comments and drawings are saved per game.
 - Optional opening explorer with three sources: your own games, Masters and the Lichess database. For Lichess you
-  choose the players' rating and the speed; it starts around your own rating.
+  choose the players' rating and the speed; it starts around your own rating. Your own games are found by position, so also when
+  the moves came in another order (in the first 15 moves), and a link lists them.
 - Optional endgame tablebase for 7 pieces or fewer, in the Explorer tab.
 - **Share**: annotated PGN with classifications, evals, clocks and your variations, comments and drawings, the position's
   FEN, a link back to the position, and links to it on lichess and to the original game. The address of the page also
@@ -327,6 +341,11 @@ on Overview, and counted in the sidebar and on the opening's page.
 **My lines** at the top of the trainer page lists every line you have practised, with its next review and how many runs in a row went
 without a mistake. **Reset** starts a line over, and **Remove** takes it off the list (on your other devices too); both can be undone for a few seconds.
 
+**My repertoire**, also at the top of the trainer page, holds the move you want to play in each position, for White and for Black.
+**Fill from my games** starts it with the moves you play most (leaving out common mistakes), and **Add to my repertoire** under the moves in the trainer and
+on the analysis board adds the line on the board; turn the board to choose the side. The page then shows the popular replies you have no move for yet, with
+a suggestion, and where your own games leave your repertoire. **Practise** takes you through its lines one after the other, the ones due for review first.
+
 A warning sign in the move list marks a position where a mistake is common on the next move. The numbers come from
 Lichess blitz, rapid and classical games of players rated about 1200 to 1800; a move counts as a pitfall when at least
 5% of them play it and Stockfish shows it to be a mistake or a blunder.
@@ -361,8 +380,13 @@ position you set up; **Undo** brings them back for a few seconds after that, and
 **PGN / FEN** under the moves opens a FEN or a PGN you paste, with its variations, comments and arrows (the first game when there are
 several), and gives your analysis back: **Copy FEN**, **Copy PGN** and **Download PGN**.
 
-**Open in analysis board** on a game review (Share), a finished puzzle or an opening opens that position here. If you had moves on the board,
-that analysis is kept (the last five are): **Open it** brings it back.
+**Saved** under the moves keeps an analysis under a name. Changes are saved as you make them, and it is in the backup and on your other signed-in
+devices. The list also has the last five analyses you didn't save, kept when something else took their place on the board; give one a name to keep it.
+
+**Save as game** adds what is on the board to your games, for example one you played over the board. Say who played, the result, and if you like the
+date and time control. The first line becomes the game; variations and comments come along.
+
+**Open in analysis board** on a game review (Share), a finished puzzle or an opening opens that position here.
 
 **Set up** creates any position without playing to it: drag pieces from the trays onto the board, around on it, or off it
 to remove them. You can also click a piece and then the squares to put it on, right-click a square to empty it, or paste a
@@ -401,21 +425,32 @@ puzzles).
   across games, with the opponent, the date and the move you played. Filter them by kind of mistake or game phase.
   They go on for more than one move while your next move is clearly the only good one. A good move that isn't the best
   one counts as solved too, and the puzzle names the stronger move; the engine checks moves the review didn't look at.
+- **Show an earlier position**, in the training settings, keeps the board up to two moves behind: you play the moves since in your
+  head and pick the squares of your move. Unrated.
+- **More** has three exercises without a rating:
+  - **Guess the move**: go through a game you reviewed and find each move of one side. The review judges your guesses, without the
+    engine, and your score is compared with the moves of the game. Also linked from every review.
+  - **Find the blunder**: a few moves of one of your reviewed games, with one blunder among them.
+  - **Puzzle sets**: 20 to 200 puzzles you solve again in cycles, with the time and accuracy of each cycle.
 - **Dashboard**: quick starts for training, the daily puzzle, your own games and the runs, then rating history, performance, and the themes where you solve clearly more or fewer puzzles than their ratings
   predict. It counts rated training; switch to **All puzzles** to include runs and replays. **History** lists every puzzle you tried,
   by result, mode, theme or saved.
 
 Puzzles load in batches as you play. Fetched batches are cached and used first, so a new one (about 1.2 MB) is only needed
 now and then. Without a connection you train on the batches you
-already have; puzzles from your own games always work offline.
+already have; puzzles from your own games always work offline. **Keep puzzles for offline use**, under **More**, downloads
+enough for training at your level and for the runs (about 18 MB; the size is shown first), and removes them again.
 
 ## Settings and backups
 
 - **Your usernames** per platform (Chess.com, Lichess, other). Each shows how many games it matches. Changing them re-matches every game to your side;
   removing one can be undone.
-- **Appearance**: system, light or dark theme.
+- **Appearance**: system, light or dark theme; the board in green, brown, blue or grey; coordinates on or off; and
+  arrows and badges in colours that are safe for colour-blind players.
 - **App**: see the version and get a waiting update, install Chess Stats as an app, see offline status, and ask the browser to keep your data from being cleared
-  when the device is low on space.
+  when the device is low on space. **Library check** compares the lists and stats with your games and reviews and repairs what
+  doesn't match. **Diagnostics** shows a text to add to a problem report (version, space used, number of rows, whether the
+  engine starts, last errors) and copies it; it holds no games, names, email or tokens, and nothing is sent.
 - **Game review**:
   - the default review method (Lichess, Chess.com style or Original): the tab a review opens with, the accuracy the
     Games list and Overview show, and how puzzles from your games, the analysis board and the opening trainer judge
@@ -427,8 +462,8 @@ already have; puzzles from your own games always work offline.
     Import page.
 - **Engine and licenses**: Stockfish GPLv3 notice, source links, and piece set and puzzle credits.
 - **Your data**:
-  - **Export backup** downloads a `.jsonl` file with your usernames, games, engine reviews, annotations, puzzle rating,
-    puzzle history, runs and puzzles on repeat, your practised opening lines, endgame results, preferences and the analysis board (never your sign-in or Lichess token). It is written in pages, so even a very large library exports.
+  - **Export backup** downloads a `.jsonl` file with your usernames, games, engine reviews, annotations, stars and lessons, puzzle rating,
+    puzzle history, runs, sets and puzzles on repeat, your practised opening lines and repertoire, saved analyses, endgame results, preferences and the analysis board (never your sign-in or Lichess token). It is written in pages, so even a very large library exports.
   - **Restore from backup** reads such a file (older `.json` backups still work) and first shows its date and what is in
     it. It then adds what is missing here. Nothing is deleted, and when something is on both sides the newer copy stays.
     A damaged file is restored as far as it can be read, and the result says what is missing.
@@ -444,8 +479,8 @@ already have; puzzles from your own games always work offline.
 **Settings → Account and sync.** Enter your email, type the 6-digit code you receive, and you are signed in. There are
 no passwords.
 
-- **What syncs**: games, engine reviews, board annotations, your usernames, puzzle progress (rating, history,
-  Storm/Streak/Rush runs, puzzles on repeat), opening practice, and your default review method, board and puzzle preferences. Theme, engine
+- **What syncs**: games, engine reviews, board annotations, stars and lessons, your usernames, puzzle progress (rating, history,
+  Storm/Streak/Rush runs, puzzles on repeat, puzzle sets), opening practice, your repertoire, saved analyses, and your default review method, board and puzzle preferences. Theme, engine
   and depth, and everything about lichess lookups stay per browser. **What this browser syncs** in Settings leaves out
   what you don't want on a device; games and usernames always sync.
 - **When**: automatically a few seconds after changes, when the app opens, every few minutes, when you come
@@ -462,6 +497,10 @@ no passwords.
 - **Sign out** uploads what is waiting and keeps everything in that browser. While signed in, **Delete all games** asks
   whether to delete them everywhere (all signed-in devices) or only in this browser, which signs it out first.
 - **Change email** moves the account to another address, confirmed by a code sent there.
+- **Signed-in browsers** lists every browser that is signed in, with when it signed in and was last used. Sign out one of them,
+  or everywhere else at once, for example after losing a phone. They stop syncing and keep the data they have.
+- **Recently deleted**: your account keeps deleted reviews and annotations for 30 days (or until it needs the space), so you
+  can restore them. It shows only when there is something to restore.
 - **Delete cloud copy** and **Delete account** remove your data from the server and sign out every browser that uses the
   account. Each browser keeps its own data.
 - Analysis still runs only on your device. The server stores compressed data and never analyses it. It is
@@ -487,9 +526,10 @@ Without an account, your games never leave the browser. The only network request
 |---|---|---|
 | `api.chess.com` | You start a Chess.com sync, or the app opens and **Check for new games** is on in Settings (off by default) | Your Chess.com username |
 | `lichess.org` | The same, for Lichess | Your Lichess username and API token |
+| `api.chess.com` or `lichess.org` | You fetch a player's games on **Scout an opponent** | That player's name; on Lichess also your API token |
 | `explorer.lichess.ovh`, `tablebase.lichess.ovh` | Only if you turn on the explorer / tablebase, in Settings or in the Explorer tab | The board position (FEN); the explorer also gets the rating range and speeds to count, and your Lichess token if you set one |
 | The app's own site | Loading the app, the engines (Full NNUE only when you choose it) and puzzles | Nothing |
-| `api.chess.slowatcoding.com` | Only if you sign in to an account | Your email to sign in; then your games, reviews, annotations, usernames, puzzle progress, opening practice and preferences |
+| `api.chess.slowatcoding.com` | Only if you sign in to an account | Your email to sign in; then your games, reviews, annotations, usernames, puzzle progress, opening practice, repertoire, saved analyses and preferences |
 
 Fonts are self-hosted, and there is no telemetry or analytics.
 

@@ -92,6 +92,19 @@ export async function savedFiles(meta: PuzzleMeta): Promise<Set<string>> {
 /** The files unpacked in memory. */
 export const loadedFiles = (): Set<string> => new Set(shards.keys());
 
+/** Saves one file on this device without unpacking it. */
+export async function downloadShard(file: string, meta: PuzzleMeta, signal: AbortSignal): Promise<void> {
+  const cache = await openCache();
+  if (!cache) throw new Error('This browser keeps no files.');
+  const res = await fetch(shardKey(file, meta), { signal });
+  if (!res.ok || res.headers.get('content-type')?.includes('text/html'))
+    throw new Error(`Puzzle shard ${file}: HTTP ${res.status}`);
+  // read to its end first, so half a file is never saved
+  const body = await res.arrayBuffer();
+  signal.throwIfAborted();
+  await cache.put(shardKey(file, meta), new Response(body));
+}
+
 async function fetchShard(file: string, meta: PuzzleMeta): Promise<Puzzle[]> {
   const key = shardKey(file, meta);
   let res: Response | undefined;

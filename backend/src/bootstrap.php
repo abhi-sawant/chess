@@ -44,3 +44,9 @@ function now_utc(int $seconds = 0): string
 {
     return gmdate('Y-m-d H:i:s', time() + $seconds);
 }
+
+/** A stored DATETIME as the app gets it: ISO 8601, UTC. */
+function iso_utc(string $datetime): string
+{
+    return str_replace(' ', 'T', $datetime) . 'Z';
+}

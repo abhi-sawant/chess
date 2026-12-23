@@ -39,10 +39,10 @@ import {
 } from '../puzzles/stats';
 import { THEME_GROUPS, themeInfo } from '../puzzles/themes';
 import type { PuzzleMode, RunMode } from '../puzzles/types';
-import { PUZZLE_HEADER, PuzzleNav } from '../puzzles/ui/common';
+import { PUZZLE_HEADER, PuzzleNav, StartCard as Start } from '../puzzles/ui/common';
 import PuzzlesDue from '../puzzles/ui/PuzzlesDue';
 import RatingSteps from '../puzzles/ui/RatingSteps';
-import Icon, { type IconName } from '../ui/Icon';
+import Icon from '../ui/Icon';
 import { count_ } from '../ui/format';
 import MiniBoard from '../ui/MiniBoard';
 import { Chess } from 'chess.js';
@@ -135,23 +135,6 @@ function ThemeTable({ title, rows, empty }: { title: string; rows: ThemeStat[]; 
         </div>
       )}
     </Card>
-  );
-}
-
-function Start({ to, icon, title, note }: { to: string; icon: IconName; title: string; note?: string }) {
-  return (
-    <Link
-      to={to}
-      className="flex min-w-0 items-center gap-3 rounded-2xl border border-border bg-card p-3.5 text-foreground no-underline shadow-card transition-colors hover:border-primary hover:bg-muted max-sm:p-3"
-    >
-      <Tile tone="soft">
-        <Icon name={icon} />
-      </Tile>
-      <span className="min-w-0">
-        <b className="block font-semibold">{title}</b>
-        <small className="block text-xs text-muted-foreground">{note ?? '\u00a0'}</small>
-      </span>
-    </Link>
   );
 }
 
@@ -352,6 +335,7 @@ const MODE_LABEL: Record<PuzzleMode, string> = {
   mine: 'My games',
   daily: 'Daily',
   review: 'Review',
+  set: 'Set',
 };
 
 const RESULT = {

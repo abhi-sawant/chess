@@ -14,8 +14,7 @@ engine, named traps, links to the opening's puzzles, practice of a line with spa
   reusing the explorer's masters data first.
 - **Practice all lines of an opening.** Practice drills one line. A mode where the app picks its replies among all the
   book moves (and the user may answer with any book move) would cover a whole repertoire in one run.
-- **Personal tie-ins.** "Where you left book" across your own games of that opening (a review shows it for one game), and your reviewed opening mistakes for
-  the family.
+- **Personal tie-ins.** Your reviewed opening mistakes for the family (Openings shows where your games leave the book).
 - **Written notes** (plans and typical ideas) for the 20–30 most played openings, written for this app.
 
 ## Playing against the engine

@@ -4,11 +4,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import type { DataTableMeta } from '@/components/ui/data-table';
-import type { Game } from '../db/schema';
+import type { Game, GameMark } from '../db/schema';
 import { endingOf } from '../db/ratingFacts';
 import { dayLabel } from '../import/dates';
 import { formatAccuracy, METHOD_INFO, type ReviewMethod } from '../review/methods';
 import { TERMINATION_LABEL } from '../stats';
+import Icon from '../ui/Icon';
 import { PLATFORM_LABEL } from '../ui/reviewQueue';
 
 const RESULT_LABEL = { win: 'Won', loss: 'Lost', draw: 'Drawn' } as const;
@@ -18,6 +19,8 @@ export type GamesColumnsContext = {
   /** your accuracy in this page's games, by `method` */
   accuracy: Map<string, number> | undefined;
   method: ReviewMethod;
+  /** the stars and lessons of this page's games */
+  marks: Map<string, GameMark> | undefined;
   waiting: Set<string>;
   active: Record<string, [number, number] | undefined>;
 };
@@ -28,7 +31,7 @@ const WIDE = 'max-[1399px]:hidden max-sm:hidden';
 const col = (meta: DataTableMeta) => meta;
 
 export function gamesColumns(ctx: GamesColumnsContext): LegacyColumnDef<Game, never>[] {
-  const { reviewed, accuracy, method, waiting, active } = ctx;
+  const { reviewed, accuracy, method, marks, waiting, active } = ctx;
   const name = (g: Game) => (g.opponent ? `game vs ${g.opponent}` : `${g.white} vs ${g.black}`);
   return [
     {
@@ -65,11 +68,26 @@ export function gamesColumns(ctx: GamesColumnsContext): LegacyColumnDef<Game, ne
       }),
       cell: ({ row }) => {
         const g = row.original;
+        const mark = marks?.get(g.id);
+        const lesson = mark?.note.trim();
         return (
           <>
-            {/* wider screens: a long name wraps, or it would push the Review button out of the table */}
-            <b className="font-semibold max-sm:truncate sm:block sm:max-w-44 sm:break-words sm:whitespace-normal min-[73.75rem]:max-w-60">
-              {g.opponent ?? `${g.white} vs ${g.black}`}
+            {/* phones: a long name is cut short, never the icons after it. Wider screens: it wraps, or it would push the
+                Review button out of the table */}
+            <b className="font-semibold max-sm:flex max-sm:min-w-0 sm:block sm:max-w-44 sm:break-words sm:whitespace-normal min-[73.75rem]:max-w-60">
+              <span className="max-sm:truncate">{g.opponent ?? `${g.white} vs ${g.black}`}</span>
+              {mark?.star && (
+                <span title="Starred" className="shrink-0">
+                  <Icon name="star" size="sm" className="ml-1.5 inline fill-warn align-[-0.1em] text-warn" />
+                  <span className="sr-only">Starred</span>
+                </span>
+              )}
+              {lesson && (
+                <span title={lesson} className="shrink-0">
+                  <Icon name="note" size="sm" className="ml-1.5 inline align-[-0.1em] text-muted-foreground" />
+                  <span className="sr-only">Has a lesson</span>
+                </span>
+              )}
             </b>
             <div className="text-xs text-muted-foreground max-sm:ml-1.5 max-sm:shrink-0">
               {g.oppRating ?? ''}

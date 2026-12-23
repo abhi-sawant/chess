@@ -161,6 +161,30 @@ check('Pull sees the tombstone', ($t['deleted'] ?? false) === true && $t['data']
 $r = call('GET', '/me', null, $token);
 check('Usage counts live items only', ($r['body']['usage']['kinds']['review'] ?? 0) === 1 && !isset($r['body']['usage']['kinds']['game']), $r['body']);
 
+// deleted reviews and annotations can be restored
+$review = item('review', 'g1', '2|2026-01-01T00:00:00Z', ['gameId' => 'g1', 'plies' => []]);
+$gone = ['deleted' => true, 'data' => null];
+$r = call('POST', '/sync/push', ['epoch' => $epoch, 'items' => [array_merge($review, $gone)]], $token);
+check('Push a delete of a review', $r['status'] === 200 && $r['body']['cursor'] === 5, $r['body']);
+$r = call('GET', "/sync/pull?since=4&epoch=$epoch", null, $token);
+check('Its tombstone has no data', array_column($r['body']['items'], 'data') === [null] && $r['body']['items'][0]['deleted'] === true, $r['body']);
+$r = call('GET', '/me', null, $token);
+check('GET /me counts what can be restored', $r['body']['deleted'] === ['review' => 1] && !isset($r['body']['usage']['kinds']['review']), $r['body']);
+$r = call('GET', '/sync/deleted', null, $token);
+$d = $r['body']['items'][0] ?? [];
+check('GET /sync/deleted lists the review, not the game', count($r['body']['items']) === 1 && $d['kind'] === 'review' && $d['key'] === 'g1'
+    && abs(strtotime($d['deletedAt']) - time()) < 120 && $r['body']['more'] === false, $r['body']);
+$r = call('GET', '/sync/deleted?after=' . $r['body']['cursor'], null, $token);
+check('The page after it is empty', $r['body']['items'] === [], $r['body']);
+$r = call('POST', '/sync/restore', ['items' => [['kind' => 'review', 'key' => 'g1'], ['kind' => 'game', 'key' => 'g1'], ['kind' => 'review', 'key' => 'nope']]], $token);
+check('Restore brings back what was kept only', $r['status'] === 200 && $r['body']['restored'] === 1, $r['body']);
+$r = call('GET', "/sync/pull?since=5&epoch=$epoch", null, $token);
+check('A pull then has the review again, unchanged', count($r['body']['items']) === 1 && $r['body']['items'][0] == $review && $r['body']['cursor'] === 6, $r['body']);
+$r = call('POST', '/sync/restore', ['items' => ['x']], $token);
+check('A malformed restore is 400', $r['status'] === 400, $r['body']);
+$r = call('GET', '/sync/deleted');
+check('Restoring needs a sign-in', $r['status'] === 401, $r['body']);
+
 $big = base64_encode(random_bytes(3 * 1024 * 1024));
 $r = call('POST', '/sync/push', ['epoch' => $epoch, 'items' => [['kind' => 'review', 'key' => 'big', 'stamp' => '1', 'data' => $big]]], $token);
 check('Oversized item is rejected with 413', $r['status'] === 413, $r['body']);
@@ -168,6 +192,27 @@ check('Oversized item is rejected with 413', $r['status'] === 413, $r['body']);
 $other = signIn($email); // a second device
 $r = call('GET', '/me', null, $other);
 check('A second device can sign in to the same account', $r['status'] === 200 && $other !== $token, $r['body']);
+
+// signed-in browsers: a second account with three of them, and $token as the outsider
+$many = 'smoke-' . bin2hex(random_bytes(4)) . '@example.test';
+$here = signIn($many);
+$others = [signIn($many), signIn($many)];
+$r = call('GET', '/account/sessions', null, $here);
+$list = $r['body']['sessions'] ?? [];
+check('GET /account/sessions lists the three, this one first', array_column($list, 'current') === [true, false, false] && !str_contains(json_encode($r['body']), 'token'), $r['body']);
+$r = call('POST', '/account/sessions/end', ['id' => $list[0]['id']], $here);
+$r2 = call('POST', '/account/sessions/end', ['id' => $list[0]['id']], $token);
+check('Neither this sign-in nor one of another account is ended', $r['body']['ended'] === 0 && $r2['body']['ended'] === 0
+    && call('GET', '/me', null, $here)['body']['sessions'] === 3, [$r['body'], $r2['body']]);
+$r = call('POST', '/account/sessions/end', ['id' => $list[1]['id']], $here);
+$left = array_map(static fn ($t) => call('GET', '/me', null, $t)['status'], [$here, ...$others]);
+check('One other sign-in can be ended', $r['body']['ended'] === 1 && $left[0] === 200 && array_sum($left) === 801, [$r['body'], $left]);
+$r = call('POST', '/account/sessions/end', [], $here);
+check('Ending sessions without saying which is 400', $r['status'] === 400, $r['body']);
+$r = call('POST', '/account/sessions/end', ['others' => true], $here);
+$left = array_map(static fn ($t) => call('GET', '/me', null, $t)['status'], [$here, ...$others, $token, $other]);
+check('"others" ends all but this one, of this account only', $r['body']['ended'] === 1 && $left === [200, 401, 401, 200, 200], [$r['body'], $left]);
+call('DELETE', '/account', null, $here);
 
 $r = call('DELETE', '/sync/data', null, $token);
 check('Wipe cloud data', $r['status'] === 200, $r['body']);

@@ -4,7 +4,7 @@
 import { loadPrefs, savePrefs } from '../engine/prefs';
 import { DEFAULT_PUZZLE_PREFS, loadPuzzlePrefs, savePuzzlePrefs } from '../puzzles/prefs';
 import { DEFAULT_REVIEW_METHOD, isReviewMethod } from '../review/methods';
-import { DEFAULT_UI, loadUi, saveUi } from '../review/uiPrefs';
+import { DEFAULT_UI, isBoardColor, loadUi, saveUi } from '../review/uiPrefs';
 
 type Values = Record<string, unknown>;
 
@@ -48,8 +48,9 @@ export function makePref(
   };
 }
 
-const { sounds, arrows, badges, evalBar, liveLines, compactMoves, autoplayMs } = DEFAULT_UI;
-const { difficulty, color, rated, rushMode, sounds: puzzleSounds } = DEFAULT_PUZZLE_PREFS;
+const { sounds, arrows, badges, boardColor, coordinates, safeColors, evalBar, liveLines, compactMoves } = DEFAULT_UI;
+const { myMoments, autoplayMs } = DEFAULT_UI;
+const { difficulty, color, rated, behind, rushMode, sounds: puzzleSounds } = DEFAULT_PUZZLE_PREFS;
 
 export const SYNCED_PREFS: SyncedPref[] = [
   makePref(
@@ -59,10 +60,26 @@ export const SYNCED_PREFS: SyncedPref[] = [
     (v) => savePrefs({ ...loadPrefs(), ...v }),
     (_, v) => isReviewMethod(v),
   ),
-  makePref('board', { sounds, arrows, badges, evalBar, liveLines, compactMoves, autoplayMs }, loadUi, (v) =>
-    saveUi({ ...loadUi(), ...v }),
+  makePref(
+    'board',
+    {
+      sounds,
+      arrows,
+      badges,
+      boardColor,
+      coordinates,
+      safeColors,
+      evalBar,
+      liveLines,
+      compactMoves,
+      myMoments,
+      autoplayMs,
+    },
+    loadUi,
+    (v) => saveUi({ ...loadUi(), ...v }),
+    (f, v) => f !== 'boardColor' || isBoardColor(v),
   ),
-  makePref('puzzles', { difficulty, color, rated, rushMode, sounds: puzzleSounds }, loadPuzzlePrefs, (v) =>
+  makePref('puzzles', { difficulty, color, rated, behind, rushMode, sounds: puzzleSounds }, loadPuzzlePrefs, (v) =>
     savePuzzlePrefs({ ...loadPuzzlePrefs(), ...v }),
   ),
 ];

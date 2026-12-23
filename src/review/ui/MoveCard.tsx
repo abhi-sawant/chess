@@ -1,5 +1,6 @@
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
 import { cn } from '@/lib/utils';
 import { useMemo, useState } from 'react';
 import Icon from '../../ui/Icon';
@@ -21,6 +22,9 @@ interface Props {
   openingName: string;
   /** the colour the user played, so the text says whose mistake it was; absent when neither player is the user */
   you?: 'w' | 'b';
+  /** key moments of the user's own moves only; undefined when neither player is the user, and there is no choice */
+  mine?: boolean;
+  onMine: (mine: boolean) => void;
   orientation: 'white' | 'black';
   /** add `ucis` after `parentId` and go to the i-th one */
   onLine: (parentId: string, ucis: string[], i: number) => void;
@@ -82,6 +86,8 @@ export default function MoveCard({
   keyPlies,
   openingName,
   you,
+  mine,
+  onMine,
   orientation,
   onLine,
   onPlayThrough,
@@ -137,6 +143,16 @@ export default function MoveCard({
           <Icon name="x" />
         </Button>
       </div>
+      {mine !== undefined && (
+        <ButtonGroup aria-label="Whose key moments" className="mb-2">
+          <ButtonGroupItem active={mine} onClick={() => onMine(true)}>
+            Mine
+          </ButtonGroupItem>
+          <ButtonGroupItem active={!mine} onClick={() => onMine(false)}>
+            Both
+          </ButtonGroupItem>
+        </ButtonGroup>
+      )}
 
       {m && data ? (
         <>

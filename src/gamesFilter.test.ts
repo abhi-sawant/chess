@@ -34,8 +34,13 @@ describe('Games page URL', () => {
       opening: "Queen's Gambit Declined",
       variation: "Queen's Gambit Declined: Exchange Variation",
       trouble: 'onlyMe',
+      shape: 'endRook',
+      pattern: 'missed-fork.lichess',
+      position: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -',
       rated: 'no',
       mine: 'yes',
+      star: 'yes',
+      notes: 'yes',
     } as const;
     const url = write('', { ...filter, page: 3 });
     expect(read(url)).toEqual({ filter, page: 3 });

@@ -18,6 +18,8 @@ export interface SavedAnalysis {
   shapes: Record<string, Shape[]>;
   /** the PGN tags of a pasted game, given back by Copy PGN */
   tags?: Record<string, string>;
+  /** its stored copy (`savedAnalyses.ts`), which is written as it changes */
+  saved?: string;
 }
 
 const KEY = 'chess-stats:analysis';
@@ -27,12 +29,8 @@ const AT_KEY = 'chess-stats:analysis-at';
 /** the position being set up, so that a reload keeps it */
 const SETUP_KEY = 'chess-stats:analysis-setup';
 
-/** the analyses that links to other positions replaced, newest first */
-export const KEPT_KEY = 'chess-stats:analysis-kept';
-/** the oldest one goes when there are more */
-const MAX_KEPT = 5;
-/** together, in characters: the analysis on the board needs room in the storage too */
-const KEPT_ROOM = 2_000_000;
+/** where earlier versions kept the analyses that links replaced, newest first */
+const KEPT_KEY = 'chess-stats:analysis-kept';
 
 /** An analysis without moves, from the start of a game or from the given position. */
 export const emptyAnalysis = (fen?: string): SavedAnalysis => ({
@@ -56,7 +54,7 @@ export const addedSince = (before: SavedAnalysis, now: SavedAnalysis) =>
   });
 
 /** The analysis this tab last read or wrote: as stored, and its parts to tell a change by. */
-let synced: { raw: string | null; tree?: MoveTree; shapes?: SavedAnalysis['shapes'] } = { raw: null };
+let synced: { raw: string | null; tree?: MoveTree; shapes?: SavedAnalysis['shapes']; saved?: string } = { raw: null };
 
 export function loadAnalysis(): SavedAnalysis {
   let out: SavedAnalysis | undefined;
@@ -66,13 +64,13 @@ export function loadAnalysis(): SavedAnalysis {
     const s = JSON.parse(raw ?? 'null') as SavedAnalysis | null;
     if (s?.tree.nodes[ROOT]) {
       const at = [localStorage.getItem(AT_KEY), s.nodeId].find((id) => !!id && id in s.tree.nodes);
-      out = { tree: s.tree, nodeId: at ?? ROOT, shapes: s.shapes ?? {}, tags: s.tags };
+      out = { tree: s.tree, nodeId: at ?? ROOT, shapes: s.shapes ?? {}, tags: s.tags, saved: s.saved };
     }
   } catch {
     /* unreadable: start empty */
   }
   out ??= emptyAnalysis();
-  synced = { raw, tree: out.tree, shapes: out.shapes };
+  synced = { raw, tree: out.tree, shapes: out.shapes, saved: out.saved };
   return out;
 }
 
@@ -83,10 +81,10 @@ export function loadAnalysis(): SavedAnalysis {
 export function saveAnalysis(a: SavedAnalysis) {
   try {
     localStorage.setItem(AT_KEY, a.nodeId);
-    if (a.tree === synced.tree && a.shapes === synced.shapes) return;
+    if (a.tree === synced.tree && a.shapes === synced.shapes && a.saved === synced.saved) return;
     const raw = JSON.stringify(a);
     localStorage.setItem(KEY, raw);
-    synced = { raw, tree: a.tree, shapes: a.shapes };
+    synced = { raw, tree: a.tree, shapes: a.shapes, saved: a.saved };
   } catch {
     /* storage full: the board still works, it just isn't remembered */
   }
@@ -99,34 +97,17 @@ export function openPosition(a: SavedAnalysis, fen: string): { state: SavedAnaly
   return id ? { state: { ...a, nodeId: id }, found: true } : { state: emptyAnalysis(fen), found: false };
 }
 
-/** What was on the board before links opened other positions, newest first; each waits until it is opened or removed. */
-export function loadKept(): SavedAnalysis[] {
+/** Takes the analyses older versions kept in localStorage out of it, newest first. `putBack` when they can't be stored. */
+export function takeOldKept(): { list: SavedAnalysis[]; putBack: () => void } {
   try {
-    const list = JSON.parse(localStorage.getItem(KEPT_KEY) ?? '[]') as SavedAnalysis[];
-    return list.filter((a) => a.tree.nodes[a.nodeId]);
-  } catch {
-    return [];
-  }
-}
-
-/** Saves the newest of `list`, as many as fit, and returns those. */
-export function saveKept(list: SavedAnalysis[]): SavedAnalysis[] {
-  for (let n = Math.min(list.length, MAX_KEPT); n > 0; n--) {
-    const raw = JSON.stringify(list.slice(0, n));
-    if (n > 1 && raw.length > KEPT_ROOM) continue;
-    try {
-      localStorage.setItem(KEPT_KEY, raw);
-      return list.slice(0, n);
-    } catch {
-      /* storage full: try without the oldest */
-    }
-  }
-  try {
+    const raw = localStorage.getItem(KEPT_KEY);
+    if (raw === null) return { list: [], putBack: () => undefined };
     localStorage.removeItem(KEPT_KEY);
+    const list = (JSON.parse(raw) as SavedAnalysis[]).filter((a) => a.tree.nodes[a.nodeId]);
+    return { list, putBack: () => localStorage.setItem(KEPT_KEY, raw) };
   } catch {
-    /* storage blocked */
+    return { list: [], putBack: () => undefined };
   }
-  return [];
 }
 
 const NO_TAGS = { Event: 'Analysis', Site: '?', Date: '????.??.??', Round: '?', White: '?', Black: '?', Result: '*' };

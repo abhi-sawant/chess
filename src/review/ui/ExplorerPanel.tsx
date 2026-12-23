@@ -6,10 +6,15 @@ import { cn } from '@/lib/utils';
 import { Chess } from 'chess.js';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useEffectEvent, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { gamesHref } from '../../gamesFilter';
+import { epdOf } from '../../openings/courses';
+import type { MyExplorerResult } from '../../positions/answers';
+import { exploreMine, useIndexStamp } from '../../positions/client';
+import { games_ } from '../../ui/format';
 import {
   ExplorerAuthError,
   fetchLichessExplorer,
-  localExplorer,
   REMOTE_SETTLE_MS,
   type ExplorerResult,
   type ExplorerSource,
@@ -29,7 +34,7 @@ import { useUiPrefs } from '../uiPrefs';
 
 interface Props {
   fen: string;
-  /** SAN moves from the start of a game to this position; null when it can't be reached that way, so no game has it */
+  /** SAN moves from the start of a game to this position; null when they are not known (a position set up by hand) */
   sans: string[] | null;
   myColor?: 'white' | 'black';
   enabled: boolean;
@@ -64,18 +69,20 @@ function Bar({ w, d, b }: { w: number; d: number; b: number }) {
 }
 
 export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEnable, onMove }: Props) {
-  const [picked, setSource] = useState<ExplorerSource>('mine');
-  const source = !sans && picked === 'mine' ? 'lichess' : picked;
+  const [source, setSource] = useState<ExplorerSource>('mine');
   const [mineOnly, setMineOnly] = useState(true);
   const [res, setRes] = useState<{
     key: string;
     source: ExplorerSource;
-    data?: ExplorerResult;
+    data?: ExplorerResult & Partial<Pick<MyExplorerResult, 'left' | 'anyOrder'>>;
     error?: string;
     auth?: boolean;
   } | null>(null);
   const [tries, setTries] = useState(0);
   const remote = source !== 'mine';
+  // your games are indexed in the background: look again when there are more
+  const stamp = useIndexStamp();
+  const grown = remote ? '' : stamp;
   const [{ explorerRatings: ratings, explorerSpeeds: speeds }, setUi] = useUiPrefs();
   // only where it is shown: with none to find it reads every game, again after each write
   const own = useLiveQuery(() => (source === 'lichess' ? ownRating() : undefined), [source]);
@@ -85,9 +92,9 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
   const waiting = source === 'lichess' && ratings === 'near' && own === undefined;
 
   // An effect event: `key` stands for the position, and `sans` is a new array on every move-tree change.
-  const load = useEffectEvent((signal: AbortSignal) =>
+  const load = useEffectEvent((signal: AbortSignal): Promise<ExplorerResult> =>
     source === 'mine'
-      ? localExplorer(sans ?? [], mineOnly ? myColor : undefined)
+      ? exploreMine(fen, sans ?? undefined, mineOnly ? myColor : undefined)
       : fetchLichessExplorer(source, fen, group, token || undefined, signal),
   );
   useEffect(() => {
@@ -114,7 +121,7 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
       clearTimeout(wait);
       ctrl.abort();
     };
-  }, [key, source, remote, enabled, waiting, token, tries]);
+  }, [key, source, remote, enabled, waiting, token, tries, grown]);
 
   const play = (san: string) => {
     try {
@@ -129,13 +136,14 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
   const shown = res?.source === source && (!remote || enabled) ? res : null;
   const data = shown?.data;
   const stale = shown?.key !== key;
+  const total = data ? data.white + data.draws + data.black : 0;
   return (
     <div aria-busy={stale}>
       <div className="flex flex-wrap items-center gap-2.5 justify-between">
         <h2 className="m-0">Opening explorer</h2>
         <Tabs value={source} onValueChange={(v) => setSource(v as ExplorerSource)} className="block gap-0">
           <TabsList small>
-            {((sans ? ['mine', 'masters', 'lichess'] : ['masters', 'lichess']) as ExplorerSource[]).map((s) => (
+            {(['mine', 'masters', 'lichess'] as const).map((s) => (
               <TabsTrigger key={s} value={s}>
                 {LABEL[s]}
               </TabsTrigger>
@@ -153,6 +161,20 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
           <Checkbox checked={mineOnly} onCheckedChange={(v) => setMineOnly(v === true)} /> Only games where I played{' '}
           {myColor}
         </label>
+      )}
+      {source === 'mine' && data && !shown?.error && (
+        <div className={cn('mt-1.5 grid gap-1 text-xs text-muted-foreground', stale && 'opacity-60')}>
+          {data.anyOrder && total > 0 && (
+            <Link
+              to={gamesHref({ position: epdOf(fen), color: mineOnly ? myColor : undefined })}
+              className="justify-self-start"
+            >
+              {total === 1 ? 'See the game' : `See the ${games_(total)}`} with this position
+            </Link>
+          )}
+          {data.anyOrder === false && <p>After move 15, only games with exactly the same moves are counted.</p>}
+          {!!data.left && <p>{games_(data.left)} still being added in the background.</p>}
+        </div>
       )}
       {remote && !enabled && (
         <div className="mt-2">
@@ -221,7 +243,7 @@ export default function ExplorerPanel({ fen, sans, myColor, enabled, token, onEn
       {data &&
         (data.moves.length === 0 ? (
           <p className={cn('mt-1.5 text-sm text-muted-foreground', stale && 'opacity-60')}>
-            No games reached this position.
+            {total ? 'No game went on from here.' : 'No games reached this position.'}
           </p>
         ) : (
           <table className={stale ? 'pointer-events-none opacity-60' : undefined}>

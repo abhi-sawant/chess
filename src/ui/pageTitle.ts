@@ -9,7 +9,9 @@ const TITLES: Record<string, string> = {
   '/play': 'Play it out',
   '/endgames': 'Endgames',
   '/openings/learn': 'Opening trainer',
+  '/openings/repertoire': 'Repertoire',
   '/import': 'Import',
+  '/scout': 'Scout an opponent',
   '/settings': 'Settings',
   '/puzzles': 'Puzzles',
   '/puzzles/train': 'Training',
@@ -21,6 +23,10 @@ const TITLES: Record<string, string> = {
   '/puzzles/daily': 'Daily puzzle',
   '/puzzles/review': 'Puzzle review',
   '/puzzles/history': 'History',
+  '/puzzles/more': 'More puzzles',
+  '/puzzles/guess': 'Guess the move',
+  '/puzzles/spot': 'Find the blunder',
+  '/puzzles/sets': 'Puzzle sets',
 };
 
 /** Paths with a parameter. */
@@ -29,6 +35,8 @@ const PATTERNS: [RegExp, string][] = [
   [/^\/puzzles\/train\/[^/]+$/, 'Training'],
   [/^\/puzzles\/p\/[^/]+$/, 'Puzzle'],
   [/^\/puzzles\/runs\/[^/]+$/, 'Puzzle run'],
+  [/^\/puzzles\/guess\/[^/]+$/, 'Guess the move'],
+  [/^\/puzzles\/sets\/[^/]+$/, 'Puzzle set'],
   [/^\/openings\/learn\/[^/]+$/, 'Opening trainer'],
 ];
 
