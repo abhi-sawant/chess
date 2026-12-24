@@ -1,19 +1,16 @@
-import type { ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { GamesFilter } from '../gamesQuery';
-import { openingFamilies, openingVariations, useHasUnmatched } from '../gamesQuery';
-import { ENDINGS, NO_FILTER, TROUBLE } from '../gamesFilter';
+import { openingFamilies, openingVariations, useHasOtherClass, useHasUnmatched, usePlatforms } from '../gamesQuery';
+import { ENDINGS, NO_FILTER, TIME_CLASSES, TROUBLE } from '../gamesFilter';
 import { dayLabel } from '../import/dates';
 import { TERMINATION_LABEL } from '../stats';
 import { SHAPE_LABEL } from '../stats/gameShape';
 import { readPattern } from '../stats/patterns';
-import Icon from './Icon';
+import { PLATFORM_LABEL } from './reviewQueue';
 import { DayInput } from './StatsFilters';
-import { Button } from '@/components/ui/button';
+import { FilterRow as Row, FiltersPopover } from './FiltersPopover';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { cn } from '@/lib/utils';
 
 type Change = (change: Partial<GamesFilter>) => void;
 
@@ -25,6 +22,12 @@ const TROUBLE_LABEL: Record<(typeof TROUBLE)[number], string> = {
   both: 'Both in time trouble',
   neither: 'Nobody in time trouble',
 };
+const REVIEW_LABEL = { todo: 'To review', reviewed: 'Reviewed', unreviewed: 'Not reviewed' };
+const RESULT_LABEL = { win: 'Wins', loss: 'Losses', draw: 'Draws' };
+const TIME_LABEL = Object.fromEntries(TIME_CLASSES.map((c) => [c, c[0].toUpperCase() + c.slice(1)])) as Record<
+  (typeof TIME_CLASSES)[number],
+  string
+>;
 const COLOR_LABEL = { white: 'As White', black: 'As Black' };
 const RATED_LABEL = { yes: 'Rated', no: 'Casual' };
 const MINE_LABEL = { yes: 'My games', no: 'Not matched to me' };
@@ -39,13 +42,31 @@ const dates = ({ from, to }: GamesFilter) =>
       ? `From ${day(from)}`
       : `Until ${day(to)}`;
 
-/** Each filter that has no control in view, in words, with what clears it. */
+/** Each filter in use, in words, with what clears it. */
 function chipsOf(f: GamesFilter): { text: string; clear: Partial<GamesFilter>; hint?: string }[] {
   const N = NO_FILTER;
-  const { opponent, color, ending, opening, variation, trouble, shape, rated, mine } = f;
+  const {
+    opponent,
+    review,
+    timeClass,
+    result,
+    platform,
+    color,
+    ending,
+    opening,
+    variation,
+    trouble,
+    shape,
+    rated,
+    mine,
+  } = f;
   const pattern = readPattern(f.pattern);
   return [
     opponent && { text: `vs ${opponent}`, clear: { opponent: N.opponent }, hint: 'Show all opponents' },
+    review !== 'all' && { text: REVIEW_LABEL[review], clear: { review: N.review } },
+    timeClass !== 'all' && { text: TIME_LABEL[timeClass], clear: { timeClass: N.timeClass } },
+    result !== 'all' && { text: RESULT_LABEL[result], clear: { result: N.result } },
+    platform !== 'all' && { text: PLATFORM_LABEL[platform], clear: { platform: N.platform } },
     f.star === 'yes' && { text: 'Starred', clear: { star: N.star } },
     f.notes === 'yes' && { text: 'With notes', clear: { notes: N.notes } },
     color !== 'all' && { text: COLOR_LABEL[color], clear: { color: N.color } },
@@ -62,25 +83,10 @@ function chipsOf(f: GamesFilter): { text: string; clear: Partial<GamesFilter>; h
   ].filter((c) => !!c);
 }
 
-/** The filters set by "More filters" or by a link from another page; a click removes one. */
-export function FilterChips({ filter, onChange }: { filter: GamesFilter; onChange: Change }) {
+function useChips(filter: GamesFilter) {
   // every link from the statistics asks for your games, which goes without saying when all of them are yours
   const unmatched = useHasUnmatched();
-  return chipsOf(filter.mine === 'yes' && !unmatched ? { ...filter, mine: 'all' } : filter).map(
-    ({ text, clear, hint = 'Remove this filter' }) => (
-      <Button
-        key={text}
-        variant="outline"
-        className="max-w-full min-w-0 shrink bg-accent text-primary sm:max-w-70"
-        aria-label={`${text}. ${hint}`}
-        title={hint}
-        onClick={() => onChange(clear)}
-      >
-        <span className="truncate">{text}</span>
-        <Icon name="x" />
-      </Button>
-    ),
-  );
+  return chipsOf(filter.mine === 'yes' && !unmatched ? { ...filter, mine: 'all' } : filter);
 }
 
 const ANY = 'all';
@@ -116,16 +122,14 @@ function Choice({
   );
 }
 
-const Row = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div className="grid gap-1">
-    <span className="text-xs text-muted-foreground">{label}</span>
-    {children}
-  </div>
-);
 const entries = (labels: Record<string, string>) => Object.entries(labels);
 
 function Fields({ filter: f, onChange }: { filter: GamesFilter; onChange: Change }) {
   const unmatched = useHasUnmatched();
+  const platforms = usePlatforms();
+  const whose = unmatched || f.mine === 'no';
+  const hasOther = useHasOtherClass();
+  const twoSites = f.platform !== 'all' || (platforms && platforms.length > 1);
   const families = useLiveQuery(openingFamilies, []) ?? [];
   // a link can name a variation alone
   const family = f.opening || f.variation.split(':')[0];
@@ -135,44 +139,44 @@ function Fields({ filter: f, onChange }: { filter: GamesFilter; onChange: Change
   const text = (v: string) => (v === ANY ? '' : v);
   return (
     <>
-      <div className="grid grid-cols-2 gap-2.5 text-sm">
-        <label className="flex min-h-8 cursor-pointer items-center gap-2">
-          <Checkbox
-            checked={f.star === 'yes'}
-            onCheckedChange={(on) => onChange({ star: on === true ? 'yes' : ANY })}
-          />
-          Starred
-        </label>
-        <label
-          className="flex min-h-8 cursor-pointer items-center gap-2"
-          title="Games with a lesson, comments, variations or drawings of yours"
-        >
-          <Checkbox
-            checked={f.notes === 'yes'}
-            onCheckedChange={(on) => onChange({ notes: on === true ? 'yes' : ANY })}
-          />
-          With notes
-        </label>
-      </div>
-      <div className="grid grid-cols-2 gap-2.5 [&_input]:w-full [&_input]:min-w-0">
-        <Row label="From">
-          <DayInput
-            label="From date"
-            value={f.from}
-            max={f.to || '9999-12-31'}
-            onPick={(d) => onChange({ from: d ?? '' })}
+      <Row label="Status">
+        <Choice
+          label="Status"
+          any="Any status"
+          value={f.review}
+          options={entries(REVIEW_LABEL)}
+          onPick={(v) => onChange({ review: v as GamesFilter['review'] })}
+        />
+      </Row>
+      <Row label="Result">
+        <Choice
+          label="Result"
+          any="All results"
+          value={f.result}
+          options={entries(RESULT_LABEL)}
+          onPick={(v) => onChange({ result: v as GamesFilter['result'] })}
+        />
+      </Row>
+      <Row label="Time control">
+        <Choice
+          label="Time control"
+          any="All time controls"
+          value={f.timeClass}
+          options={entries(TIME_LABEL).filter(([c]) => c !== 'other' || hasOther || f.timeClass === 'other')}
+          onPick={(v) => onChange({ timeClass: v as GamesFilter['timeClass'] })}
+        />
+      </Row>
+      {twoSites && (
+        <Row label="Platform">
+          <Choice
+            label="Platform"
+            any="All platforms"
+            value={f.platform}
+            options={entries(PLATFORM_LABEL)}
+            onPick={(v) => onChange({ platform: v as GamesFilter['platform'] })}
           />
         </Row>
-        <Row label="To">
-          <DayInput
-            label="To date"
-            value={f.to}
-            min={f.from}
-            max="9999-12-31"
-            onPick={(d) => onChange({ to: d ?? '' })}
-          />
-        </Row>
-      </div>
+      )}
       <Row label="Colour">
         <Choice
           label="Colour"
@@ -182,7 +186,7 @@ function Fields({ filter: f, onChange }: { filter: GamesFilter; onChange: Change
           onPick={(v) => onChange({ color: v as GamesFilter['color'] })}
         />
       </Row>
-      <Row label="Ending">
+      <Row label="Ending" className={twoSites ? undefined : 'col-span-2'}>
         <Choice
           label="Ending"
           any="Any ending"
@@ -191,7 +195,7 @@ function Fields({ filter: f, onChange }: { filter: GamesFilter; onChange: Change
           onPick={(v) => onChange({ ending: v as GamesFilter['ending'] })}
         />
       </Row>
-      <Row label="Opening">
+      <Row label="Opening" className="col-span-2">
         <Choice
           label="Opening"
           any="Any opening"
@@ -227,49 +231,73 @@ function Fields({ filter: f, onChange }: { filter: GamesFilter; onChange: Change
           onPick={(v) => onChange({ trouble: v as GamesFilter['trouble'] })}
         />
       </Row>
-      <div className="grid grid-cols-2 gap-2.5 [&>:only-child]:col-span-2">
-        <Row label="Rated or casual">
+      <Row label="Rated or casual" className={whose ? undefined : 'col-span-2'}>
+        <Choice
+          label="Rated or casual"
+          any="Both"
+          value={f.rated}
+          options={entries(RATED_LABEL)}
+          onPick={(v) => onChange({ rated: v as GamesFilter['rated'] })}
+        />
+      </Row>
+      {whose && (
+        <Row label="Whose games">
           <Choice
-            label="Rated or casual"
-            any="Both"
-            value={f.rated}
-            options={entries(RATED_LABEL)}
-            onPick={(v) => onChange({ rated: v as GamesFilter['rated'] })}
+            label="Whose games"
+            any="Everyone's"
+            value={f.mine}
+            options={entries(MINE_LABEL)}
+            onPick={(v) => onChange({ mine: v as GamesFilter['mine'] })}
           />
         </Row>
-        {(unmatched || f.mine === 'no') && (
-          <Row label="Whose games">
-            <Choice
-              label="Whose games"
-              any="Everyone's"
-              value={f.mine}
-              options={entries(MINE_LABEL)}
-              onPick={(v) => onChange({ mine: v as GamesFilter['mine'] })}
-            />
-          </Row>
-        )}
+      )}
+      <div className="col-span-2 grid grid-cols-2 gap-2.5 [&_input]:w-full [&_input]:min-w-0">
+        <Row label="From">
+          <DayInput
+            label="From date"
+            value={f.from}
+            max={f.to || '9999-12-31'}
+            onPick={(d) => onChange({ from: d ?? '' })}
+          />
+        </Row>
+        <Row label="To">
+          <DayInput
+            label="To date"
+            value={f.to}
+            min={f.from}
+            max="9999-12-31"
+            onPick={(d) => onChange({ to: d ?? '' })}
+          />
+        </Row>
       </div>
+      <label className="flex min-h-8 cursor-pointer items-center gap-2 text-sm">
+        <Checkbox checked={f.star === 'yes'} onCheckedChange={(on) => onChange({ star: on === true ? 'yes' : ANY })} />
+        Starred
+      </label>
+      <label
+        className="flex min-h-8 cursor-pointer items-center gap-2 text-sm"
+        title="Games with a lesson, comments, variations or drawings of yours"
+      >
+        <Checkbox
+          checked={f.notes === 'yes'}
+          onCheckedChange={(on) => onChange({ notes: on === true ? 'yes' : ANY })}
+        />
+        With notes
+      </label>
     </>
   );
 }
 
-/** The filters used less often. What is set shows as chips (`FilterChips`). */
-export function MoreFilters({ className, ...props }: { filter: GamesFilter; onChange: Change; className?: string }) {
+/** Every filter of the list behind one button, and those in use as chips, also the ones a link set. */
+export function GamesFilters({ filter, onChange }: { filter: GamesFilter; onChange: Change }) {
+  const chips = useChips(filter);
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button variant="outline" className={cn('aria-expanded:bg-accent aria-expanded:text-primary', className)}>
-          More filters
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        collisionPadding={12}
-        aria-label="More filters"
-        className="grid max-h-(--radix-popover-content-available-height) w-88 max-w-[calc(100vw-24px)] gap-2.5 overflow-y-auto rounded-xl"
-      >
-        <Fields {...props} />
-      </PopoverContent>
-    </Popover>
+    <FiltersPopover
+      active={chips.map(({ text, clear, hint }) => ({ text, hint, clear: () => onChange(clear) }))}
+      // the search has a field of its own beside the button, so clearing the filters leaves it
+      onClear={() => onChange({ ...NO_FILTER, search: filter.search })}
+    >
+      <Fields filter={filter} onChange={onChange} />
+    </FiltersPopover>
   );
 }

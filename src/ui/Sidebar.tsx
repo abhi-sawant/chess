@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { useDueDrills } from '../openings/useDue';
-import { useCardCounts, usePuzzleProfile } from '../puzzles/store';
+import { useCardCounts, useDailyAttempt, usePuzzleProfile } from '../puzzles/store';
 import { promptInstall, usePwa } from '../pwa/pwa';
 import { useAccount } from '../sync/account';
 import { useGamesCount, useOpeningCount, useReviewQueueCount } from '../gamesQuery';
@@ -12,6 +12,7 @@ import ImportStatus from './ImportStatus';
 import Icon, { type IconName } from './Icon';
 import Search from './Search';
 import { cleanPath } from './pageTitle';
+import { INSIGHT_TABS, insightSearch, insightTab, PUZZLE_GROUPS, puzzlePage } from './subPages';
 import SyncStatus from './SyncStatus';
 import { Button } from '@/components/ui/button';
 import { DialogOverlay } from '@/components/ui/dialog';
@@ -34,6 +35,7 @@ function NavItem({
   end,
   extra,
   active,
+  open,
 }: {
   to: string;
   icon: IconName;
@@ -41,17 +43,97 @@ function NavItem({
   end?: boolean;
   extra?: React.ReactNode;
   active?: boolean;
+  /** its pages are listed under it, and the current one is marked there */
+  open?: boolean;
 }) {
   const pathname = cleanPath(useLocation().pathname);
   const on = active ?? (end ? pathname === to : pathname === to || pathname.startsWith(`${to}/`));
   return (
-    <Link to={to} className={NAV} data-active={on} aria-current={on ? 'page' : undefined}>
+    <Link to={to} className={NAV} data-active={on} aria-current={on && !open ? 'page' : undefined}>
       <Tile className={NAV_TILE}>
         <Icon name={icon} />
       </Tile>
       {label}
       {extra}
     </Link>
+  );
+}
+
+const SUB =
+  'flex items-center gap-2 rounded-lg px-2.5 py-1.5 min-[961px]:[@media(max-height:780px)]:py-1 font-medium text-fg-2 no-underline transition-colors hover:bg-muted data-[active=true]:bg-accent data-[active=true]:font-semibold data-[active=true]:text-primary';
+const BADGE = 'ml-auto rounded-full bg-primary px-1.75 text-xs leading-4.5 font-bold text-primary-foreground';
+
+/** A page inside a section. The current one is scrolled into the panel's view: a long list can put it below the fold. */
+function SubItem({ to, on, children }: { to: string; on: boolean; children: React.ReactNode }) {
+  const link = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    const el = link.current;
+    const panel = el?.closest('[data-panel]');
+    if (!on || !el || !panel) return;
+    const box = panel.getBoundingClientRect();
+    const at = el.getBoundingClientRect();
+    // only the panel scrolls, never the page
+    if (at.bottom > box.bottom) panel.scrollTop += at.bottom - box.bottom + 8;
+    else if (at.top < box.top) panel.scrollTop -= box.top - at.top + 8;
+  }, [on]);
+  return (
+    <Link ref={link} to={to} className={SUB} data-active={on} aria-current={on ? 'page' : undefined}>
+      {children}
+    </Link>
+  );
+}
+
+const SubList = ({ label, children }: { label: string; children: React.ReactNode }) => (
+  <div className="mt-0.5 mb-1.5 ml-6 grid gap-0.5 border-l border-border pl-2" role="group" aria-label={label}>
+    {children}
+  </div>
+);
+
+function InsightPages() {
+  const { search } = useLocation();
+  const current = insightTab(search);
+  return (
+    <SubList label="Insights">
+      {INSIGHT_TABS.map(([tab, label]) => (
+        <SubItem key={tab} to={`/insights${insightSearch(search, tab)}`} on={tab === current}>
+          {label}
+        </SubItem>
+      ))}
+    </SubList>
+  );
+}
+
+function PuzzlePages({ due }: { due: number }) {
+  const { pathname } = useLocation();
+  const daily = useDailyAttempt();
+  const current = puzzlePage(decodeURIComponent(pathname));
+  return (
+    <SubList label="Puzzles">
+      {PUZZLE_GROUPS.map((group) => (
+        <div key={group.name} className="grid gap-0.5" role="group" aria-label={group.name}>
+          <span className="px-2.5 pt-1.5 text-xs text-muted-foreground" aria-hidden="true">
+            {group.name}
+          </span>
+          {group.pages.map(([to, label]) => (
+            <SubItem key={to} to={to} on={to === current}>
+              {label}
+              {to === '/puzzles/review' && due > 0 && (
+                <span className={BADGE}>
+                  {due}
+                  <span className="sr-only"> due</span>
+                </span>
+              )}
+              {to === '/puzzles/daily' && daily && (
+                <>
+                  <Icon name="check" size="sm" className="ml-auto text-ok" />
+                  <span className="sr-only">done today</span>
+                </>
+              )}
+            </SubItem>
+          ))}
+        </div>
+      ))}
+    </SubList>
   );
 }
 
@@ -73,6 +155,8 @@ function Content({ narrow }: { narrow: boolean }) {
   const linesDue = useDueDrills()?.count ?? 0;
   const puzzlesDue = useCardCounts()?.due ?? 0;
   const toReview = onGames && loc.search.includes('review=todo');
+  const inInsights = path === '/insights';
+  const inPuzzles = path === '/puzzles' || path.startsWith('/puzzles/');
   const n = (v: number) => (
     <span className="ml-auto text-xs font-medium text-muted-foreground">{v.toLocaleString()}</span>
   );
@@ -107,7 +191,8 @@ function Content({ narrow }: { narrow: boolean }) {
           active={onGames && !toReview}
         />
         <NavItem to="/openings" end icon="openings" label="Openings" extra={openingCount ? n(openingCount) : null} />
-        <NavItem to="/insights" icon="insights" label="Insights" />
+        <NavItem to="/insights" icon="insights" label="Insights" open={inInsights} />
+        {inInsights && <InsightPages />}
         <NavItem
           to="/games?review=todo"
           icon="review"
@@ -130,10 +215,11 @@ function Content({ narrow }: { narrow: boolean }) {
           to="/puzzles"
           icon="puzzle"
           label="Puzzles"
+          open={inPuzzles}
           extra={
             <>
               {puzzleRating?.games ? n(Math.round(puzzleRating.rating)) : null}
-              {puzzlesDue > 0 && (
+              {puzzlesDue > 0 && !inPuzzles && (
                 <span
                   className={cn(
                     'rounded-full bg-primary px-1.75 text-xs leading-4.5 font-bold text-primary-foreground',
@@ -148,6 +234,7 @@ function Content({ narrow }: { narrow: boolean }) {
             </>
           }
         />
+        {inPuzzles && <PuzzlePages due={puzzlesDue} />}
         <NavItem
           to="/openings/learn"
           icon="book"
@@ -230,7 +317,11 @@ function Content({ narrow }: { narrow: boolean }) {
 /** Above 960px: the column beside the page. */
 export default function Sidebar() {
   return (
-    <aside className={cn(PANEL, 'sticky top-4 h-[calc(100vh-32px)] min-h-130 shadow-card')} aria-label="Menu">
+    <aside
+      data-panel
+      className={cn(PANEL, 'sticky top-4 h-[calc(100vh-32px)] min-h-130 shadow-card')}
+      aria-label="Menu"
+    >
       <Content narrow={false} />
     </aside>
   );
@@ -254,6 +345,7 @@ export function MenuDrawer() {
       <DialogPrimitive.Portal>
         <DialogOverlay className="z-40 bg-black/35" />
         <DialogPrimitive.Content
+          data-panel
           aria-describedby={undefined}
           className={cn(
             PANEL,

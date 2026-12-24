@@ -219,7 +219,7 @@ Casual games (`GameFact.rated === false`, from the site's flag stored at import 
 date with `dayLabel` (`import/dates.ts`). A PGN with a day but no time is stored at
 midnight UTC (`isDayOnly`): it keeps that day in every time zone and is left out of the stats by hour and the sittings
 (`hasTime`). While `refreshFacts` runs, `readFacts` (`db/useGameFacts.ts`) hides `account`, or one account would show as two.
-The Overview, Insights and Openings pages share their filters (`ui/StatsFilters.tsx` controls). They live in the URL (`time`, `site`, `color`,
+The Overview, Insights and Openings pages share their filters (`ui/StatsFilters.tsx` controls, in the Filters popover). They live in the URL (`time`, `site`, `color`,
 `rated`, `range`, `from`, `to`; `ui/filterStore.ts` reads and writes it), and a module store carries them when a plain link leads from one page
 to the other.
 
@@ -237,7 +237,7 @@ usual score with that colour, because the ratings know nothing of the first move
 and never ranked. Shared UI: `ui/ScoreBars.tsx` (score bar + expectation tick + difference), `ui/WeekHeatmap.tsx` (the square pointed at, tapped or reached by arrow keys is described under the grid),
 `ui/Kpi.tsx` (`KpiGrid` around `Kpi` cards), `ui/ShowAll.tsx` under a list cut to its first rows, `ui/LoadingStats.tsx` while facts load or when reading them failed,
 formats and counts in `ui/format.ts` (`count_`, `games_`: "1 game", "2 games"). A difference from the expectation shows only when most games of the group are rated (`mostlyRated`).
-The page is a shell with tabs (`?tab=`, a `ButtonGroup` of links) over `views/insights/`: `ResultsTab.tsx`, `WhenTab.tsx` (`when`) and
+The page is a shell with tabs (`?tab=`, listed under Insights in the sidebar, `ui/subPages.ts`) over `views/insights/`: `ResultsTab.tsx`, `WhenTab.tsx` (`when`) and
 `OpeningsTab.tsx` (`openings`) on the facts, `QualityTab.tsx` (`quality`, the reviews, with a view-only `MethodPicker`) and `TimeTab.tsx` (`time`, shown as
 "Clock", `stats/timeInsights.ts`). `clockLeadScores` compares with your average in games that reached move 20, not with the ratings.
 - **Numbers open their games** (Overview, Insights, Openings): `useGamesHref` (`ui/filterStore.ts`) gives a Games link with the page's
@@ -303,7 +303,7 @@ The page is a shell with tabs (`?tab=`, a `ButtonGroup` of links) over `views/in
   order, in the facts' `q` text (`searchText.ts` folds case, accents and punctuation on both sides, also for the global search; the input is
   debounced); `q` holds only the opponent's name for your own games. `opponent` (`?vs=`) is an exact name.
 - Colour, dates, ending, opening, variation, time trouble, shape, rated and mine have no index: `rowTests` tests the rows, and must count as the stats
-  do (`gamesStats.test.ts` compares the two). They are set in the "More filters" popover and shown as chips (`ui/GamesFilters.tsx`). Filters that need
+  do (`gamesStats.test.ts` compares the two). Every Games filter is set in the one "Filters" popover and shown as a chip while in use (`ui/GamesFilters.tsx`); only the search (and the To review status) has a control in the header. Filters that need
   another table (`star`, `notes`, `pos` a position, `pattern` a kind of mistake) are `otherTests`; the last two have no control, only links and a chip.
 - `findGames` returns the count, and for a filter no index answers also the ids, so one scan serves every page. Only the page's ids are then loaded from
   `games`; `accuraciesOf` reads their accuracies from `reviewFacts`.
@@ -628,7 +628,7 @@ A tree may start from any FEN: the root's `ply` is then odd when Black is to mov
   After waits of about 1, 3, 8 and 21 days it is `off: 'known'`; **Don't repeat** makes it `off: 'stopped'` (a flag and a far `due`,
   not a delete, so the puzzle isn't offered again). Misses from before cards (`oldMisses`) are only offered: `addOldMisses` takes the newest 100, 5 a day,
   and their puzzle is looked up when its turn comes. When it can't be found (`cardGone`) the card stops, except for a game that isn't reviewed
-  on this device: that card waits a week here only, its stamp unchanged so sync doesn't spread it. Due counts: `useCardCounts` (sidebar, `PuzzleNav`, `ui/PuzzlesDue.tsx`, This week).
+  on this device: that card waits a week here only, its stamp unchanged so sync doesn't spread it. Due counts: `useCardCounts` (sidebar, `ui/PuzzlesDue.tsx`, This week).
 - A run is saved after every puzzle (`RunView` `save` -> `toRun` -> `PuzzleStore.saveRun`: one `puzzleRuns` row per `mode` + `at`,
   the start time, written together with the attempt), so leaving or reloading loses nothing. Each save raises `rev`, which is the
   run's sync stamp. An untimed run that isn't over is `open` and keeps the puzzle on the board (`current`); the intro offers
@@ -641,7 +641,7 @@ A tree may start from any FEN: the root's `ply` is then odd when Black is to mov
   in the link it looks only at the files on the device, then uses the attempt's line; `everywhere`, which downloads the whole
   database, is only for **Search all puzzles**. Leaving the page aborts the search.
 - The daily puzzle counts once: `dailyAttempt` finds today's first try (local day), the page opens with its result, and
-  **Replay** records nothing. `PuzzleNav` marks the tab.
+  **Replay** records nothing. The sidebar ticks the page.
   An attempt carries its `day`, so yesterday's puzzle finished after midnight doesn't count for today.
 - An attempt solved with a hint is `solved` and `hinted`: never a clean solve (rating, stats), "With hint" in History.
 - `glicko.ts` is Glicko-2 for the user's puzzle rating, `rating.ts` what happens around it. Every rated solve goes through
@@ -682,8 +682,8 @@ A tree may start from any FEN: the root's `ply` is then odd when Black is to mov
 - Theme results (`themeStats`) compare each solve with the Elo expectation of that puzzle, shifted by your overall difference. A theme is
   called weak or strong (`themeVerdict`) only from 10 puzzles, a 10-point gap and z 1.96. The dashboard counts rated training
   unless **All puzzles** is picked; puzzles from your own games and repeats in the Review have no fair rating and are left out of both figures.
-- **More** (`/puzzles/more`, `views/PuzzleMore.tsx`) groups the exercises without a tab of their own (`tabOf` marks the **More** tab
-  for them): add a new one there, not as another tab.
+- **Exercises** (a group in the sidebar; `/puzzles/more` redirects to the dashboard, where the offline download is,
+  `puzzles/ui/OfflineCard.tsx`). A new exercise goes in that group of `ui/subPages.ts`.
   - **Guess the move** (`/puzzles/guess/:id`, `views/PuzzleGuess.tsx` + pure `guess.ts`): any reviewed game, also from a link on its
     review. `judgeGuess` uses the stored lines only, never the engine: a move that isn't among them is bad when even the last stored line
     is bad, else `unknown` and left out of the score. The book and moves with a single stored line are skipped.
@@ -703,8 +703,8 @@ A tree may start from any FEN: the root's `ply` is then odd when Black is to mov
   the puzzle tables directly.
 - Routes: `/puzzles` is the dashboard, `/puzzles/train[/:angle]` the trainer (`mine` is the user's own games) and
   `/puzzles/p/:id` one puzzle. The openings page lists the user's most played families first (`yourOpenings`).
-- Views: `views/Puzzles.tsx` (train, single, daily, runs; every puzzle page is titled "Puzzles" and `PuzzleNav` tabs in the
-  page header switch between them), `PuzzleThemes.tsx` (themes, openings) and
+- Views: `views/Puzzles.tsx` (train, single, daily, runs; every puzzle page is titled "Puzzles"; the sidebar switches between
+  them), `PuzzleThemes.tsx` (themes, openings) and
   `PuzzleDashboard.tsx` (+ history). Shared UI is in `puzzles/ui/` (`Trainer`, `RunView`, `RunResult`, `layout.ts` the board page grid, with `PUZZLE_GRID_TITLED` for pages with a line of text above the board, hooks). Every puzzle
   load shows `Loading.tsx`: `LoadingBoard` (an empty pulsing board with a label, after 200 ms if a puzzle is already up;
   a "still downloading" label after 5 s), `SolveSkeleton`, and a **Try again** action on failure.
@@ -811,7 +811,8 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
 - Font sizes are in `rem` (`text-*` or rem in `styles.css`), never px, so the browser's text size works; check a new row at 200% (`ButtonGroup` wraps by itself; on phones a `width < 20rem` block in `index.css` lets button text and tabs wrap).
 - Tailwind sorts `sm:` and the other rem breakpoints after every px one, so `sm:grid-cols-3 min-[1400px]:grid-cols-6` never gets six columns: beside `sm:` write the wider breakpoint in rem (`min-[87.5rem]:`).
   Only the text drawn inside the SVG charts and boards keeps its size.
-- `--field` (`border-input`) outlines text fields, selects and checkboxes at 3:1; `--line` is only for cards and dividers. Keyboard focus is a solid 2px `ring-ring`.
+- `--field` (`border-input`) outlines text areas and checkboxes at 3:1. `Input` and `SelectTrigger` use the fainter `--line`
+  (`border-border`), like cards and dividers. Keyboard focus is a solid 2px `ring-ring`.
 - Layer order is `theme, base, legacy, components, utilities`. The old `styles.css` is imported into the `legacy` layer:
   above Tailwind's Preflight, below utilities, so a utility or a shadcn component always beats an old global rule
   (`button`, `input`, ...). A small "Preflight compat" block in `index.css` restores browser defaults the old sheet relied
@@ -827,6 +828,7 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
   (`prettier-plugin-tailwindcss`), but only under `src/components/**`: on the legacy views it trims the spaces inside
   template-literal class names (`' active'` -> `'active'`). Use `cn()` for conditional classes in new code.
   `src/components/ui/**` is exempt from the `only-export-components` lint rule.
+- Page filters sit behind one **Filters** button (`ui/FiltersPopover.tsx`: popover, badge, removable chips, `FilterRow`): Games, Overview, Openings, Insights and the puzzle dashboard and history (the dashboard shows its period as the header `note` instead of chips). Searches, tabs and sorting stay in view. Put a new filter in the popover, not in the header row.
 - Primitives in use: `Button` (variants `default`, `outline` = the plain button, `danger`, `link`, `ghost`; wrap a
   router `Link` with `asChild`), `Input`, `Textarea` and `Checkbox` (Radix, `checked` can be
   `'indeterminate'`). Legacy rules that target a button by context (`.setting button`) lose to
@@ -838,7 +840,7 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
   under it, and don't add a sentence that only describes the page. Its h1 is screen-reader-only at 960px and below (on the puzzle pages up to 1400px, `PUZZLE_HEADER`, so tabs and filters fit in one row). Muted text is `text-muted-foreground` with
   `text-sm` for explanatory sentences and `text-xs` for short meta lines; flex rows are `flex flex-wrap items-center gap-2.5`. Legacy rules still win nothing over a utility, so when a
   legacy class carries a size or gap the element needs (`.setting`), don't add a competing utility.
-- Also in use: `ButtonGroup` + `ButtonGroupItem` (a joined row of choices; `active` marks the current one with `aria-pressed`, or `aria-current` when `asChild` wraps a `Link`, as in `PuzzleNav`). Use it whenever exactly one option of a set is selected at a time (time control, colour, puzzle sub-pages); `Chip` is for independent toggles and links that aren't a single-choice set, `Tabs` / `TabsList` / `TabsTrigger` / `TabsContent` (`ExplorerPanel` uses the strip alone, as a source picker) and `Badge` (variants
+- Also in use: `ButtonGroup` + `ButtonGroupItem` (a joined row of choices; `active` marks the current one with `aria-pressed`, or `aria-current` when `asChild` wraps a `Link`, for a choice that is a link). Use it whenever exactly one option of a set is selected at a time (time control, colour); it is not for navigation between pages; `Chip` is for independent toggles and links that aren't a single-choice set, `Tabs` / `TabsList` / `TabsTrigger` / `TabsContent` (`ExplorerPanel` uses the strip alone, as a source picker) and `Badge` (variants
   `win`, `loss`, `draw`, `tag`). A legacy class that sets a background, border, shadow or padding on a `Card` (`hero`)
   loses to the Card's own utilities, so restate those as utilities on the Card.
 - Dropdowns: use shadcn `Select` / `SelectTrigger` / `SelectValue` / `SelectContent` / `SelectItem` directly at the call site. Don't add wrapper components around it (no `ChipSelect`, `SimpleSelect`). Radix rejects `''` as an item value, so use a sentinel such as `'all'` for "no filter" and map it in `onValueChange`.
@@ -863,6 +865,10 @@ step with config, endpoints and schema changes. `public/.htaccess` (frontend) se
   equal to the desktop column order and move cells with CSS only. Tables that fit at 375px stay plain `.tw` tables.
 - Never add `container-type` to a wrapper that holds `position: fixed` UI (search results, modals, menus): it makes
   the wrapper their containing block.
+
+**Sub-pages: `src/ui/subPages.ts`** lists the Insights tabs and the puzzle pages (in groups). The sidebar unfolds them under their
+section (`ui/Sidebar.tsx`, in the drawer too; the current one is scrolled into view), and the small screens' top bar reads
+"Puzzles / Storm" (`sectionPage`). Pages have no tab row of their own: a new sub-page goes in that list.
 
 **Shell: `src/App.tsx`.** Holds the sidebar (`ui/Sidebar.tsx`; `MenuDrawer` there is the phone version, a Radix dialog: global search `ui/Search.tsx`, the nav: Overview, Games, Openings, Insights, To review; Train: Puzzles, Opening trainer, Endgames, Analysis board;
 Data: Import, Settings, and **Install app** when offered; then import and bulk-review status, privacy card, theme toggle, sync status and version) and all routes. There is

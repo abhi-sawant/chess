@@ -11,7 +11,7 @@ import { plain } from '../openings/search';
 import { usePuzzleDays } from '../puzzles/store';
 import { sumTotals, themeStats, themeVerdict, type ThemeStat } from '../puzzles/stats';
 import { groupsFor, openingName, yourOpenings } from '../puzzles/themes';
-import { NotInstalled, PUZZLE_HEADER, PuzzleNav } from '../puzzles/ui/common';
+import { NotInstalled } from '../puzzles/ui/common';
 import { count_ } from '../ui/format';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useMyPuzzles } from '../puzzles/myPuzzles';
@@ -89,9 +89,7 @@ export default function PuzzleThemes() {
 
   return (
     <>
-      <PageHeader title="Puzzles" className={PUZZLE_HEADER}>
-        <PuzzleNav />
-      </PageHeader>
+      <PageHeader title="Puzzles" />
       {meta === null && <NotInstalled />}
       <Card>
         <h2>Recommended</h2>
@@ -181,7 +179,6 @@ export function PuzzleOpenings() {
     <>
       <PageHeader
         title="Puzzles"
-        className={PUZZLE_HEADER}
         end={
           meta !== null && (
             <Input
@@ -194,9 +191,7 @@ export function PuzzleOpenings() {
             />
           )
         }
-      >
-        <PuzzleNav />
-      </PageHeader>
+      />
       {meta === null ? (
         <NotInstalled />
       ) : (

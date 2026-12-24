@@ -1,7 +1,6 @@
 import { useDeferredValue, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
-import { ButtonGroup, ButtonGroupItem } from '@/components/ui/button-group';
 import { Card } from '@/components/ui/card';
 import { EmptyState, PageHeader } from '@/components/page-header';
 import { retryGameFacts, useGameFacts, useGameFactsFailed } from '../db/useGameFacts';
@@ -12,7 +11,7 @@ import { filterNames, useGamesHref, useStatsFilters } from '../ui/filterStore';
 import { games_ } from '../ui/format';
 import { GamesLink } from '../ui/GamesLink';
 import { LoadingStats } from '../ui/LoadingStats';
-import { ScrollRow } from '../ui/ScrollRow';
+import { insightTab } from '../ui/subPages';
 import { StatsFilterControls } from '../ui/StatsFilters';
 import OpeningsTab from './insights/OpeningsTab';
 import QualityTab from './insights/QualityTab';
@@ -20,30 +19,14 @@ import ResultsTab from './insights/ResultsTab';
 import TimeTab from './insights/TimeTab';
 import WhenTab from './insights/WhenTab';
 
-const TABS = [
-  ['results', 'Results'],
-  ['when', 'When you play'],
-  ['openings', 'Openings'],
-  ['quality', 'Play quality'],
-  ['time', 'Clock'],
-] as const;
-type Tab = (typeof TABS)[number][0];
-
 export default function Insights() {
   const all = useGameFacts();
   const failed = useGameFactsFailed();
   const [params] = useSearchParams();
-  const tab: Tab = TABS.find(([t]) => t === params.get('tab'))?.[0] ?? 'results';
+  const tab = insightTab(params.toString());
   const { f: picked, state, reset } = useStatsFilters();
   // the controls answer at once; a large library follows a moment later
   const f = useDeferredValue(picked);
-  /** The same filters on another tab. */
-  const tabLink = (t: Tab) => {
-    const p = new URLSearchParams(params);
-    if (t === 'results') p.delete('tab');
-    else p.set('tab', t);
-    return { search: p.toString() };
-  };
   const mine = useMemo(() => applyFilters(all ?? [], {}), [all]);
   // ratings from before each game (Chess.com reports them after) and each game's place in its sitting, both worked out
   // over all your games before filtering
@@ -86,29 +69,13 @@ export default function Insights() {
       <PageHeader
         title="Insights"
         end={
-          // a small desktop has no room for it beside the tabs and the filters
-          <span className="text-xs text-muted-foreground min-[961px]:max-[1500px]:hidden">
+          <span className="text-xs text-muted-foreground min-[961px]:max-[1360px]:hidden">
             <GamesLink n={games.length} to={gamesOf()}>
               {games_(games.length)}
             </GamesLink>
           </span>
         }
       >
-        <ScrollRow
-          active={tab}
-          // a small desktop: the tabs fill the first row, so the filters stay together on the second
-          className="max-sm:-mx-3 max-sm:max-w-[calc(100%+1.5rem)] max-sm:px-3 min-[961px]:max-[1400px]:basis-[calc(100%-7rem)]"
-        >
-          <ButtonGroup aria-label="Insights">
-            {TABS.map(([t, label]) => (
-              <ButtonGroupItem key={t} asChild active={t === tab}>
-                <Link to={tabLink(t)} aria-current={t === tab ? 'page' : undefined}>
-                  {label}
-                </Link>
-              </ButtonGroupItem>
-            ))}
-          </ButtonGroup>
-        </ScrollRow>
         <StatsFilterControls mine={mine} />
       </PageHeader>
 

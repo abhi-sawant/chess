@@ -23,7 +23,6 @@ const TITLES: Record<string, string> = {
   '/puzzles/daily': 'Daily puzzle',
   '/puzzles/review': 'Puzzle review',
   '/puzzles/history': 'History',
-  '/puzzles/more': 'More puzzles',
   '/puzzles/guess': 'Guess the move',
   '/puzzles/spot': 'Find the blunder',
   '/puzzles/sets': 'Puzzle sets',

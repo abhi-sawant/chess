@@ -9,7 +9,6 @@ import { useNow } from '../openings/useDue';
 import { OLD_AT_ONCE, OLD_PER_DAY } from '../puzzles/cards';
 import { dueNow, puzzleGone, startOldMisses, useCardCounts, useOldMisses } from '../puzzles/store';
 import type { PuzzleCard } from '../puzzles/types';
-import { PUZZLE_HEADER, PuzzleNav } from '../puzzles/ui/common';
 import { PuzzleLoading } from '../puzzles/ui/Loading';
 import Trainer from '../puzzles/ui/Trainer';
 import { count_ } from '../ui/format';
@@ -24,9 +23,7 @@ export default function PuzzleReview() {
   const go = search.get('go') === '1';
   return (
     <>
-      <PageHeader title="Puzzles" className={PUZZLE_HEADER}>
-        <PuzzleNav />
-      </PageHeader>
+      <PageHeader title="Puzzles" />
       {go ? (
         <>
           <p className="text-sm text-muted-foreground">

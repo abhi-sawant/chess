@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Dashboard from './views/Dashboard';
 import NotFound from './views/NotFound';
 import Icon from './ui/Icon';
@@ -17,6 +17,7 @@ import ErrorBoundary from './ui/ErrorBoundary';
 import { forgetFailedPages, lazyPage } from './ui/lazyPage';
 import PageProgress from './ui/PageProgress';
 import { cleanPath, pageTitle, useOwnTitle } from './ui/pageTitle';
+import { sectionPage } from './ui/subPages';
 import Status from './ui/Status';
 import { announce } from './ui/announce';
 import { useNarrow } from './ui/useNarrow';
@@ -50,7 +51,6 @@ const PuzzleThemes = lazyPage(() => import('./views/PuzzleThemes').then((m) => m
 const PuzzleOpenings = lazyPage(() => import('./views/PuzzleThemes').then((m) => m.PuzzleOpenings));
 const PuzzleDashboard = lazyPage(() => import('./views/PuzzleDashboard').then((m) => m.default));
 const PuzzleHistory = lazyPage(() => import('./views/PuzzleDashboard').then((m) => m.PuzzleHistory));
-const PuzzleMore = lazyPage(() => import('./views/PuzzleMore').then((m) => m.default));
 const PuzzleGuess = lazyPage(() => import('./views/PuzzleGuess').then((m) => m.default));
 const PuzzleGuessGame = lazyPage(() => import('./views/PuzzleGuess').then((m) => m.PuzzleGuessGame));
 const PuzzleSpot = lazyPage(() => import('./views/PuzzleSpot').then((m) => m.default));
@@ -77,6 +77,7 @@ export default function App() {
   const path = cleanPath(loc.pathname);
   const title = pageTitle(loc.pathname, loc.search);
   const own = useOwnTitle();
+  const inSection = sectionPage(loc.pathname, loc.search);
   // the review page shows the players under the bar as well
   const barOwn = path.startsWith('/game/') ? undefined : own;
   // In a very low window these have the menu button in their own header (review/ui/ShortMenu.tsx).
@@ -154,7 +155,16 @@ export default function App() {
                   )}
                   aria-hidden="true"
                 >
-                  {!title ? 'Not found' : path.startsWith('/puzzles') ? 'Puzzles' : (barOwn ?? title)}
+                  {!title ? (
+                    'Not found'
+                  ) : inSection ? (
+                    <>
+                      {inSection.section}
+                      {inSection.page && <span className="font-medium text-muted-foreground"> / {inSection.page}</span>}
+                    </>
+                  ) : (
+                    (barOwn ?? title)
+                  )}
                 </span>
                 <ImportStatus compact />
                 <BulkReviewStatus compact />
@@ -205,7 +215,8 @@ export default function App() {
                 <Route path="/puzzles/rush" element={<PuzzleRun kind="rush" />} />
                 <Route path="/puzzles/runs/:run" element={<PuzzleRunPage />} />
                 <Route path="/puzzles/history" element={<PuzzleHistory />} />
-                <Route path="/puzzles/more" element={<PuzzleMore />} />
+                {/* the exercises and the offline download once had a page of their own */}
+                <Route path="/puzzles/more" element={<Navigate to="/puzzles" replace />} />
                 <Route path="/puzzles/guess" element={<PuzzleGuess />} />
                 <Route path="/puzzles/guess/:id" element={<PuzzleGuessGame />} />
                 <Route path="/puzzles/spot" element={<PuzzleSpot />} />

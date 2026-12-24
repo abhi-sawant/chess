@@ -126,10 +126,6 @@ export const statsGames = (f: Filters = {}): Partial<GamesFilter> => ({
   rated: f.rated ? 'yes' : undefined,
 });
 
-/** Filters in use, for the count on the phone's Filters button that hides them. The others are shown beside it. */
-export const filterCount = (f: GamesFilter) =>
-  (['review', 'timeClass', 'result', 'platform'] as const).filter((k) => f[k] !== FIELDS[k].none).length;
-
 /** What the list really shows. To review is a list of its own: the filters its page hides must not thin it out. */
 export const effectiveFilter = (f: GamesFilter): GamesFilter =>
   f.review === 'todo' ? { ...NO_FILTER, review: 'todo' } : f;

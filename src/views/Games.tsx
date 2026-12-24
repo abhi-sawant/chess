@@ -4,7 +4,7 @@ import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } fr
 import { useSearchBox } from '../ui/useSearchBox';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { RowSelectionState } from '@tanstack/react-table';
-import { db, type Platform } from '../db/schema';
+import { db } from '../db/schema';
 import { loadPrefs } from '../engine/prefs';
 import BulkReviewDialog from '../review/BulkReviewDialog';
 import { useBulkReview } from '../review/bulkReview';
@@ -15,21 +15,10 @@ import {
   marksOf,
   pageGames,
   useGamesCount,
-  useHasOtherClass,
   useHasOwnGames,
-  usePlatforms,
   type GamesFilter,
 } from '../gamesQuery';
-import {
-  effectiveFilter,
-  filterCount,
-  gamesScroll,
-  leaveGames,
-  NO_FILTER,
-  readGamesUrl,
-  TIME_CLASSES,
-  writeGamesUrl,
-} from '../gamesFilter';
+import { effectiveFilter, gamesScroll, leaveGames, NO_FILTER, readGamesUrl, writeGamesUrl } from '../gamesFilter';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { DataTable } from '@/components/ui/data-table';
@@ -39,14 +28,14 @@ import { cn } from '@/lib/utils';
 import { EmptyState, PageHeader } from '@/components/page-header';
 import { games_ } from '../ui/format';
 import ExportGamesDialog from '../ui/ExportGamesDialog';
-import { FilterChips, MoreFilters } from '../ui/GamesFilters';
+import { GamesFilters } from '../ui/GamesFilters';
 import HeadToHead from '../ui/HeadToHead';
 import RemoveGamesDialog from '../ui/RemoveGamesDialog';
 import GetNewGames from '../ui/GetNewGames';
 import Icon from '../ui/Icon';
 import { PAGE_SIZES, usePageSize } from '../ui/pageSize';
 import { gamesColumns } from './gamesColumns';
-import { PLATFORM_LABEL, QUEUE_DAYS } from '../ui/reviewQueue';
+import { QUEUE_DAYS } from '../ui/reviewQueue';
 import { useNarrow } from '../ui/useNarrow';
 
 /** Holds the last loaded value while a live query re-runs, so changing a filter doesn't blank the page. */
@@ -94,18 +83,13 @@ function useListScroll(ready: boolean) {
 export default function Games() {
   const library = useGamesCount();
   const hasOwn = useHasOwnGames();
-  const hasOther = useHasOtherClass();
-  const platforms = usePlatforms();
   const [params, setParams] = useSearchParams();
   // every filter, the search and the page live in the URL (gamesFilter.ts)
   const { filter: asked, page: pageRaw } = readGamesUrl(params);
   const update = (change: Parameters<typeof writeGamesUrl>[1]) =>
     setParams(writeGamesUrl(params, change), { replace: true });
-  const { timeClass: tc, result, platform, review: rv } = asked;
+  const { platform, review: rv } = asked;
   const [q, setQ] = useSearchBox(asked.search, (search) => update({ search }));
-  // phones fold the filter selects behind one button; wider screens always show them
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const activeFilters = filterCount(asked);
   const [pageSize, setPageSize] = usePageSize();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkFor, setBulkFor] = useState<string[] | null>(null);
@@ -225,20 +209,6 @@ export default function Games() {
     );
   }
 
-  const statusSelect = (
-    <Select value={rv} onValueChange={(v) => update({ review: v as typeof rv })}>
-      <SelectTrigger aria-label="Review status">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value="all">Any status</SelectItem>
-        <SelectItem value="todo">To review</SelectItem>
-        <SelectItem value="reviewed">Reviewed</SelectItem>
-        <SelectItem value="unreviewed">Not reviewed</SelectItem>
-      </SelectContent>
-    </Select>
-  );
-
   return (
     // the list fills the window: 2rem is the page padding, and small screens also have the top bar
     <div
@@ -278,7 +248,18 @@ export default function Games() {
         }
       >
         {rv === 'todo' ? (
-          statusSelect
+          // the queue is a list of its own: its status is the one thing to change
+          <Select value={rv} onValueChange={(v) => update({ review: v as typeof rv })}>
+            <SelectTrigger aria-label="Review status">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Any status</SelectItem>
+              <SelectItem value="todo">To review</SelectItem>
+              <SelectItem value="reviewed">Reviewed</SelectItem>
+              <SelectItem value="unreviewed">Not reviewed</SelectItem>
+            </SelectContent>
+          </Select>
         ) : (
           <>
             <div className="relative min-w-30 flex-1 sm:max-w-55">
@@ -291,72 +272,7 @@ export default function Games() {
               />
               {busy && <Spinner className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground" />}
             </div>
-            <Button
-              variant="outline"
-              className="sm:hidden aria-expanded:bg-accent aria-expanded:text-primary"
-              aria-expanded={filtersOpen}
-              aria-controls="games-filters"
-              onClick={() => setFiltersOpen((o) => !o)}
-            >
-              <Icon name="sliders" />
-              Filters
-              {activeFilters > 0 && (
-                <span className="grid size-5 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground tabular-nums">
-                  {activeFilters}
-                </span>
-              )}
-            </Button>
-            <div
-              id="games-filters"
-              className={cn(
-                // phones: the open filters take a row of their own, under the search
-                'max-sm:order-last max-sm:w-full max-sm:grid-cols-2 max-sm:gap-2 sm:contents max-sm:[&>button]:w-full',
-                filtersOpen ? 'max-sm:grid' : 'max-sm:hidden',
-              )}
-            >
-              {statusSelect}
-              <Select value={tc} onValueChange={(v) => update({ timeClass: v as typeof tc })}>
-                <SelectTrigger aria-label="Time control">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All time controls</SelectItem>
-                  {TIME_CLASSES.filter((c) => c !== 'other' || hasOther || tc === 'other').map((c) => (
-                    <SelectItem key={c} value={c}>
-                      {c[0].toUpperCase() + c.slice(1)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Select value={result} onValueChange={(v) => update({ result: v as typeof result })}>
-                <SelectTrigger aria-label="Result">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All results</SelectItem>
-                  <SelectItem value="win">Wins</SelectItem>
-                  <SelectItem value="loss">Losses</SelectItem>
-                  <SelectItem value="draw">Draws</SelectItem>
-                </SelectContent>
-              </Select>
-              {(platform !== 'all' || (platforms && platforms.length > 1)) && (
-                <Select value={platform} onValueChange={(v) => update({ platform: v as typeof platform })}>
-                  <SelectTrigger aria-label="Platform">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All platforms</SelectItem>
-                    {(Object.keys(PLATFORM_LABEL) as Platform[]).map((p) => (
-                      <SelectItem key={p} value={p}>
-                        {PLATFORM_LABEL[p]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-              <MoreFilters filter={asked} onChange={update} className="max-sm:last:odd:col-span-2" />
-            </div>
-            <FilterChips filter={asked} onChange={update} />
+            <GamesFilters filter={asked} onChange={update} />
           </>
         )}
       </PageHeader>

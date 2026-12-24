@@ -1,51 +1,17 @@
-import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Tile } from '@/components/ui/tile';
-import {
-  cancelOffline,
-  downloadOffline,
-  megabytes,
-  offlineFiles,
-  removeOffline,
-  sizeOf,
-  useOffline,
-} from '../puzzles/offline';
-import type { PuzzleMeta } from '../puzzles/codec';
-import { difficultyOffset, usePuzzlePrefs } from '../puzzles/prefs';
-import { loadTally } from '../puzzles/spot';
-import { usePuzzleProfile, useSets } from '../puzzles/store';
-import { PuzzleHead, StartCard } from '../puzzles/ui/common';
-import { usePuzzleMeta } from '../puzzles/ui/hooks';
-import { count_ } from '../ui/format';
-import Icon from '../ui/Icon';
+import Icon from '../../ui/Icon';
+import type { PuzzleMeta } from '../codec';
+import { cancelOffline, downloadOffline, megabytes, offlineFiles, removeOffline, sizeOf, useOffline } from '../offline';
+import { difficultyOffset, usePuzzlePrefs } from '../prefs';
+import { usePuzzleProfile } from '../store';
+import { usePuzzleMeta } from './hooks';
 
-/** /puzzles/more: the exercises without a tab of their own, and the puzzles kept on this device. */
-export default function PuzzleMore() {
-  const sets = useSets();
+/** The puzzles kept on this device, on the puzzle dashboard. */
+export default function OfflineCard() {
   const meta = usePuzzleMeta();
-  const [tally] = useState(loadTally);
-  return (
-    <>
-      <PuzzleHead />
-      <div className="grid gap-3 sm:grid-cols-3">
-        <StartCard to="/puzzles/guess" icon="target" title="Guess the move" note="Through a game you reviewed" />
-        <StartCard
-          to="/puzzles/spot"
-          icon="search"
-          title="Find the blunder"
-          note={tally.total ? `${tally.right} of ${tally.total} found` : 'In a few moves of your games'}
-        />
-        <StartCard
-          to="/puzzles/sets"
-          icon="layers"
-          title="Puzzle sets"
-          note={sets?.length ? count_(sets.length, 'set') : 'The same puzzles again, faster'}
-        />
-      </div>
-      {meta && <Offline meta={meta} />}
-    </>
-  );
+  return meta ? <Offline meta={meta} /> : null;
 }
 
 function Offline({ meta }: { meta: PuzzleMeta }) {

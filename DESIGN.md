@@ -5,10 +5,11 @@ The visual system for Chess Stats. Mode: **Operate**. People use it to study the
 ## Shell
 All of it is Tailwind utilities in `src/App.tsx`, `src/ui/Sidebar.tsx` and `src/ui/Search.tsx`.
 - **Floating sidebar** (236 px): a sticky card with a gap around it. It holds the brand (3×3 checker logo), global search (`Ctrl K`, matches opponents, openings, courses, puzzle themes and pages), the main nav (Overview, Games, Openings, Insights, To review), the **Train** (Puzzles, Opening trainer, Endgames, Analysis board) and **Data** groups, and at the bottom the import and bulk-review status, a small green **Private by design** card that links to the backup section, and a row with the theme toggle, sync status and version.
+  - **Sub-pages** sit under their section while you are in it (Insights, Puzzles): indented along a hairline, in named groups for Puzzles, the current one tinted in the accent. There are no tab rows in page headers.
   - Nav items have a `Tile`. The active item's tile fills with the accent colour. Counts are muted; the unreviewed-loss count is a red pill.
   - At ≤960 px the sidebar becomes an off-canvas drawer: the menu button (`aria-expanded`) opens it, and the scrim, Escape or any link in it closes it.
 - **No top bar on desktop.** Content starts at the first row of the page. At ≤960 px a slim bar holds the menu button, page title, status indicators and a search button.
-- **Page head**: `PageHeader`, one row per page: the h1, then the page's filters or tabs, then a count or action on the right. The page name appears once. No sentence that only describes the page.
+- **Page head**: `PageHeader`, one row per page: the h1, then the page's filters, then a count or action on the right. The page name appears once. No sentence that only describes the page.
 
 ## Colour
 Tokens live in `src/styles.css`. Light values are on `:root` and dark values on `:root[data-theme='dark']`.
@@ -19,7 +20,7 @@ Tokens live in `src/styles.css`. Light values are on `:root` and dark values on 
 | Card `--panel` | #FFFFFF | #111816 |
 | Text `--fg` / `--muted` | #111816 / #66726C | #E8EFEB / #8A988F |
 | Lines `--line` | #E3E7E4 | #1F2A26 |
-| Field outline `--field` | #7F8B85 | #5F6E67 |
+| Field outline `--field` (text areas, checkboxes; inputs and selects use `--line`) | #7F8B85 | #5F6E67 |
 | Accent `--accent` | #127A55 | #38C98F (with dark text `--onaccent`) |
 | Hero card `--hero` | #0F5C42 | #0E3B2C |
 | Win / loss / draw | `--ok` / `--bad` / `--draw` | brighter versions in dark |
@@ -49,7 +50,7 @@ and `src/index.css` maps them to shadcn token names (`bg-card`, `text-muted-fore
 Type sizes follow Tailwind (`text-xs` 12, `text-sm` 14, `text-base` 16, `text-lg` 18, ...): body and explanatory text
 is `text-sm`, short meta lines are `text-xs`. See CLAUDE.md "Styling" for the layer order and conventions.
 - **Cards:** `Card` has a 16 px radius, a soft shadow and a 1 px line border. `<Card flush>` is for cards whose table runs edge to edge; give it a `CardHeader` (title, subtitle and an action link). Never nest one card inside another; use a `bg-accent` tinted block instead. Page tops use `PageHeader`, empty states `EmptyState`.
-- **Filters:** `Chip` pills or `Select`s in the `PageHeader` row. Use a `Select` when the choices would push the row onto a second line. The count sits at the right end.
+- **Filters:** one **Filters** button in the `PageHeader` row (`ui/FiltersPopover.tsx`): the fields are labelled `Select`s in a popover, the number in use is its badge, and each one in use shows beside it as a removable chip. Searches, tabs and sorting stay in view. The count sits at the right end.
 - **Segmented control:** `ButtonGroup` + `ButtonGroupItem`. Use it for mutually exclusive choices; it wraps when it runs out of room. `Tabs` for panel switching.
 - **Tables:**
   - Plain `table` markup styled by `styles.css`; the phone card layout (`table.cards`, `c-*` cells) is a custom pattern.

@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
 import { EmptyState, PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
-import { Chip } from '@/components/ui/chip';
+import { Checkbox } from '@/components/ui/checkbox';
 import { RatingChart } from '../charts/Charts';
 import { provisional } from '../puzzles/glicko';
 import { todayKey } from '../puzzles/daily';
@@ -39,9 +39,11 @@ import {
 } from '../puzzles/stats';
 import { THEME_GROUPS, themeInfo } from '../puzzles/themes';
 import type { PuzzleMode, RunMode } from '../puzzles/types';
-import { PUZZLE_HEADER, PuzzleNav, StartCard as Start } from '../puzzles/ui/common';
+import OfflineCard from '../puzzles/ui/OfflineCard';
+import { StartCard as Start } from '../puzzles/ui/common';
 import PuzzlesDue from '../puzzles/ui/PuzzlesDue';
 import RatingSteps from '../puzzles/ui/RatingSteps';
+import { FilterRow, FiltersPopover, type ActiveFilter } from '../ui/FiltersPopover';
 import Icon from '../ui/Icon';
 import { count_ } from '../ui/format';
 import MiniBoard from '../ui/MiniBoard';
@@ -54,6 +56,7 @@ const PERIODS = [
   { k: 90, label: 'Last 90 days' },
   { k: 0, label: 'All time' },
 ];
+const SCOPE_LABEL: Record<StatScope, string> = { rated: 'Rated training', all: 'All puzzles' };
 /** Tags that describe length/goal/origin rather than a skill. */
 const NOT_SKILLS = new Set([
   'oneMove',
@@ -202,36 +205,40 @@ export default function PuzzleDashboard() {
     <>
       <PageHeader
         title="Puzzles"
-        // a small desktop: the tabs take the row, or the last ones would be out of sight beside the filters
-        className={cn(PUZZLE_HEADER, 'min-[961px]:max-[1400px]:[&>nav]:basis-full')}
+        note={`${PERIODS.find((p) => p.k === days)!.label} · ${SCOPE_LABEL[scope]}`}
         end={
-          <>
-            <Select value={scope} onValueChange={(v) => setScope(v as StatScope)}>
-              <SelectTrigger aria-label="Puzzles counted">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="rated">Rated training</SelectItem>
-                <SelectItem value="all">All puzzles</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={String(days)} onValueChange={(v) => setDays(Number(v))}>
-              <SelectTrigger aria-label="Period">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {PERIODS.map((p) => (
-                  <SelectItem key={p.k} value={String(p.k)}>
-                    {p.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </>
+          <FiltersPopover>
+            <FilterRow label="Puzzles counted">
+              <Select value={scope} onValueChange={(v) => setScope(v as StatScope)}>
+                <SelectTrigger aria-label="Puzzles counted">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(SCOPE_LABEL).map(([k, label]) => (
+                    <SelectItem key={k} value={k}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FilterRow>
+            <FilterRow label="Period">
+              <Select value={String(days)} onValueChange={(v) => setDays(Number(v))}>
+                <SelectTrigger aria-label="Period">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PERIODS.map((p) => (
+                    <SelectItem key={p.k} value={String(p.k)}>
+                      {p.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FilterRow>
+          </FiltersPopover>
         }
-      >
-        <PuzzleNav />
-      </PageHeader>
+      />
       <PuzzlesDue old />
       <StartRow />
       <div className="grid grid-cols-4 gap-5 max-[844px]:grid-cols-2 max-sm:grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] max-sm:gap-3 min-[961px]:max-[1124px]:grid-cols-2 min-[961px]:max-[60rem]:grid-cols-2">
@@ -323,6 +330,7 @@ export default function PuzzleDashboard() {
         rows={themes}
         empty={scope === 'rated' ? 'No rated puzzles in this period.' : 'No puzzles played in this period.'}
       />
+      <OfflineCard />
     </>
   );
 }
@@ -387,90 +395,76 @@ export function PuzzleHistory() {
     setLimit(PAGE);
   };
   const played = (days ?? []).reduce((n, d) => n + d.all.played, 0);
+  // any change of filter starts the list at its top again
+  const pick = <T,>(set: (v: T) => void, v: T) => {
+    set(v);
+    setLimit(PAGE);
+  };
+  const themeList = THEME_GROUPS.flatMap((g) => g.themes);
+  const active: (ActiveFilter | false)[] = [
+    saved && { text: 'Saved', clear: () => pick(setSaved, false) },
+    result !== 'all' && { text: RESULT[result].label, clear: () => pick(setResult, 'all') },
+    mode !== 'all' && { text: MODE_LABEL[mode], clear: () => pick(setMode, 'all') },
+    theme !== 'all' && { text: themeInfo(theme).name, clear: () => pick(setTheme, 'all') },
+  ];
   return (
     <>
       <PageHeader
         title="Puzzles"
-        // these filters are wide: the tabs have the first row at any desktop width (beside the title where it shows)
-        className={cn(
-          PUZZLE_HEADER,
-          'min-[961px]:max-[1500px]:[&>nav]:basis-full min-[1500px]:[&>nav]:basis-[calc(100%-8rem)]',
-        )}
         end={
-          <div className="flex flex-wrap items-center gap-2">
-            <Chip
-              on={saved}
-              aria-pressed={saved}
-              onClick={() => {
-                setSaved(!saved);
-                setLimit(PAGE);
-              }}
-            >
-              <Icon name="bookmark" size="sm" />
-              Saved
-            </Chip>
-            <Select
-              value={result}
-              onValueChange={(v) => {
-                setResult(v as typeof result);
-                setLimit(PAGE);
-              }}
-            >
-              <SelectTrigger aria-label="Result">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All results</SelectItem>
-                <SelectItem value="solved">Solved</SelectItem>
-                <SelectItem value="hint">With hint</SelectItem>
-                <SelectItem value="failed">Missed</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select
-              value={mode}
-              onValueChange={(v) => {
-                setMode(v as typeof mode);
-                setLimit(PAGE);
-              }}
-            >
-              <SelectTrigger aria-label="Mode">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All modes</SelectItem>
-                {Object.entries(MODE_LABEL).map(([k, label]) => (
-                  <SelectItem key={k} value={k}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={theme}
-              onValueChange={(v) => {
-                setTheme(v);
-                setLimit(PAGE);
-              }}
-            >
-              <SelectTrigger aria-label="Theme" className="max-w-40">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All themes</SelectItem>
-                {THEME_GROUPS.flatMap((g) => g.themes)
-                  .filter((t) => met.has(t.key) || t.key === theme)
-                  .map((t) => (
-                    <SelectItem key={t.key} value={t.key}>
-                      {t.name}
+          <FiltersPopover active={active.filter((a) => !!a)} onClear={reset}>
+            <FilterRow label="Result">
+              <Select value={result} onValueChange={(v) => pick(setResult, v as typeof result)}>
+                <SelectTrigger aria-label="Result">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All results</SelectItem>
+                  <SelectItem value="solved">Solved</SelectItem>
+                  <SelectItem value="hint">With hint</SelectItem>
+                  <SelectItem value="failed">Missed</SelectItem>
+                </SelectContent>
+              </Select>
+            </FilterRow>
+            <FilterRow label="Mode">
+              <Select value={mode} onValueChange={(v) => pick(setMode, v as typeof mode)}>
+                <SelectTrigger aria-label="Mode">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All modes</SelectItem>
+                  {Object.entries(MODE_LABEL).map(([k, label]) => (
+                    <SelectItem key={k} value={k}>
+                      {label}
                     </SelectItem>
                   ))}
-              </SelectContent>
-            </Select>
-          </div>
+                </SelectContent>
+              </Select>
+            </FilterRow>
+            <FilterRow label="Theme" className="col-span-2">
+              <Select value={theme} onValueChange={(v) => pick(setTheme, v)}>
+                <SelectTrigger aria-label="Theme">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All themes</SelectItem>
+                  {themeList
+                    .filter((t) => met.has(t.key) || t.key === theme)
+                    .map((t) => (
+                      <SelectItem key={t.key} value={t.key}>
+                        {t.name}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </FilterRow>
+            <label className="col-span-2 flex min-h-8 cursor-pointer items-center gap-2 text-sm">
+              <Checkbox checked={saved} onCheckedChange={(on) => pick(setSaved, on === true)} />
+              Saved puzzles only
+            </label>
+          </FiltersPopover>
         }
-      >
-        <PuzzleNav />
-      </PageHeader>
+      />
       {rows && !rows.length && (
         <Card className="p-0 max-sm:p-0">
           <EmptyState

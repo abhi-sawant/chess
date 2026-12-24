@@ -123,22 +123,22 @@ Import details:
 - Chess.com ratings from the last sync.
 - A **To review** card.
 
-You can filter by platform, time control, colour and date range (or your own dates), and leave out casual games. The
+The **Filters** button lets you filter by platform, time control, colour and date range (or your own dates), and leave out casual games. The
 filters are part of the page's address, so a reload or a bookmark keeps them.
 
 Underlined numbers here, on Openings and on Insights open the games they count. So does a month in the chart (on a touch
 screen, tap it twice).
 
 **Games**:
-- A table you can search by opponent or opening, and filter by review status, time control, result and platform.
-  **More filters** adds dates, colour, ending, opening and variation, how the game went (castling, queens, endgame), time trouble, rated or casual, and games not matched to you.
+- A table you can search by opponent or opening.
+  **Filters** holds review status, result, time control, platform, dates, colour, ending, opening and variation, how the game went (castling, queens, endgame), time trouble, rated or casual, and games not matched to you. Each filter in use shows as a chip that a click removes.
   The search takes words in any order, without accents or punctuation (`queens gambit`), and ECO codes (`B12`). Going back
   from a game returns to the same list, page and position.
 - Select games to review, export or delete them in bulk. Deleting also removes their reviews, notes and puzzles (on your
   other devices too when you are signed in), and **Undo** brings them back for a few seconds. A game's own page has a delete
   button as well. A normal sync leaves deleted games out; **re-download all** or importing the file brings them back.
 - **Export** the selected games, or all that the filters match, as one PGN file: plain, or annotated with the reviews and your notes.
-- **Star** a game and write a short **lesson** from it on its review page. The list shows both, and **More filters** has
+- **Star** a game and write a short **lesson** from it on its review page. The list shows both, and **Filters** has
   **Starred** and **With notes** (a lesson, comments, variations or drawings of yours).
 - The games against one opponent (from the search or Insights) start with your **head-to-head** results, also by colour.
 - **To review** in the sidebar is a shortcut to your unreviewed losses from the 30 days before your newest game, leaving out games that ended after a few moves. Its
@@ -427,7 +427,7 @@ puzzles).
   one counts as solved too, and the puzzle names the stronger move; the engine checks moves the review didn't look at.
 - **Show an earlier position**, in the training settings, keeps the board up to two moves behind: you play the moves since in your
   head and pick the squares of your move. Unrated.
-- **More** has three exercises without a rating:
+- **Exercises** are three without a rating:
   - **Guess the move**: go through a game you reviewed and find each move of one side. The review judges your guesses, without the
     engine, and your score is compared with the moves of the game. Also linked from every review.
   - **Find the blunder**: a few moves of one of your reviewed games, with one blunder among them.
@@ -438,7 +438,7 @@ puzzles).
 
 Puzzles load in batches as you play. Fetched batches are cached and used first, so a new one (about 1.2 MB) is only needed
 now and then. Without a connection you train on the batches you
-already have; puzzles from your own games always work offline. **Keep puzzles for offline use**, under **More**, downloads
+already have; puzzles from your own games always work offline. **Keep puzzles for offline use**, at the foot of the puzzle dashboard, downloads
 enough for training at your level and for the runs (about 18 MB; the size is shown first), and removes them again.
 
 ## Settings and backups

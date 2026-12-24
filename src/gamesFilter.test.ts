@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  effectiveFilter,
-  filterCount,
-  gamesHref,
-  NO_FILTER,
-  readGamesUrl,
-  statsGames,
-  writeGamesUrl,
-} from './gamesFilter';
+import { effectiveFilter, gamesHref, NO_FILTER, readGamesUrl, statsGames, writeGamesUrl } from './gamesFilter';
 
 const read = (s: string) => readGamesUrl(new URLSearchParams(s));
 const write = (s: string, change: Parameters<typeof writeGamesUrl>[1]) =>
@@ -44,7 +36,6 @@ describe('Games page URL', () => {
     } as const;
     const url = write('', { ...filter, page: 3 });
     expect(read(url)).toEqual({ filter, page: 3 });
-    expect(filterCount(filter)).toBe(4);
   });
 
   it('keeps the search when the status changes, and starts at page 1', () => {

@@ -22,7 +22,14 @@ export function PageHeader({
   className?: string;
 }) {
   return (
-    <div className={cn('flex shrink-0 flex-wrap items-center gap-2 min-[961px]:min-h-10', className)}>
+    <div
+      className={cn(
+        'flex shrink-0 flex-wrap items-center gap-2 min-[961px]:min-h-10',
+        // only the screen-reader title is left on small screens: take no room there
+        'max-[960px]:has-[>h1:only-child]:sr-only',
+        className,
+      )}
+    >
       <h1 className="mr-2 whitespace-nowrap max-[960px]:sr-only">{title}</h1>
       {children}
       {note && <p className="text-xs text-muted-foreground">{note}</p>}

@@ -7,6 +7,20 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
 
+## 3.0.1 — 2026-12-24
+
+Calmer pages: filters are behind one button, and the pages of Insights and Puzzles are in the sidebar.
+
+### Changed
+
+- The filters of Games, Overview, Openings, Insights and the puzzle dashboard and history are behind one **Filters**
+  button. It shows how many are in use.
+- The pages of Insights and Puzzles are listed in the sidebar under their section, in place of the row of buttons above
+  each page. On a phone they are in the menu, and the top bar names the page you are on.
+- The puzzle **More** page is gone. **Guess the move**, **Find the blunder** and **Puzzle sets** are in the sidebar, and
+  **Keep puzzles for offline use** is at the bottom of the puzzle dashboard.
+- Text fields and dropdowns have a lighter border.
+
 ## 3.0.0 — 2026-12-24
 
 Train on your own mistakes, build a repertoire, play positions out against the engine, and trust the numbers more.
