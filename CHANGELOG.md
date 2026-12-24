@@ -7,6 +7,16 @@ publishes it as a GitHub Release (`.github/workflows/release.yml`).
 
 ## Unreleased
 
+## 3.1.0 — 2026-12-24
+
+The basic endgames now show how it is done on the board, move by move.
+
+### Added
+
+- **Show how it's done** plays each of the 18 basic endgames out on the board, next to the written plan. Step through it
+  with the buttons or the arrow keys, let it play by itself, or click any move. **Try it yourself** takes you back to
+  your game as you left it. It works offline.
+
 ## 3.0.1 — 2026-12-24
 
 Calmer pages: filters are behind one button, and the pages of Insights and Puzzles are in the sidebar.

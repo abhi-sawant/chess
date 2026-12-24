@@ -20,6 +20,7 @@ import {
   type PlayState,
   type Side,
 } from './play';
+import solutions from './solutions.json';
 import { spoiledEndgames } from './spoiled';
 import { addResult } from './store';
 
@@ -157,6 +158,13 @@ describe('the basic endgames', () => {
   it.each(ENDGAMES.map((e) => [e.id, e] as const))('%s is a legal position for the side that plays it', (_, e) => {
     expect(playableFen(e.fen)).toBe(e.fen);
     expect(turnOf(e.fen)).toBe(e.side);
+  });
+  it.each(ENDGAMES.map((e) => [e.id, e] as const))('%s has a solution that reaches its goal', (_, e) => {
+    const ucis = (solutions as Record<string, string>)[e.id].split(' ');
+    const s = run(e.fen, e.side, ucis, e.goal);
+    // a held draw also needs what the engine thought of it, which the line doesn't keep
+    const end = endOf({ ...s, engineCp: 0 });
+    expect(end && goalMet(e.goal, end, e.side)).toBe(true);
   });
   it('have ids of their own and stay together in their groups', () => {
     expect(new Set(ENDGAMES.map((e) => e.id)).size).toBe(ENDGAMES.length);

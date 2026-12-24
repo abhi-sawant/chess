@@ -50,6 +50,7 @@ npx vitest run -t "winPct"                         # tests matching a name
 npm run openings         # regenerate src/openings/openings.json and lines.json from lichess-org/chess-openings (network)
 npm run opening-data     # rebuild src/openings/opening-data.json: move popularity + common mistakes (network, Lichess token, hours; resumable)
 npm run opening-data -- --only italian-game   # just some openings (trial; overwrites the file with those only)
+npm run endgame-solutions # replay the basic endgames into src/play/solutions.json (network for the tablebase; `-- --only queen-rook`)
 npm run engines          # re-copy node_modules/stockfish/bin -> public/engines (runs before dev/build too)
 npm run puzzles          # download the lichess puzzle DB (~310 MB, cached in .cache/) -> public/puzzles shards (network)
 npm run puzzles -- --limit 50000   # quick partial build for development
@@ -572,6 +573,9 @@ are in `ui/treeLayout.ts`. Change behaviour there, not in one page.
   Strength is `UCI_LimitStrength` + `UCI_Elo` (`AnalyseOptions.elo`; the build takes 1320 to 3190, on Stockfish's own scale: never call
   it a site rating). `AnalyseOptions.moves` sends the moves played, so it knows about repetitions.
 - `endgames.ts` is the hand-written list of basic endgames, always against full strength. Check a new one as its comment says.
+  Each has a played-out line in `solutions.json` (generated and committed; `npm run endgame-solutions`, `--only <id>`:
+  the tablebase for wins with up to 5 pieces, else the Full engine of `node_modules` against itself), which **Show how it's done**
+  steps through with the written plan (`SolutionView.tsx`); the game on the board waits. A test checks every line.
   `spoiled.ts` lists the user's own: `ReviewFact.wSpoil` / `bSpoil` (`spoilFacts`, the endgame move that let a win or a level game slip).
 - `store.ts`: strength and endgame results in `localStorage` `play`, the game on the board in `sessionStorage` `play-game` (a reload keeps
   it; its key holds the side and the goal). The results are in the backup (`backupPrefs.ts` joins them) but not synced. **Analyse** opens the game with `analysisLineHref` (`&line=`, UCI moves).

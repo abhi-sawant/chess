@@ -47,6 +47,8 @@ import {
   type PlayState,
   type Side,
 } from './play';
+import SolutionView from './SolutionView';
+import solutions from './solutions.json';
 import { spoiledId } from './spoiled';
 import { loadGame, saveGame, saveLevel, saveResult, usePlayStore } from './store';
 import { useOpponent } from './useOpponent';
@@ -67,7 +69,7 @@ interface Source {
   /** the id its result is kept under */
   result?: string;
   /** one of the basic endgames: the side is given, and the engine plays its best */
-  drill?: { id: string; plan: string };
+  drill?: { id: string; plan: string; solution?: string };
 }
 
 const asSide = (v: string | null): Side | undefined => (v === 'white' || v === 'black' ? v : undefined);
@@ -96,7 +98,7 @@ export default function PlayPage() {
           side: e.side,
           goal: e.goal,
           result: e.id,
-          drill: { id: e.id, plan: e.plan },
+          drill: { id: e.id, plan: e.plan, solution: (solutions as Record<string, string>)[e.id] },
         }
       );
     }
@@ -184,7 +186,7 @@ function PlayBoard({ source }: { source: Source }) {
   const [state, setState] = useState<PlayState>(() => saved?.state ?? startPlay(start, source.side, goal));
   const [started, setStarted] = useState(!!saved);
   const [giveUp, setGiveUp] = useState(false);
-  const [plan, setPlan] = useState(false);
+  const [showing, setShowing] = useState(false);
   const { side } = state;
   const end = useMemo(() => endOf(state), [state]);
   const fen = fenNow(state);
@@ -202,7 +204,7 @@ function PlayBoard({ source }: { source: Source }) {
     const over = endOf(next);
     if (over && goal && result) saveResult(result, goalMet(goal, over, side), !next.takenBack);
   };
-  const { error, retry } = useOpponent(started && !end && !myTurn, state, level, (from, uci, cp) => {
+  const { error, retry } = useOpponent(started && !end && !myTurn && !showing, state, level, (from, uci, cp) => {
     const next = playMove(from, uci, cp);
     if (next) go(next);
   });
@@ -237,12 +239,25 @@ function PlayBoard({ source }: { source: Source }) {
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
     if (list.current) list.current.scrollTop = list.current.scrollHeight;
-  }, [rows.length]);
+  }, [rows.length, showing]);
 
   const met = end && goal && goalMet(goal, end, side);
   const next = drill && nextEndgame(drill.id, (id) => !!results[id]?.done);
   const goalLine = goal && (goal === 'win' ? `Win this as ${SIDE_NAME[side]}` : `Hold the draw as ${SIDE_NAME[side]}`);
   const move = started || turnOf(start) === side ? onMove : undefined;
+
+  if (showing && drill?.solution && goal)
+    return (
+      <SolutionView
+        title={source.title}
+        fen={start}
+        side={side}
+        goal={goal}
+        plan={drill.plan}
+        solution={drill.solution}
+        onClose={() => setShowing(false)}
+      />
+    );
 
   return (
     <div className={TREE_GRID}>
@@ -446,15 +461,11 @@ function PlayBoard({ source }: { source: Source }) {
           </div>
         )}
 
-        {drill && (
+        {drill?.solution && (
           <div className="text-sm">
-            {plan ? (
-              <p className="rounded-lg bg-muted px-3 py-2">{drill.plan}</p>
-            ) : (
-              <Button variant="link" className="h-auto p-0" onClick={() => setPlan(true)}>
-                Show how it&apos;s done
-              </Button>
-            )}
+            <Button variant="link" className="h-auto p-0" onClick={() => setShowing(true)}>
+              Show how it&apos;s done
+            </Button>
           </div>
         )}
 

@@ -363,7 +363,8 @@ strength. These are ratings on Stockfish's own scale, not your site's. You can t
 Checkmate, stalemate, a third repetition and the fifty-move rule end the game. **Analyse** then opens it on the analysis board.
 
 **Endgames** in the sidebar has 18 basic endgames to win or to hold against the engine at full strength, from two rooks to
-the Lucena and Philidor positions. **Show how it's done** gives the plan. One counts as done once you reach the goal without taking a
+the Lucena and Philidor positions. **Show how it's done** gives the plan and plays the whole solution
+on the board, to step through. One counts as done once you reach the goal without taking a
 move back; a draw is held after 30 moves if the engine is getting nowhere. Above them are endgames from your own reviewed games where
 you let a win or a draw slip. The results are in the backup file, but they are not synced to your account.
 
