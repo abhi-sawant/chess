@@ -1,0 +1,805 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-24T03:50:22.183Z",
+  "title": "Design System: Chess Stats · Board Green",
+  "extensions": {
+    "colorMeta": {
+      "board-green": {
+        "role": "primary",
+        "displayName": "Board Green",
+        "canonical": "#127a55",
+        "tonalRamp": [
+          "oklch(15.0% 0.048 162.6)",
+          "oklch(26.4% 0.080 162.6)",
+          "oklch(37.9% 0.107 162.6)",
+          "oklch(49.3% 0.107 162.6)",
+          "oklch(60.7% 0.107 162.6)",
+          "oklch(72.1% 0.107 162.6)",
+          "oklch(83.6% 0.080 162.6)",
+          "oklch(95.0% 0.048 162.6)"
+        ]
+      },
+      "board-green-hover": {
+        "role": "primary",
+        "displayName": "Board Green Hover",
+        "canonical": "#0f6948",
+        "tonalRamp": [
+          "oklch(15.0% 0.043 162.1)",
+          "oklch(26.4% 0.072 162.1)",
+          "oklch(37.9% 0.096 162.1)",
+          "oklch(49.3% 0.096 162.1)",
+          "oklch(60.7% 0.096 162.1)",
+          "oklch(72.1% 0.096 162.1)",
+          "oklch(83.6% 0.072 162.1)",
+          "oklch(95.0% 0.043 162.1)"
+        ]
+      },
+      "on-green": {
+        "role": "primary",
+        "displayName": "On Green",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15.0% 0.000 89.9)",
+          "oklch(26.4% 0.000 89.9)",
+          "oklch(37.9% 0.000 89.9)",
+          "oklch(49.3% 0.000 89.9)",
+          "oklch(60.7% 0.000 89.9)",
+          "oklch(72.1% 0.000 89.9)",
+          "oklch(83.6% 0.000 89.9)",
+          "oklch(95.0% 0.000 89.9)"
+        ]
+      },
+      "green-wash": {
+        "role": "primary",
+        "displayName": "Green Wash",
+        "canonical": "#e6f3ed",
+        "tonalRamp": [
+          "oklch(15.0% 0.007 166.7)",
+          "oklch(26.4% 0.012 166.7)",
+          "oklch(37.9% 0.016 166.7)",
+          "oklch(49.3% 0.016 166.7)",
+          "oklch(60.7% 0.016 166.7)",
+          "oklch(72.1% 0.016 166.7)",
+          "oklch(83.6% 0.012 166.7)",
+          "oklch(95.0% 0.007 166.7)"
+        ]
+      },
+      "deep-felt": {
+        "role": "primary",
+        "displayName": "Deep Felt",
+        "canonical": "#0f5c42",
+        "tonalRamp": [
+          "oklch(15.0% 0.038 164.6)",
+          "oklch(26.4% 0.063 164.6)",
+          "oklch(37.9% 0.084 164.6)",
+          "oklch(49.3% 0.084 164.6)",
+          "oklch(60.7% 0.084 164.6)",
+          "oklch(72.1% 0.084 164.6)",
+          "oklch(83.6% 0.063 164.6)",
+          "oklch(95.0% 0.038 164.6)"
+        ]
+      },
+      "page": {
+        "role": "neutral",
+        "displayName": "Page",
+        "canonical": "#f4f6f4",
+        "tonalRamp": [
+          "oklch(15.0% 0.002 145.5)",
+          "oklch(26.4% 0.003 145.5)",
+          "oklch(37.9% 0.003 145.5)",
+          "oklch(49.3% 0.003 145.5)",
+          "oklch(60.7% 0.003 145.5)",
+          "oklch(72.1% 0.003 145.5)",
+          "oklch(83.6% 0.003 145.5)",
+          "oklch(95.0% 0.002 145.5)"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Panel",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15.0% 0.000 89.9)",
+          "oklch(26.4% 0.000 89.9)",
+          "oklch(37.9% 0.000 89.9)",
+          "oklch(49.3% 0.000 89.9)",
+          "oklch(60.7% 0.000 89.9)",
+          "oklch(72.1% 0.000 89.9)",
+          "oklch(83.6% 0.000 89.9)",
+          "oklch(95.0% 0.000 89.9)"
+        ]
+      },
+      "sunken": {
+        "role": "neutral",
+        "displayName": "Sunken",
+        "canonical": "#f2f4f2",
+        "tonalRamp": [
+          "oklch(15.0% 0.002 145.5)",
+          "oklch(26.4% 0.003 145.5)",
+          "oklch(37.9% 0.003 145.5)",
+          "oklch(49.3% 0.003 145.5)",
+          "oklch(60.7% 0.003 145.5)",
+          "oklch(72.1% 0.003 145.5)",
+          "oklch(83.6% 0.003 145.5)",
+          "oklch(95.0% 0.002 145.5)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Line",
+        "canonical": "#e3e7e4",
+        "tonalRamp": [
+          "oklch(15.0% 0.003 153.8)",
+          "oklch(26.4% 0.004 153.8)",
+          "oklch(37.9% 0.006 153.8)",
+          "oklch(49.3% 0.006 153.8)",
+          "oklch(60.7% 0.006 153.8)",
+          "oklch(72.1% 0.006 153.8)",
+          "oklch(83.6% 0.004 153.8)",
+          "oklch(95.0% 0.003 153.8)"
+        ]
+      },
+      "field": {
+        "role": "neutral",
+        "displayName": "Field",
+        "canonical": "#7f8b85",
+        "tonalRamp": [
+          "oklch(15.0% 0.007 164.4)",
+          "oklch(26.4% 0.012 164.4)",
+          "oklch(37.9% 0.017 164.4)",
+          "oklch(49.3% 0.017 164.4)",
+          "oklch(60.7% 0.017 164.4)",
+          "oklch(72.1% 0.017 164.4)",
+          "oklch(83.6% 0.012 164.4)",
+          "oklch(95.0% 0.007 164.4)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#111816",
+        "tonalRamp": [
+          "oklch(15.0% 0.005 175.8)",
+          "oklch(26.4% 0.008 175.8)",
+          "oklch(37.9% 0.011 175.8)",
+          "oklch(49.3% 0.011 175.8)",
+          "oklch(60.7% 0.011 175.8)",
+          "oklch(72.1% 0.011 175.8)",
+          "oklch(83.6% 0.008 175.8)",
+          "oklch(95.0% 0.005 175.8)"
+        ]
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "Ink Soft",
+        "canonical": "#36413c",
+        "tonalRamp": [
+          "oklch(15.0% 0.008 166.2)",
+          "oklch(26.4% 0.013 166.2)",
+          "oklch(37.9% 0.017 166.2)",
+          "oklch(49.3% 0.017 166.2)",
+          "oklch(60.7% 0.017 166.2)",
+          "oklch(72.1% 0.017 166.2)",
+          "oklch(83.6% 0.013 166.2)",
+          "oklch(95.0% 0.008 166.2)"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Ink Muted",
+        "canonical": "#66726c",
+        "tonalRamp": [
+          "oklch(15.0% 0.008 164.3)",
+          "oklch(26.4% 0.013 164.3)",
+          "oklch(37.9% 0.017 164.3)",
+          "oklch(49.3% 0.017 164.3)",
+          "oklch(60.7% 0.017 164.3)",
+          "oklch(72.1% 0.017 164.3)",
+          "oklch(83.6% 0.013 164.3)",
+          "oklch(95.0% 0.008 164.3)"
+        ]
+      },
+      "win": {
+        "role": "result",
+        "displayName": "Win",
+        "canonical": "#16a34a",
+        "tonalRamp": [
+          "oklch(15.0% 0.076 149.2)",
+          "oklch(26.4% 0.127 149.2)",
+          "oklch(37.9% 0.170 149.2)",
+          "oklch(49.3% 0.170 149.2)",
+          "oklch(60.7% 0.170 149.2)",
+          "oklch(72.1% 0.170 149.2)",
+          "oklch(83.6% 0.127 149.2)",
+          "oklch(95.0% 0.076 149.2)"
+        ]
+      },
+      "loss": {
+        "role": "result",
+        "displayName": "Loss",
+        "canonical": "#d2453a",
+        "tonalRamp": [
+          "oklch(15.0% 0.081 28.3)",
+          "oklch(26.4% 0.134 28.3)",
+          "oklch(37.9% 0.179 28.3)",
+          "oklch(49.3% 0.179 28.3)",
+          "oklch(60.7% 0.179 28.3)",
+          "oklch(72.1% 0.179 28.3)",
+          "oklch(83.6% 0.134 28.3)",
+          "oklch(95.0% 0.081 28.3)"
+        ]
+      },
+      "warn": {
+        "role": "result",
+        "displayName": "Warn",
+        "canonical": "#c27a12",
+        "tonalRamp": [
+          "oklch(15.0% 0.061 67.8)",
+          "oklch(26.4% 0.102 67.8)",
+          "oklch(37.9% 0.136 67.8)",
+          "oklch(49.3% 0.136 67.8)",
+          "oklch(60.7% 0.136 67.8)",
+          "oklch(72.1% 0.136 67.8)",
+          "oklch(83.6% 0.102 67.8)",
+          "oklch(95.0% 0.061 67.8)"
+        ]
+      },
+      "draw": {
+        "role": "result",
+        "displayName": "Draw",
+        "canonical": "#a7b0ab",
+        "tonalRamp": [
+          "oklch(15.0% 0.006 161.9)",
+          "oklch(26.4% 0.009 161.9)",
+          "oklch(37.9% 0.012 161.9)",
+          "oklch(49.3% 0.012 161.9)",
+          "oklch(60.7% 0.012 161.9)",
+          "oklch(72.1% 0.012 161.9)",
+          "oklch(83.6% 0.009 161.9)",
+          "oklch(95.0% 0.006 161.9)"
+        ]
+      },
+      "win-text": {
+        "role": "result",
+        "displayName": "Win Text",
+        "canonical": "#117336",
+        "tonalRamp": [
+          "oklch(15.0% 0.057 150.1)",
+          "oklch(26.4% 0.095 150.1)",
+          "oklch(37.9% 0.127 150.1)",
+          "oklch(49.3% 0.127 150.1)",
+          "oklch(60.7% 0.127 150.1)",
+          "oklch(72.1% 0.127 150.1)",
+          "oklch(83.6% 0.095 150.1)",
+          "oklch(95.0% 0.057 150.1)"
+        ]
+      },
+      "loss-text": {
+        "role": "result",
+        "displayName": "Loss Text",
+        "canonical": "#ad2f26",
+        "tonalRamp": [
+          "oklch(15.0% 0.074 28.6)",
+          "oklch(26.4% 0.123 28.6)",
+          "oklch(37.9% 0.164 28.6)",
+          "oklch(49.3% 0.164 28.6)",
+          "oklch(60.7% 0.164 28.6)",
+          "oklch(72.1% 0.164 28.6)",
+          "oklch(83.6% 0.123 28.6)",
+          "oklch(95.0% 0.074 28.6)"
+        ]
+      },
+      "warn-text": {
+        "role": "result",
+        "displayName": "Warn Text",
+        "canonical": "#8a5508",
+        "tonalRamp": [
+          "oklch(15.0% 0.048 67.6)",
+          "oklch(26.4% 0.080 67.6)",
+          "oklch(37.9% 0.107 67.6)",
+          "oklch(49.3% 0.107 67.6)",
+          "oklch(60.7% 0.107 67.6)",
+          "oklch(72.1% 0.107 67.6)",
+          "oklch(83.6% 0.080 67.6)",
+          "oklch(95.0% 0.048 67.6)"
+        ]
+      },
+      "square-light": {
+        "role": "board",
+        "displayName": "Square Light",
+        "canonical": "#eeeed2",
+        "tonalRamp": [
+          "oklch(15.0% 0.017 107.1)",
+          "oklch(26.4% 0.028 107.1)",
+          "oklch(37.9% 0.037 107.1)",
+          "oklch(49.3% 0.037 107.1)",
+          "oklch(60.7% 0.037 107.1)",
+          "oklch(72.1% 0.037 107.1)",
+          "oklch(83.6% 0.028 107.1)",
+          "oklch(95.0% 0.017 107.1)"
+        ]
+      },
+      "square-dark": {
+        "role": "board",
+        "displayName": "Square Dark",
+        "canonical": "#769656",
+        "tonalRamp": [
+          "oklch(15.0% 0.044 130.4)",
+          "oklch(26.4% 0.073 130.4)",
+          "oklch(37.9% 0.097 130.4)",
+          "oklch(49.3% 0.097 130.4)",
+          "oklch(60.7% 0.097 130.4)",
+          "oklch(72.1% 0.097 130.4)",
+          "oklch(83.6% 0.073 130.4)",
+          "oklch(95.0% 0.044 130.4)"
+        ]
+      },
+      "lichess-amber": {
+        "role": "tertiary",
+        "displayName": "Lichess Amber",
+        "canonical": "#f4c869",
+        "tonalRamp": [
+          "oklch(15.0% 0.056 84.8)",
+          "oklch(26.4% 0.093 84.8)",
+          "oklch(37.9% 0.124 84.8)",
+          "oklch(49.3% 0.124 84.8)",
+          "oklch(60.7% 0.124 84.8)",
+          "oklch(72.1% 0.124 84.8)",
+          "oklch(83.6% 0.093 84.8)",
+          "oklch(95.0% 0.056 84.8)"
+        ]
+      },
+      "pgn-sky": {
+        "role": "tertiary",
+        "displayName": "Pgn Sky",
+        "canonical": "#9ed3f5",
+        "tonalRamp": [
+          "oklch(15.0% 0.033 236.9)",
+          "oklch(26.4% 0.055 236.9)",
+          "oklch(37.9% 0.073 236.9)",
+          "oklch(49.3% 0.073 236.9)",
+          "oklch(60.7% 0.073 236.9)",
+          "oklch(72.1% 0.073 236.9)",
+          "oklch(83.6% 0.055 236.9)",
+          "oklch(95.0% 0.033 236.9)"
+        ]
+      },
+      "board-green-dark": {
+        "role": "primary",
+        "displayName": "Board Green Dark",
+        "canonical": "#38c98f",
+        "tonalRamp": [
+          "oklch(15.0% 0.067 161.7)",
+          "oklch(26.4% 0.111 161.7)",
+          "oklch(37.9% 0.148 161.7)",
+          "oklch(49.3% 0.148 161.7)",
+          "oklch(60.7% 0.148 161.7)",
+          "oklch(72.1% 0.148 161.7)",
+          "oklch(83.6% 0.111 161.7)",
+          "oklch(95.0% 0.067 161.7)"
+        ]
+      },
+      "board-green-hover-dark": {
+        "role": "primary",
+        "displayName": "Board Green Hover Dark",
+        "canonical": "#4fd8a0",
+        "tonalRamp": [
+          "oklch(15.0% 0.065 162.6)",
+          "oklch(26.4% 0.108 162.6)",
+          "oklch(37.9% 0.144 162.6)",
+          "oklch(49.3% 0.144 162.6)",
+          "oklch(60.7% 0.144 162.6)",
+          "oklch(72.1% 0.144 162.6)",
+          "oklch(83.6% 0.108 162.6)",
+          "oklch(95.0% 0.065 162.6)"
+        ]
+      },
+      "on-green-dark": {
+        "role": "primary",
+        "displayName": "On Green Dark",
+        "canonical": "#06231a",
+        "tonalRamp": [
+          "oklch(15.0% 0.018 169.1)",
+          "oklch(26.4% 0.029 169.1)",
+          "oklch(37.9% 0.039 169.1)",
+          "oklch(49.3% 0.039 169.1)",
+          "oklch(60.7% 0.039 169.1)",
+          "oklch(72.1% 0.039 169.1)",
+          "oklch(83.6% 0.029 169.1)",
+          "oklch(95.0% 0.018 169.1)"
+        ]
+      },
+      "deep-felt-dark": {
+        "role": "primary",
+        "displayName": "Deep Felt Dark",
+        "canonical": "#0e3b2c",
+        "tonalRamp": [
+          "oklch(15.0% 0.025 166.9)",
+          "oklch(26.4% 0.042 166.9)",
+          "oklch(37.9% 0.056 166.9)",
+          "oklch(49.3% 0.056 166.9)",
+          "oklch(60.7% 0.056 166.9)",
+          "oklch(72.1% 0.056 166.9)",
+          "oklch(83.6% 0.042 166.9)",
+          "oklch(95.0% 0.025 166.9)"
+        ]
+      },
+      "page-dark": {
+        "role": "neutral",
+        "displayName": "Page Dark",
+        "canonical": "#090d0c",
+        "tonalRamp": [
+          "oklch(15.0% 0.003 178.7)",
+          "oklch(26.4% 0.005 178.7)",
+          "oklch(37.9% 0.007 178.7)",
+          "oklch(49.3% 0.007 178.7)",
+          "oklch(60.7% 0.007 178.7)",
+          "oklch(72.1% 0.007 178.7)",
+          "oklch(83.6% 0.005 178.7)",
+          "oklch(95.0% 0.003 178.7)"
+        ]
+      },
+      "panel-dark": {
+        "role": "neutral",
+        "displayName": "Panel Dark",
+        "canonical": "#111816",
+        "tonalRamp": [
+          "oklch(15.0% 0.005 175.8)",
+          "oklch(26.4% 0.008 175.8)",
+          "oklch(37.9% 0.011 175.8)",
+          "oklch(49.3% 0.011 175.8)",
+          "oklch(60.7% 0.011 175.8)",
+          "oklch(72.1% 0.011 175.8)",
+          "oklch(83.6% 0.008 175.8)",
+          "oklch(95.0% 0.005 175.8)"
+        ]
+      },
+      "sunken-dark": {
+        "role": "neutral",
+        "displayName": "Sunken Dark",
+        "canonical": "#18211e",
+        "tonalRamp": [
+          "oklch(15.0% 0.006 172.7)",
+          "oklch(26.4% 0.011 172.7)",
+          "oklch(37.9% 0.014 172.7)",
+          "oklch(49.3% 0.014 172.7)",
+          "oklch(60.7% 0.014 172.7)",
+          "oklch(72.1% 0.014 172.7)",
+          "oklch(83.6% 0.011 172.7)",
+          "oklch(95.0% 0.006 172.7)"
+        ]
+      },
+      "line-dark": {
+        "role": "neutral",
+        "displayName": "Line Dark",
+        "canonical": "#1f2a26",
+        "tonalRamp": [
+          "oklch(15.0% 0.008 170.8)",
+          "oklch(26.4% 0.013 170.8)",
+          "oklch(37.9% 0.017 170.8)",
+          "oklch(49.3% 0.017 170.8)",
+          "oklch(60.7% 0.017 170.8)",
+          "oklch(72.1% 0.017 170.8)",
+          "oklch(83.6% 0.013 170.8)",
+          "oklch(95.0% 0.008 170.8)"
+        ]
+      },
+      "field-dark": {
+        "role": "neutral",
+        "displayName": "Field Dark",
+        "canonical": "#5f6e67",
+        "tonalRamp": [
+          "oklch(15.0% 0.009 165.8)",
+          "oklch(26.4% 0.016 165.8)",
+          "oklch(37.9% 0.021 165.8)",
+          "oklch(49.3% 0.021 165.8)",
+          "oklch(60.7% 0.021 165.8)",
+          "oklch(72.1% 0.021 165.8)",
+          "oklch(83.6% 0.016 165.8)",
+          "oklch(95.0% 0.009 165.8)"
+        ]
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Ink Dark",
+        "canonical": "#e8efeb",
+        "tonalRamp": [
+          "oklch(15.0% 0.004 161.3)",
+          "oklch(26.4% 0.007 161.3)",
+          "oklch(37.9% 0.009 161.3)",
+          "oklch(49.3% 0.009 161.3)",
+          "oklch(60.7% 0.009 161.3)",
+          "oklch(72.1% 0.009 161.3)",
+          "oklch(83.6% 0.007 161.3)",
+          "oklch(95.0% 0.004 161.3)"
+        ]
+      },
+      "ink-soft-dark": {
+        "role": "neutral",
+        "displayName": "Ink Soft Dark",
+        "canonical": "#c1ccc6",
+        "tonalRamp": [
+          "oklch(15.0% 0.007 162.4)",
+          "oklch(26.4% 0.011 162.4)",
+          "oklch(37.9% 0.015 162.4)",
+          "oklch(49.3% 0.015 162.4)",
+          "oklch(60.7% 0.015 162.4)",
+          "oklch(72.1% 0.015 162.4)",
+          "oklch(83.6% 0.011 162.4)",
+          "oklch(95.0% 0.007 162.4)"
+        ]
+      },
+      "ink-muted-dark": {
+        "role": "neutral",
+        "displayName": "Ink Muted Dark",
+        "canonical": "#8a988f",
+        "tonalRamp": [
+          "oklch(15.0% 0.009 157.6)",
+          "oklch(26.4% 0.016 157.6)",
+          "oklch(37.9% 0.021 157.6)",
+          "oklch(49.3% 0.021 157.6)",
+          "oklch(60.7% 0.021 157.6)",
+          "oklch(72.1% 0.021 157.6)",
+          "oklch(83.6% 0.016 157.6)",
+          "oklch(95.0% 0.009 157.6)"
+        ]
+      },
+      "win-dark": {
+        "role": "result",
+        "displayName": "Win Dark",
+        "canonical": "#3dd68c",
+        "tonalRamp": [
+          "oklch(15.0% 0.074 157.3)",
+          "oklch(26.4% 0.124 157.3)",
+          "oklch(37.9% 0.165 157.3)",
+          "oklch(49.3% 0.165 157.3)",
+          "oklch(60.7% 0.165 157.3)",
+          "oklch(72.1% 0.165 157.3)",
+          "oklch(83.6% 0.124 157.3)",
+          "oklch(95.0% 0.074 157.3)"
+        ]
+      },
+      "loss-dark": {
+        "role": "result",
+        "displayName": "Loss Dark",
+        "canonical": "#ff6b5f",
+        "tonalRamp": [
+          "oklch(15.0% 0.082 27.3)",
+          "oklch(26.4% 0.137 27.3)",
+          "oklch(37.9% 0.183 27.3)",
+          "oklch(49.3% 0.183 27.3)",
+          "oklch(60.7% 0.183 27.3)",
+          "oklch(72.1% 0.183 27.3)",
+          "oklch(83.6% 0.137 27.3)",
+          "oklch(95.0% 0.082 27.3)"
+        ]
+      },
+      "warn-dark": {
+        "role": "result",
+        "displayName": "Warn Dark",
+        "canonical": "#f0a63a",
+        "tonalRamp": [
+          "oklch(15.0% 0.066 72.1)",
+          "oklch(26.4% 0.110 72.1)",
+          "oklch(37.9% 0.146 72.1)",
+          "oklch(49.3% 0.146 72.1)",
+          "oklch(60.7% 0.146 72.1)",
+          "oklch(72.1% 0.146 72.1)",
+          "oklch(83.6% 0.110 72.1)",
+          "oklch(95.0% 0.066 72.1)"
+        ]
+      },
+      "draw-dark": {
+        "role": "result",
+        "displayName": "Draw Dark",
+        "canonical": "#56635c",
+        "tonalRamp": [
+          "oklch(15.0% 0.009 162.1)",
+          "oklch(26.4% 0.015 162.1)",
+          "oklch(37.9% 0.019 162.1)",
+          "oklch(49.3% 0.019 162.1)",
+          "oklch(60.7% 0.019 162.1)",
+          "oklch(72.1% 0.019 162.1)",
+          "oklch(83.6% 0.015 162.1)",
+          "oklch(95.0% 0.009 162.1)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The hero rating."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page h1 and KPI values."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Card headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Text."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Meta lines, chips, badges."
+      },
+      "table-header": {
+        "displayName": "Table header",
+        "purpose": "Uppercase column heads."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Move lines, FEN, PGN."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card",
+        "value": "0 1px 2px rgba(17,24,22,.04), 0 6px 20px rgba(17,24,22,.05)",
+        "purpose": "Cards, dialogs, sidebar."
+      },
+      {
+        "name": "pop",
+        "value": "0 4px 12px rgba(17,24,22,.08), 0 16px 40px rgba(17,24,22,.12)",
+        "purpose": "Tooltips, bulk bar."
+      }
+    ],
+    "motion": [
+      {
+        "name": "control",
+        "value": "150ms",
+        "purpose": "Colour and border transitions."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "phone",
+        "value": "640px"
+      },
+      {
+        "name": "drawer",
+        "value": "960px"
+      },
+      {
+        "name": "stack",
+        "value": "1180px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The single main action.",
+      "html": "<button class=\"ds-primary\">Review game</button>",
+      "css": ".ds-primary{font-family:'Onest Variable',system-ui,sans-serif;font-size:0.875rem;display:inline-flex;align-items:center;gap:8px;height:36px;padding:8px 12px;border-radius:10px;border:1px solid var(--accent,#127a55);background:var(--accent,#127a55);color:var(--onaccent,#fff);font-weight:500;cursor:pointer;transition:background-color .15s}.ds-primary:hover{background:var(--accent-hover,#0f6948)}.ds-primary:active{filter:brightness(.96)}.ds-primary:focus-visible{outline:2px solid var(--focus,#127a55);outline-offset:1px}"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Secondary actions.",
+      "html": "<button class=\"ds-outline\">Export</button>",
+      "css": ".ds-outline{font-family:'Onest Variable',system-ui,sans-serif;font-size:0.875rem;display:inline-flex;align-items:center;gap:8px;height:36px;padding:8px 12px;border-radius:10px;border:1px solid var(--line,#e3e7e4);background:var(--panel,#fff);color:var(--fg,#111816);font-weight:500;cursor:pointer;transition:background-color .15s}.ds-outline:hover{background:var(--sunken,#f2f4f2)}.ds-outline:active{filter:brightness(.96)}.ds-outline:focus-visible{outline:2px solid var(--focus,#127a55);outline-offset:1px}"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Destructive actions.",
+      "html": "<button class=\"ds-danger\">Delete</button>",
+      "css": ".ds-danger{font-family:'Onest Variable',system-ui,sans-serif;font-size:0.875rem;display:inline-flex;align-items:center;gap:8px;height:36px;padding:8px 12px;border-radius:10px;border:1px solid var(--line,#e3e7e4);background:var(--panel,#fff);color:var(--bad-text,#ad2f26);font-weight:500;cursor:pointer;transition:background-color .15s}.ds-danger:hover{background:var(--sunken,#f2f4f2)}.ds-danger:active{filter:brightness(.96)}.ds-danger:focus-visible{outline:2px solid var(--focus,#127a55);outline-offset:1px}"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Single-line field.",
+      "html": "<input class=\"ds-input\" placeholder=\"Search games\">",
+      "css": ".ds-input{font-family:'Onest Variable',system-ui,sans-serif;font-size:0.875rem;height:36px;padding:4px 12px;border-radius:10px;border:1px solid var(--line,#e3e7e4);background:var(--panel,#fff);color:var(--fg,#111816);outline:none}.ds-input:focus-visible{border-color:var(--accent,#127a55);box-shadow:0 0 0 1px var(--accent,#127a55)}"
+    },
+    {
+      "name": "Filter Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Independent toggle.",
+      "html": "<button class=\"ds-chip\">Rated only</button>",
+      "css": ".ds-chip{font-family:'Onest Variable',system-ui,sans-serif;font-size:0.875rem;font-size:.75rem;font-weight:500;height:32px;padding:0 13px;border-radius:999px;border:1px solid var(--line,#e3e7e4);background:var(--panel,#fff);color:var(--fg2,#36413c);cursor:pointer}.ds-chip:hover{background:var(--sunken,#f2f4f2)}.ds-chip:active{background:var(--fg,#111816);color:var(--panel,#fff)}.ds-chip:focus-visible{outline:2px solid var(--focus,#127a55);outline-offset:1px}"
+    },
+    {
+      "name": "Segmented Control",
+      "kind": "custom",
+      "refersTo": "segment-active",
+      "description": "One choice of several.",
+      "html": "<div class=\"ds-seg\"><button aria-pressed=\"true\">Blitz</button><button aria-pressed=\"false\">Rapid</button></div>",
+      "css": ".ds-seg{display:inline-flex}.ds-seg button{font-family:'Onest Variable',system-ui,sans-serif;font-size:0.875rem;height:36px;padding:0 12px;border:1px solid var(--line,#e3e7e4);background:var(--panel,#fff);color:var(--fg,#111816);cursor:pointer}.ds-seg button+button{margin-left:-1px;border-radius:0 10px 10px 0}.ds-seg button:first-child{border-radius:10px 0 0 10px}.ds-seg button[aria-pressed=true]{background:var(--soft,#e6f3ed);color:var(--accent,#127a55);font-weight:600}.ds-seg button:hover[aria-pressed=false]{background:var(--sunken,#f2f4f2)}.ds-seg button:focus-visible{outline:2px solid var(--accent,#127a55)}"
+    },
+    {
+      "name": "KPI Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "One headline number.",
+      "html": "<div class=\"ds-kpi\"><span class=\"ds-tile\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M3 3v18h18M7 15l4-4 3 3 5-6\"/></svg></span><div><small>Score</small><b>54%</b><em>412 games</em></div></div>",
+      "css": ".ds-kpi{background:var(--panel,#fff);border:1px solid var(--line,#e3e7e4);border-radius:16px;box-shadow:var(--shadow,0 1px 2px rgba(17,24,22,.04),0 6px 20px rgba(17,24,22,.05));color:var(--fg,#111816);font-family:'Onest Variable',system-ui,sans-serif;font-size:0.875rem;display:flex;gap:14px;align-items:center;padding:18px 20px}.ds-tile{display:grid;place-items:center;width:46px;height:46px;border-radius:12px;background:var(--soft,#e6f3ed);color:var(--accent,#127a55)}.ds-kpi small,.ds-kpi em{display:block;font-size:.75rem;font-style:normal;color:var(--muted,#66726c)}.ds-kpi b{font-size:1.5rem;line-height:1.25}"
+    },
+    {
+      "name": "Hero Card",
+      "kind": "card",
+      "refersTo": "card-hero",
+      "description": "The one filled green moment.",
+      "html": "<div class=\"ds-hero\"><small>Rapid rating</small><b>1482</b></div>",
+      "css": ".ds-hero{font-family:'Onest Variable',system-ui,sans-serif;font-size:0.875rem;background:var(--hero,#0f5c42);color:var(--hero-fg,#fff);border-radius:16px;padding:22px 24px}.ds-hero small{display:block;color:var(--hero-muted,rgba(255,255,255,.72))}.ds-hero b{font-size:3rem;line-height:1}"
+    },
+    {
+      "name": "Result Badges",
+      "kind": "chip",
+      "refersTo": "badge-tag",
+      "description": "Win, loss, draw.",
+      "html": "<span class=\"ds-b ds-w\">Win</span> <span class=\"ds-b ds-l\">Loss</span> <span class=\"ds-b ds-d\">Draw</span>",
+      "css": ".ds-b{font-family:'Onest Variable',system-ui,sans-serif;font-size:0.875rem;font-size:.75rem;font-weight:600;padding:2px 10px;border-radius:999px}.ds-w{background:color-mix(in srgb,var(--ok,#16a34a) 15%,transparent);color:var(--ok-text,#117336)}.ds-l{background:color-mix(in srgb,var(--bad,#d2453a) 15%,transparent);color:var(--bad-text,#ad2f26)}.ds-d{background:var(--sunken,#f2f4f2);color:var(--muted,#66726c)}"
+    },
+    {
+      "name": "Nav Item",
+      "kind": "nav",
+      "refersTo": "tile",
+      "description": "Sidebar link, current state.",
+      "html": "<a class=\"ds-nav\" href=\"#\" aria-current=\"page\"><span></span>Games</a>",
+      "css": ".ds-nav{font-family:'Onest Variable',system-ui,sans-serif;font-size:0.875rem;display:flex;align-items:center;gap:10px;font-weight:600;color:var(--fg,#111816);text-decoration:none}.ds-nav span{width:32px;height:32px;border-radius:10px;background:var(--accent,#127a55)}.ds-nav:focus-visible{outline:2px solid var(--focus,#127a55);outline-offset:1px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Study Table",
+    "overview": "Chess Stats is a quiet table where a player goes through their own games. The board leads, the numbers are laid out where they can be read at a glance, and everything else stays out of the way. The mode is **Operate**: screens are easy to scan and behave the same way everywhere.\n\nThe feel is calm and precise. Soft cards sit on a faintly green-grey page, one board-green accent marks what you can act on or where you are, and at most one surface per screen is filled deep green. Brand shows in small things: the accent, the 3×3 checker logo and that one hero card. Light and dark are equals.",
+    "keyCharacteristics": [
+      "One accent, one filled green moment per screen.",
+      "Flat, readable surfaces with a soft shadow; nothing decorative.",
+      "Numbers in tabular figures.",
+      "The board takes the room; controls fit around it."
+    ],
+    "rules": [
+      {
+        "name": "The One Green Moment Rule",
+        "body": "A screen has at most one filled deep-green surface in its content.",
+        "section": "colors"
+      },
+      {
+        "name": "The Never Colour Alone Rule",
+        "body": "A state or a verdict also has a sign, an icon or a word.",
+        "section": "colors"
+      },
+      {
+        "name": "The Rem Rule",
+        "body": "Sizes are in `rem` and rows wrap, so nothing is cut off at 200% browser text. Only text drawn inside SVG boards and charts is fixed.",
+        "section": "typography"
+      },
+      {
+        "name": "The No Zoom Rule",
+        "body": "Text fields are 1rem below 640px, so iPhones don't zoom in on focus.",
+        "section": "typography"
+      }
+    ],
+    "dos": [
+      "**Do** use the semantic tokens and the Tailwind type and spacing scale.",
+      "**Do** use `text-ok`, `text-destructive` and `text-warn` for result text, so light mode gets the darker shades.",
+      "**Do** give small controls a hit area larger than they look on phones.",
+      "**Do** put a new filter in the Filters popover, not in the header row.",
+      "**Do** test at 375px, 768px and 1280px and above, in both themes."
+    ],
+    "donts": [
+      "**Don't** write hex colours in components; board and analysis colours are tokens too.",
+      "**Don't** add a second filled green surface to a screen's content.",
+      "**Don't** load fonts or anything else from a third party.",
+      "**Don't** use emoji or Unicode glyphs as controls.",
+      "**Don't** add global classes to `src/styles.css`; it is being moved to utilities."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "b5fd8bb4e6336c5dec0a65e27e6a8883a16b3ddcf170c50c6525d1bfcbab7422"
+  }
+}
